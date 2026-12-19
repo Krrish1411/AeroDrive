@@ -124,7 +124,7 @@ func (m *AuthManager) Status() AuthSnapshot {
 	m.storeMu.Lock()
 	payload, err := m.store.Unseal()
 	hasCreds := err == nil && payload.APIID > 0 && payload.APIHash != ""
-	hasSession := err == nil && len(payload.UserSessionBlob) > 0
+	hasSession := err == nil && payload.AuthVerified && len(payload.UserSessionBlob) > 0
 	m.storeMu.Unlock()
 
 	m.mu.Lock()
@@ -195,6 +195,7 @@ func (m *AuthManager) SubmitOTP(ctx context.Context, code string) (AuthSnapshot,
 	}
 
 	user.Phone = maskPhone(phone)
+	m.setAuthVerified(true)
 	m.mu.Lock()
 	m.user = &user
 	m.hint = ""
@@ -221,6 +222,7 @@ func (m *AuthManager) Submit2FA(ctx context.Context, password string) (AuthSnaps
 	if phone != "" {
 		user.Phone = maskPhone(phone)
 	}
+	m.setAuthVerified(true)
 	m.mu.Lock()
 	m.user = &user
 	m.hint = ""
@@ -254,11 +256,23 @@ func (m *AuthManager) Logout(_ context.Context) error {
 		}
 		return fmt.Errorf("tg.auth.logout: unseal: %w", err)
 	}
+	payload.AuthVerified = false
 	payload.UserSessionBlob = nil
 	if err := m.store.Seal(payload); err != nil {
 		return fmt.Errorf("tg.auth.logout: seal: %w", err)
 	}
 	return nil
+}
+
+func (m *AuthManager) setAuthVerified(verified bool) {
+	m.storeMu.Lock()
+	defer m.storeMu.Unlock()
+	payload, err := m.store.Unseal()
+	if err != nil {
+		return
+	}
+	payload.AuthVerified = verified
+	_ = m.store.Seal(payload)
 }
 
 func maskPhone(phone string) string {

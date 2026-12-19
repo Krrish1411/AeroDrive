@@ -156,3 +156,21 @@ func TestAuthFlowWrapped2FAError(t *testing.T) {
 		t.Fatalf("expected awaiting_2fa on wrapped ErrPasswordNeeded, got %+v err=%v", snap, err)
 	}
 }
+
+func TestUnverifiedSessionBlobNotLoggedIn(t *testing.T) {
+	store := secrets.NewStore(t.TempDir())
+	if err := store.Seal(secrets.SecretsPayload{
+		APIID:           123456,
+		APIHash:         "0123456789abcdef0123456789abcdef",
+		AuthVerified:    false,
+		UserSessionBlob: []byte("unauthenticated-handshake-key"),
+	}); err != nil {
+		t.Fatalf("Seal failed: %v", err)
+	}
+	var mu sync.Mutex
+	mgr := NewAuthManager(store, &mu, &fakeAuthBackend{})
+	got := mgr.Status()
+	if got.LoggedIn || got.Status != AuthStateIdle {
+		t.Fatalf("expected unverified session to stay idle/logged out, got %+v", got)
+	}
+}

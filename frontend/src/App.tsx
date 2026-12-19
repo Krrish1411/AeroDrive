@@ -109,9 +109,7 @@ export default function App() {
         }
       } catch {
         if (cancelled) return;
-        // Fallback to local offline/browser view if auth status unavailable.
-        setAuthState('authenticated');
-        void hydrateSession();
+        setAuthState('unauthenticated');
       }
     })();
 

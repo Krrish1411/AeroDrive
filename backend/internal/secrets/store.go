@@ -43,6 +43,7 @@ type BotCredential struct {
 type SecretsPayload struct {
 	APIID           int               `json:"api_id"`
 	APIHash         string            `json:"api_hash"`
+	AuthVerified    bool              `json:"auth_verified,omitempty"`
 	UserSessionBlob []byte            `json:"user_session_blob,omitempty"`
 	BotSessions     map[string][]byte `json:"bot_sessions,omitempty"`
 	BotTokens       []BotCredential   `json:"bot_tokens,omitempty"`
