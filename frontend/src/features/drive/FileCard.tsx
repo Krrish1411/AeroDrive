@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   Archive,
   File,
@@ -37,8 +38,16 @@ function NodeIcon({ node }: { node: NodeDTO }) {
 }
 
 export function FileCard({ node, drive, listMode, onOpen }: FileCardProps) {
+  const [thumbFailed, setThumbFailed] = useState(false);
+  useEffect(() => {
+    setThumbFailed(false);
+  }, [node.id, drive]);
+
   const isZipFolder = node.node_type === 'zip_folder';
-  const showThumb = node.thumb_available && (node.category === 'photo' || node.category === 'video');
+  const showThumb =
+    node.thumb_available &&
+    !thumbFailed &&
+    (node.category === 'photo' || node.category === 'video');
 
   if (listMode) {
     return (
@@ -75,6 +84,7 @@ export function FileCard({ node, drive, listMode, onOpen }: FileCardProps) {
             src={buildThumbUrl(drive, node.id)}
             alt={node.name}
             loading="lazy"
+            onError={() => setThumbFailed(true)}
             className="w-full h-full object-cover"
           />
         ) : (

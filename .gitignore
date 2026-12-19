@@ -15,6 +15,7 @@
 keystore.properties
 
 # Build outputs & dependencies
+*.tsbuildinfo
 backend/bin/
 frontend/dist/
 frontend/node_modules/

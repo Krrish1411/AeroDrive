@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/config"
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/pcsync"
+	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 	"github.com/krrish1411/aerodrive/backend/internal/syncer"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
@@ -26,10 +28,13 @@ type Deps struct {
 	Config      config.AppConfig
 	NormalDB    *vfs.NormalDB
 	VaultDB     *vfs.VaultDB
+	VaultHolder *crypto.VaultKeyHolder
+	Secrets     *secrets.Store
 	AuthMgr     *tg.AuthManager
 	QRMgr       *tg.QRLoginManager
 	BotMgr      *tg.BotManager
 	BlobFetcher engine.BlobRangeFetcher
+	CommitVol   engine.VolumeCommitFunc
 	VaultKeyFn  func() ([]byte, error)
 	CloudSync   *syncer.CloudSync
 	PCSync      *pcsync.FolderWatcher
@@ -45,10 +50,13 @@ type Server struct {
 	cfg         config.AppConfig
 	normalDB    *vfs.NormalDB
 	vaultDB     *vfs.VaultDB
+	vaultHolder *crypto.VaultKeyHolder
+	secrets     *secrets.Store
 	authMgr     *tg.AuthManager
 	qrMgr       *tg.QRLoginManager
 	botMgr      *tg.BotManager
 	blobFetcher engine.BlobRangeFetcher
+	commitVol   engine.VolumeCommitFunc
 	vaultKeyFn  func() ([]byte, error)
 	cloudSync   *syncer.CloudSync
 	pcSync      *pcsync.FolderWatcher
@@ -77,10 +85,13 @@ func NewServer(deps Deps) (*Server, error) {
 		cfg:         deps.Config,
 		normalDB:    deps.NormalDB,
 		vaultDB:     deps.VaultDB,
+		vaultHolder: deps.VaultHolder,
+		secrets:     deps.Secrets,
 		authMgr:     deps.AuthMgr,
 		qrMgr:       deps.QRMgr,
 		botMgr:      deps.BotMgr,
 		blobFetcher: deps.BlobFetcher,
+		commitVol:   deps.CommitVol,
 		vaultKeyFn:  deps.VaultKeyFn,
 		cloudSync:   deps.CloudSync,
 		pcSync:      deps.PCSync,
@@ -113,6 +124,16 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/thumbs/{drive}/{nodeId}", s.handleGetThumb)
 	mux.HandleFunc("PATCH /api/v1/nodes/{id}/playback", s.handleUpdatePlayback)
 	mux.HandleFunc("GET /api/v1/repack/candidates", s.handleRepackCandidates)
+	mux.HandleFunc("POST /api/v1/repack/{blobId}", s.handleRepackVolume)
+	mux.HandleFunc("POST /api/v1/transfers/upload", s.handleStreamUpload)
+
+	mux.HandleFunc("GET /api/v1/vault/status", s.handleVaultStatus)
+	mux.HandleFunc("POST /api/v1/vault/setup", s.handleVaultSetup)
+	mux.HandleFunc("POST /api/v1/vault/unlock", s.handleVaultUnlock)
+	mux.HandleFunc("POST /api/v1/vault/lock", s.handleVaultLock)
+
+	mux.HandleFunc("POST /api/v1/config/export", s.handleConfigExport)
+	mux.HandleFunc("POST /api/v1/config/import", s.handleConfigImport)
 	mux.HandleFunc("GET /api/v1/sync/conflicts", s.handleListConflicts)
 	mux.HandleFunc("POST /api/v1/sync/conflicts/{id}/resolve", s.handleResolveConflict)
 

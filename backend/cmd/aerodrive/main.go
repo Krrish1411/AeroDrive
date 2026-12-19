@@ -14,13 +14,15 @@ import (
 
 	"github.com/krrish1411/aerodrive/backend/internal/api"
 	"github.com/krrish1411/aerodrive/backend/internal/config"
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
+	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 const (
-	appVersion  = "0.4.1-alpha"
+	appVersion  = "0.5.0-alpha"
 	defaultPort = 18420
 )
 
@@ -86,6 +88,16 @@ func run() error {
 		return fmt.Errorf("main.run: launch token: %w", err)
 	}
 
+	thumbCache := thumbs.NewThumbCache(paths.ThumbCacheDir(), thumbs.DefaultDiskCacheBytes, thumbs.DefaultVaultRAMBytes)
+	var srv *api.Server
+	vaultHolder := crypto.NewVaultKeyHolder(time.Duration(cfg.VaultAutoLockMinutes)*time.Minute, func(reason string) {
+		_ = vaultDB.Lock()
+		thumbCache.WipeVaultCache()
+		if srv != nil {
+			srv.Hub().Broadcast("vault.locked", map[string]any{"reason": reason})
+		}
+	})
+
 	secretStore := secrets.NewStore(paths.DataDir)
 	storeMu := &sync.Mutex{}
 	authMgr := tg.NewAuthManager(secretStore, storeMu, nil)
@@ -94,16 +106,20 @@ func run() error {
 	botMgr := tg.NewBotManager(secretStore, storeMu, pool, nil)
 	qrMgr := tg.NewQRLoginManager(authMgr, nil)
 
-	srv, err := api.NewServer(api.Deps{
-		Version:  appVersion,
-		Token:    token,
-		Paths:    paths,
-		Config:   cfg,
-		NormalDB: normalDB,
-		VaultDB:  vaultDB,
-		AuthMgr:  authMgr,
-		QRMgr:    qrMgr,
-		BotMgr:   botMgr,
+	srv, err = api.NewServer(api.Deps{
+		Version:     appVersion,
+		Token:       token,
+		Paths:       paths,
+		Config:      cfg,
+		NormalDB:    normalDB,
+		VaultDB:     vaultDB,
+		VaultHolder: vaultHolder,
+		VaultKeyFn:  vaultHolder.CopyKey,
+		Secrets:     secretStore,
+		ThumbCache:  thumbCache,
+		AuthMgr:     authMgr,
+		QRMgr:       qrMgr,
+		BotMgr:      botMgr,
 	})
 	if err != nil {
 		return fmt.Errorf("main.run: new server: %w", err)

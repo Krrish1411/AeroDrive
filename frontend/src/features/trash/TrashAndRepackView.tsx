@@ -10,6 +10,7 @@ export default function TrashAndRepackView() {
   const [tab, setTab] = useState<'trash' | 'repack'>('trash');
   const [trashed, setTrashed] = useState<NodeDTO[]>([]);
   const [candidates, setCandidates] = useState<RepackCandidateDTO[]>([]);
+  const [repackingId, setRepackingId] = useState<string | null>(null);
   const drive = useDriveStore((s) => s.drive);
   const showToast = useUiStore((s) => s.showToast);
 
@@ -38,6 +39,22 @@ export default function TrashAndRepackView() {
     });
     showToast('Restored from Trash.');
     await loadData();
+  };
+
+  const handleRepack = async (blobId: string) => {
+    setRepackingId(blobId);
+    try {
+      const res = await apiRequest<{ reclaimed_bytes: number }>(
+        `/api/v1/repack/${encodeURIComponent(blobId)}?drive=${drive}`,
+        { method: 'POST' }
+      );
+      showToast(`Repacked ${blobId} (saved ${formatBytes(res.reclaimed_bytes ?? 0)}).`);
+      await loadData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Repack failed');
+    } finally {
+      setRepackingId(null);
+    }
   };
 
   const emptyTrash = async () => {
@@ -127,10 +144,11 @@ export default function TrashAndRepackView() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => showToast(`Repack queued for ${c.blob_id}`)}
-                  className="min-h-[34px] px-3 rounded-lg bg-drive text-canvas text-xs font-semibold shrink-0"
+                  disabled={repackingId === c.blob_id}
+                  onClick={() => void handleRepack(c.blob_id)}
+                  className="min-h-[34px] px-3 rounded-lg bg-drive text-canvas text-xs font-semibold shrink-0 disabled:opacity-50"
                 >
-                  Repack Now
+                  {repackingId === c.blob_id ? 'Repacking...' : 'Repack Now'}
                 </button>
               </div>
             ))

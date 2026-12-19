@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
 **Current Phase:** Phase 5 Complete ✅ — Ready for Phase 6 (Native Mount & Android Capacitor Bridge)
-**Active Branch:** `main` (`T1.1`–`T5.7`, `P2-FIX`, `P3-FIX`, `P4-FIX` complete & verified green)
+**Active Branch:** `main` (`T1.1`–`T5.7`, `P2-FIX`–`P5-FIX` complete & verified green — `v0.5.0-alpha`)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T5.7` — Complete Phase 5: `SettingsView`, `BotPoolSection`, `TrashAndRepackView` (Hold-to-Confirm), `ConflictDiffModal`, and lazy-wired `App.tsx` (6 separate lazy chunks incl. `pdfjs-dist`).
+1. `[x] P5-FIX` — Full-app wiring (`initApiFromRuntime`, `LoginScreen` gate, Vault/Config-Transfer/Stream-Upload/Repack routes, local `pdf.worker.min.mjs`, `FileCard` `onError`, untrack `tsbuildinfo`, `0.5.0-alpha`).
 2. `[ ] T6.1` — Desktop Native Mount (`hanwen/go-fuse/v2` Linux Pure-Go, Windows WinFsp stub, 25 MB in-place edit cap).
 3. `[ ] T6.2` — Android Capacitor Shell, `GoEngineService` (`dataSync`), `BIOMETRIC_STRONG` & SAF intake.

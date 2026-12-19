@@ -12,8 +12,36 @@ export class ApiError extends Error {
   }
 }
 
+declare global {
+  interface Window {
+    __AERODRIVE_CONFIG__?: { apiBaseUrl?: string; token?: string };
+  }
+}
+
 let apiBaseUrl = 'http://127.0.0.1:18420';
 let launchToken = '';
+
+export function initApiFromRuntime(): void {
+  if (typeof window === 'undefined') return;
+  const params = new URLSearchParams(window.location.search);
+  const injected = window.__AERODRIVE_CONFIG__;
+  const base = params.get('api') || injected?.apiBaseUrl || window.location.origin;
+  const tok =
+    params.get('token') || injected?.token || sessionStorage.getItem('aerodrive_token') || '';
+  if (base && /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(base)) {
+    apiBaseUrl = base.replace(/\/+$/, '');
+  }
+  if (tok) {
+    launchToken = tok;
+    sessionStorage.setItem('aerodrive_token', tok);
+  }
+  if (params.has('token')) {
+    params.delete('token');
+    const clean = params.toString();
+    window.history.replaceState({}, '', `${window.location.pathname}${clean ? `?${clean}` : ''}`);
+  }
+}
+initApiFromRuntime();
 
 export function configureApi(baseUrl: string, token: string): void {
   apiBaseUrl = baseUrl.replace(/\/$/, '');

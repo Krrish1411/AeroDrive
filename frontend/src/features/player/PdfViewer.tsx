@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Contrast } from 'lucide-react';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { buildStreamUrl } from '../../lib/api';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
@@ -21,7 +22,7 @@ export function PdfViewer({ node, drive }: PdfViewerProps) {
     const render = async () => {
       try {
         const pdfjs = await import('pdfjs-dist');
-        pdfjs.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+        pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
         const doc = await pdfjs.getDocument({ url, rangeChunkSize: 65536 }).promise;
         if (cancelled) return;
         setTotalPages(doc.numPages);
@@ -79,7 +80,7 @@ export function PdfViewer({ node, drive }: PdfViewerProps) {
         </button>
       </div>
 
-      <div className="overflow-auto max-h-[70vh] p-4 flex justify-center bg-canvas">
+      <div className="flex justify-center p-3 bg-canvas">
         {error ? (
           <p className="text-xs text-danger py-8">{error}</p>
         ) : (

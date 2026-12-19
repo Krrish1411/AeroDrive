@@ -1,9 +1,12 @@
-import { Suspense, lazy, useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { apiRequest } from './lib/api';
+import { extractVideoThumbWebP } from './lib/clientThumb';
 import { connectWebSocket, disconnectWebSocket } from './lib/ws';
 import { bindVaultBlurAutoLock, useVaultStore } from './stores/useVaultStore';
 import { useDriveStore } from './stores/useDriveStore';
+import { useTransferStore } from './stores/useTransferStore';
 import { useUiStore } from './stores/useUiStore';
+import type { AppConfigDTO, AuthStatusDTO, ConflictDTO } from './lib/types';
 import { Sidebar } from './layout/Sidebar';
 import { TopCommandBar } from './layout/TopCommandBar';
 import { MobileBottomNav } from './layout/MobileBottomNav';
@@ -14,6 +17,9 @@ import { VaultTopBanner } from './features/vault/VaultTopBanner';
 import { VaultUnlockGate } from './features/vault/VaultUnlockGate';
 import { ConflictDiffModal } from './features/sync/ConflictDiffModal';
 
+const LoginScreen = lazy(() =>
+  import('./features/onboarding/LoginScreen').then((m) => ({ default: m.LoginScreen }))
+);
 const MediaPlayerModal = lazy(() => import('./features/player/MediaPlayerModal'));
 const SettingsView = lazy(() => import('./features/settings/SettingsView'));
 const TrashAndRepackView = lazy(() => import('./features/trash/TrashAndRepackView'));
@@ -22,6 +28,8 @@ const QrConfigTransferModal = lazy(() => import('./features/settings/QrConfigTra
 
 export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>('checking');
+
   const activeView = useUiStore((s) => s.activeView);
   const playerNode = useUiStore((s) => s.playerNode);
   const closePlayer = useUiStore((s) => s.closePlayer);
@@ -45,16 +53,52 @@ export default function App() {
   const markFilePickerOpened = useVaultStore((s) => s.markFilePickerOpened);
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
 
+  const hydrateSession = async () => {
+    try {
+      const cfg = await apiRequest<AppConfigDTO>('/api/v1/config');
+      useUiStore.getState().setTheme(cfg.theme);
+      useUiStore.getState().setOffline(cfg.offline_mode);
+      useTransferStore.getState().setRamCapMB(cfg.ram_cap_mb);
+      useVaultStore.getState().setLockOnBlur(cfg.vault_lock_on_blur);
+    } catch {
+      // Config hydration is best-effort.
+    }
+    try {
+      const res = await apiRequest<{ conflicts: ConflictDTO[] }>('/api/v1/sync/conflicts');
+      for (const cf of res.conflicts ?? []) {
+        useUiStore.getState().addConflict(cf);
+      }
+    } catch {
+      // Ignore when offline or unconfigured.
+    }
+    await Promise.all([fetchNodes(), fetchStats()]);
+  };
+
   useEffect(() => {
     const unbind = bindVaultBlurAutoLock();
     connectWebSocket();
-    void fetchNodes();
-    void fetchStats();
+
+    apiRequest<AuthStatusDTO>('/api/v1/auth/status')
+      .then((st) => {
+        if (st.logged_in) {
+          setAuthState('authenticated');
+          void hydrateSession();
+        } else {
+          setAuthState('unauthenticated');
+        }
+      })
+      .catch(() => {
+        // Fallback to local offline/browser view if auth status unavailable.
+        setAuthState('authenticated');
+        void hydrateSession();
+      });
+
     return () => {
       unbind();
       disconnectWebSocket();
     };
-  }, [fetchNodes, fetchStats]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const triggerUploadPicker = () => {
     markFilePickerOpened();
@@ -77,10 +121,66 @@ export default function App() {
     }
   };
 
-  const handleConfirmUpload = (mode: 'individual' | 'zip_folder') => {
+  const handleConfirmUpload = async (mode: 'individual' | 'zip_folder') => {
+    const files = [...pendingFiles];
     closeUploadModal();
-    showToast(`Queued ${pendingFiles.length} file(s) (${mode}).`);
+    const apiMode = mode === 'zip_folder' ? 'zip' : 'individual';
+    for (const file of files) {
+      const jobId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      useTransferStore.getState().addJob({
+        id: jobId, name: file.name, drive, direction: 'upload',
+        bytes_done: 0, bytes_total: file.size, speed_bps: 0,
+        parts_done: 0, parts_total: 1, status: 'running',
+      });
+      try {
+        const form = new FormData();
+        if (file.type.startsWith('video/')) {
+          const thumb = await extractVideoThumbWebP(file).catch(() => null);
+          if (thumb) form.append('thumb_webp', thumb, 'thumb.webp');
+        }
+        form.append('file', file, file.name);
+        const qs = new URLSearchParams({
+          drive, parent_id: parentId, mode: apiMode, name: file.name, size_bytes: String(file.size),
+        });
+        const res = await apiRequest<{ deduped?: boolean }>(`/api/v1/transfers/upload?${qs.toString()}`, {
+          method: 'POST',
+          body: form,
+        });
+        useTransferStore.getState().updateJobStatus(jobId, res.deduped ? 'deduped' : 'completed');
+      } catch (err) {
+        useTransferStore.getState().updateJobStatus(jobId, 'failed');
+        showToast(err instanceof Error ? err.message : `Upload failed: ${file.name}`);
+      }
+    }
+    await Promise.all([fetchNodes(), fetchStats()]);
   };
+
+  if (authState === 'checking') {
+    return (
+      <div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">
+        Connecting to AeroDrive...
+      </div>
+    );
+  }
+
+  if (authState === 'unauthenticated') {
+    return (
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">
+            Loading login...
+          </div>
+        }
+      >
+        <LoginScreen
+          onAuthenticated={() => {
+            setAuthState('authenticated');
+            void hydrateSession();
+          }}
+        />
+      </Suspense>
+    );
+  }
 
   const showVaultGate = activeView === 'vault' && !vaultUnlocked;
 
@@ -133,7 +233,7 @@ export default function App() {
         <UploadDecisionModal
           files={pendingFiles}
           onCancel={closeUploadModal}
-          onConfirm={handleConfirmUpload}
+          onConfirm={(m) => void handleConfirmUpload(m)}
         />
       )}
 

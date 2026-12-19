@@ -1,0 +1,168 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
+)
+
+const vaultHeaderFileName = "vault_header.json"
+
+func (s *Server) vaultHeaderPath() string {
+	return filepath.Join(s.paths.DataDir, vaultHeaderFileName)
+}
+
+func (s *Server) handleVaultStatus(w http.ResponseWriter, _ *http.Request) {
+	_, err := os.Stat(s.vaultHeaderPath())
+	initialized := err == nil
+	unlocked := s.vaultDB.IsUnlocked()
+	if s.vaultHolder != nil {
+		unlocked = unlocked && s.vaultHolder.IsUnlocked()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"initialized": initialized,
+		"unlocked":    unlocked,
+	})
+}
+
+func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
+	if s.vaultHolder == nil {
+		writeError(w, http.StatusServiceUnavailable, "VAULT_NOT_CONFIGURED", "Vault key holder is not configured.")
+		return
+	}
+	if _, err := os.Stat(s.vaultHeaderPath()); err == nil {
+		writeError(w, http.StatusConflict, "VAULT_ALREADY_INITIALIZED", "Vault is already initialized.")
+		return
+	}
+
+	var body struct {
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid vault setup payload.")
+		return
+	}
+
+	hdr, mnemonic, mk, err := crypto.CreateVaultHeader(body.Password)
+	if err != nil {
+		if errors.Is(err, crypto.ErrWeakPassword) {
+			writeError(w, http.StatusBadRequest, "ERR_VAULT_WEAK_PASSWORD", err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "VAULT_SETUP_FAILED", err.Error())
+		return
+	}
+	defer clear(mk)
+
+	if err := writeVaultHeaderAtomic(s.vaultHeaderPath(), hdr); err != nil {
+		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_WRITE_FAILED", err.Error())
+		return
+	}
+	if err := s.vaultHolder.Unlock(mk); err != nil {
+		writeError(w, http.StatusInternalServerError, "VAULT_UNLOCK_FAILED", err.Error())
+		return
+	}
+	if err := s.vaultDB.Unlock(r.Context(), mk); err != nil {
+		s.vaultHolder.Lock("setup_error")
+		writeError(w, http.StatusInternalServerError, "VAULT_DB_UNLOCK_FAILED", err.Error())
+		return
+	}
+	if err := s.vaultDB.Persist(r.Context(), mk); err != nil {
+		_ = s.vaultDB.Lock()
+		s.vaultHolder.Lock("setup_error")
+		writeError(w, http.StatusInternalServerError, "VAULT_DB_PERSIST_FAILED", err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, map[string]any{"mnemonic_24": mnemonic})
+}
+
+func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
+	if s.vaultHolder == nil {
+		writeError(w, http.StatusServiceUnavailable, "VAULT_NOT_CONFIGURED", "Vault key holder is not configured.")
+		return
+	}
+	raw, err := os.ReadFile(s.vaultHeaderPath())
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			writeError(w, http.StatusNotFound, "VAULT_NOT_INITIALIZED", "Vault has not been initialized yet.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_READ_FAILED", err.Error())
+		return
+	}
+
+	var hdr crypto.VaultHeader
+	if err := json.Unmarshal(raw, &hdr); err != nil {
+		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_CORRUPT", "Vault header is corrupted.")
+		return
+	}
+
+	var body struct {
+		Password   string `json:"password"`
+		Mnemonic24 string `json:"mnemonic_24"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid unlock payload.")
+		return
+	}
+
+	var mk []byte
+	if body.Mnemonic24 != "" {
+		mk, err = crypto.UnlockWithMnemonic(hdr, body.Mnemonic24)
+	} else {
+		mk, err = crypto.UnlockWithPassword(hdr, body.Password)
+	}
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "ERR_VAULT_INVALID_PASSWORD", "Invalid password or recovery phrase.")
+		return
+	}
+	defer clear(mk)
+
+	if err := s.vaultDB.Unlock(r.Context(), mk); err != nil {
+		writeError(w, http.StatusUnauthorized, "ERR_VAULT_CORRUPTED", err.Error())
+		return
+	}
+	if err := s.vaultHolder.Unlock(mk); err != nil {
+		_ = s.vaultDB.Lock()
+		writeError(w, http.StatusInternalServerError, "VAULT_UNLOCK_FAILED", err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"unlocked": true})
+}
+
+func (s *Server) handleVaultLock(w http.ResponseWriter, _ *http.Request) {
+	if s.vaultHolder != nil {
+		s.vaultHolder.Lock("manual")
+	}
+	_ = s.vaultDB.Lock()
+	if s.thumbCache != nil {
+		s.thumbCache.WipeVaultCache()
+	}
+	s.hub.Broadcast("vault.locked", map[string]any{"reason": "manual"})
+	writeJSON(w, http.StatusOK, map[string]any{"locked": true})
+}
+
+func writeVaultHeaderAtomic(target string, hdr crypto.VaultHeader) error {
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+		return err
+	}
+	encoded, err := json.MarshalIndent(hdr, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := target + ".tmp"
+	if err := os.WriteFile(tmp, encoded, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, target); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return os.Chmod(target, 0o600)
+}

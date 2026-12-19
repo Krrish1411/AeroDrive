@@ -1,1 +1,0 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/hooks/useSlidingPill.ts","./src/lib/api.ts","./src/lib/types.ts","./src/lib/ws.ts","./src/stores/useDriveStore.ts","./src/stores/useTransferStore.ts","./src/stores/useUiStore.ts","./src/stores/useVaultStore.ts"],"version":"5.9.3"}

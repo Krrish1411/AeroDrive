@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+32. **2026-12-19 | `P5-FIX`** — Wired `initApiFromRuntime` + `LoginScreen` gate, `/api/v1/vault/*`, `/api/v1/config/{export,import}`, streaming `r.MultipartReader()` `/transfers/upload`, `POST /repack/{blobId}`, local Vite `pdf.worker.min.mjs` (zero CDN), `FileCard` `onError`, untracked `tsbuildinfo`, `0.5.0-alpha`; backend 10/10 (`-race`) & frontend lint/build green.
 31. **2026-12-19 | `P4-FIX`** — Fixed Phase 4 audit findings: wired `GET /api/v1/thumbs/{drive}/{nodeId}` (fail-closed Vault + offline `404`), `ThumbCache` startup LRU hydration + hardened `safeFileName`, split `pcsync/{ignore,store}.go` + `LoadAndWatch` + idempotent `Close()`, offline-guard `/repack/*` & `/pcsync/scan`, and graceful `cloudSync`/`pcSync` shutdown (`0.4.1-alpha`).
 30. **2026-12-19 | `T5.7`** — Completed Phase 5: `HoldToConfirmButton`, `BotPoolSection`, lazy `SettingsView`/`TrashAndRepackView`, `ConflictDiffModal`, and full lazy-wired `App.tsx` (6 split chunks incl. `pdf.js`); `tsc` + `eslint --max-warnings 0` + `vite build` green.
 29. **2026-12-19 | `T5.6`** — Added lazy `MediaPlayerModal` (`VideoPlayer` w/ `.srt`->VTT, Resume, VLC fallback, speed pill; lazy `pdfjs-dist` range `PdfViewer`; `ImageLightbox`); `tsc` + `eslint` + `vite build` green.
@@ -26,4 +27,3 @@
 10. **2026-12-19 | `T2.3`** — Added per-worker atomic `WorkerLimiter` (`FLOOD_WAIT_X` / `FLOOD_PREMIUM_WAIT_X`, `X+1s` sleep, WS `flood.wait`) and `3.2s` `CommitQueue` (`backend/internal/tg/ratelimit{,_test}.go`); tests pass (`-race`).
 9. **2026-12-19 | `T2.2`** — Added idempotent Forum Supergroup & 4-Topic bootstrap (`backend/internal/tg/bootstrap{,_test}.go`): persists only permanent IDs in `normal_vfs.db` `meta`, handles `CHANNELS_TOO_MUCH`; 6/6 `tg` tests pass (`-race`).
 8. **2026-12-19 | `T2.1`** — Added `gotd/td` (`v0.180.0`) encrypted `session.Storage` adapter, Phone/OTP/2FA `AuthManager`, cancellable `QRLoginManager` (25s refresh + `auth.qr_token` WS), and `/api/v1/auth/*` routes (`internal/tg/*`, `internal/api/routes_auth.go`); all tests pass (`-race`).
-7. **2026-12-19 | `T1.5`** — Completed Phase 1: loopback HTTP/WS server (`backend/internal/api/{server,middleware,ws_hub,routes_system,routes_nodes,server_test}.go`) + graceful `main.go`, ephemeral 32-byte Bearer token, strict loopback CORS, 4 Hz WS throttle; full `go test -v -race ./...` green + binary smoke test (`401`/`200`/`EXIT_CODE=0`).

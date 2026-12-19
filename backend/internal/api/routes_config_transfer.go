@@ -1,0 +1,101 @@
+package api
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/krrish1411/aerodrive/backend/internal/secrets"
+)
+
+func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
+	if s.secrets == nil {
+		writeError(w, http.StatusServiceUnavailable, "SECRETS_NOT_CONFIGURED", "Secrets store is not configured.")
+		return
+	}
+	var body struct {
+		Passphrase string `json:"passphrase"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid export payload.")
+		return
+	}
+	if len(body.Passphrase) < 8 {
+		writeError(w, http.StatusBadRequest, "WEAK_PASSPHRASE", "Passphrase must be at least 8 characters.")
+		return
+	}
+
+	payload, err := s.secrets.Unseal()
+	if err != nil && !errors.Is(err, secrets.ErrNotFound) {
+		writeError(w, http.StatusInternalServerError, "SECRETS_READ_FAILED", err.Error())
+		return
+	}
+
+	s.cfgMu.RLock()
+	settings := map[string]any{
+		"theme":      s.cfg.Theme,
+		"ram_cap_mb": s.cfg.RAMCapMB,
+	}
+	s.cfgMu.RUnlock()
+
+	blob, err := secrets.ExportAeroConfig(payload, settings, body.Passphrase)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "CONFIG_EXPORT_FAILED", err.Error())
+		return
+	}
+	b64 := base64.StdEncoding.EncodeToString(blob)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"envelope_b64": b64,
+		"qr_chunks":    []string{b64},
+	})
+}
+
+func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
+	if s.secrets == nil {
+		writeError(w, http.StatusServiceUnavailable, "SECRETS_NOT_CONFIGURED", "Secrets store is not configured.")
+		return
+	}
+	var body struct {
+		Passphrase  string `json:"passphrase"`
+		EnvelopeB64 string `json:"envelope_b64"`
+		PayloadB64  string `json:"payload_b64"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid import payload.")
+		return
+	}
+	encoded := body.EnvelopeB64
+	if encoded == "" {
+		encoded = body.PayloadB64
+	}
+	raw, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "ERR_INVALID_AEROCONFIG", "Invalid base64 envelope.")
+		return
+	}
+
+	imported, err := secrets.ImportAeroConfig(raw, body.Passphrase)
+	if err != nil {
+		if errors.Is(err, secrets.ErrInvalidPassphrase) {
+			writeError(w, http.StatusUnauthorized, "ERR_INVALID_PASSPHRASE", "Invalid passphrase.")
+			return
+		}
+		writeError(w, http.StatusBadRequest, "ERR_INVALID_AEROCONFIG", err.Error())
+		return
+	}
+
+	current, err := s.secrets.Unseal()
+	if err != nil && !errors.Is(err, secrets.ErrNotFound) {
+		writeError(w, http.StatusInternalServerError, "SECRETS_READ_FAILED", err.Error())
+		return
+	}
+	current.APIID = imported.APIID
+	current.APIHash = imported.APIHash
+	current.BotTokens = imported.BotTokens
+	if err := s.secrets.Seal(current); err != nil {
+		writeError(w, http.StatusInternalServerError, "SECRETS_SAVE_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"imported": true})
+}
