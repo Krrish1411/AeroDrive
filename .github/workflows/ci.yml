@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-hygiene:
+    name: Repo Hygiene & Line Caps
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reject forbidden lockfiles, keystores & prompt dirs
+        run: |
+          set -euo pipefail
+          BAD=$(git ls-files | grep -E '(^|/)(bun\.lock|bun\.lockb|yarn\.lock|keystore\.properties|\.local-prompts|\.local prompts)|\.(jks|keystore)$' || true)
+          if [ -n "$BAD" ]; then
+            echo "::error::Forbidden files tracked in Git:"
+            echo "$BAD"
+            exit 1
+          fi
+
+      - name: Enforce 300-line cap on source files
+        run: |
+          set -euo pipefail
+          OVER=0
+          while IFS= read -r file; do
+            LINES=$(wc -l < "$file")
+            if [ "$LINES" -gt 300 ]; then
+              echo "::error file=$file::$file has $LINES lines (limit: 300)"
+              OVER=1
+            fi
+          done < <(git ls-files '*.go' '*.ts' '*.tsx' '*.kt')
+          exit "$OVER"
+
+      - name: Static security & invariant grep checks
+        run: |
+          set -euo pipefail
+          if grep -rnE 'dangerouslySetInnerHTML|allowMixedContent:\s*true|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_' frontend/src frontend/capacitor.config.ts android/app/src 2>/dev/null; then
+            echo "::error::Forbidden security or permission pattern detected"
+            exit 1
+          fi
+          if grep -rnE 'os\.CreateTemp|ioutil\.TempFile' backend/internal/engine backend/internal/crypto backend/internal/thumbs 2>/dev/null; then
+            echo "::error::Temp file creation forbidden in zero-SSD transfer paths"
+            exit 1
+          fi
+
+  backend-test:
+    name: Backend Vet, Race Test & Pure-Go Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Pure-Go vet
+        run: CGO_ENABLED=0 go vet ./...
+
+      - name: Race-detector test suite
+        run: go test -race -count=1 ./...
+
+      - name: Pure-Go binary build (Linux amd64)
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o /tmp/aerodrive ./cmd/aerodrive
+
+      - name: Cross-vet Windows (no CGO)
+        run: CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./...
+
+  frontend-test:
+    name: Frontend Types, Lint, Build & Asset Audit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies (strict lockfile)
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npx tsc -b --noEmit
+
+      - name: ESLint (zero warnings)
+        run: npx eslint src --max-warnings 0
+
+      - name: Production Vite build
+        run: npm run build
+
+      - name: Audit dist/assets (lazy chunks, Latin woff2 only)
+        run: |
+          set -euo pipefail
+          test -d dist/assets
+          if find dist -type f \( -name '*.woff' -o -iname '*cyrillic*' -o -iname '*greek*' -o -iname '*vietnamese*' \) | grep -q .; then
+            echo "::error::Unexpected legacy .woff or non-Latin font files in dist/"
+            find dist -type f \( -name '*.woff' -o -iname '*cyrillic*' -o -iname '*greek*' -o -iname '*vietnamese*' \)
+            exit 1
+          fi
+          CHUNKS=$(find dist/assets -maxdepth 1 -name '*.js' | wc -l)
+          echo "Found $CHUNKS JS bundle chunks in dist/assets"
+          test "$CHUNKS" -ge 4
