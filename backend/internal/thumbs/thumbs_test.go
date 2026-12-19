@@ -116,3 +116,20 @@ func TestThumbCacheNormalDiskAndVaultRAMWipe(t *testing.T) {
 		t.Fatalf("expected vault RAM cache empty after WipeVaultCache")
 	}
 }
+
+func TestThumbCacheHydratesDiskLRUOnRestartAndHardensFilename(t *testing.T) {
+	dir := t.TempDir()
+	// Pre-populate two files totaling 120 bytes > 100-byte cap.
+	_ = os.WriteFile(filepath.Join(dir, "old.thumb"), bytes.Repeat([]byte{0x1}, 60), 0o600)
+	_ = os.WriteFile(filepath.Join(dir, "new.thumb"), bytes.Repeat([]byte{0x2}, 60), 0o600)
+
+	// Ensure hydration immediately evicts down to <= 100 bytes.
+	c := NewThumbCache(dir, 100, 100)
+	if c.diskUsed > 100 {
+		t.Fatalf("expected hydrated diskUsed <= 100, got %d", c.diskUsed)
+	}
+
+	if got := safeFileName("../../etc/passwd"); got != "______etc_passwd.thumb" {
+		t.Fatalf("expected sanitized filename, got %q", got)
+	}
+}

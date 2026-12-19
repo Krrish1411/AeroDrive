@@ -94,3 +94,40 @@ func TestFFmpegProbeNeverPanics(t *testing.T) {
 	_ = probe.Available()
 	_, _ = probe.ExtractVideoThumbWebP(context.Background(), "/nonexistent/video.mp4")
 }
+
+func TestFolderWatcherLoadAndWatchAndIdempotentClose(t *testing.T) {
+	ctx := context.Background()
+	ndb, err := vfs.OpenNormalDB(ctx, filepath.Join(t.TempDir(), "hydrate.db"))
+	if err != nil {
+		t.Fatalf("OpenNormalDB failed: %v", err)
+	}
+	defer func() { _ = ndb.Close() }()
+
+	watchDir := t.TempDir()
+	fw1, err := NewFolderWatcher(ndb.DB(), 40*time.Millisecond, nil)
+	if err != nil {
+		t.Fatalf("NewFolderWatcher 1 failed: %v", err)
+	}
+	if _, err := fw1.AddFolder(ctx, watchDir, vfs.NormalRootID, "normal"); err != nil {
+		t.Fatalf("AddFolder failed: %v", err)
+	}
+	if err := fw1.Close(); err != nil {
+		t.Fatalf("first Close failed: %v", err)
+	}
+	if err := fw1.Close(); err != nil {
+		t.Fatalf("second Close must be idempotent, got: %v", err)
+	}
+
+	// Simulate process restart: new FolderWatcher must hydrate persisted sync_folders.
+	fw2, err := NewFolderWatcher(ndb.DB(), 40*time.Millisecond, nil)
+	if err != nil {
+		t.Fatalf("NewFolderWatcher 2 failed: %v", err)
+	}
+	defer func() { _ = fw2.Close() }()
+	if err := fw2.LoadAndWatch(ctx); err != nil {
+		t.Fatalf("LoadAndWatch failed: %v", err)
+	}
+	if _, ok := fw2.matchFolder(filepath.Join(watchDir, "new.txt")); !ok {
+		t.Fatalf("expected hydrated watcher to match %s", watchDir)
+	}
+}

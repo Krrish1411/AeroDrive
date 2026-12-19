@@ -14,6 +14,7 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/pcsync"
 	"github.com/krrish1411/aerodrive/backend/internal/syncer"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
+	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -32,6 +33,7 @@ type Deps struct {
 	VaultKeyFn  func() ([]byte, error)
 	CloudSync   *syncer.CloudSync
 	PCSync      *pcsync.FolderWatcher
+	ThumbCache  *thumbs.ThumbCache
 }
 
 // Server serves the AeroDrive REST API and WebSocket telemetry strictly on 127.0.0.1.
@@ -50,6 +52,7 @@ type Server struct {
 	vaultKeyFn  func() ([]byte, error)
 	cloudSync   *syncer.CloudSync
 	pcSync      *pcsync.FolderWatcher
+	thumbCache  *thumbs.ThumbCache
 	hub         *WSHub
 	httpSrv     *http.Server
 	baseCtx     context.Context
@@ -81,6 +84,7 @@ func NewServer(deps Deps) (*Server, error) {
 		vaultKeyFn:  deps.VaultKeyFn,
 		cloudSync:   deps.CloudSync,
 		pcSync:      deps.PCSync,
+		thumbCache:  deps.ThumbCache,
 		hub:         NewWSHub(),
 		baseCtx:     baseCtx,
 		baseCancel:  baseCancel,
@@ -106,6 +110,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/bots/{id}/test", s.handleTestBot)
 
 	mux.HandleFunc("GET /api/v1/stream/{drive}/{nodeId}", s.handleStreamNode)
+	mux.HandleFunc("GET /api/v1/thumbs/{drive}/{nodeId}", s.handleGetThumb)
 	mux.HandleFunc("PATCH /api/v1/nodes/{id}/playback", s.handleUpdatePlayback)
 	mux.HandleFunc("GET /api/v1/repack/candidates", s.handleRepackCandidates)
 	mux.HandleFunc("GET /api/v1/sync/conflicts", s.handleListConflicts)
@@ -174,6 +179,12 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	if s.qrMgr != nil {
 		s.qrMgr.Cancel()
+	}
+	if s.cloudSync != nil {
+		s.cloudSync.Stop()
+	}
+	if s.pcSync != nil {
+		_ = s.pcSync.Close()
 	}
 	s.hub.Close()
 	if err := s.httpSrv.Shutdown(ctx); err != nil {

@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
 **Current Phase:** Phase 5 Complete ✅ — Ready for Phase 6 (Native Mount & Android Capacitor Bridge)
-**Active Branch:** `main` (`T1.1`–`T5.7`, `P2-FIX`, `P3-FIX` complete & verified green)
+**Active Branch:** `main` (`T1.1`–`T5.7`, `P2-FIX`, `P3-FIX`, `P4-FIX` complete & verified green)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.

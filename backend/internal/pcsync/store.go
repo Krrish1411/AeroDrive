@@ -1,0 +1,100 @@
+package pcsync
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+
+	"github.com/google/uuid"
+)
+
+// SyncFolder represents a persisted row in normal_vfs.db sync_folders.
+type SyncFolder struct {
+	ID             string `json:"id"`
+	LocalPath      string `json:"local_path"`
+	RemoteFolderID string `json:"remote_folder_id"`
+	Drive          string `json:"drive"`
+	Enabled        bool   `json:"enabled"`
+	LastScanAt     int64  `json:"last_scan_at"`
+}
+
+// ListFolders returns all configured sync_folders rows.
+func (fw *FolderWatcher) ListFolders(ctx context.Context) ([]SyncFolder, error) {
+	rows, err := fw.db.QueryContext(ctx, `
+SELECT id, local_path, remote_folder_id, drive, enabled, last_scan_at
+FROM sync_folders ORDER BY local_path ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("pcsync.listFolders: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make([]SyncFolder, 0)
+	for rows.Next() {
+		var f SyncFolder
+		var en int64
+		if err := rows.Scan(&f.ID, &f.LocalPath, &f.RemoteFolderID, &f.Drive, &en, &f.LastScanAt); err != nil {
+			return nil, fmt.Errorf("pcsync.listFolders: scan: %w", err)
+		}
+		f.Enabled = en != 0
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// AddFolder persists a watched folder and adds its directory tree to fsnotify.
+func (fw *FolderWatcher) AddFolder(ctx context.Context, localPath, remoteFolderID, drive string) (SyncFolder, error) {
+	absPath, err := filepath.Abs(localPath)
+	if err != nil {
+		return SyncFolder{}, fmt.Errorf("pcsync.addFolder: abs: %w", err)
+	}
+	if drive != "vault" {
+		drive = "normal"
+	}
+	if remoteFolderID == "" {
+		if drive == "vault" {
+			remoteFolderID = "vault_root"
+		} else {
+			remoteFolderID = "root"
+		}
+	}
+
+	f := SyncFolder{
+		ID:             uuid.NewString(),
+		LocalPath:      absPath,
+		RemoteFolderID: remoteFolderID,
+		Drive:          drive,
+		Enabled:        true,
+	}
+	if _, err := fw.db.ExecContext(ctx, `
+INSERT INTO sync_folders (id, local_path, remote_folder_id, drive, enabled, last_scan_at)
+VALUES (?, ?, ?, ?, 1, 0)`, f.ID, f.LocalPath, f.RemoteFolderID, f.Drive); err != nil {
+		return SyncFolder{}, fmt.Errorf("pcsync.addFolder: insert: %w", err)
+	}
+
+	fw.mu.Lock()
+	fw.folders = append(fw.folders, f)
+	fw.mu.Unlock()
+	_ = fw.watchTree(absPath)
+	return f, nil
+}
+
+// RemoveFolder deletes a sync_folders row by ID.
+func (fw *FolderWatcher) RemoveFolder(ctx context.Context, id string) error {
+	res, err := fw.db.ExecContext(ctx, `DELETE FROM sync_folders WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("pcsync.removeFolder: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrFolderNotFound
+	}
+	fw.mu.Lock()
+	next := make([]SyncFolder, 0, len(fw.folders))
+	for _, f := range fw.folders {
+		if f.ID != id {
+			next = append(next, f)
+		}
+	}
+	fw.folders = next
+	fw.mu.Unlock()
+	return nil
+}

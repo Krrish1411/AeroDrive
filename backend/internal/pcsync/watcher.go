@@ -13,43 +13,11 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
-	"github.com/google/uuid"
 )
 
 const DefaultSettleDuration = 2 * time.Second
 
 var ErrFolderNotFound = errors.New("ERR_SYNC_FOLDER_NOT_FOUND")
-
-// SyncFolder represents a persisted row in normal_vfs.db sync_folders.
-type SyncFolder struct {
-	ID             string `json:"id"`
-	LocalPath      string `json:"local_path"`
-	RemoteFolderID string `json:"remote_folder_id"`
-	Drive          string `json:"drive"`
-	Enabled        bool   `json:"enabled"`
-	LastScanAt     int64  `json:"last_scan_at"`
-}
-
-// ShouldIgnorePath returns true for hidden/temp/VCS/partial-download paths.
-func ShouldIgnorePath(path string) bool {
-	slashed := filepath.ToSlash(path)
-	for _, seg := range strings.Split(slashed, "/") {
-		if seg == ".git" || seg == "node_modules" {
-			return true
-		}
-	}
-	base := filepath.Base(path)
-	lower := strings.ToLower(base)
-	if base == ".DS_Store" || base == "Thumbs.db" || strings.HasPrefix(base, "~$") {
-		return true
-	}
-	for _, ext := range []string{".tmp", ".crdownload", ".part"} {
-		if strings.HasSuffix(lower, ext) {
-			return true
-		}
-	}
-	return false
-}
 
 // FolderWatcher watches local directories recursively via fsnotify with a 2s write-settle check.
 type FolderWatcher struct {
@@ -61,6 +29,7 @@ type FolderWatcher struct {
 	mu      sync.Mutex
 	timers  map[string]*time.Timer
 	folders []SyncFolder
+	closed  bool
 	stopCh  chan struct{}
 }
 
@@ -81,87 +50,6 @@ func NewFolderWatcher(db *sql.DB, settle time.Duration, onReady func(folder Sync
 		timers:  make(map[string]*time.Timer),
 		stopCh:  make(chan struct{}),
 	}, nil
-}
-
-// ListFolders returns all configured sync_folders rows.
-func (fw *FolderWatcher) ListFolders(ctx context.Context) ([]SyncFolder, error) {
-	rows, err := fw.db.QueryContext(ctx, `
-SELECT id, local_path, remote_folder_id, drive, enabled, last_scan_at
-FROM sync_folders ORDER BY local_path ASC`)
-	if err != nil {
-		return nil, fmt.Errorf("pcsync.listFolders: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	out := make([]SyncFolder, 0)
-	for rows.Next() {
-		var f SyncFolder
-		var en int64
-		if err := rows.Scan(&f.ID, &f.LocalPath, &f.RemoteFolderID, &f.Drive, &en, &f.LastScanAt); err != nil {
-			return nil, fmt.Errorf("pcsync.listFolders: scan: %w", err)
-		}
-		f.Enabled = en != 0
-		out = append(out, f)
-	}
-	return out, rows.Err()
-}
-
-// AddFolder persists a watched folder and adds its directory tree to fsnotify.
-func (fw *FolderWatcher) AddFolder(ctx context.Context, localPath, remoteFolderID, drive string) (SyncFolder, error) {
-	absPath, err := filepath.Abs(localPath)
-	if err != nil {
-		return SyncFolder{}, fmt.Errorf("pcsync.addFolder: abs: %w", err)
-	}
-	if drive != "vault" {
-		drive = "normal"
-	}
-	if remoteFolderID == "" {
-		if drive == "vault" {
-			remoteFolderID = "vault_root"
-		} else {
-			remoteFolderID = "root"
-		}
-	}
-
-	f := SyncFolder{
-		ID:             uuid.NewString(),
-		LocalPath:      absPath,
-		RemoteFolderID: remoteFolderID,
-		Drive:          drive,
-		Enabled:        true,
-	}
-	if _, err := fw.db.ExecContext(ctx, `
-INSERT INTO sync_folders (id, local_path, remote_folder_id, drive, enabled, last_scan_at)
-VALUES (?, ?, ?, ?, 1, 0)`, f.ID, f.LocalPath, f.RemoteFolderID, f.Drive); err != nil {
-		return SyncFolder{}, fmt.Errorf("pcsync.addFolder: insert: %w", err)
-	}
-
-	fw.mu.Lock()
-	fw.folders = append(fw.folders, f)
-	fw.mu.Unlock()
-	_ = fw.watchTree(absPath)
-	return f, nil
-}
-
-// RemoveFolder deletes a sync_folders row by ID.
-func (fw *FolderWatcher) RemoveFolder(ctx context.Context, id string) error {
-	res, err := fw.db.ExecContext(ctx, `DELETE FROM sync_folders WHERE id = ?`, id)
-	if err != nil {
-		return fmt.Errorf("pcsync.removeFolder: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrFolderNotFound
-	}
-	fw.mu.Lock()
-	next := make([]SyncFolder, 0, len(fw.folders))
-	for _, f := range fw.folders {
-		if f.ID != id {
-			next = append(next, f)
-		}
-	}
-	fw.folders = next
-	fw.mu.Unlock()
-	return nil
 }
 
 // ScanNow walks all configured folders and queues non-ignored files through the settle check.
@@ -194,6 +82,23 @@ func (fw *FolderWatcher) ScanNow(ctx context.Context) (int, error) {
 		_, _ = fw.db.ExecContext(ctx, `UPDATE sync_folders SET last_scan_at = ? WHERE id = ?`, time.Now().Unix(), f.ID)
 	}
 	return queued, nil
+}
+
+// LoadAndWatch hydrates persisted sync_folders rows into memory and watches each enabled tree.
+func (fw *FolderWatcher) LoadAndWatch(ctx context.Context) error {
+	folders, err := fw.ListFolders(ctx)
+	if err != nil {
+		return err
+	}
+	fw.mu.Lock()
+	fw.folders = folders
+	fw.mu.Unlock()
+	for _, f := range folders {
+		if f.Enabled {
+			_ = fw.watchTree(f.LocalPath)
+		}
+	}
+	return nil
 }
 
 // Start processes fsnotify events until Close is called.
@@ -229,9 +134,14 @@ func (fw *FolderWatcher) Start() {
 	}()
 }
 
-// Close stops all settle timers and closes the fsnotify watcher.
+// Close stops all settle timers and closes the fsnotify watcher idempotently.
 func (fw *FolderWatcher) Close() error {
 	fw.mu.Lock()
+	if fw.closed {
+		fw.mu.Unlock()
+		return nil
+	}
+	fw.closed = true
 	for k, t := range fw.timers {
 		t.Stop()
 		delete(fw.timers, k)
@@ -273,11 +183,19 @@ func (fw *FolderWatcher) scheduleSettle(folder SyncFolder, filePath string) {
 	prevMod := info.ModTime()
 
 	fw.mu.Lock()
+	if fw.closed {
+		fw.mu.Unlock()
+		return
+	}
 	if t := fw.timers[filePath]; t != nil {
 		t.Stop()
 	}
 	fw.timers[filePath] = time.AfterFunc(fw.settle, func() {
 		fw.mu.Lock()
+		if fw.closed {
+			fw.mu.Unlock()
+			return
+		}
 		delete(fw.timers, filePath)
 		fw.mu.Unlock()
 		cur, err := os.Stat(filePath)
