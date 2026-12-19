@@ -23,6 +23,7 @@ type Deps struct {
 	VaultDB  *vfs.VaultDB
 	AuthMgr  *tg.AuthManager
 	QRMgr    *tg.QRLoginManager
+	BotMgr   *tg.BotManager
 }
 
 // Server serves the AeroDrive REST API and WebSocket telemetry strictly on 127.0.0.1.
@@ -36,6 +37,7 @@ type Server struct {
 	vaultDB  *vfs.VaultDB
 	authMgr  *tg.AuthManager
 	qrMgr    *tg.QRLoginManager
+	botMgr   *tg.BotManager
 	hub      *WSHub
 	httpSrv  *http.Server
 }
@@ -58,6 +60,7 @@ func NewServer(deps Deps) (*Server, error) {
 		vaultDB:  deps.VaultDB,
 		authMgr:  deps.AuthMgr,
 		qrMgr:    deps.QRMgr,
+		botMgr:   deps.BotMgr,
 		hub:      NewWSHub(),
 	}
 
@@ -74,6 +77,11 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/auth/2fa", s.handleAuth2FA)
 	mux.HandleFunc("POST /api/v1/auth/qr/start", s.handleAuthQRStart)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleAuthLogout)
+
+	mux.HandleFunc("GET /api/v1/bots", s.handleListBots)
+	mux.HandleFunc("POST /api/v1/bots", s.handleAddBot)
+	mux.HandleFunc("DELETE /api/v1/bots/{id}", s.handleDeleteBot)
+	mux.HandleFunc("POST /api/v1/bots/{id}/test", s.handleTestBot)
 
 	mux.HandleFunc("GET /api/v1/nodes", s.handleListNodes)
 	mux.HandleFunc("POST /api/v1/nodes/folder", s.handleCreateFolder)

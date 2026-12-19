@@ -1,0 +1,195 @@
+package tg
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/krrish1411/aerodrive/backend/internal/config"
+)
+
+var (
+	ErrNoHealthyWorker = errors.New("ERR_NO_HEALTHY_WORKER")
+	ErrWorkerNotFound  = errors.New("ERR_WORKER_NOT_FOUND")
+)
+
+// Worker represents a single MTProto transfer session (User or Bot).
+type Worker struct {
+	ID        string
+	Label     string
+	IsBot     bool
+	Enabled   bool
+	Degraded  bool
+	Connected bool
+	inFlight  atomic.Int64
+	mu        sync.RWMutex
+}
+
+// InFlight returns the number of active chunk operations on this worker.
+func (w *Worker) InFlight() int64 {
+	return w.inFlight.Load()
+}
+
+// SetDegraded updates the worker's degraded flag (e.g. bot kicked from group).
+func (w *Worker) SetDegraded(degraded bool) {
+	w.mu.Lock()
+	w.Degraded = degraded
+	w.mu.Unlock()
+}
+
+func (w *Worker) isUsable() bool {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.Enabled && !w.Degraded && w.Connected
+}
+
+// WorkerPool routes chunks across the User Worker and up to 10 Bot Workers,
+// skipping any worker currently cooling down in WorkerLimiter.
+type WorkerPool struct {
+	mu      sync.RWMutex
+	mode    config.TransferMode
+	limiter *WorkerLimiter
+	workers map[string]*Worker
+	order   []string
+}
+
+// NewWorkerPool constructs a WorkerPool for the specified transfer mode.
+func NewWorkerPool(mode config.TransferMode, limiter *WorkerLimiter) *WorkerPool {
+	if mode == "" {
+		mode = config.ModeSingleUser
+	}
+	if limiter == nil {
+		limiter = NewWorkerLimiter(nil)
+	}
+	return &WorkerPool{
+		mode:    mode,
+		limiter: limiter,
+		workers: make(map[string]*Worker),
+	}
+}
+
+// SetMode updates the pool routing mode (single_user or hybrid_bot).
+func (p *WorkerPool) SetMode(mode config.TransferMode) {
+	p.mu.Lock()
+	p.mode = mode
+	p.mu.Unlock()
+}
+
+// Register adds or updates a worker in the pool.
+func (p *WorkerPool) Register(w *Worker) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, exists := p.workers[w.ID]; !exists {
+		p.order = append(p.order, w.ID)
+	}
+	p.workers[w.ID] = w
+}
+
+// MarkDegraded toggles the degraded state on the named worker.
+func (p *WorkerPool) MarkDegraded(id string, degraded bool) {
+	p.mu.RLock()
+	w := p.workers[id]
+	p.mu.RUnlock()
+	if w != nil {
+		w.SetDegraded(degraded)
+	}
+}
+
+// RemoveWorker disables the worker, drains in-flight chunks until ctx expires, then removes it.
+func (p *WorkerPool) RemoveWorker(ctx context.Context, id string) error {
+	p.mu.RLock()
+	w, ok := p.workers[id]
+	p.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("tg.pool.remove: %w", ErrWorkerNotFound)
+	}
+
+	w.mu.Lock()
+	w.Enabled = false
+	w.mu.Unlock()
+
+	for w.inFlight.Load() > 0 {
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("tg.pool.remove: drain timeout: %w", ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+
+	p.mu.Lock()
+	delete(p.workers, id)
+	nextOrder := make([]string, 0, len(p.order))
+	for _, wid := range p.order {
+		if wid != id {
+			nextOrder = append(nextOrder, wid)
+		}
+	}
+	p.order = nextOrder
+	p.mu.Unlock()
+	return nil
+}
+
+// PickUploadWorker selects the least-in-flight healthy worker for uploads.
+func (p *WorkerPool) PickUploadWorker() (*Worker, func(), error) {
+	return p.pick()
+}
+
+// PickDownloadWorker selects the least-in-flight healthy worker for downloads.
+func (p *WorkerPool) PickDownloadWorker() (*Worker, func(), error) {
+	return p.pick()
+}
+
+func (p *WorkerPool) pick() (*Worker, func(), error) {
+	p.mu.RLock()
+	mode := p.mode
+	snapshot := make([]*Worker, 0, len(p.order))
+	for _, id := range p.order {
+		snapshot = append(snapshot, p.workers[id])
+	}
+	p.mu.RUnlock()
+
+	var chosen *Worker
+	if mode == config.ModeHybridBot {
+		chosen = selectLeastInFlight(snapshot, true, p.limiter)
+	}
+	if chosen == nil {
+		chosen = selectLeastInFlight(snapshot, false, p.limiter)
+	}
+	if chosen == nil {
+		return nil, func() {}, ErrNoHealthyWorker
+	}
+
+	chosen.inFlight.Add(1)
+	var once sync.Once
+	release := func() {
+		once.Do(func() {
+			chosen.inFlight.Add(-1)
+		})
+	}
+	return chosen, release, nil
+}
+
+func selectLeastInFlight(workers []*Worker, botsOnly bool, limiter *WorkerLimiter) *Worker {
+	var best *Worker
+	var bestLoad int64
+	for _, w := range workers {
+		if botsOnly != w.IsBot {
+			continue
+		}
+		if !w.isUsable() {
+			continue
+		}
+		if limiter != nil && limiter.IsBlocked(w.ID) {
+			continue
+		}
+		load := w.inFlight.Load()
+		if best == nil || load < bestLoad {
+			best = w
+			bestLoad = load
+		}
+	}
+	return best
+}

@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T2.3` — Global adaptive `FLOOD_WAIT`/`FLOOD_PREMIUM_WAIT` limiter (`X+1s`, WS `flood.wait`) & `3.2s` `sendMedia` CommitQueue (verified green `-race`).
-2. `[ ] T2.4` — Hybrid Worker Pool & Bot Manager (`backend/internal/tg/{worker_pool,bot_manager}.go`, `backend/internal/api/routes_bots.go`).
-3. `[ ] T2.5` — Per-worker `WorkerRefCache` (`singleflight.Group`, 20m TTL) & `FILE_REFERENCE_EXPIRED` self-healing (`backend/internal/tg/ref_cache.go`).
+1. `[x] T2.4` — Hybrid Worker Pool (least-in-flight, `FLOOD_WAIT` skip, User fallback, graceful drain) & Bot Manager (`GET/POST/DELETE/test /api/v1/bots`, minimal admin rights, verified green `-race`).
+2. `[ ] T2.5` — Per-worker `WorkerRefCache` (`singleflight.Group`, 20m TTL) & `FILE_REFERENCE_EXPIRED` self-healing (`backend/internal/tg/ref_cache.go`).
+3. `[ ] T3.1` — RAM Ring Pipeline (`512 KB` `sync.Pool`, adaptive `n..n+32` / `n..n+12` window, 3 upload intakes).
