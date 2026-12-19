@@ -1,0 +1,97 @@
+import { create } from 'zustand';
+import type { TransferJobDTO } from '../lib/types';
+
+interface TransferState {
+  jobs: TransferJobDTO[];
+  ramUsedMB: number;
+  ramCapMB: number;
+  totalSpeedBps: number;
+  activeBotCount: number;
+  floodWaitSec: number;
+  setRamUsedMB: (mb: number) => void;
+  setRamCapMB: (mb: number) => void;
+  setActiveBotCount: (count: number) => void;
+  setFloodWaitSec: (sec: number) => void;
+  upsertProgress: (payload: Record<string, unknown>) => void;
+  addJob: (job: TransferJobDTO) => void;
+  updateJobStatus: (id: string, status: TransferJobDTO['status']) => void;
+  clearCompleted: () => void;
+}
+
+export const useTransferStore = create<TransferState>((set) => ({
+  jobs: [],
+  ramUsedMB: 0,
+  ramCapMB: 256,
+  totalSpeedBps: 0,
+  activeBotCount: 0,
+  floodWaitSec: 0,
+
+  setRamUsedMB: (ramUsedMB) => set({ ramUsedMB }),
+  setRamCapMB: (ramCapMB) => set({ ramCapMB }),
+  setActiveBotCount: (activeBotCount) => set({ activeBotCount }),
+  setFloodWaitSec: (floodWaitSec) => set({ floodWaitSec }),
+
+  upsertProgress: (payload) =>
+    set((state) => {
+      const id = String(payload.job_id ?? '');
+      if (!id) return state;
+      const bytesDone = Number(payload.bytes_done ?? 0);
+      const bytesTotal = Number(payload.bytes_total ?? 0);
+      const speedBps = Number(payload.speed_bps ?? 0);
+      const status = (payload.status as TransferJobDTO['status']) ?? 'running';
+
+      const existingIdx = state.jobs.findIndex((j) => j.id === id);
+      let nextJobs: TransferJobDTO[];
+      if (existingIdx >= 0) {
+        nextJobs = state.jobs.map((j, idx) =>
+          idx === existingIdx
+            ? { ...j, bytes_done: bytesDone, bytes_total: bytesTotal, speed_bps: speedBps, status }
+            : j
+        );
+      } else {
+        nextJobs = [
+          {
+            id,
+            name: String(payload.name ?? id),
+            drive: payload.drive === 'vault' ? 'vault' : 'normal',
+            direction:
+              payload.direction === 'download'
+                ? 'download'
+                : payload.direction === 'repack'
+                  ? 'repack'
+                  : 'upload',
+            bytes_done: bytesDone,
+            bytes_total: bytesTotal,
+            speed_bps: speedBps,
+            parts_done: Number(payload.parts_done ?? 0),
+            parts_total: Number(payload.parts_total ?? 0),
+            status,
+          },
+          ...state.jobs,
+        ];
+      }
+
+      const totalSpeedBps = nextJobs
+        .filter((j) => j.status === 'running')
+        .reduce((acc, j) => acc + j.speed_bps, 0);
+
+      const ramUsedMB =
+        typeof payload.ram_used_bytes === 'number'
+          ? Math.round(payload.ram_used_bytes / (1024 * 1024))
+          : state.ramUsedMB;
+
+      return { jobs: nextJobs, totalSpeedBps, ramUsedMB };
+    }),
+
+  addJob: (job) => set((state) => ({ jobs: [job, ...state.jobs] })),
+
+  updateJobStatus: (id, status) =>
+    set((state) => ({
+      jobs: state.jobs.map((j) => (j.id === id ? { ...j, status, speed_bps: status === 'running' ? j.speed_bps : 0 } : j)),
+    })),
+
+  clearCompleted: () =>
+    set((state) => ({
+      jobs: state.jobs.filter((j) => j.status !== 'completed' && j.status !== 'deduped' && j.status !== 'cancelled'),
+    })),
+}));

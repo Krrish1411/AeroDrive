@@ -1,0 +1,117 @@
+import { getApiBaseUrl, getLaunchToken } from './api';
+import { useTransferStore } from '../stores/useTransferStore';
+import { useVaultStore } from '../stores/useVaultStore';
+import { useUiStore } from '../stores/useUiStore';
+import type { ConflictDTO } from './types';
+
+interface WSFrame {
+  type: string;
+  ts: number;
+  payload: Record<string, unknown>;
+}
+
+let socket: WebSocket | null = null;
+let reconnectTimer: number | null = null;
+let closedManually = false;
+
+export function connectWebSocket(): void {
+  const token = getLaunchToken();
+  if (!token) return;
+
+  closedManually = false;
+  const wsBase = getApiBaseUrl().replace(/^http/i, 'ws');
+  const url = `${wsBase}/ws?token=${encodeURIComponent(token)}`;
+
+  try {
+    socket = new WebSocket(url);
+  } catch {
+    scheduleReconnect();
+    return;
+  }
+
+  socket.onopen = () => {
+    useUiStore.getState().setOffline(false);
+  };
+
+  socket.onmessage = (ev) => {
+    try {
+      const frame = JSON.parse(String(ev.data)) as WSFrame;
+      dispatchFrame(frame);
+    } catch {
+      // Ignore malformed telemetry frames.
+    }
+  };
+
+  socket.onclose = () => {
+    socket = null;
+    if (!closedManually) {
+      scheduleReconnect();
+    }
+  };
+}
+
+export function disconnectWebSocket(): void {
+  closedManually = true;
+  if (reconnectTimer !== null) {
+    window.clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  socket?.close();
+  socket = null;
+}
+
+function scheduleReconnect(): void {
+  if (reconnectTimer !== null) return;
+  reconnectTimer = window.setTimeout(() => {
+    reconnectTimer = null;
+    connectWebSocket();
+  }, 3000);
+}
+
+function dispatchFrame(frame: WSFrame): void {
+  const p = frame.payload ?? {};
+  switch (frame.type) {
+    case 'ram.stats': {
+      const t = useTransferStore.getState();
+      if (typeof p.ram_used_bytes === 'number') {
+        t.setRamUsedMB(Math.round(p.ram_used_bytes / (1024 * 1024)));
+      }
+      if (typeof p.ram_cap_mb === 'number') {
+        t.setRamCapMB(p.ram_cap_mb);
+      }
+      break;
+    }
+    case 'transfer.progress': {
+      useTransferStore.getState().upsertProgress(p);
+      break;
+    }
+    case 'flood.wait': {
+      if (typeof p.seconds === 'number') {
+        useTransferStore.getState().setFloodWaitSec(p.seconds);
+      }
+      break;
+    }
+    case 'vault.locked': {
+      useVaultStore.getState().markLocked();
+      break;
+    }
+    case 'sync.status': {
+      if (typeof p.state === 'string') {
+        useUiStore.getState().setSyncState(p.state);
+      }
+      break;
+    }
+    case 'sync.conflict': {
+      useUiStore.getState().addConflict(p as unknown as ConflictDTO);
+      break;
+    }
+    case 'auth.qr_token': {
+      if (typeof p.qr_uri === 'string') {
+        useUiStore.getState().setQrUri(p.qr_uri);
+      }
+      break;
+    }
+    default:
+      break;
+  }
+}

@@ -1,0 +1,81 @@
+:root {
+  --ease-out-quart: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-quick: cubic-bezier(0.4, 0, 1, 1);
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-exit: 130ms;
+}
+
+@keyframes aero-fade-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes aero-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-8px, 0, 0); }
+  40% { transform: translate3d(7px, 0, 0); }
+  60% { transform: translate3d(-5px, 0, 0); }
+  80% { transform: translate3d(4px, 0, 0); }
+}
+
+@keyframes aero-otp-pop {
+  0% { transform: scale(0.92); opacity: 0.6; }
+  60% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.aero-enter {
+  animation: aero-fade-in var(--dur-base) var(--ease-out-quart) both;
+}
+
+.aero-shake {
+  animation: aero-shake 280ms var(--ease-out-quart);
+}
+
+.aero-otp-pop {
+  animation: aero-otp-pop 180ms var(--ease-out-quart);
+}
+
+.aero-pill-indicator {
+  transition:
+    transform var(--dur-base) var(--ease-out-quart),
+    width var(--dur-base) var(--ease-out-quart),
+    height var(--dur-base) var(--ease-out-quart);
+  will-change: transform, width, height;
+}
+
+@media (hover: hover) {
+  .aero-hover-lift {
+    transition:
+      background-color var(--dur-fast) var(--ease-out-quart),
+      border-color var(--dur-fast) var(--ease-out-quart);
+  }
+  .aero-hover-lift:hover {
+    background-color: var(--bg-surface-hover);
+    border-color: var(--border-strong);
+  }
+}
+
+@media (max-height: 500px) {
+  .aero-modal-header {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

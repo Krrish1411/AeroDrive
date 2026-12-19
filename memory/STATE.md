@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** Phase 4 Complete ✅ — Ready for Phase 5 (React UI, Media Player & Vault UX)
-**Active Branch:** `main` (`T1.1`–`T4.4`, `P2-FIX`, `P3-FIX` complete & verified `-race`, `CGO_ENABLED=0`)
+**Current Phase:** Phase 5 — Obsidian-Glass React/TS/Tailwind UI, Virtualized 10k Grid, Vault UX & Media Player
+**Active Branch:** `main` (`T1.1`–`T4.4`, `P2-FIX`, `P3-FIX`, `T5.1` complete & verified)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T4.4` — PC Folder Auto-Sync (`fsnotify`, 2s write-settle, optional `ffmpeg` stdout WebP pipe, `/api/v1/pcsync/*`; all 10 packages green `-race`).
-2. `[ ] T5.1` — Bootstrap `frontend/` (React 19 + TypeScript + Tailwind + `@tanstack/react-virtual`).
-3. `[ ] T5.2` — Auth Wizard, 10k+ Virtualized File Explorer, Transfer Drawer & Media Player.
+1. `[x] T5.1` — Vite + React 19 + TS + Tailwind v4 scaffold, obsidian-glass tokens, Latin-only fonts, API/WS client, `useSlidingPill`, 4 Zustand stores (`tsc` + `eslint --max-warnings 0` + `vite build` green).
+2. `[ ] T5.2` — Guided `my.telegram.org` Onboarding & Dual Login (QR + Phone/OTP/2FA).
+3. `[ ] T5.3` — 3-Pane Obsidian Shell, 10k+ `@tanstack/react-virtual` Grid & Upload Decision modal.

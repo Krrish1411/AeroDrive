@@ -1,0 +1,72 @@
+import { create } from 'zustand';
+import type { ConflictDTO, NodeDTO, ThemeMode } from '../lib/types';
+
+export type ActiveView = 'drive' | 'vault' | 'transfers' | 'trash' | 'settings';
+
+interface UiState {
+  activeView: ActiveView;
+  theme: ThemeMode;
+  offline: boolean;
+  syncState: string;
+  qrUri: string | null;
+  playerNode: NodeDTO | null;
+  conflicts: ConflictDTO[];
+  uploadModalOpen: boolean;
+  pendingFiles: File[];
+  qrConfigOpen: boolean;
+  vaultWizardOpen: boolean;
+  toast: string | null;
+  setActiveView: (view: ActiveView) => void;
+  setTheme: (theme: ThemeMode) => void;
+  setOffline: (offline: boolean) => void;
+  setSyncState: (state: string) => void;
+  setQrUri: (uri: string | null) => void;
+  openPlayer: (node: NodeDTO) => void;
+  closePlayer: () => void;
+  addConflict: (conflict: ConflictDTO) => void;
+  removeConflict: (id: string) => void;
+  openUploadModal: (files: File[]) => void;
+  closeUploadModal: () => void;
+  setQrConfigOpen: (open: boolean) => void;
+  setVaultWizardOpen: (open: boolean) => void;
+  showToast: (msg: string) => void;
+}
+
+export const useUiStore = create<UiState>((set) => ({
+  activeView: 'drive',
+  theme: 'dark',
+  offline: false,
+  syncState: 'synced',
+  qrUri: null,
+  playerNode: null,
+  conflicts: [],
+  uploadModalOpen: false,
+  pendingFiles: [],
+  qrConfigOpen: false,
+  vaultWizardOpen: false,
+  toast: null,
+
+  setActiveView: (activeView) => set({ activeView }),
+  setTheme: (theme) => {
+    document.documentElement.setAttribute('data-theme', theme);
+    set({ theme });
+  },
+  setOffline: (offline) => set({ offline }),
+  setSyncState: (syncState) => set({ syncState }),
+  setQrUri: (qrUri) => set({ qrUri }),
+  openPlayer: (playerNode) => set({ playerNode }),
+  closePlayer: () => set({ playerNode: null }),
+  addConflict: (conflict) =>
+    set((s) => ({ conflicts: [...s.conflicts.filter((c) => c.id !== conflict.id), conflict] })),
+  removeConflict: (id) => set((s) => ({ conflicts: s.conflicts.filter((c) => c.id !== id) })),
+  openUploadModal: (pendingFiles) => set({ pendingFiles, uploadModalOpen: true }),
+  closeUploadModal: () => set({ pendingFiles: [], uploadModalOpen: false }),
+  setQrConfigOpen: (qrConfigOpen) => set({ qrConfigOpen }),
+  setVaultWizardOpen: (vaultWizardOpen) => set({ vaultWizardOpen }),
+  showToast: (toast) => {
+    set({ toast });
+    window.setTimeout(() => {
+      set((s) => (s.toast === toast ? { toast: null } : s));
+    }, 3200);
+  },
+}));
