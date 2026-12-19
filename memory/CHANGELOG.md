@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+12. **2026-12-19 | `T2.5`** — Completed Phase 2: per-worker `WorkerRefCache` (`singleflight.Group`, 20m TTL, session-isolated refs, `FILE_REFERENCE_EXPIRED` self-healing) in `internal/tg/ref_cache{,_test}.go`; full `go vet && go test -race ./... && CGO_ENABLED=0 go build` green.
 11. **2026-12-19 | `T2.4`** — Added Hybrid `WorkerPool` (weighted least-in-flight, flood-skip, user fallback, graceful drain), `BotManager` (minimal admin rights, secret-free DTO), and `/api/v1/bots` routes (`internal/tg/{worker_pool,bot_manager,worker_pool_test}.go`, `internal/api/routes_bots.go`); 14/14 tests pass (`-race`).
 10. **2026-12-19 | `T2.3`** — Added per-worker atomic `WorkerLimiter` (`FLOOD_WAIT_X` / `FLOOD_PREMIUM_WAIT_X`, `X+1s` sleep, WS `flood.wait`) and `3.2s` `CommitQueue` (`backend/internal/tg/ratelimit{,_test}.go`); tests pass (`-race`).
 9. **2026-12-19 | `T2.2`** — Added idempotent Forum Supergroup & 4-Topic bootstrap (`backend/internal/tg/bootstrap{,_test}.go`): persists only permanent IDs in `normal_vfs.db` `meta`, handles `CHANNELS_TOO_MUCH`; 6/6 `tg` tests pass (`-race`).
