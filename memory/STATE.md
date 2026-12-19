@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
 **Current Phase:** Phase 6 — Hybrid Native Mount, Desktop Shell & Capacitor 8 Android App
-**Active Branch:** `main` (`T1.1`–`T6.2`, `P2-FIX`–`P5-FIX`, `PRE-P6` complete & verified green)
+**Active Branch:** `main` (`T1.1`–`T6.3`, `P2-FIX`–`P5-FIX`, `PRE-P6` complete & verified green)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -15,4 +15,5 @@
 ## Exact Next 3 Tasks
 1. `[x] T6.1` — Hybrid Native Mount (`IdleFreeingLRUCache` 0 MB idle, 25 MB edit cap/warning, Linux `go-fuse/v2`, WinFsp probe, Android stub, `GET /api/v1/mount/status`).
 2. `[x] T6.2` — Desktop shell scaffold (`desktop/wails.json`, `desktop/main.go`, `packaging/linux/AppRun` smart GPU guard, `aerodrive.desktop`).
-3. `[ ] T6.3`–`T6.4` — Capacitor 8 Android shell, `AeroDriveService`, `VaultBiometricPlugin` (`BIOMETRIC_STRONG`), `SafTransferPlugin`.
+3. `[x] T6.3` — Capacitor 8 Android shell, `AndroidManifest.xml` (zero storage perms), clean `MainActivity.java`, `AeroDriveService.kt`, `EngineBridgePlugin.kt`.
+4. `[ ] T6.4` — `VaultBiometricPlugin.kt` (`BIOMETRIC_STRONG`), `SafTransferPlugin.kt`, ProGuard & `keep.xml`.

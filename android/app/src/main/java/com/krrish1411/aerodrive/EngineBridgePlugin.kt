@@ -1,0 +1,74 @@
+package com.krrish1411.aerodrive
+
+import android.content.Intent
+import com.getcapacitor.JSObject
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.CapacitorPlugin
+
+@CapacitorPlugin(name = "EngineBridge")
+class EngineBridgePlugin : Plugin() {
+
+    @PluginMethod
+    fun startEngine(call: PluginCall) {
+        val intent = Intent(context, AeroDriveService::class.java).apply {
+            action = AeroDriveService.ACTION_START
+        }
+        context.startService(intent)
+        val ret = JSObject().apply {
+            put("started", true)
+        }
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun stopEngine(call: PluginCall) {
+        val intent = Intent(context, AeroDriveService::class.java).apply {
+            action = AeroDriveService.ACTION_STOP
+        }
+        context.startService(intent)
+        val ret = JSObject().apply {
+            put("stopped", true)
+        }
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun getEngineEndpoint(call: PluginCall) {
+        val endpoint = AeroDriveService.currentEndpoint()
+        if (endpoint == null) {
+            val err = AeroDriveService.lastError() ?: "engine_not_ready"
+            call.reject(err)
+            return
+        }
+        val ret = JSObject().apply {
+            put("url", endpoint.url)
+            put("port", endpoint.port)
+            put("token", endpoint.token)
+        }
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun setTransferActive(call: PluginCall) {
+        val active = call.getBoolean("active", false) ?: false
+        val intent = Intent(context, AeroDriveService::class.java).apply {
+            action = AeroDriveService.ACTION_SET_ACTIVE
+            putExtra(AeroDriveService.EXTRA_ACTIVE, active)
+        }
+        context.startService(intent)
+        call.resolve(JSObject().apply { put("active", active) })
+    }
+
+    @PluginMethod
+    fun openNotificationChannelSettings(call: PluginCall) {
+        val channelId = call.getString("channelId") ?: AeroDriveService.CHANNEL_TRANSFERS
+        try {
+            AeroDriveService.openNotificationChannelSettings(context, channelId)
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject("Unable to open notification settings: ${e.message}", e)
+        }
+    }
+}

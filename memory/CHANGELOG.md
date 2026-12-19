@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+35. **2026-12-19 | `T6.3`** — Added Capacitor 8 Android shell (`frontend/capacitor.config.ts`, `AndroidManifest.xml` zero storage perms, `network_security_config.xml`, clean `MainActivity.java`, `AeroDriveService.kt` w/ 15s idle demote & `dataSync`, `EngineBridgePlugin.kt`).
 34. **2026-12-19 | `T6.2`** — Added desktop launcher (`desktop/{wails.json,main.go}` w/ `--browser`/`--safe-gpu`/`--port` flags), `packaging/linux/AppRun` Smart GPU Guard, and `aerodrive.desktop`; `bash -n` + `go build` green.
 33. **2026-12-19 | `T6.1`** — Added pure-Go Native Mount (`internal/mount/{lru_cache,vfs_adapter,mount_{linux,windows,stub},mount_test}.go`, `internal/api/routes_mount.go`): 0 MB idle LRU cache, 25 MB edit cap + every-time warning, `go-fuse/v2`, dynamic WinFsp probe; Linux `-race` + Windows `go vet` green.
 32. **2026-12-19 | `P5-FIX`** — Wired `initApiFromRuntime` + `LoginScreen` gate, `/api/v1/vault/*`, `/api/v1/config/{export,import}`, streaming `r.MultipartReader()` `/transfers/upload`, `POST /repack/{blobId}`, local Vite `pdf.worker.min.mjs` (zero CDN), `FileCard` `onError`, untracked `tsbuildinfo`, `0.5.0-alpha`; backend 10/10 (`-race`) & frontend lint/build green.
@@ -26,4 +27,3 @@
 13. **2026-12-19 | `T3.1`** — Added bounded 512 KB `RAMBudgetPool` (`GOMEMLIMIT`, semaphore backpressure, sensitive buffer zeroing, `n..n+32`/`n..n+12` window) and `ReorderRing` (`backend/internal/engine/{ram_pool,ring_buffer,ram_pool_test}.go`); 3/3 tests pass (`-race`).
 12. **2026-12-19 | `T2.5`** — Completed Phase 2: per-worker `WorkerRefCache` (`singleflight.Group`, 20m TTL, session-isolated refs, `FILE_REFERENCE_EXPIRED` self-healing) in `internal/tg/ref_cache{,_test}.go`; full `go vet && go test -race ./... && CGO_ENABLED=0 go build` green.
 11. **2026-12-19 | `T2.4`** — Added Hybrid `WorkerPool` (weighted least-in-flight, flood-skip, user fallback, graceful drain), `BotManager` (minimal admin rights, secret-free DTO), and `/api/v1/bots` routes (`internal/tg/{worker_pool,bot_manager,worker_pool_test}.go`, `internal/api/routes_bots.go`); 14/14 tests pass (`-race`).
-10. **2026-12-19 | `T2.3`** — Added per-worker atomic `WorkerLimiter` (`FLOOD_WAIT_X` / `FLOOD_PREMIUM_WAIT_X`, `X+1s` sleep, WS `flood.wait`) and `3.2s` `CommitQueue` (`backend/internal/tg/ratelimit{,_test}.go`); tests pass (`-race`).
