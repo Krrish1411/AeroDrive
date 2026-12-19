@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	appVersion  = "0.3.0-alpha"
+	appVersion  = "0.4.0-alpha"
 	defaultPort = 18420
 )
 

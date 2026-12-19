@@ -1,0 +1,96 @@
+package pcsync
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+)
+
+func TestShouldIgnorePathPatterns(t *testing.T) {
+	ignored := []string{
+		"/repo/.git/config",
+		"/app/node_modules/pkg/index.js",
+		"/dl/movie.crdownload",
+		"/dl/file.part",
+		"/dl/swap.tmp",
+		"/docs/~$report.docx",
+		"/pics/.DS_Store",
+		"/pics/Thumbs.db",
+	}
+	for _, p := range ignored {
+		if !ShouldIgnorePath(p) {
+			t.Fatalf("expected path %q to be ignored", p)
+		}
+	}
+	if ShouldIgnorePath("/pics/vacation.jpg") {
+		t.Fatalf("valid photo path should not be ignored")
+	}
+}
+
+func TestFolderWatcherSettleAndCRUD(t *testing.T) {
+	ctx := context.Background()
+	ndb, err := vfs.OpenNormalDB(ctx, filepath.Join(t.TempDir(), "pcsync.db"))
+	if err != nil {
+		t.Fatalf("OpenNormalDB failed: %v", err)
+	}
+	defer func() { _ = ndb.Close() }()
+
+	var (
+		mu    sync.Mutex
+		ready []string
+	)
+	fw, err := NewFolderWatcher(ndb.DB(), 40*time.Millisecond, func(_ SyncFolder, p string) {
+		mu.Lock()
+		ready = append(ready, filepath.Base(p))
+		mu.Unlock()
+	})
+	if err != nil {
+		t.Fatalf("NewFolderWatcher failed: %v", err)
+	}
+	defer func() { _ = fw.Close() }()
+
+	watchDir := t.TempDir()
+	f, err := fw.AddFolder(ctx, watchDir, vfs.NormalRootID, "normal")
+	if err != nil {
+		t.Fatalf("AddFolder failed: %v", err)
+	}
+	folders, err := fw.ListFolders(ctx)
+	if err != nil || len(folders) != 1 || folders[0].ID != f.ID {
+		t.Fatalf("ListFolders mismatch: %+v err=%v", folders, err)
+	}
+
+	_ = os.WriteFile(filepath.Join(watchDir, "ignore.part"), []byte("partial"), 0o600)
+	_ = os.WriteFile(filepath.Join(watchDir, "photo.jpg"), []byte("settled-data"), 0o600)
+
+	queued, err := fw.ScanNow(ctx)
+	if err != nil || queued != 1 {
+		t.Fatalf("expected 1 queued file (ignoring .part), got queued=%d err=%v", queued, err)
+	}
+
+	time.Sleep(120 * time.Millisecond)
+	mu.Lock()
+	got := append([]string{}, ready...)
+	mu.Unlock()
+	if len(got) != 1 || got[0] != "photo.jpg" {
+		t.Fatalf("expected [photo.jpg] ready after settle, got %v", got)
+	}
+
+	if err := fw.RemoveFolder(ctx, f.ID); err != nil {
+		t.Fatalf("RemoveFolder failed: %v", err)
+	}
+	folders, _ = fw.ListFolders(ctx)
+	if len(folders) != 0 {
+		t.Fatalf("expected 0 folders after remove, got %+v", folders)
+	}
+}
+
+func TestFFmpegProbeNeverPanics(t *testing.T) {
+	probe := NewFFmpegThumbProbe()
+	_ = probe.Available()
+	_, _ = probe.ExtractVideoThumbWebP(context.Background(), "/nonexistent/video.mp4")
+}

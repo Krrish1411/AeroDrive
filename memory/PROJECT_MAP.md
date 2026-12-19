@@ -39,7 +39,7 @@ aerodrive/
 │       ├── syncer/             # VACUUM + Zstd 10s/30s Delta+Snapshot sync + Conflict Diff
 │       ├── pcsync/             # fsnotify desktop watcher + Android SAF intake bridge
 │       ├── mount/              # Desktop-only mount (Linux go-fuse Pure Go, Win cgofuse)
-│       └── api/                # Loopback HTTP REST, Stream Upload, WS, VLC Range server
+│       ├── api/                # Loopback HTTP REST, Stream Range, WS, Offline, PCSync, Sync
 ├── frontend/                   # React + TS + Tailwind SPA (10k+ virtualized)
 │   ├── src/api/                # Typed client strictly matching memory/CONTRACTS.md
 │   ├── src/components/         # Virtualized grid, Uploader (>20 auto-zip), Transfer drawer, Offline banner
