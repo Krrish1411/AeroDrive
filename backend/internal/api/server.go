@@ -9,37 +9,42 @@ import (
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/config"
+	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 // Deps supplies all runtime dependencies required by the local loopback HTTP/WS server.
 type Deps struct {
-	Version  string
-	Token    string
-	Paths    config.Paths
-	Config   config.AppConfig
-	NormalDB *vfs.NormalDB
-	VaultDB  *vfs.VaultDB
-	AuthMgr  *tg.AuthManager
-	QRMgr    *tg.QRLoginManager
-	BotMgr   *tg.BotManager
+	Version     string
+	Token       string
+	Paths       config.Paths
+	Config      config.AppConfig
+	NormalDB    *vfs.NormalDB
+	VaultDB     *vfs.VaultDB
+	AuthMgr     *tg.AuthManager
+	QRMgr       *tg.QRLoginManager
+	BotMgr      *tg.BotManager
+	BlobFetcher engine.BlobRangeFetcher
+	VaultKeyFn  func() ([]byte, error)
 }
 
 // Server serves the AeroDrive REST API and WebSocket telemetry strictly on 127.0.0.1.
 type Server struct {
-	version  string
-	token    string
-	paths    config.Paths
-	cfgMu    sync.RWMutex
-	cfg      config.AppConfig
-	normalDB *vfs.NormalDB
-	vaultDB  *vfs.VaultDB
-	authMgr  *tg.AuthManager
-	qrMgr    *tg.QRLoginManager
-	botMgr   *tg.BotManager
-	hub      *WSHub
-	httpSrv  *http.Server
+	version     string
+	token       string
+	paths       config.Paths
+	cfgMu       sync.RWMutex
+	cfg         config.AppConfig
+	normalDB    *vfs.NormalDB
+	vaultDB     *vfs.VaultDB
+	authMgr     *tg.AuthManager
+	qrMgr       *tg.QRLoginManager
+	botMgr      *tg.BotManager
+	blobFetcher engine.BlobRangeFetcher
+	vaultKeyFn  func() ([]byte, error)
+	hub         *WSHub
+	httpSrv     *http.Server
 }
 
 // NewServer constructs a configured loopback API server with auth and CORS middleware.
@@ -52,16 +57,18 @@ func NewServer(deps Deps) (*Server, error) {
 	}
 
 	s := &Server{
-		version:  deps.Version,
-		token:    deps.Token,
-		paths:    deps.Paths,
-		cfg:      deps.Config,
-		normalDB: deps.NormalDB,
-		vaultDB:  deps.VaultDB,
-		authMgr:  deps.AuthMgr,
-		qrMgr:    deps.QRMgr,
-		botMgr:   deps.BotMgr,
-		hub:      NewWSHub(),
+		version:     deps.Version,
+		token:       deps.Token,
+		paths:       deps.Paths,
+		cfg:         deps.Config,
+		normalDB:    deps.NormalDB,
+		vaultDB:     deps.VaultDB,
+		authMgr:     deps.AuthMgr,
+		qrMgr:       deps.QRMgr,
+		botMgr:      deps.BotMgr,
+		blobFetcher: deps.BlobFetcher,
+		vaultKeyFn:  deps.VaultKeyFn,
+		hub:         NewWSHub(),
 	}
 
 	mux := http.NewServeMux()
@@ -82,6 +89,9 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/bots", s.handleAddBot)
 	mux.HandleFunc("DELETE /api/v1/bots/{id}", s.handleDeleteBot)
 	mux.HandleFunc("POST /api/v1/bots/{id}/test", s.handleTestBot)
+
+	mux.HandleFunc("GET /api/v1/stream/{drive}/{nodeId}", s.handleStreamNode)
+	mux.HandleFunc("PATCH /api/v1/nodes/{id}/playback", s.handleUpdatePlayback)
 
 	mux.HandleFunc("GET /api/v1/nodes", s.handleListNodes)
 	mux.HandleFunc("POST /api/v1/nodes/folder", s.handleCreateFolder)

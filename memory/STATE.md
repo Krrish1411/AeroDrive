@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T3.3` — 3 zero-SSD upload intakes, individual BLAKE3 dedup, `> 20` auto-ZIP & live 1.9 GB ZIP splitter (50-file 4 MB split + exact byte-range extract verified `-race`).
-2. `[ ] T3.4` — Resumable download engine (`flushed_bytes`), `CloudRangeReader`, HTTP `206` Range media/VLC streamer & playback progress route.
-3. `[ ] T3.5` — Virtual `.zip`/`.vault` Repack dead-space reclaim worker & `/api/v1/repack/*` routes.
+1. `[x] T3.4` — Resumable download (`flushed_bytes`), `ReadNodeRange` (Normal + Vault `ADVC v2` `zip_entry` seek), HTTP `206` Range streamer & playback progress route (verified green `-race`).
+2. `[ ] T3.5` — Virtual `.zip`/`.vault` Repack dead-space reclaim worker & `/api/v1/repack/*` routes (`backend/internal/engine/repack.go`).
+3. `[ ] T4.1` — Thumbnail Packs (`.atp`/`.vatp`) & Pure-Go WebP/JPEG generator + local LRU cache.

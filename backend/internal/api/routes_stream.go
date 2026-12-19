@@ -1,0 +1,150 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/krrish1411/aerodrive/backend/internal/engine"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+)
+
+func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
+	if s.blobFetcher == nil {
+		writeError(w, http.StatusServiceUnavailable, "STREAM_NOT_CONFIGURED", "Blob range fetcher is not configured.")
+		return
+	}
+	drive := r.PathValue("drive")
+	nodeID := r.PathValue("nodeId")
+
+	db, ok := s.resolveDriveDB(w, drive)
+	if !ok {
+		return
+	}
+	node, err := vfs.GetNode(r.Context(), db, nodeID)
+	if err != nil {
+		if errors.Is(err, vfs.ErrNodeNotFound) {
+			writeError(w, http.StatusNotFound, "NODE_NOT_FOUND", "Node not found.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "STREAM_NODE_FAILED", err.Error())
+		return
+	}
+
+	var masterKey []byte
+	if drive == "vault" && s.vaultKeyFn != nil {
+		masterKey, err = s.vaultKeyFn()
+		if err != nil {
+			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
+			return
+		}
+		defer clear(masterKey)
+	}
+
+	start, end, isPartial, err := parseHTTPRange(r.Header.Get("Range"), node.SizeBytes)
+	if err != nil {
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", node.SizeBytes))
+		writeError(w, http.StatusRequestedRangeNotSatisfiable, "INVALID_RANGE", err.Error())
+		return
+	}
+	length := end - start + 1
+	if node.SizeBytes == 0 {
+		length = 0
+	}
+
+	data, err := engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, start, length)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "STREAM_READ_FAILED", err.Error())
+		return
+	}
+	defer clear(data)
+
+	mime := node.MimeType
+	if mime == "" {
+		mime = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("Accept-Ranges", "bytes")
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	if isPartial {
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, start+int64(len(data))-1, node.SizeBytes))
+		w.WriteHeader(http.StatusPartialContent)
+	} else {
+		w.WriteHeader(http.StatusOK)
+	}
+	_, _ = w.Write(data)
+}
+
+func (s *Server) handleUpdatePlayback(w http.ResponseWriter, r *http.Request) {
+	nodeID := r.PathValue("id")
+	var body struct {
+		Drive          string `json:"drive"`
+		PlaybackPosSec int64  `json:"playback_pos_sec"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid playback payload.")
+		return
+	}
+	if body.PlaybackPosSec < 0 {
+		body.PlaybackPosSec = 0
+	}
+	db, ok := s.resolveDriveDB(w, body.Drive)
+	if !ok {
+		return
+	}
+	res, err := db.ExecContext(r.Context(), `UPDATE nodes SET playback_pos_sec = ? WHERE id = ?`, body.PlaybackPosSec, nodeID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "PLAYBACK_UPDATE_FAILED", err.Error())
+		return
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		writeError(w, http.StatusNotFound, "NODE_NOT_FOUND", "Node not found.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"saved": true, "playback_pos_sec": body.PlaybackPosSec})
+}
+
+func parseHTTPRange(header string, size int64) (start, end int64, partial bool, err error) {
+	if header == "" || size == 0 {
+		return 0, max(0, size-1), false, nil
+	}
+	if !strings.HasPrefix(header, "bytes=") {
+		return 0, 0, false, errors.New("unsupported range unit")
+	}
+	spec := strings.TrimSpace(strings.TrimPrefix(header, "bytes="))
+	if strings.Contains(spec, ",") {
+		return 0, 0, false, errors.New("multi-range not supported")
+	}
+	parts := strings.SplitN(spec, "-", 2)
+	if len(parts) != 2 {
+		return 0, 0, false, errors.New("malformed range header")
+	}
+	if parts[0] == "" {
+		suffix, convErr := strconv.ParseInt(parts[1], 10, 64)
+		if convErr != nil || suffix <= 0 {
+			return 0, 0, false, errors.New("invalid suffix range")
+		}
+		if suffix > size {
+			suffix = size
+		}
+		return size - suffix, size - 1, true, nil
+	}
+	start, err = strconv.ParseInt(parts[0], 10, 64)
+	if err != nil || start < 0 || start >= size {
+		return 0, 0, false, errors.New("range start out of bounds")
+	}
+	if parts[1] == "" {
+		return start, size - 1, true, nil
+	}
+	end, err = strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || end < start {
+		return 0, 0, false, errors.New("invalid range end")
+	}
+	if end >= size {
+		end = size - 1
+	}
+	return start, end, true, nil
+}
