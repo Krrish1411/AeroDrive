@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** Phase 2 Complete ✅ — Ready for Phase 3 (RAM Ring Engine, Live-Stream ZIP & Encrypted Vault)
-**Active Branch:** `main` (`T1.1`–`T1.5` & `T2.1`–`T2.5` complete & verified with Go `1.27.5` `-race`, `CGO_ENABLED=0`)
+**Current Phase:** Phase 3 — Zero-SSD RAM Ring Engine, ADVC v2 Vault Crypto, Live `.zip` & Resumable Streaming
+**Active Branch:** `main` (`T1.1`–`T2.5` & `T3.1` complete & verified with Go `1.27.5` `-race`)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T2.5` — Per-worker `WorkerRefCache` (`singleflight.Group`, 20m TTL) & `FILE_REFERENCE_EXPIRED` self-healing (verified green `-race` across entire repo + `CGO_ENABLED=0` build).
-2. `[ ] T3.1` — RAM Ring Pipeline (`512 KB` `sync.Pool`, adaptive `n..n+32` / `n..n+12` window, 3 upload intakes).
-3. `[ ] T3.2` — Live-Stream `.zip` (`STORE`/`DEFLATE`, `> 20` auto-zip) & 1.9 GB Split/Join engine.
+1. `[x] T3.1` — Bounded `512 KB` `RAMBudgetPool` (`GOMEMLIMIT`, `sync.Pool`, sensitive zeroing, `n..n+32`/`n..n+12`) & `ReorderRing` (verified green `-race`).
+2. `[ ] T3.2` — ADVC v2 Vault Crypto (password rules, Argon2id, 24-word BIP-39, `VaultKeyHolder`, 64 KB seekable AES-256-GCM).
+3. `[ ] T3.3` — 3 Zero-SSD upload intakes, individual BLAKE3 dedup, and `> 20` auto-ZIP live 1.9 GB volume splitter.
