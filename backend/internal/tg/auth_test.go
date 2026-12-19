@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 type fakeAuthBackend struct {
 	need2FA bool
+	wrap2FA bool
 }
 
 func (f *fakeAuthBackend) SendCode(_ context.Context, _ int, _, _ string) (string, error) {
@@ -22,6 +24,9 @@ func (f *fakeAuthBackend) SendCode(_ context.Context, _ int, _, _ string) (strin
 }
 
 func (f *fakeAuthBackend) SignIn(_ context.Context, _, _, code string) (AuthUser, string, error) {
+	if f.wrap2FA {
+		return AuthUser{}, "my pet", fmt.Errorf("callback: %w", ErrPasswordNeeded)
+	}
 	if f.need2FA {
 		return AuthUser{}, "my pet", ErrPasswordNeeded
 	}
@@ -132,5 +137,22 @@ func TestQRLoginStartAndCancel(t *testing.T) {
 	qr.Cancel()
 	if cur := qr.Current(); cur.Status != AuthStateIdle {
 		t.Fatalf("expected idle after Cancel, got %+v", cur)
+	}
+}
+
+func TestAuthFlowWrapped2FAError(t *testing.T) {
+	ctx := context.Background()
+	store := secrets.NewStore(t.TempDir())
+	var mu sync.Mutex
+	mgr := NewAuthManager(store, &mu, &fakeAuthBackend{wrap2FA: true})
+	if err := mgr.SaveCredentials(123456, "0123456789abcdef0123456789abcdef"); err != nil {
+		t.Fatalf("SaveCredentials failed: %v", err)
+	}
+	if _, err := mgr.StartPhoneAuth(ctx, "+919876543210"); err != nil {
+		t.Fatalf("StartPhoneAuth failed: %v", err)
+	}
+	snap, err := mgr.SubmitOTP(ctx, "12345")
+	if err != nil || snap.Status != AuthStateAwaiting2FA || snap.Hint != "my pet" {
+		t.Fatalf("expected awaiting_2fa on wrapped ErrPasswordNeeded, got %+v err=%v", snap, err)
 	}
 }

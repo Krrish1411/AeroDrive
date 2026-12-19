@@ -2,6 +2,7 @@ package tg
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -81,7 +82,7 @@ func (b *GotdAuthBackend) SendCode(ctx context.Context, apiID int, apiHash, phon
 		return fmt.Errorf("tg.gotd.sendCode: unexpected response type %T", sent)
 	})
 	if err != nil {
-		return "", fmt.Errorf("tg.gotd.sendCode: %w", err)
+		return "", friendlyMTProtoAuthError("sendCode", err)
 	}
 	return phoneCodeHash, nil
 }
@@ -116,10 +117,10 @@ func (b *GotdAuthBackend) SignIn(ctx context.Context, phone, phoneCodeHash, code
 		return nil
 	})
 	if runErr != nil {
-		if runErr == ErrPasswordNeeded {
+		if errors.Is(runErr, ErrPasswordNeeded) || tgerr.Is(runErr, "SESSION_PASSWORD_NEEDED") {
 			return AuthUser{}, hint, ErrPasswordNeeded
 		}
-		return AuthUser{}, "", fmt.Errorf("tg.gotd.signIn: %w", runErr)
+		return AuthUser{}, "", friendlyMTProtoAuthError("signIn", runErr)
 	}
 	return out, "", nil
 }
@@ -147,7 +148,7 @@ func (b *GotdAuthBackend) CheckPassword(ctx context.Context, password string) (A
 		return nil
 	})
 	if runErr != nil {
-		return AuthUser{}, fmt.Errorf("tg.gotd.checkPassword: %w", runErr)
+		return AuthUser{}, friendlyMTProtoAuthError("checkPassword", runErr)
 	}
 	return out, nil
 }
@@ -179,4 +180,21 @@ func (b *GotdAuthBackend) ExportQRToken(ctx context.Context, apiID int, apiHash 
 		return nil, 0, fmt.Errorf("tg.gotd.exportQR: %w", runErr)
 	}
 	return token, expiresAt, nil
+}
+
+func friendlyMTProtoAuthError(op string, err error) error {
+	switch {
+	case tgerr.Is(err, "PHONE_NUMBER_INVALID"):
+		return fmt.Errorf("Invalid phone number. Include country code (e.g. +91...).")
+	case tgerr.Is(err, "PHONE_CODE_INVALID"):
+		return fmt.Errorf("Invalid OTP code. Please check Telegram and try again.")
+	case tgerr.Is(err, "PHONE_CODE_EXPIRED"):
+		return fmt.Errorf("OTP code expired. Please request a new code.")
+	case tgerr.Is(err, "PASSWORD_HASH_INVALID"):
+		return fmt.Errorf("Incorrect 2FA cloud password. Please try again.")
+	case tgerr.Is(err, "API_ID_INVALID"):
+		return fmt.Errorf("Invalid Telegram API ID or API Hash.")
+	default:
+		return fmt.Errorf("tg.gotd.%s: %w", op, err)
+	}
 }

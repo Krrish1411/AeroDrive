@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+46. **2026-12-19 | `NATIVE-DESKTOP`** — Fixed 2FA `errors.Is` + friendly MTProto auth errors + `LoginScreen` `APP_VERSION`, added native Wails v2 `desktop/` shell (injects `__AERODRIVE_CONFIG__`, `HideWindow: true`), Windows NSIS `aerodrive.nsi`, Universal Android APK (`arm64-v8a` + NDK `armeabi-v7a`), updated `routes_update.go` suffixes, and guarded 32-bit `go-fuse/v2/splice`.
 45. **2026-12-19 | `ANDROID-BUILD-FIX`** — Added missing `res/values/colors.xml`, explicit `signingConfigs.release` in `android/app/build.gradle`, sanitized `base64 -d` + `--no-daemon --stacktrace` in `release.yml`, R8 `@ActivityCallback`/`AeroDriveService` keep rules, and non-null `freshKey` in `VaultBiometricPlugin.kt`.
 44. **2026-12-19 | `UI-TOKENS`** — Replaced undefined CSS vars (`--bg-elevated`, `--accent-normal`, `--danger`) with defined tokens (`--bg-surface-elevated`, `--accent-drive`, `--status-danger`) in `NewFolderModal.tsx` and `MountStatusSection.tsx`.
 43. **2026-12-19 | `RELEASE-UX`** — Added auto `--prerelease`/`--latest` + tailored Linux release notes in `release.yml`, `GET /api/v1/system/update-check` (`routes_update{,_test}.go`), lazy `UpdateAvailableModal.tsx` & `AppNoticeModal.tsx`, `UpdateAndNoticeSection.tsx`, and `bootChecks.ts`.
@@ -26,4 +27,3 @@
 24. **2026-12-19 | `T5.1`** — Scaffolded `frontend/` (Vite + React 19 + TS + Tailwind v4), `tokens.css`/`motion.css`, Latin-only Inter/JetBrains Mono, typed API/WS client, `useSlidingPill`, and 4 domain Zustand stores; `tsc` + `eslint --max-warnings 0` + `vite build` green.
 23. **2026-12-19 | `T4.4`** — Completed Phase 4: `fsnotify` recursive `FolderWatcher` (2s write-settle, ignore list, SQLite CRUD), lazy `ffmpeg` stdout WebP probe, `/api/v1/pcsync/*` routes, and `0.4.0-alpha`; all 10 packages pass (`-race`) + `CGO_ENABLED=0` build.
 22. **2026-12-19 | `T4.3`** — Added `OfflineGuardMiddleware` (`backend/internal/api/offline_guard{,_test}.go`): serves local SQLite reads with `X-AeroDrive-Offline: true` and rejects cloud transfers/streams/sync with `503 ERR_OFFLINE_READ_ONLY`; test passes (`-race`).
-21. **2026-12-19 | `T4.2`** — Added crash-proof Delta+Snapshot Sync (`backend/internal/syncer/{delta_log,merge_diff,cloud_sync,syncer_test}.go`, `internal/api/routes_sync.go`): 10s/30s debounce timers, Zstd delta encoding, `AD_SYNC|v2|...` captions, deterministic auto-merge & Conflict Diff routes; all tests pass (`-race`).

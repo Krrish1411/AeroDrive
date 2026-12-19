@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** All 7 Phases + Release UX Complete (`v0.9.0-rc1`, ready to tag)
-**Active Branch:** `main` (`T1.1`–`T7.4`, `P2-FIX`–`P5-FIX`, `PRE-P6`, `P7-RELEASE-FIX`, `P7-100-POLISH`, `RELEASE-UX` green)
+**Current Phase:** Native Desktop, Universal APK & 2FA Fix Complete (`v0.9.0-rc1`)
+**Active Branch:** `main` (`T1.1`–`T7.4`, `RELEASE-UX`, `ANDROID-BUILD-FIX`, `NATIVE-DESKTOP` green)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -24,4 +24,5 @@
 9. `[x] P7-RELEASE-FIX` — Android JSON handshake, SAF Vault query params, Capacitor 8 Gradle project + `androidBridge.ts`, static UI + `cmd/aerodrive-desktop`, live `GotdAuthBackend`, FUSE VFS root + `/mount/{enable,disable}`, `release.yml`/`ci.yml` fixes + `aerodrive.png` icon.
 10. `[x] P7-100-POLISH` — JDK 21 Android CI/Gradle, FUSE `node_type` fix + `fuse_file_linux.go` (`FOPEN_DIRECT_IO` on Vault), live `GotdBlobStore` (`gotd_blobs.go`/`gotd_refs.go`), `NewFolderModal.tsx`, and `routes_static_test.go`.
 11. `[x] RELEASE-UX` — Auto `--prerelease`/`--latest` + tailored Linux release notes, `GET /api/v1/system/update-check` (`routes_update.go`), `UpdateAvailableModal.tsx`, `AppNoticeModal.tsx`, `UpdateAndNoticeSection.tsx`, `bootChecks.ts`.
-12. `[ ] RELEASE` — Tag `v0.9.0-rc1` for pre-release testing, verify live GitHub Actions build green, then cut `v1.0.0`.
+12. `[x] NATIVE-DESKTOP` — 2FA `errors.Is` + friendly MTProto errors, native Wails v2 `desktop/` shell, Windows NSIS `setup.exe`, Universal Android APK (`arm64-v8a` + NDK `armeabi-v7a`), 32-bit `mount_stub.go` guard.
+13. `[ ] RELEASE` — Retag `v0.9.0-rc1` (or bump to `v0.9.0-rc2` / `v1.0.0`) to publish native builds.

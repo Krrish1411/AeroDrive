@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { CheckCircle2, KeyRound, QrCode, Smartphone } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { APP_VERSION } from '../../lib/version';
 import { useSlidingPill } from '../../hooks/useSlidingPill';
 import { useUiStore } from '../../stores/useUiStore';
 import { ApiGuideModal } from './ApiGuideModal';
@@ -101,7 +102,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
       <div className="aero-glass rounded-2xl w-full max-w-md p-6 space-y-5 aero-enter">
         <div className="text-center space-y-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-elevated text-xs font-mono text-drive">
-            AeroDrive v2.0
+            AeroDrive v{APP_VERSION}
           </div>
           <h1 className="text-xl font-semibold">Connect Telegram Storage</h1>
           <p className="text-xs text-ink-2">

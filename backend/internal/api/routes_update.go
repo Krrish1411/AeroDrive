@@ -132,9 +132,9 @@ func assetSuffixForFormat(pkgFmt string) string {
 	case "appimage":
 		return ".AppImage"
 	case "windows":
-		return ".zip"
+		return "-windows-amd64-setup.exe"
 	case "android":
-		return "-android-arm64.apk"
+		return "-android-universal.apk"
 	default:
 		return ""
 	}
@@ -143,9 +143,9 @@ func assetSuffixForFormat(pkgFmt string) string {
 func detectPackageFormat() (platform, pkgFormat, pkgLabel string) {
 	switch runtime.GOOS {
 	case "android":
-		return "android", "android", "Android Signed APK (.apk)"
+		return "android", "android", "Android Universal APK (.apk)"
 	case "windows":
-		return "windows", "windows", "Windows x64 Portable (.zip)"
+		return "windows", "windows", "Windows x64 Installer (.exe)"
 	case "linux":
 		if os.Getenv("APPIMAGE") != "" {
 			return "linux", "appimage", "Linux AppImage (.AppImage)"

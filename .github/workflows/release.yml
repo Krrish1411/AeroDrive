@@ -51,13 +51,25 @@ jobs:
         working-directory: frontend
         run: npm ci && npm run build
 
-      - name: Build pure-Go Linux binaries
-        working-directory: backend
+      - name: Install WebKitGTK and Wails v2 CLI
         run: |
           set -euo pipefail
-          mkdir -p ../build
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.11.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Build pure-Go Linux server & native Wails desktop binary
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          cd backend
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o ../build/aerodrive-server-linux-amd64 ./cmd/aerodrive
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o ../build/aerodrive-desktop ./cmd/aerodrive-desktop
+          cd ..
+          cp -r frontend/dist/* desktop/frontend/dist/
+          cd desktop
+          wails build -tags webkit2_41 -o aerodrive-desktop
+          cp build/bin/aerodrive-desktop ../build/aerodrive-desktop
 
       - name: Install nfpm
         run: |
@@ -135,7 +147,16 @@ jobs:
         working-directory: frontend
         run: npm ci && npm run build
 
-      - name: Build pure-Go Windows binaries
+      - name: Install NSIS and Wails v2 CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          choco install nsis -y --no-progress
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.11.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          echo "/c/Program Files (x86)/NSIS" >> "$GITHUB_PATH"
+
+      - name: Build Windows Wails WebView2 binary, Portable ZIP & NSIS Setup EXE
         shell: bash
         env:
           VER: ${{ steps.ver.outputs.ver }}
@@ -144,10 +165,15 @@ jobs:
           mkdir -p dist-release win-pkg
           cd backend
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ../win-pkg/aerodrive-server.exe ./cmd/aerodrive
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ../win-pkg/aerodrive-desktop.exe ./cmd/aerodrive-desktop
+          cd ..
+          cp -r frontend/dist/* desktop/frontend/dist/
+          cd desktop
+          wails build -platform windows/amd64 -o aerodrive-desktop.exe
+          cp build/bin/aerodrive-desktop.exe ../win-pkg/aerodrive-desktop.exe
           cd ..
           cp -r frontend/dist win-pkg/dist
           powershell -Command "Compress-Archive -Path 'win-pkg/*' -DestinationPath 'dist-release/AeroDrive-${VER}-windows-amd64-portable.zip' -Force"
+          makensis -DVERSION="${VER}" packaging/windows/aerodrive.nsi
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
@@ -190,12 +216,16 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Cross-compile Go ARM64 core (libaerodrive.so)
+      - name: Cross-compile Go Universal Android cores (arm64-v8a + armeabi-v7a)
         run: |
           set -euo pipefail
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a android/app/src/main/jniLibs/armeabi-v7a
           cd backend
           GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o ../android/app/src/main/jniLibs/arm64-v8a/libaerodrive.so ./cmd/aerodrive
+          NDK_BIN="$(ls -d "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin | sort -V | tail -n 1)"
+          CC="${NDK_BIN}/armv7a-linux-androideabi26-clang" \
+            GOOS=android GOARCH=arm GOARM=7 CGO_ENABLED=1 \
+            go build -ldflags="-s -w" -o ../android/app/src/main/jniLibs/armeabi-v7a/libaerodrive.so ./cmd/aerodrive
 
       - name: Build frontend & sync Capacitor
         working-directory: frontend
@@ -225,7 +255,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
           mkdir -p ../dist-release
-          cp app/build/outputs/apk/release/app-release.apk "../dist-release/AeroDrive-${VER}-android-arm64.apk"
+          cp app/build/outputs/apk/release/app-release.apk "../dist-release/AeroDrive-${VER}-android-universal.apk"
 
       - name: Always wipe temporary keystore
         if: always()
@@ -235,7 +265,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: dist-release/AeroDrive-*-android-arm64.apk
+          path: dist-release/AeroDrive-*-android-universal.apk
           if-no-files-found: ignore
 
   publish-release:
@@ -305,8 +335,9 @@ jobs:
           \`\`\`
 
           #### Android & Windows
-          - **Android (Signed ARM64 APK):** Download \`AeroDrive-${VER}-android-arm64.apk\` below.
-          - **Windows (x64):** Download the portable ZIP or EXE below.
+          - **Android (Signed Universal APK — arm64-v8a + armeabi-v7a):** Download \`AeroDrive-${VER}-android-universal.apk\` below.
+          - **Windows (x64 Installer):** Download \`AeroDrive-${VER}-windows-amd64-setup.exe\` below.
+          - **Windows (x64 Portable):** Download \`AeroDrive-${VER}-windows-amd64-portable.zip\` below.
           - Verify checksums with \`SHA256SUMS.txt\`.
 
           ---
