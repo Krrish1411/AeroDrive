@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/config"
+	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -20,6 +21,8 @@ type Deps struct {
 	Config   config.AppConfig
 	NormalDB *vfs.NormalDB
 	VaultDB  *vfs.VaultDB
+	AuthMgr  *tg.AuthManager
+	QRMgr    *tg.QRLoginManager
 }
 
 // Server serves the AeroDrive REST API and WebSocket telemetry strictly on 127.0.0.1.
@@ -31,6 +34,8 @@ type Server struct {
 	cfg      config.AppConfig
 	normalDB *vfs.NormalDB
 	vaultDB  *vfs.VaultDB
+	authMgr  *tg.AuthManager
+	qrMgr    *tg.QRLoginManager
 	hub      *WSHub
 	httpSrv  *http.Server
 }
@@ -51,6 +56,8 @@ func NewServer(deps Deps) (*Server, error) {
 		cfg:      deps.Config,
 		normalDB: deps.NormalDB,
 		vaultDB:  deps.VaultDB,
+		authMgr:  deps.AuthMgr,
+		qrMgr:    deps.QRMgr,
 		hub:      NewWSHub(),
 	}
 
@@ -59,6 +66,14 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/config", s.handleGetConfig)
 	mux.HandleFunc("PATCH /api/v1/config", s.handlePatchConfig)
 	mux.HandleFunc("GET /api/v1/stats", s.handleGetStats)
+
+	mux.HandleFunc("GET /api/v1/auth/status", s.handleAuthStatus)
+	mux.HandleFunc("POST /api/v1/auth/credentials", s.handleAuthCredentials)
+	mux.HandleFunc("POST /api/v1/auth/phone", s.handleAuthPhone)
+	mux.HandleFunc("POST /api/v1/auth/otp", s.handleAuthOTP)
+	mux.HandleFunc("POST /api/v1/auth/2fa", s.handleAuth2FA)
+	mux.HandleFunc("POST /api/v1/auth/qr/start", s.handleAuthQRStart)
+	mux.HandleFunc("POST /api/v1/auth/logout", s.handleAuthLogout)
 
 	mux.HandleFunc("GET /api/v1/nodes", s.handleListNodes)
 	mux.HandleFunc("POST /api/v1/nodes/folder", s.handleCreateFolder)

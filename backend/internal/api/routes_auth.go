@@ -1,0 +1,139 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/krrish1411/aerodrive/backend/internal/tg"
+)
+
+func (s *Server) requireAuthMgr(w http.ResponseWriter) bool {
+	if s.authMgr == nil {
+		writeError(w, http.StatusServiceUnavailable, "AUTH_NOT_CONFIGURED", "Telegram auth manager is not configured.")
+		return false
+	}
+	return true
+}
+
+func (s *Server) handleAuthStatus(w http.ResponseWriter, _ *http.Request) {
+	if !s.requireAuthMgr(w) {
+		return
+	}
+	writeJSON(w, http.StatusOK, s.authMgr.Status())
+}
+
+func (s *Server) handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAuthMgr(w) {
+		return
+	}
+	var body struct {
+		APIID   int    `json:"api_id"`
+		APIHash string `json:"api_hash"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid credentials payload.")
+		return
+	}
+	if err := s.authMgr.SaveCredentials(body.APIID, body.APIHash); err != nil {
+		if errors.Is(err, tg.ErrInvalidAPICredentials) {
+			writeError(w, http.StatusBadRequest, "ERR_INVALID_API_CREDENTIALS", "Invalid api_id or api_hash.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "CREDENTIALS_SAVE_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"saved_encrypted": true})
+}
+
+func (s *Server) handleAuthPhone(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAuthMgr(w) {
+		return
+	}
+	var body struct {
+		Phone string `json:"phone"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid phone payload.")
+		return
+	}
+	snap, err := s.authMgr.StartPhoneAuth(r.Context(), body.Phone)
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
+func (s *Server) handleAuthOTP(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAuthMgr(w) {
+		return
+	}
+	var body struct {
+		Code string `json:"code"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid OTP payload.")
+		return
+	}
+	snap, err := s.authMgr.SubmitOTP(r.Context(), body.Code)
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
+func (s *Server) handleAuth2FA(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAuthMgr(w) {
+		return
+	}
+	var body struct {
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid 2FA payload.")
+		return
+	}
+	snap, err := s.authMgr.Submit2FA(r.Context(), body.Password)
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
+func (s *Server) handleAuthQRStart(w http.ResponseWriter, r *http.Request) {
+	if s.qrMgr == nil {
+		writeError(w, http.StatusServiceUnavailable, "AUTH_NOT_CONFIGURED", "QR login manager is not configured.")
+		return
+	}
+	state, err := s.qrMgr.Start(r.Context())
+	if err != nil {
+		writeAuthError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, state)
+}
+
+func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAuthMgr(w) {
+		return
+	}
+	if err := s.authMgr.Logout(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, "LOGOUT_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"logged_out": true})
+}
+
+func writeAuthError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, tg.ErrInvalidAPICredentials):
+		writeError(w, http.StatusBadRequest, "ERR_INVALID_API_CREDENTIALS", err.Error())
+	case errors.Is(err, tg.ErrAuthStateInvalid):
+		writeError(w, http.StatusConflict, "ERR_AUTH_STATE_INVALID", err.Error())
+	default:
+		writeError(w, http.StatusBadGateway, "AUTH_ERROR", err.Error())
+	}
+}

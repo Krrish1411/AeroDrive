@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** Phase 1 Complete ✅ — Ready for Phase 2 (`gotd/td` MTProto & Workers)
-**Active Branch:** `main` (`T1.1`–`T1.5` complete, verified with Go `1.27.5` `-race`, smoke-tested, `CGO_ENABLED=0`)
+**Current Phase:** Phase 2 — Telegram MTProto (`gotd/td`), Hybrid Bot Pool & Rate-Limit Shield
+**Active Branch:** `main` (`T1.1`–`T1.5` & `T2.1` complete & verified with Go `1.27.5` `-race`)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T1.5` — Local HTTP/WS server (`127.0.0.1`), 32-byte Bearer token, loopback CORS, WSHub (4 Hz throttle), health/config/nodes/stats routes, graceful shutdown & smoke test (`200`/`401`/`EXIT_CODE=0`).
-2. `[ ] T2.1` — `gotd/td` MTProto client, OTP/2FA/QR auth, and Supergroup 4-Topic bootstrap (`backend/internal/telegram/*`).
-3. `[ ] T2.2` — Global adaptive `FLOOD_WAIT` limiter, `3.2s` `sendMedia` queue, Bot Pool & per-worker ref cache (`backend/internal/telegram/{limiter,refcache,botpool}.go`).
+1. `[x] T2.1` — Encrypted `gotd/td` session storage, Phone/OTP/2FA state machine, QR login manager, and `/api/v1/auth/*` routes (verified green `-race`).
+2. `[ ] T2.2` — Private Supergroup `AeroDrive Storage` & 4 Forum Topics auto-bootstrap (`backend/internal/tg/bootstrap.go`).
+3. `[ ] T2.3` — Global adaptive `FLOOD_WAIT` limiter (`X+1s`, WS `flood.wait`) & `3.2s` `sendMedia` CommitQueue (`backend/internal/tg/ratelimit.go`).
