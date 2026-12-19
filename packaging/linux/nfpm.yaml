@@ -1,0 +1,23 @@
+name: aerodrive
+arch: amd64
+platform: linux
+version: ${AERODRIVE_VERSION}
+section: utils
+priority: optional
+maintainer: AeroDrive Contributors <noreply@aerodrive.local>
+description: RAM-first Telegram cloud drive and zero-knowledge encrypted vault
+homepage: https://github.com/Krrish1411/AeroDrive
+license: MIT
+contents:
+  - src: ./build/aerodrive-desktop
+    dst: /usr/bin/aerodrive-desktop
+    file_info:
+      mode: 0755
+  - src: ./build/aerodrive-server-linux-amd64
+    dst: /usr/bin/aerodrive-server
+    file_info:
+      mode: 0755
+  - src: ./packaging/linux/aerodrive.desktop
+    dst: /usr/share/applications/aerodrive.desktop
+    file_info:
+      mode: 0644

@@ -1,0 +1,275 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version (e.g. v1.0.0)
+        required: true
+        default: v1.0.0
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-linux:
+    name: Build Linux (.deb, .rpm, Arch, AppImage)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.version }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "ver=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend dist
+        working-directory: frontend
+        run: npm ci && npm run build
+
+      - name: Build pure-Go Linux binaries
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          cd backend
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o ../build/aerodrive-server-linux-amd64 ./cmd/aerodrive
+          cd ..
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o build/aerodrive-desktop desktop/main.go
+
+      - name: Install nfpm
+        run: |
+          set -euo pipefail
+          curl -sfL https://github.com/goreleaser/nfpm/releases/latest/download/nfpm_Linux_x86_64.tar.gz | tar -xz -C /usr/local/bin nfpm
+
+      - name: Package .deb, .rpm, and Arch .pkg.tar.zst
+        env:
+          AERODRIVE_VERSION: ${{ steps.ver.outputs.ver }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist-release
+          nfpm pkg -f packaging/linux/nfpm.yaml -p deb -t "dist-release/AeroDrive-${AERODRIVE_VERSION}-linux-amd64.deb"
+          nfpm pkg -f packaging/linux/nfpm.yaml -p rpm -t "dist-release/AeroDrive-${AERODRIVE_VERSION}-linux-amd64.rpm"
+          nfpm pkg -f packaging/linux/nfpm.yaml -p archlinux -t "dist-release/AeroDrive-${AERODRIVE_VERSION}-linux-amd64.pkg.tar.zst"
+
+      - name: Package AppImage with Smart GPU Guard AppRun
+        env:
+          VER: ${{ steps.ver.outputs.ver }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications
+          cp build/aerodrive-desktop AppDir/usr/bin/aerodrive-desktop
+          cp build/aerodrive-server-linux-amd64 AppDir/usr/bin/aerodrive-server
+          cp packaging/linux/AppRun AppDir/AppRun
+          chmod +x AppDir/AppRun AppDir/usr/bin/*
+          cp packaging/linux/aerodrive.desktop AppDir/aerodrive.desktop
+          cp packaging/linux/aerodrive.desktop AppDir/usr/share/applications/aerodrive.desktop
+          curl -sfL https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o /tmp/appimagetool
+          chmod +x /tmp/appimagetool
+          ARCH=x86_64 /tmp/appimagetool AppDir "dist-release/AeroDrive-${VER}-linux-amd64.AppImage"
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: dist-release/*
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows (Portable ZIP & EXE)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.version }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "ver=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend dist
+        working-directory: frontend
+        run: npm ci && npm run build
+
+      - name: Build pure-Go Windows binaries
+        shell: bash
+        env:
+          VER: ${{ steps.ver.outputs.ver }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist-release win-pkg
+          cd backend
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ../win-pkg/aerodrive-server.exe ./cmd/aerodrive
+          cd ..
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o win-pkg/aerodrive-desktop.exe desktop/main.go
+          cp -r frontend/dist win-pkg/dist
+          powershell -Command "Compress-Archive -Path 'win-pkg/*' -DestinationPath 'dist-release/AeroDrive-${VER}-windows-amd64-portable.zip' -Force"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-packages
+          path: dist-release/*
+          if-no-files-found: error
+
+  build-android:
+    name: Build Android (Signed Release APK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.version }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "ver=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cross-compile Go ARM64 core (libaerodrive.so)
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cd backend
+          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o ../android/app/src/main/jniLibs/arm64-v8a/libaerodrive.so ./cmd/aerodrive
+
+      - name: Build frontend & sync Capacitor
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci && npm run build
+          if [ -f ../android/gradlew ]; then
+            npx cap sync android
+          fi
+
+      - name: Build signed release APK (when Gradle project & secrets present)
+        env:
+          VER: ${{ steps.ver.outputs.ver }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ ! -f android/gradlew ] || [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::notice::Skipping signed APK build (android/gradlew or ANDROID_KEYSTORE_BASE64 not configured)."
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/release.jks
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease \
+            -Pandroid.injected.signing.store.file=/tmp/release.jks \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+          mkdir -p ../dist-release
+          cp app/build/outputs/apk/release/app-release.apk "../dist-release/AeroDrive-${VER}-android-arm64.apk"
+
+      - name: Always wipe temporary keystore
+        if: always()
+        run: rm -f /tmp/release.jks
+
+      - name: Upload signed APK artifact (only if built)
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: dist-release/AeroDrive-*-android-arm64.apk
+          if-no-files-found: ignore
+
+  publish-release:
+    name: Publish Unified GitHub Release
+    needs: [build-linux, build-windows, build-android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve tag
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Create single GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" release-assets/* \
+            --title "AeroDrive ${TAG}" \
+            --notes "### What's New\n\n- Automated multi-OS release for AeroDrive ${TAG}\n- Verify downloads with \`SHA256SUMS.txt\`\n\n---\nZero hardcoded Telegram credentials. Local-only encryption." \
+            --latest
