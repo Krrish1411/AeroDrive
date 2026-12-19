@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T5.3` — 3-Pane Obsidian Shell (`Sidebar`, `TopCommandBar`, `MobileBottomNav`), 10k+ `@tanstack/react-virtual` `VirtualFileGrid`, `FileCard`, `UploadDecisionModal` & `clientThumb.ts`.
-2. `[ ] T5.4` — Live Transfers Drawer, RAM telemetry, `FLOOD_WAIT` pill & Pause/Resume/Cancel controls.
-3. `[ ] T5.5` — Encrypted Vault Setup Wizard (24-word BIP-39), Unlock Gate, Auto-lock Banner & QR/`.aeroconfig` transfer.
+1. `[x] T5.4` — Live `TransferDrawer` & `TransferRow` (hero speed `tabular-nums`, `Bot Pool` / `FLOOD_WAIT` pills, Dedup badge, Pause/Resume/Cancel; green build).
+2. `[ ] T5.5` — Encrypted Vault Setup Wizard (24-word BIP-39), Unlock Gate, Auto-lock Banner & QR/`.aeroconfig` transfer.
+3. `[ ] T5.6` — Lazy-loaded Media Player (Video + `.srt` + Resume + Play in VLC + `pdf.js` + Image Lightbox).

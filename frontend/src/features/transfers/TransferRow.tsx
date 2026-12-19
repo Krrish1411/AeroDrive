@@ -1,0 +1,90 @@
+import { CheckCircle2, Pause, Play, X } from 'lucide-react';
+import { formatBytes } from '../../lib/api';
+import type { TransferJobDTO } from '../../lib/types';
+
+interface TransferRowProps {
+  job: TransferJobDTO;
+  onAction: (id: string, action: 'pause' | 'resume' | 'cancel') => void;
+}
+
+export function TransferRow({ job, onAction }: TransferRowProps) {
+  const pct =
+    job.bytes_total > 0
+      ? Math.min(100, Math.round((job.bytes_done / job.bytes_total) * 100))
+      : job.status === 'completed' || job.status === 'deduped'
+        ? 100
+        : 0;
+  const isVault = job.drive === 'vault';
+  const barColor = isVault ? 'bg-vault' : 'bg-drive';
+
+  return (
+    <div className="rounded-xl bg-elevated border border-[var(--border-subtle)] p-3 space-y-2">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-medium text-ink truncate">{job.name}</p>
+          <p className="text-[11px] font-mono tabular-nums text-ink-2">
+            {formatBytes(job.bytes_done)} / {formatBytes(job.bytes_total)}
+            {job.parts_total > 0 && ` • Part ${job.parts_done}/${job.parts_total}`}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          {job.status === 'running' && (
+            <button
+              type="button"
+              onClick={() => onAction(job.id, 'pause')}
+              aria-label="Pause"
+              className="min-h-[30px] min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-ink-2 active:scale-[0.97]"
+            >
+              <Pause className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {job.status === 'paused' && (
+            <button
+              type="button"
+              onClick={() => onAction(job.id, 'resume')}
+              aria-label="Resume"
+              className="min-h-[30px] min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-drive active:scale-[0.97]"
+            >
+              <Play className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {(job.status === 'running' || job.status === 'paused' || job.status === 'queued') && (
+            <button
+              type="button"
+              onClick={() => onAction(job.id, 'cancel')}
+              aria-label="Cancel"
+              className="min-h-[30px] min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-danger active:scale-[0.97]"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="h-1.5 w-full rounded-full bg-surface overflow-hidden">
+        <div
+          style={{ width: `${pct}%` }}
+          className={`h-full rounded-full transition-[width] duration-200 ${barColor}`}
+        />
+      </div>
+
+      <div className="flex items-center justify-between text-[10px] font-mono tabular-nums">
+        {job.status === 'deduped' ? (
+          <span className="inline-flex items-center gap-1 text-vault">
+            <CheckCircle2 className="w-3 h-3" /> Completed • Deduped (0s)
+          </span>
+        ) : (
+          <span className={job.status === 'failed' ? 'text-danger' : 'text-ink-muted'}>
+            {job.status.toUpperCase()} • {pct}%
+          </span>
+        )}
+        {job.status === 'running' && (
+          <span className={isVault ? 'text-vault' : 'text-drive'}>
+            {formatBytes(job.speed_bps)}/s
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
