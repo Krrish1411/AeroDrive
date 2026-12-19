@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+30. **2026-12-19 | `T5.7`** — Completed Phase 5: `HoldToConfirmButton`, `BotPoolSection`, lazy `SettingsView`/`TrashAndRepackView`, `ConflictDiffModal`, and full lazy-wired `App.tsx` (6 split chunks incl. `pdf.js`); `tsc` + `eslint --max-warnings 0` + `vite build` green.
 29. **2026-12-19 | `T5.6`** — Added lazy `MediaPlayerModal` (`VideoPlayer` w/ `.srt`->VTT, Resume, VLC fallback, speed pill; lazy `pdfjs-dist` range `PdfViewer`; `ImageLightbox`); `tsc` + `eslint` + `vite build` green.
 28. **2026-12-19 | `T5.5`** — Added `VaultTopBanner` (live auto-lock countdown), `VaultUnlockGate` (password/24-word + shake), lazy `VaultSetupWizard` (rules + 24-word quiz), and lazy `QrConfigTransferModal` (`accept="*/*"` + picker guard); `tsc` + `eslint` + `vite build` green.
 27. **2026-12-19 | `T5.4`** — Added `TransferDrawer` & `TransferRow` (hero speed `tabular-nums`, `Bot Pool`/`FLOOD_WAIT` pills, `Completed • Deduped (0s)` badge, Pause/Resume/Cancel/Clear); `tsc` + `eslint` + `vite build` green.
@@ -26,4 +27,3 @@
 8. **2026-12-19 | `T2.1`** — Added `gotd/td` (`v0.180.0`) encrypted `session.Storage` adapter, Phone/OTP/2FA `AuthManager`, cancellable `QRLoginManager` (25s refresh + `auth.qr_token` WS), and `/api/v1/auth/*` routes (`internal/tg/*`, `internal/api/routes_auth.go`); all tests pass (`-race`).
 7. **2026-12-19 | `T1.5`** — Completed Phase 1: loopback HTTP/WS server (`backend/internal/api/{server,middleware,ws_hub,routes_system,routes_nodes,server_test}.go`) + graceful `main.go`, ephemeral 32-byte Bearer token, strict loopback CORS, 4 Hz WS throttle; full `go test -v -race ./...` green + binary smoke test (`401`/`200`/`EXIT_CODE=0`).
 6. **2026-12-19 | `T1.4`** — Added VFS node CRUD, paginated search, recursive Trash/Restore, `ref_count` & `dead_bytes` repack detection, 30d purge, and storage stats (`backend/internal/vfs/repo_{nodes,trash,stats,test}.go`); 6/6 VFS tests pass (`-race`).
-5. **2026-12-19 | `T1.3`** — Implemented Dual SQLite VFS (`backend/internal/vfs/{schema,normal_db,compress,vault_db,vfs_test}.go`): WAL `normal_vfs.db` (4 MB cache cap), encrypted `:memory:` `vault_vfs.db` (`ADVD_V1\x00` AES-256-GCM + Zstd 128 MB cap), 10k query 0.51ms (3.12ms `-race`), 99.4% Zstd reduction; all tests pass (`-race`).

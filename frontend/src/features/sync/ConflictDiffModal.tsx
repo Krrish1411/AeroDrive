@@ -1,0 +1,80 @@
+import { GitMerge } from 'lucide-react';
+import { apiRequest } from '../../lib/api';
+import { useUiStore } from '../../stores/useUiStore';
+import type { ConflictDTO } from '../../lib/types';
+
+interface ConflictDiffModalProps {
+  conflict: ConflictDTO;
+}
+
+export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
+  const removeConflict = useUiStore((s) => s.removeConflict);
+  const showToast = useUiStore((s) => s.showToast);
+
+  const resolve = async (choice: 'keep_local' | 'keep_cloud' | 'keep_both') => {
+    try {
+      await apiRequest(`/api/v1/sync/conflicts/${encodeURIComponent(conflict.id)}/resolve`, {
+        method: 'POST',
+        body: JSON.stringify({ resolution: choice }),
+      });
+      removeConflict(conflict.id);
+      showToast(`Conflict resolved (${choice.replace('_', ' ')}).`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to resolve conflict');
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3">
+      <div className="aero-glass rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto p-5 space-y-4 aero-enter">
+        <div className="flex items-center gap-2">
+          <GitMerge className="w-5 h-5 text-warn" />
+          <h2 className="text-base font-semibold">Sync Conflict Detected</h2>
+        </div>
+        <p className="text-xs text-ink-2">
+          Node <span className="font-mono text-ink">{conflict.row_id}</span> was edited on two
+          devices. Choose which version to keep:
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+          <div className="p-3 rounded-xl bg-elevated border border-[var(--border-subtle)] space-y-1">
+            <p className="font-semibold text-drive">This Device ({conflict.local.op})</p>
+            <p className="font-mono text-[11px] text-ink-2 break-all">
+              {conflict.local.payload_json}
+            </p>
+          </div>
+          <div className="p-3 rounded-xl bg-elevated border border-[var(--border-subtle)] space-y-1">
+            <p className="font-semibold text-vault">Cloud ({conflict.remote.op})</p>
+            <p className="font-mono text-[11px] text-ink-2 break-all">
+              {conflict.remote.payload_json}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => void resolve('keep_local')}
+            className="min-h-[42px] rounded-xl bg-[var(--accent-drive-soft)] border border-[var(--accent-drive-border)] text-drive text-xs font-semibold"
+          >
+            Keep Local
+          </button>
+          <button
+            type="button"
+            onClick={() => void resolve('keep_cloud')}
+            className="min-h-[42px] rounded-xl bg-[var(--accent-vault-soft)] border border-[var(--accent-vault-border)] text-vault text-xs font-semibold"
+          >
+            Keep Cloud
+          </button>
+          <button
+            type="button"
+            onClick={() => void resolve('keep_both')}
+            className="min-h-[42px] rounded-xl bg-elevated text-ink text-xs font-semibold"
+          >
+            Keep Both
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
