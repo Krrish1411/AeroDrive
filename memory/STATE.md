@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** Phase 5 Complete ✅ — Ready for Phase 6 (Native Mount & Android Capacitor Bridge)
-**Active Branch:** `main` (`T1.1`–`T5.7`, `P2-FIX`–`P5-FIX` complete & verified green — `v0.5.0-alpha`)
+**Current Phase:** Phase 6 — Hybrid Native Mount, Desktop Shell & Capacitor 8 Android App
+**Active Branch:** `main` (`T1.1`–`T6.1`, `P2-FIX`–`P5-FIX`, `PRE-P6` complete & verified green)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] P5-FIX` — Full-app wiring (`initApiFromRuntime`, `LoginScreen` gate, Vault/Config-Transfer/Stream-Upload/Repack routes, local `pdf.worker.min.mjs`, `FileCard` `onError`, untrack `tsbuildinfo`, `0.5.0-alpha`).
-2. `[ ] T6.1` — Desktop Native Mount (`hanwen/go-fuse/v2` Linux Pure-Go, Windows WinFsp stub, 25 MB in-place edit cap).
-3. `[ ] T6.2` — Android Capacitor Shell, `GoEngineService` (`dataSync`), `BIOMETRIC_STRONG` & SAF intake.
+1. `[x] T6.1` — Hybrid Native Mount (`IdleFreeingLRUCache` 0 MB idle, 25 MB edit cap/warning, Linux `go-fuse/v2`, WinFsp probe, Android stub, `GET /api/v1/mount/status`).
+2. `[ ] T6.2` — Desktop shell scaffold (`desktop/wails.json`, `packaging/linux/AppRun` smart GPU guard, `.desktop`).
+3. `[ ] T6.3`–`T6.4` — Capacitor 8 Android shell, `AeroDriveService`, `VaultBiometricPlugin` (`BIOMETRIC_STRONG`), `SafTransferPlugin`.

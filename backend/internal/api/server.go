@@ -12,6 +12,7 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
+	"github.com/krrish1411/aerodrive/backend/internal/mount"
 	"github.com/krrish1411/aerodrive/backend/internal/pcsync"
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 	"github.com/krrish1411/aerodrive/backend/internal/syncer"
@@ -39,6 +40,7 @@ type Deps struct {
 	CloudSync   *syncer.CloudSync
 	PCSync      *pcsync.FolderWatcher
 	ThumbCache  *thumbs.ThumbCache
+	MountMgr    *mount.Manager
 }
 
 // Server serves the AeroDrive REST API and WebSocket telemetry strictly on 127.0.0.1.
@@ -61,6 +63,7 @@ type Server struct {
 	cloudSync   *syncer.CloudSync
 	pcSync      *pcsync.FolderWatcher
 	thumbCache  *thumbs.ThumbCache
+	mountMgr    *mount.Manager
 	hub         *WSHub
 	httpSrv     *http.Server
 	baseCtx     context.Context
@@ -96,6 +99,7 @@ func NewServer(deps Deps) (*Server, error) {
 		cloudSync:   deps.CloudSync,
 		pcSync:      deps.PCSync,
 		thumbCache:  deps.ThumbCache,
+		mountMgr:    deps.MountMgr,
 		hub:         NewWSHub(),
 		baseCtx:     baseCtx,
 		baseCancel:  baseCancel,
@@ -134,6 +138,7 @@ func NewServer(deps Deps) (*Server, error) {
 
 	mux.HandleFunc("POST /api/v1/config/export", s.handleConfigExport)
 	mux.HandleFunc("POST /api/v1/config/import", s.handleConfigImport)
+	mux.HandleFunc("GET /api/v1/mount/status", s.handleMountStatus)
 	mux.HandleFunc("GET /api/v1/sync/conflicts", s.handleListConflicts)
 	mux.HandleFunc("POST /api/v1/sync/conflicts/{id}/resolve", s.handleResolveConflict)
 

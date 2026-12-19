@@ -1,0 +1,59 @@
+//go:build windows
+
+package mount
+
+import (
+	"fmt"
+	"syscall"
+)
+
+const winFspDownloadURL = "https://winfsp.dev"
+
+// Manager probes WinFsp dynamically on Windows without requiring CGO.
+type Manager struct {
+	mountPoint string
+}
+
+// NewManager creates a Windows WinFsp mount manager.
+func NewManager() *Manager {
+	return &Manager{}
+}
+
+// Status reports whether winfsp-x64.dll is installed on the host.
+func (m *Manager) Status() Status {
+	dll := syscall.NewLazyDLL("winfsp-x64.dll")
+	if err := dll.Load(); err != nil {
+		return Status{
+			Available:   false,
+			Mounted:     false,
+			Driver:      "winfsp",
+			Reason:      "winfsp_missing",
+			DownloadURL: winFspDownloadURL,
+		}
+	}
+	return Status{
+		Available:  true,
+		Mounted:    m.mountPoint != "",
+		MountPoint: m.mountPoint,
+		Driver:     "winfsp",
+	}
+}
+
+// Mount checks WinFsp availability and prepares the configured drive letter.
+func (m *Manager) Mount(mountPoint string) error {
+	st := m.Status()
+	if !st.Available {
+		return fmt.Errorf("mount.windows: WinFsp not installed (%s)", winFspDownloadURL)
+	}
+	if mountPoint == "" {
+		mountPoint = "T:\\"
+	}
+	m.mountPoint = mountPoint
+	return nil
+}
+
+// Unmount clears the active Windows drive mount.
+func (m *Manager) Unmount() error {
+	m.mountPoint = ""
+	return nil
+}

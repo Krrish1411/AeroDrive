@@ -1,0 +1,163 @@
+package mount
+
+import (
+	"container/list"
+	"sync"
+	"time"
+)
+
+const (
+	DefaultLRUCacheMB = 64
+	DefaultIdleTTL    = 60 * time.Second
+	DefaultSweepEvery = 30 * time.Second
+)
+
+type cacheEntry struct {
+	key       string
+	data      []byte
+	lastTouch time.Time
+	sensitive bool
+}
+
+// IdleFreeingLRUCache caches active mounted chunks up to maxBytes and automatically
+// evicts entries idle longer than idleTTL, returning mount RAM to 0 MB when idle.
+type IdleFreeingLRUCache struct {
+	mu         sync.Mutex
+	maxBytes   int64
+	idleTTL    time.Duration
+	usedBytes  int64
+	order      *list.List
+	index      map[string]*list.Element
+	stopCh     chan struct{}
+	closed     bool
+}
+
+// NewIdleFreeingLRUCache creates a cache with automatic idle eviction (default 64 MB, 60s TTL).
+func NewIdleFreeingLRUCache(maxMB int, idleTTL, sweepEvery time.Duration) *IdleFreeingLRUCache {
+	if maxMB <= 0 {
+		maxMB = DefaultLRUCacheMB
+	}
+	if idleTTL <= 0 {
+		idleTTL = DefaultIdleTTL
+	}
+	if sweepEvery <= 0 {
+		sweepEvery = DefaultSweepEvery
+	}
+	c := &IdleFreeingLRUCache{
+		maxBytes: int64(maxMB) * 1024 * 1024,
+		idleTTL:  idleTTL,
+		order:    list.New(),
+		index:    make(map[string]*list.Element),
+		stopCh:   make(chan struct{}),
+	}
+	go c.sweepLoop(sweepEvery)
+	return c
+}
+
+// Get returns cached chunk bytes and refreshes lastTouch timestamp.
+func (c *IdleFreeingLRUCache) Get(key string) ([]byte, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	el, ok := c.index[key]
+	if !ok {
+		return nil, false
+	}
+	ent := el.Value.(*cacheEntry)
+	ent.lastTouch = time.Now()
+	c.order.MoveToFront(el)
+	out := make([]byte, len(ent.data))
+	copy(out, ent.data)
+	return out, true
+}
+
+// Put inserts or replaces a cached chunk, evicting oldest entries if over maxBytes.
+func (c *IdleFreeingLRUCache) Put(key string, data []byte, sensitive bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el, ok := c.index[key]; ok {
+		old := el.Value.(*cacheEntry)
+		c.usedBytes -= int64(len(old.data))
+		if old.sensitive {
+			clear(old.data)
+		}
+		c.order.Remove(el)
+		delete(c.index, key)
+	}
+	copied := make([]byte, len(data))
+	copy(copied, data)
+	el := c.order.PushFront(&cacheEntry{
+		key:       key,
+		data:      copied,
+		lastTouch: time.Now(),
+		sensitive: sensitive,
+	})
+	c.index[key] = el
+	c.usedBytes += int64(len(copied))
+
+	for c.usedBytes > c.maxBytes && c.order.Len() > 0 {
+		c.evictElementLocked(c.order.Back())
+	}
+}
+
+// UsedBytes returns the exact RAM bytes currently occupied by cached chunks.
+func (c *IdleFreeingLRUCache) UsedBytes() int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.usedBytes
+}
+
+// EvictIdle immediately removes all entries untouched for at least idleTTL.
+func (c *IdleFreeingLRUCache) EvictIdle() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cutoff := time.Now().Add(-c.idleTTL)
+	evicted := 0
+	for el := c.order.Back(); el != nil; {
+		prev := el.Prev()
+		ent := el.Value.(*cacheEntry)
+		if !ent.lastTouch.After(cutoff) {
+			c.evictElementLocked(el)
+			evicted++
+		}
+		el = prev
+	}
+	return evicted
+}
+
+// Close stops the background sweep goroutine and zeroes/frees all cached entries.
+func (c *IdleFreeingLRUCache) Close() {
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return
+	}
+	c.closed = true
+	for c.order.Len() > 0 {
+		c.evictElementLocked(c.order.Back())
+	}
+	c.mu.Unlock()
+	close(c.stopCh)
+}
+
+func (c *IdleFreeingLRUCache) sweepLoop(interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-c.stopCh:
+			return
+		case <-ticker.C:
+			c.EvictIdle()
+		}
+	}
+}
+
+func (c *IdleFreeingLRUCache) evictElementLocked(el *list.Element) {
+	ent := el.Value.(*cacheEntry)
+	c.usedBytes -= int64(len(ent.data))
+	if ent.sensitive {
+		clear(ent.data)
+	}
+	c.order.Remove(el)
+	delete(c.index, ent.key)
+}
