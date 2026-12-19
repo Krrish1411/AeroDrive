@@ -1,0 +1,233 @@
+package vfs
+
+import (
+	"bytes"
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sync"
+)
+
+const (
+	vaultKeySize   = 32
+	vaultNonceSize = 12
+	vaultFilePerm  = os.FileMode(0o600)
+)
+
+var vaultDBMagic = []byte("ADVD_V1\x00")
+
+// VaultDB keeps decrypted Vault metadata strictly inside SQLite :memory:.
+// On disk, only the AES-256-GCM + Zstd encrypted vault_vfs.vdb file ever exists.
+type VaultDB struct {
+	mu       sync.RWMutex
+	vdbPath  string
+	db       *sql.DB
+	unlocked bool
+}
+
+// NewVaultDB returns a locked VaultDB handle bound to vdbPath.
+func NewVaultDB(vdbPath string) *VaultDB {
+	return &VaultDB{vdbPath: vdbPath}
+}
+
+// IsUnlocked reports whether the in-memory Vault DB is currently open.
+func (v *VaultDB) IsUnlocked() bool {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return v.unlocked && v.db != nil
+}
+
+// DB returns the active :memory: SQLite handle, or ErrVaultLocked when locked.
+func (v *VaultDB) DB() (*sql.DB, error) {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	if !v.unlocked || v.db == nil {
+		return nil, ErrVaultLocked
+	}
+	return v.db, nil
+}
+
+// Unlock decrypts vault_vfs.vdb into a fresh :memory: SQLite database.
+// If no .vdb file exists yet, a clean :memory: DB is initialized with vault_root.
+func (v *VaultDB) Unlock(ctx context.Context, masterKey []byte) error {
+	if len(masterKey) != vaultKeySize {
+		return fmt.Errorf("vfs.vaultUnlock: expected %d-byte key, got %d", vaultKeySize, len(masterKey))
+	}
+
+	v.mu.Lock()
+	defer v.mu.Unlock()
+
+	if v.unlocked && v.db != nil {
+		return nil
+	}
+
+	var rawSnapshot []byte
+	enc, err := os.ReadFile(v.vdbPath)
+	switch {
+	case err == nil:
+		zstdBytes, decErr := decryptVaultBlob(enc, masterKey)
+		if decErr != nil {
+			return fmt.Errorf("vfs.vaultUnlock: %w", decErr)
+		}
+		defer clear(zstdBytes)
+
+		rawSnapshot, err = DecompressSnapshot(zstdBytes)
+		if err != nil {
+			return fmt.Errorf("vfs.vaultUnlock: decompress: %w", err)
+		}
+		defer clear(rawSnapshot)
+	case errors.Is(err, os.ErrNotExist):
+		rawSnapshot = nil
+	default:
+		return fmt.Errorf("vfs.vaultUnlock: read vdb: %w", err)
+	}
+
+	memDB, err := sql.Open("sqlite", "file::memory:?cache=private&_pragma=foreign_keys(1)")
+	if err != nil {
+		return fmt.Errorf("vfs.vaultUnlock: open memory db: %w", err)
+	}
+	memDB.SetMaxOpenConns(1)
+
+	if err := ApplySchema(ctx, memDB); err != nil {
+		_ = memDB.Close()
+		return fmt.Errorf("vfs.vaultUnlock: %w", err)
+	}
+	if len(rawSnapshot) > 0 {
+		if err := RestoreSnapshot(ctx, memDB, rawSnapshot); err != nil {
+			_ = memDB.Close()
+			return fmt.Errorf("vfs.vaultUnlock: restore: %w", err)
+		}
+	}
+	if err := SeedRootNode(ctx, memDB, VaultRootID, VaultRootName); err != nil {
+		_ = memDB.Close()
+		return fmt.Errorf("vfs.vaultUnlock: %w", err)
+	}
+
+	v.db = memDB
+	v.unlocked = true
+	return nil
+}
+
+// Persist compresses and encrypts the :memory: Vault DB and atomically writes vault_vfs.vdb.
+func (v *VaultDB) Persist(ctx context.Context, masterKey []byte) error {
+	if len(masterKey) != vaultKeySize {
+		return fmt.Errorf("vfs.vaultPersist: expected %d-byte key, got %d", vaultKeySize, len(masterKey))
+	}
+
+	v.mu.RLock()
+	db := v.db
+	unlocked := v.unlocked
+	v.mu.RUnlock()
+
+	if !unlocked || db == nil {
+		return ErrVaultLocked
+	}
+
+	zstdBytes, err := CompressSnapshot(ctx, db)
+	if err != nil {
+		return fmt.Errorf("vfs.vaultPersist: %w", err)
+	}
+	defer clear(zstdBytes)
+
+	sealed, err := encryptVaultBlob(zstdBytes, masterKey)
+	if err != nil {
+		return fmt.Errorf("vfs.vaultPersist: %w", err)
+	}
+	defer clear(sealed)
+
+	if err := os.MkdirAll(filepath.Dir(v.vdbPath), 0o700); err != nil {
+		return fmt.Errorf("vfs.vaultPersist: mkdir: %w", err)
+	}
+	if err := atomicWriteVDB(v.vdbPath, sealed); err != nil {
+		return fmt.Errorf("vfs.vaultPersist: %w", err)
+	}
+	return nil
+}
+
+// Lock closes the :memory: SQLite DB and clears the active handle.
+func (v *VaultDB) Lock() error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.db != nil {
+		_ = v.db.Close()
+		v.db = nil
+	}
+	v.unlocked = false
+	return nil
+}
+
+func encryptVaultBlob(plaintext, key []byte) ([]byte, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	nonce := make([]byte, vaultNonceSize)
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return nil, err
+	}
+	sealed := aead.Seal(nil, nonce, plaintext, vaultDBMagic)
+	out := make([]byte, 0, len(vaultDBMagic)+len(nonce)+len(sealed))
+	out = append(out, vaultDBMagic...)
+	out = append(out, nonce...)
+	out = append(out, sealed...)
+	return out, nil
+}
+
+func decryptVaultBlob(raw, key []byte) ([]byte, error) {
+	headerLen := len(vaultDBMagic) + vaultNonceSize
+	if len(raw) <= headerLen || !bytes.Equal(raw[:len(vaultDBMagic)], vaultDBMagic) {
+		return nil, ErrVaultCorrupted
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	nonce := raw[len(vaultDBMagic):headerLen]
+	plaintext, err := aead.Open(nil, nonce, raw[headerLen:], vaultDBMagic)
+	if err != nil {
+		return nil, ErrVaultCorrupted
+	}
+	return plaintext, nil
+}
+
+func atomicWriteVDB(target string, data []byte) error {
+	tmp := target + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, vaultFilePerm)
+	if err != nil {
+		return fmt.Errorf("open tmp: %w", err)
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return fmt.Errorf("write tmp: %w", err)
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return fmt.Errorf("sync tmp: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("close tmp: %w", err)
+	}
+	if err := os.Rename(tmp, target); err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("rename: %w", err)
+	}
+	return os.Chmod(target, vaultFilePerm)
+}
