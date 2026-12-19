@@ -155,3 +155,42 @@ func TestListRestoreAndPurgeExpiredTrash(t *testing.T) {
 		t.Fatalf("PurgeExpiredTrash failed: %+v err=%v", purged, err)
 	}
 }
+
+func TestEmptyZipVolumeDeletedDespiteHeaderOverhead(t *testing.T) {
+	ctx := context.Background()
+	ndb, err := OpenNormalDB(ctx, filepath.Join(t.TempDir(), "overhead.db"))
+	if err != nil {
+		t.Fatalf("OpenNormalDB failed: %v", err)
+	}
+	defer func() { _ = ndb.Close() }()
+	db := ndb.DB()
+	now := time.Now().Unix()
+
+	// size_bytes=10000 includes 2000 bytes ZIP header/CD overhead (2 entries x 4000 = 8000).
+	_, err = db.ExecContext(ctx, `
+INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, ref_count, dead_bytes, created_at)
+VALUES ('Z-HDR', 'zip_volume', 1001, 2, 888, 10000, 1, 0, ?)`, now)
+	if err != nil {
+		t.Fatalf("insert volume blob failed: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+INSERT INTO nodes (id, parent_id, name, node_type, category, size_bytes, blob_id, zip_comp_size, is_trashed, created_at, updated_at)
+VALUES ('zh-1', 'root', 'a.jpg', 'zip_entry', 'photo', 4000, 'Z-HDR', 4000, 0, ?, ?),
+       ('zh-2', 'root', 'b.jpg', 'zip_entry', 'photo', 4000, 'Z-HDR', 4000, 0, ?, ?)`, now, now, now, now)
+	if err != nil {
+		t.Fatalf("insert entries failed: %v", err)
+	}
+
+	res, err := PermanentDelete(ctx, db, []string{"zh-1", "zh-2"}, 30)
+	if err != nil {
+		t.Fatalf("PermanentDelete failed: %v", err)
+	}
+	if len(res.TelegramBlobsToDelete) != 1 || res.TelegramBlobsToDelete[0].BlobID != "Z-HDR" {
+		t.Fatalf("expected empty volume Z-HDR queued for TG delete despite header overhead, got %+v", res)
+	}
+	var cnt int
+	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM blobs WHERE id = 'Z-HDR'`).Scan(&cnt)
+	if cnt != 0 {
+		t.Fatalf("expected Z-HDR blob row deleted, got count=%d", cnt)
+	}
+}

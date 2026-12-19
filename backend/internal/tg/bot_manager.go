@@ -11,6 +11,12 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 )
 
+// MaxBotWorkers caps the number of local worker bots in the hybrid pool.
+const MaxBotWorkers = 10
+
+// ErrMaxBotsReached is returned when adding another bot exceeds MaxBotWorkers.
+var ErrMaxBotsReached = errors.New("ERR_MAX_BOTS_REACHED")
+
 // BotAdminRights mirrors the exact minimal Telegram admin permissions for upload bots.
 type BotAdminRights struct {
 	PostMessages   bool `json:"post_messages"`
@@ -135,6 +141,10 @@ func (m *BotManager) AddBot(ctx context.Context, label, rawToken string) (BotInf
 		m.storeMu.Unlock()
 		return BotInfo{}, fmt.Errorf("tg.bots.add: unseal: %w", err)
 	}
+	if len(payload.BotTokens) >= MaxBotWorkers {
+		m.storeMu.Unlock()
+		return BotInfo{}, fmt.Errorf("tg.bots.add: %w", ErrMaxBotsReached)
+	}
 	payload.BotTokens = append(payload.BotTokens, cred)
 	if err := m.store.Seal(payload); err != nil {
 		m.storeMu.Unlock()
@@ -198,6 +208,9 @@ func (m *BotManager) RemoveBot(ctx context.Context, id string) error {
 
 // TestBot re-validates a stored bot token and updates degraded status in the pool.
 func (m *BotManager) TestBot(ctx context.Context, id string) (BotInfo, error) {
+	if m.provisioner == nil {
+		return BotInfo{}, fmt.Errorf("tg.bots.test: bot provisioner not configured")
+	}
 	m.storeMu.Lock()
 	payload, err := m.store.Unseal()
 	m.storeMu.Unlock()

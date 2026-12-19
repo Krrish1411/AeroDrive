@@ -31,7 +31,7 @@ aerodrive/
 │   └── internal/
 │       ├── config/             # Runtime caps, paths (0700), atomic config.json (0600)
 │       ├── secrets/            # OS-encrypted creds, local bot tokens, .aeroconfig
-│       ├── telegram/           # gotd/td auth (OTP/2FA/QR), Bot Pool, ref cache, limiter
+│       ├── tg/                 # gotd/td auth (OTP/2FA/QR), Bot Pool, ref cache, limiter
 │       ├── pipeline/           # 512KB sync.Pool, n..n+32 ring, 3 intakes, resume
 │       ├── archive/            # Live-stream ZIP (STORE/DEFLATE), 1.9GB split, >20 auto-zip
 │       ├── vault/              # RAM MasterKey, 64KB AES-256-GCM, BIP-39, :memory: DB crypto

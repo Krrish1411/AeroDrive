@@ -122,3 +122,25 @@ func TestBotManagerAddListTestRemove(t *testing.T) {
 		t.Fatalf("expected 0 bots after removal, got %+v", bots)
 	}
 }
+
+func TestBotManagerCapAndNilProvisionerGuard(t *testing.T) {
+	ctx := context.Background()
+	store := secrets.NewStore(t.TempDir())
+	var mu sync.Mutex
+	prov := &fakeBotProvisioner{}
+	mgr := NewBotManager(store, &mu, NewWorkerPool(config.ModeHybridBot, nil), prov)
+
+	for i := 0; i < MaxBotWorkers; i++ {
+		if _, err := mgr.AddBot(ctx, "Bot", "tok"); err != nil {
+			t.Fatalf("AddBot %d failed: %v", i, err)
+		}
+	}
+	if _, err := mgr.AddBot(ctx, "Overflow", "tok"); !errors.Is(err, ErrMaxBotsReached) {
+		t.Fatalf("expected ErrMaxBotsReached on bot #11, got %v", err)
+	}
+
+	nilMgr := NewBotManager(store, &mu, NewWorkerPool(config.ModeHybridBot, nil), nil)
+	if _, err := nilMgr.TestBot(ctx, "any"); err == nil {
+		t.Fatalf("expected error on nil provisioner in TestBot")
+	}
+}

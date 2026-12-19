@@ -108,7 +108,7 @@ func (s *Server) handleAuthQRStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "AUTH_NOT_CONFIGURED", "QR login manager is not configured.")
 		return
 	}
-	state, err := s.qrMgr.Start(r.Context())
+	state, err := s.qrMgr.Start(s.baseCtx)
 	if err != nil {
 		writeAuthError(w, err)
 		return

@@ -45,6 +45,8 @@ type Server struct {
 	vaultKeyFn  func() ([]byte, error)
 	hub         *WSHub
 	httpSrv     *http.Server
+	baseCtx     context.Context
+	baseCancel  context.CancelFunc
 }
 
 // NewServer constructs a configured loopback API server with auth and CORS middleware.
@@ -56,6 +58,7 @@ func NewServer(deps Deps) (*Server, error) {
 		return nil, fmt.Errorf("api.newServer: normalDB and vaultDB are required")
 	}
 
+	baseCtx, baseCancel := context.WithCancel(context.Background())
 	s := &Server{
 		version:     deps.Version,
 		token:       deps.Token,
@@ -69,6 +72,8 @@ func NewServer(deps Deps) (*Server, error) {
 		blobFetcher: deps.BlobFetcher,
 		vaultKeyFn:  deps.VaultKeyFn,
 		hub:         NewWSHub(),
+		baseCtx:     baseCtx,
+		baseCancel:  baseCancel,
 	}
 
 	mux := http.NewServeMux()
@@ -131,6 +136,12 @@ func (s *Server) Start(port int) (net.Addr, error) {
 
 // Shutdown closes active WebSocket clients and drains the HTTP server gracefully.
 func (s *Server) Shutdown(ctx context.Context) error {
+	if s.baseCancel != nil {
+		s.baseCancel()
+	}
+	if s.qrMgr != nil {
+		s.qrMgr.Cancel()
+	}
 	s.hub.Close()
 	if err := s.httpSrv.Shutdown(ctx); err != nil {
 		return fmt.Errorf("api.server.shutdown: %w", err)
