@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { apiRequest } from './lib/api';
+import { connectAndroidEngine } from './lib/androidBridge';
 import { extractVideoThumbWebP } from './lib/clientThumb';
 import { connectWebSocket, disconnectWebSocket } from './lib/ws';
 import { bindVaultBlurAutoLock, useVaultStore } from './stores/useVaultStore';
@@ -77,24 +78,31 @@ export default function App() {
 
   useEffect(() => {
     const unbind = bindVaultBlurAutoLock();
-    connectWebSocket();
+    let cancelled = false;
 
-    apiRequest<AuthStatusDTO>('/api/v1/auth/status')
-      .then((st) => {
+    void (async () => {
+      await connectAndroidEngine();
+      if (cancelled) return;
+      connectWebSocket();
+      try {
+        const st = await apiRequest<AuthStatusDTO>('/api/v1/auth/status');
+        if (cancelled) return;
         if (st.logged_in) {
           setAuthState('authenticated');
           void hydrateSession();
         } else {
           setAuthState('unauthenticated');
         }
-      })
-      .catch(() => {
+      } catch {
+        if (cancelled) return;
         // Fallback to local offline/browser view if auth status unavailable.
         setAuthState('authenticated');
         void hydrateSession();
-      });
+      }
+    })();
 
     return () => {
+      cancelled = true;
       unbind();
       disconnectWebSocket();
     };

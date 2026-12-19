@@ -6,6 +6,7 @@ import { useTransferStore } from '../../stores/useTransferStore';
 import { useVaultStore } from '../../stores/useVaultStore';
 import type { AppConfigDTO, ThemeMode } from '../../lib/types';
 import { BotPoolSection } from './BotPoolSection';
+import { MountStatusSection } from './MountStatusSection';
 
 export default function SettingsView() {
   const [cfg, setCfg] = useState<AppConfigDTO | null>(null);
@@ -182,6 +183,7 @@ export default function SettingsView() {
         </div>
       )}
 
+      <MountStatusSection />
       <BotPoolSection />
     </div>
   );

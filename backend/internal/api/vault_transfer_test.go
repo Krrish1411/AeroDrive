@@ -133,6 +133,46 @@ func TestVaultLifecycleConfigTransferAndStreamUpload(t *testing.T) {
 		t.Fatalf("expected 201 upload created, got %d", uResp.StatusCode)
 	}
 
+	// 3b. Vault upload strictly writes to vaultDB (never normalDB) and returns 423 when locked.
+	var vmp bytes.Buffer
+	vmw := multipart.NewWriter(&vmp)
+	vfw, _ := vmw.CreateFormFile("file", "secret.txt")
+	_, _ = vfw.Write([]byte("top secret vault payload"))
+	_ = vmw.Close()
+	vuReq, _ := http.NewRequest(http.MethodPost, baseURL+"/api/v1/transfers/upload?drive=vault&parent_id=vault_root&name=secret.txt", bytes.NewReader(vmp.Bytes()))
+	vuReq.Header.Set("Authorization", "Bearer "+token)
+	vuReq.Header.Set("Content-Type", vmw.FormDataContentType())
+	vuResp, err := http.DefaultClient.Do(vuReq)
+	if err != nil {
+		t.Fatalf("vault upload unlocked failed: %v", err)
+	}
+	_ = vuResp.Body.Close()
+	if vuResp.StatusCode != http.StatusCreated {
+		t.Fatalf("expected 201 vault upload when unlocked, got %d", vuResp.StatusCode)
+	}
+	var normalCount, vaultCount int
+	_ = normalDB.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE name = 'secret.txt'`).Scan(&normalCount)
+	vdb, vErr := vaultDB.DB()
+	if vErr != nil {
+		t.Fatalf("vaultDB.DB() failed: %v", vErr)
+	}
+	_ = vdb.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE name = 'secret.txt'`).Scan(&vaultCount)
+	if normalCount != 0 || vaultCount != 1 {
+		t.Fatalf("vault isolation breach: normalCount=%d vaultCount=%d", normalCount, vaultCount)
+	}
+	_ = doJSON(http.MethodPost, "/api/v1/vault/lock", nil).Body.Close()
+	vlReq, _ := http.NewRequest(http.MethodPost, baseURL+"/api/v1/transfers/upload?drive=vault&parent_id=vault_root&name=locked.txt", bytes.NewReader(vmp.Bytes()))
+	vlReq.Header.Set("Authorization", "Bearer "+token)
+	vlReq.Header.Set("Content-Type", vmw.FormDataContentType())
+	vlResp, err := http.DefaultClient.Do(vlReq)
+	if err != nil {
+		t.Fatalf("vault upload locked failed: %v", err)
+	}
+	_ = vlResp.Body.Close()
+	if vlResp.StatusCode != http.StatusLocked {
+		t.Fatalf("expected 423 ERR_VAULT_LOCKED, got %d", vlResp.StatusCode)
+	}
+
 	// 4. Offline repack POST -> 503
 	srv.SetNetworkOffline(true)
 	rpResp := doJSON(http.MethodPost, "/api/v1/repack/vol-1?drive=normal", nil)

@@ -9,6 +9,7 @@ const config: CapacitorConfig = {
     cleartext: false,
   },
   android: {
+    path: '../android',
     allowMixedContent: false,
   },
   plugins: {

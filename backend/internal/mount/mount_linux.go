@@ -3,25 +3,51 @@
 package mount
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
+	"hash/fnv"
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 
 	"github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 // Manager controls the Linux Pure-Go FUSE mount via hanwen/go-fuse/v2 (CGO_ENABLED=0).
 type Manager struct {
-	mu         sync.Mutex
-	server     *fuse.Server
-	mountPoint string
+	mu          sync.Mutex
+	server      *fuse.Server
+	mountPoint  string
+	normalDB    *vfs.NormalDB
+	vaultDB     *vfs.VaultDB
+	vaultHolder *crypto.VaultKeyHolder
+	adapter     *Adapter
+	cache       *IdleFreeingLRUCache
 }
 
-// NewManager creates a Linux FUSE mount manager.
-func NewManager() *Manager {
-	return &Manager{}
+// NewManager creates a Linux FUSE mount manager wired to the Dual VFS stores.
+func NewManager(
+	normalDB *vfs.NormalDB,
+	vaultDB *vfs.VaultDB,
+	vaultHolder *crypto.VaultKeyHolder,
+	adapter *Adapter,
+	cache *IdleFreeingLRUCache,
+) *Manager {
+	if adapter == nil {
+		adapter = NewAdapter(DefaultCapMB, true, nil)
+	}
+	return &Manager{
+		normalDB:    normalDB,
+		vaultDB:     vaultDB,
+		vaultHolder: vaultHolder,
+		adapter:     adapter,
+		cache:       cache,
+	}
 }
 
 // Status reports current mount availability and state on Linux.
@@ -29,21 +55,20 @@ func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	_, err := os.Stat("/dev/fuse")
+	reason := ""
+	if err != nil {
+		reason = "dev_fuse_unavailable"
+	}
 	return Status{
 		Available:  err == nil,
 		Mounted:    m.server != nil,
 		MountPoint: m.mountPoint,
 		Driver:     "go-fuse-pure",
-		Reason: func() string {
-			if err != nil {
-				return "dev_fuse_unavailable"
-			}
-			return ""
-		}(),
+		Reason:     reason,
 	}
 }
 
-// Mount attaches a pure-Go FUSE root at mountPoint (defaults to ~/AeroDrive).
+// Mount attaches a pure-Go FUSE root exposing Normal Drive and (when unlocked) Encrypted Vault.
 func (m *Manager) Mount(mountPoint string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -61,7 +86,7 @@ func (m *Manager) Mount(mountPoint string) error {
 		return fmt.Errorf("mount.linux: mkdir: %w", err)
 	}
 
-	root := &fs.Inode{}
+	root := &fuseRootNode{mgr: m}
 	opts := &fs.Options{
 		MountOptions: fuse.MountOptions{
 			Name:   "aerodrive",
@@ -77,15 +102,170 @@ func (m *Manager) Mount(mountPoint string) error {
 	return nil
 }
 
-// Unmount cleanly detaches the FUSE mount.
+// Unmount cleanly detaches the FUSE mount and releases cached RAM chunks.
 func (m *Manager) Unmount() error {
 	m.mu.Lock()
 	srv := m.server
 	m.server = nil
 	m.mountPoint = ""
+	cache := m.cache
 	m.mu.Unlock()
+	if cache != nil {
+		cache.Close()
+	}
 	if srv == nil {
 		return nil
 	}
 	return srv.Unmount()
+}
+
+func (m *Manager) isVaultUnlocked() bool {
+	return m.vaultHolder != nil && m.vaultHolder.IsUnlocked()
+}
+
+func (m *Manager) driveDB(drive string) *sql.DB {
+	if drive == "vault" {
+		if m.vaultDB == nil || !m.isVaultUnlocked() {
+			return nil
+		}
+		db, err := m.vaultDB.DB()
+		if err != nil {
+			return nil
+		}
+		return db
+	}
+	if m.normalDB == nil {
+		return nil
+	}
+	return m.normalDB.DB()
+}
+
+func stableIno(drive, id string) uint64 {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(drive + ":" + id))
+	v := h.Sum64()
+	if v == 0 {
+		return 1
+	}
+	return v
+}
+
+type fuseRootNode struct {
+	fs.Inode
+	mgr *Manager
+}
+
+var _ = (fs.NodeGetattrer)((*fuseRootNode)(nil))
+var _ = (fs.NodeReaddirer)((*fuseRootNode)(nil))
+var _ = (fs.NodeLookuper)((*fuseRootNode)(nil))
+
+func (r *fuseRootNode) Getattr(_ context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
+	out.Mode = 0o700 | syscall.S_IFDIR
+	return 0
+}
+
+func (r *fuseRootNode) Readdir(_ context.Context) (fs.DirStream, syscall.Errno) {
+	entries := r.mgr.adapter.RootEntries(r.mgr.isVaultUnlocked())
+	list := make([]fuse.DirEntry, 0, len(entries))
+	for _, name := range entries {
+		list = append(list, fuse.DirEntry{
+			Name: name,
+			Mode: syscall.S_IFDIR,
+			Ino:  stableIno("root", name),
+		})
+	}
+	return fs.NewListDirStream(list), 0
+}
+
+func (r *fuseRootNode) Lookup(ctx context.Context, name string, out *fuse.EntryOut) (*fs.Inode, syscall.Errno) {
+	switch name {
+	case NormalMountDir:
+		child := &fuseDirNode{mgr: r.mgr, drive: "normal", nodeID: vfs.NormalRootID}
+		out.Mode = 0o700 | syscall.S_IFDIR
+		return r.NewInode(ctx, child, fs.StableAttr{Mode: syscall.S_IFDIR, Ino: stableIno("normal", vfs.NormalRootID)}), 0
+	case VaultMountDir:
+		if !r.mgr.isVaultUnlocked() {
+			return nil, syscall.ENOENT
+		}
+		child := &fuseDirNode{mgr: r.mgr, drive: "vault", nodeID: vfs.VaultRootID}
+		out.Mode = 0o700 | syscall.S_IFDIR
+		return r.NewInode(ctx, child, fs.StableAttr{Mode: syscall.S_IFDIR, Ino: stableIno("vault", vfs.VaultRootID)}), 0
+	default:
+		return nil, syscall.ENOENT
+	}
+}
+
+type fuseDirNode struct {
+	fs.Inode
+	mgr    *Manager
+	drive  string
+	nodeID string
+}
+
+var _ = (fs.NodeGetattrer)((*fuseDirNode)(nil))
+var _ = (fs.NodeReaddirer)((*fuseDirNode)(nil))
+var _ = (fs.NodeLookuper)((*fuseDirNode)(nil))
+
+func (d *fuseDirNode) Getattr(_ context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
+	out.Mode = 0o700 | syscall.S_IFDIR
+	return 0
+}
+
+func (d *fuseDirNode) Readdir(ctx context.Context) (fs.DirStream, syscall.Errno) {
+	db := d.mgr.driveDB(d.drive)
+	if db == nil {
+		return fs.NewListDirStream(nil), 0
+	}
+	rows, err := db.QueryContext(ctx, `SELECT id, name, kind FROM nodes WHERE parent_id = ? AND is_trashed = 0 ORDER BY name ASC`, d.nodeID)
+	if err != nil {
+		return nil, syscall.EIO
+	}
+	defer func() { _ = rows.Close() }()
+	var list []fuse.DirEntry
+	for rows.Next() {
+		var id, name, kind string
+		if scanErr := rows.Scan(&id, &name, &kind); scanErr != nil {
+			continue
+		}
+		mode := uint32(syscall.S_IFREG)
+		if kind == "folder" {
+			mode = syscall.S_IFDIR
+		}
+		list = append(list, fuse.DirEntry{Name: name, Mode: mode, Ino: stableIno(d.drive, id)})
+	}
+	return fs.NewListDirStream(list), 0
+}
+
+func (d *fuseDirNode) Lookup(ctx context.Context, name string, out *fuse.EntryOut) (*fs.Inode, syscall.Errno) {
+	db := d.mgr.driveDB(d.drive)
+	if db == nil {
+		return nil, syscall.ENOENT
+	}
+	var id, kind string
+	var size int64
+	err := db.QueryRowContext(ctx, `SELECT id, kind, size_bytes FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id, &kind, &size)
+	if err != nil {
+		return nil, syscall.ENOENT
+	}
+	ino := stableIno(d.drive, id)
+	if kind == "folder" {
+		out.Mode = 0o700 | syscall.S_IFDIR
+		return d.NewInode(ctx, &fuseDirNode{mgr: d.mgr, drive: d.drive, nodeID: id}, fs.StableAttr{Mode: syscall.S_IFDIR, Ino: ino}), 0
+	}
+	out.Mode = 0o600 | syscall.S_IFREG
+	out.Size = uint64(size)
+	return d.NewInode(ctx, &fuseFileNode{size: uint64(size)}, fs.StableAttr{Mode: syscall.S_IFREG, Ino: ino}), 0
+}
+
+type fuseFileNode struct {
+	fs.Inode
+	size uint64
+}
+
+var _ = (fs.NodeGetattrer)((*fuseFileNode)(nil))
+
+func (f *fuseFileNode) Getattr(_ context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
+	out.Mode = 0o600 | syscall.S_IFREG
+	out.Size = f.size
+	return 0
 }

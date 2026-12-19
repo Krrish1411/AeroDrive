@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"sync"
 	"syscall"
@@ -15,6 +18,8 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/api"
 	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
+	"github.com/krrish1411/aerodrive/backend/internal/mount"
+	"github.com/krrish1411/aerodrive/backend/internal/pcsync"
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
@@ -39,6 +44,7 @@ func run() error {
 	ramCapMB := flag.Int("ram-cap-mb", 0, "Override RAM budget limit in MB (32..2048)")
 	safeGPU := flag.Bool("safe-gpu", false, "Enable safe GPU fallback mode for desktop shell")
 	offline := flag.Bool("offline", false, "Start in offline read-only mode")
+	uiDir := flag.String("ui-dir", "", "Optional directory containing built frontend dist assets")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -98,17 +104,48 @@ func run() error {
 		}
 	})
 
+	resolvedUIDir := *uiDir
+	if resolvedUIDir == "" {
+		resolvedUIDir = detectUIDir()
+	}
+
 	secretStore := secrets.NewStore(paths.DataDir)
 	storeMu := &sync.Mutex{}
-	authMgr := tg.NewAuthManager(secretStore, storeMu, nil)
+	gotdBackend := tg.NewGotdAuthBackend(secretStore, storeMu)
+	authMgr := tg.NewAuthManager(secretStore, storeMu, gotdBackend)
 	limiter := tg.NewWorkerLimiter(nil)
 	pool := tg.NewWorkerPool(cfg.TransferMode, limiter)
 	botMgr := tg.NewBotManager(secretStore, storeMu, pool, nil)
-	qrMgr := tg.NewQRLoginManager(authMgr, nil)
+	qrMgr := tg.NewQRLoginManager(authMgr, func(eventType string, payload any) {
+		if srv != nil {
+			srv.Hub().Broadcast(eventType, payload)
+		}
+	})
+
+	mountAdapter := mount.NewAdapter(cfg.MountInPlaceCapMB, cfg.ShowMountEditWarning, func(eventType string, payload any) {
+		if srv != nil {
+			srv.Hub().Broadcast(eventType, payload)
+		}
+	})
+	mountCache := mount.NewIdleFreeingLRUCache(mount.DefaultLRUCacheMB, 0, 0)
+	mountMgr := mount.NewManager(normalDB, vaultDB, vaultHolder, mountAdapter, mountCache)
+
+	pcSync, pcErr := pcsync.NewFolderWatcher(normalDB.DB(), 0, func(folder pcsync.SyncFolder, filePath string) {
+		if srv != nil {
+			srv.Hub().Broadcast("pcsync.file_ready", map[string]any{"folder_id": folder.ID, "path": filePath})
+		}
+	})
+	if pcErr == nil {
+		_ = pcSync.LoadAndWatch(ctx)
+		pcSync.Start()
+	} else {
+		log.Printf("aerodrive: pcsync disabled: %v", pcErr)
+	}
 
 	srv, err = api.NewServer(api.Deps{
 		Version:     appVersion,
 		Token:       token,
+		UIDir:       resolvedUIDir,
 		Paths:       paths,
 		Config:      cfg,
 		NormalDB:    normalDB,
@@ -120,6 +157,8 @@ func run() error {
 		AuthMgr:     authMgr,
 		QRMgr:       qrMgr,
 		BotMgr:      botMgr,
+		PCSync:      pcSync,
+		MountMgr:    mountMgr,
 	})
 	if err != nil {
 		return fmt.Errorf("main.run: new server: %w", err)
@@ -130,7 +169,19 @@ func run() error {
 		return fmt.Errorf("main.run: start server: %w", err)
 	}
 
-	fmt.Printf("AERODRIVE_READY url=http://%s token=%s version=%s\n", addr.String(), token, appVersion)
+	tcpAddr, _ := addr.(*net.TCPAddr)
+	boundPort := *port
+	if tcpAddr != nil {
+		boundPort = tcpAddr.Port
+	}
+	readyLine, _ := json.Marshal(map[string]any{
+		"event":   "AERODRIVE_READY",
+		"url":     "http://" + addr.String(),
+		"port":    boundPort,
+		"token":   token,
+		"version": config.AppVersion,
+	})
+	fmt.Println(string(readyLine))
 	log.Printf("AeroDrive %s listening on http://%s (ram_cap_mb=%d offline=%t)", appVersion, addr.String(), cfg.RAMCapMB, cfg.OfflineMode)
 
 	<-ctx.Done()
@@ -142,4 +193,21 @@ func run() error {
 		return fmt.Errorf("main.run: shutdown: %w", err)
 	}
 	return nil
+}
+
+func detectUIDir() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	dir := filepath.Dir(exe)
+	for _, c := range []string{
+		filepath.Join(dir, "dist"),
+		filepath.Join(dir, "..", "share", "aerodrive", "dist"),
+	} {
+		if info, statErr := os.Stat(filepath.Join(c, "index.html")); statErr == nil && !info.IsDir() {
+			return c
+		}
+	}
+	return ""
 }

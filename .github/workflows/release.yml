@@ -52,18 +52,18 @@ jobs:
         run: npm ci && npm run build
 
       - name: Build pure-Go Linux binaries
+        working-directory: backend
         run: |
           set -euo pipefail
-          mkdir -p build
-          cd backend
+          mkdir -p ../build
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o ../build/aerodrive-server-linux-amd64 ./cmd/aerodrive
-          cd ..
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o build/aerodrive-desktop desktop/main.go
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o ../build/aerodrive-desktop ./cmd/aerodrive-desktop
 
       - name: Install nfpm
         run: |
           set -euo pipefail
-          curl -sfL https://github.com/goreleaser/nfpm/releases/latest/download/nfpm_Linux_x86_64.tar.gz | tar -xz -C /usr/local/bin nfpm
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Package .deb, .rpm, and Arch .pkg.tar.zst
         env:
@@ -81,9 +81,12 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
           set -euo pipefail
-          mkdir -p AppDir/usr/bin AppDir/usr/share/applications
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/aerodrive
           cp build/aerodrive-desktop AppDir/usr/bin/aerodrive-desktop
           cp build/aerodrive-server-linux-amd64 AppDir/usr/bin/aerodrive-server
+          cp -r frontend/dist AppDir/usr/share/aerodrive/dist
+          cp packaging/linux/aerodrive.png AppDir/aerodrive.png
+          cp packaging/linux/aerodrive.png AppDir/.DirIcon
           cp packaging/linux/AppRun AppDir/AppRun
           chmod +x AppDir/AppRun AppDir/usr/bin/*
           cp packaging/linux/aerodrive.desktop AppDir/aerodrive.desktop
@@ -141,8 +144,8 @@ jobs:
           mkdir -p dist-release win-pkg
           cd backend
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ../win-pkg/aerodrive-server.exe ./cmd/aerodrive
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ../win-pkg/aerodrive-desktop.exe ./cmd/aerodrive-desktop
           cd ..
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o win-pkg/aerodrive-desktop.exe desktop/main.go
           cp -r frontend/dist win-pkg/dist
           powershell -Command "Compress-Archive -Path 'win-pkg/*' -DestinationPath 'dist-release/AeroDrive-${VER}-windows-amd64-portable.zip' -Force"
 
@@ -269,7 +272,16 @@ jobs:
           TAG: ${{ steps.ver.outputs.tag }}
         run: |
           set -euo pipefail
+          cat <<EOF > /tmp/release-notes.md
+          ### What's New
+
+          - Automated multi-OS release for AeroDrive ${TAG}
+          - Verify downloads with \`SHA256SUMS.txt\`
+
+          ---
+          Zero hardcoded Telegram credentials. Local-only encryption.
+          EOF
           gh release create "$TAG" release-assets/* \
             --title "AeroDrive ${TAG}" \
-            --notes "### What's New\n\n- Automated multi-OS release for AeroDrive ${TAG}\n- Verify downloads with \`SHA256SUMS.txt\`\n\n---\nZero hardcoded Telegram credentials. Local-only encryption." \
+            --notes-file /tmp/release-notes.md \
             --latest

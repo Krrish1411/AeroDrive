@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** All 7 Phases Complete (`v0.9.0-rc1`, ready for `v1.0.0` tag)
-**Active Branch:** `main` (`T1.1`–`T7.4`, `P2-FIX`–`P5-FIX`, `PRE-P6` complete & verified green)
+**Current Phase:** All 7 Phases + `P7-RELEASE-FIX` Complete (`v0.9.0-rc1`, ready for `v1.0.0`)
+**Active Branch:** `main` (`T1.1`–`T7.4`, `P2-FIX`–`P5-FIX`, `PRE-P6`, `P7-RELEASE-FIX` green)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -21,4 +21,5 @@
 6. `[x] T7.2` — `.github/workflows/release.yml` + `packaging/linux/nfpm.yaml` (Linux `.deb`/`.rpm`/Arch/`AppImage`, Windows ZIP, signed Android APK, single `publish-release` job).
 7. `[x] T7.3` — `.github/workflows/cleanup-runs.yml`, `scripts/check-version-parity.sh`, canonical `0.9.0-rc1` version parity.
 8. `[x] T7.4` — 10-gate pre-release QA audit green (added `woff2Only()` in `vite.config.ts` to drop legacy `.woff`).
-9. `[ ] RELEASE` — Run `npx cap init`/Gradle scaffold when Android SDK is ready, then `git tag -a v1.0.0 -m "Release AeroDrive v1.0.0"`.
+9. `[x] P7-RELEASE-FIX` — Android JSON handshake, SAF Vault query params, Capacitor 8 Gradle project + `androidBridge.ts`, static UI + `cmd/aerodrive-desktop`, live `GotdAuthBackend`, FUSE VFS root + `/mount/{enable,disable}`, `release.yml`/`ci.yml` fixes + `aerodrive.png` icon.
+10. `[ ] RELEASE` — Verify first GitHub Actions CI run green, bump `0.9.0-rc1` → `1.0.0`, and tag `v1.0.0`.

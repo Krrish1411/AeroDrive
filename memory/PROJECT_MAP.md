@@ -47,11 +47,9 @@ aerodrive/
 │   ├── src/features/vault/     # Unlock modal, 24-word setup, Auto-lock timer
 │   ├── src/features/media/     # Rich Video (+SRT/Resume/VLC fallback), PDF.js, Image viewer
 │   └── src/features/settings/  # RAM cap, Bots (local-only), Repack %, Mount warning toggle
-├── desktop/                    # Thin Wails desktop launcher + --browser fallback
-│   ├── main.go                 # Starts backend engine + --browser/--safe-gpu/--port
-│   └── wails.json              # Wails v2 bundle config (frontend/dist)
-├── packaging/linux/            # Smart GPU Guard AppRun + aerodrive.desktop
-├── android/                    # Capacitor 8 + Kotlin native bridge
+├── desktop/                    # Wails v2 bundle config (wails.json)
+├── packaging/linux/            # Smart GPU Guard AppRun, nfpm.yaml, aerodrive.{desktop,png}
+├── android/                    # Capacitor 8 Gradle project + Kotlin native bridge
 │   └── app/src/main/           # AndroidManifest, network_security_config, MainActivity,
 │       └── java/.../aerodrive/ # AeroDriveService, EngineBridge, VaultBiometric, SafTransfer
 └── .github/workflows/          # ci.yml (tests + 300-line check) & release.yml

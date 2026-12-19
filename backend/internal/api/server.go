@@ -25,6 +25,7 @@ import (
 type Deps struct {
 	Version     string
 	Token       string
+	UIDir       string
 	Paths       config.Paths
 	Config      config.AppConfig
 	NormalDB    *vfs.NormalDB
@@ -139,6 +140,8 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/config/export", s.handleConfigExport)
 	mux.HandleFunc("POST /api/v1/config/import", s.handleConfigImport)
 	mux.HandleFunc("GET /api/v1/mount/status", s.handleMountStatus)
+	mux.HandleFunc("POST /api/v1/mount/enable", s.handleMountEnable)
+	mux.HandleFunc("POST /api/v1/mount/disable", s.handleMountDisable)
 	mux.HandleFunc("GET /api/v1/sync/conflicts", s.handleListConflicts)
 	mux.HandleFunc("POST /api/v1/sync/conflicts/{id}/resolve", s.handleResolveConflict)
 
@@ -156,7 +159,8 @@ func NewServer(deps Deps) (*Server, error) {
 
 	mux.HandleFunc("GET /ws", s.hub.ServeWS)
 
-	handler := LoopbackCORSMiddleware(AuthMiddleware(s.token, OfflineGuardMiddleware(s.IsOffline, mux)))
+	apiHandler := LoopbackCORSMiddleware(AuthMiddleware(s.token, OfflineGuardMiddleware(s.IsOffline, mux)))
+	handler := wrapStaticHandler(deps.UIDir, apiHandler)
 	s.httpSrv = &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -211,6 +215,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	if s.pcSync != nil {
 		_ = s.pcSync.Close()
+	}
+	if s.mountMgr != nil {
+		_ = s.mountMgr.Unmount()
 	}
 	s.hub.Close()
 	if err := s.httpSrv.Shutdown(ctx); err != nil {

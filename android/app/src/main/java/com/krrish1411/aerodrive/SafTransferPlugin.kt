@@ -78,8 +78,14 @@ class SafTransferPlugin : Plugin() {
         ioPool.execute {
             try {
                 val (fileName, fileSize) = queryMeta(uri)
+                val qs = buildString {
+                    append("?drive=").append(Uri.encode(drive))
+                    if (parentId.isNotEmpty()) append("&parent_id=").append(Uri.encode(parentId))
+                    append("&name=").append(Uri.encode(fileName))
+                    append("&size_bytes=").append(fileSize)
+                }
                 val status = streamUploadMultipart(
-                    urlStr = "${endpoint.url}$uploadPath",
+                    urlStr = "${endpoint.url}$uploadPath$qs",
                     token = endpoint.token,
                     uri = uri,
                     fileName = fileName,

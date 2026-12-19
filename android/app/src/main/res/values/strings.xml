@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AeroDrive</string>
+    <string name="title_activity_main">AeroDrive</string>
+    <string name="package_name">com.krrish1411.aerodrive</string>
+    <string name="custom_url_scheme">com.krrish1411.aerodrive</string>
+</resources>

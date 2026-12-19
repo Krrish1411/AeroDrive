@@ -2,14 +2,27 @@
 
 package mount
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+)
 
 var ErrUnsupportedPlatform = errors.New("ERR_MOUNT_UNSUPPORTED_PLATFORM")
 
 // Manager is a no-op stub on Android (native mount is Desktop-only).
 type Manager struct{}
 
-func NewManager() *Manager { return &Manager{} }
+func NewManager(
+	_ *vfs.NormalDB,
+	_ *vfs.VaultDB,
+	_ *crypto.VaultKeyHolder,
+	_ *Adapter,
+	_ *IdleFreeingLRUCache,
+) *Manager {
+	return &Manager{}
+}
 
 func (m *Manager) Status() Status {
 	return Status{

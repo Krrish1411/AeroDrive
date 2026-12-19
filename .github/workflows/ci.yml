@@ -30,6 +30,9 @@ jobs:
             exit 1
           fi
 
+      - name: Verify version parity across manifests
+        run: bash scripts/check-version-parity.sh
+
       - name: Enforce 300-line cap on source files
         run: |
           set -euo pipefail
@@ -80,6 +83,9 @@ jobs:
 
       - name: Cross-vet Windows (no CGO)
         run: CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./...
+
+      - name: Cross-vet Android ARM64 (no CGO)
+        run: CGO_ENABLED=0 GOOS=android GOARCH=arm64 go vet ./...
 
   frontend-test:
     name: Frontend Types, Lint, Build & Asset Audit

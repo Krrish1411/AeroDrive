@@ -5,6 +5,9 @@ package mount
 import (
 	"fmt"
 	"syscall"
+
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 const winFspDownloadURL = "https://winfsp.dev"
@@ -12,11 +15,18 @@ const winFspDownloadURL = "https://winfsp.dev"
 // Manager probes WinFsp dynamically on Windows without requiring CGO.
 type Manager struct {
 	mountPoint string
+	cache      *IdleFreeingLRUCache
 }
 
 // NewManager creates a Windows WinFsp mount manager.
-func NewManager() *Manager {
-	return &Manager{}
+func NewManager(
+	_ *vfs.NormalDB,
+	_ *vfs.VaultDB,
+	_ *crypto.VaultKeyHolder,
+	_ *Adapter,
+	cache *IdleFreeingLRUCache,
+) *Manager {
+	return &Manager{cache: cache}
 }
 
 // Status reports whether winfsp-x64.dll is installed on the host.
@@ -55,5 +65,8 @@ func (m *Manager) Mount(mountPoint string) error {
 // Unmount clears the active Windows drive mount.
 func (m *Manager) Unmount() error {
 	m.mountPoint = ""
+	if m.cache != nil {
+		m.cache.Close()
+	}
 	return nil
 }
