@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** Phase 3 — Zero-SSD RAM Ring Engine, ADVC v2 Vault Crypto, Live `.zip` & Resumable Streaming
-**Active Branch:** `main` (`T1.1`–`T2.5` & `T3.1` complete & verified with Go `1.27.5` `-race`)
+**Current Phase:** Phase 3 Complete ✅ — Ready for Phase 4 (Thumbnails, Zstd Delta/Snapshot Sync & Conflict Diff)
+**Active Branch:** `main` (`T1.1`–`T3.5` complete & verified with Go `1.27.5` `-race`, `CGO_ENABLED=0`)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T3.4` — Resumable download (`flushed_bytes`), `ReadNodeRange` (Normal + Vault `ADVC v2` `zip_entry` seek), HTTP `206` Range streamer & playback progress route (verified green `-race`).
-2. `[ ] T3.5` — Virtual `.zip`/`.vault` Repack dead-space reclaim worker & `/api/v1/repack/*` routes (`backend/internal/engine/repack.go`).
-3. `[ ] T4.1` — Thumbnail Packs (`.atp`/`.vatp`) & Pure-Go WebP/JPEG generator + local LRU cache.
+1. `[x] T3.5` — Virtual `.zip`/`.vault` Repack dead-space reclaim worker & `GET /api/v1/repack/candidates` (50% dead reclaim test + full repo `-race` + `CGO_ENABLED=0` build green).
+2. `[ ] T4.1` — Thumbnail Packs (`.atp`/`.vatp`), Pure-Go image resize & local LRU cache.
+3. `[ ] T4.2` — `VACUUM`+Zstd 10s/30s Delta+Snapshot Sync engine & Conflict Diff modal backend.

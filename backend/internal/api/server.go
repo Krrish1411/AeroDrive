@@ -92,6 +92,7 @@ func NewServer(deps Deps) (*Server, error) {
 
 	mux.HandleFunc("GET /api/v1/stream/{drive}/{nodeId}", s.handleStreamNode)
 	mux.HandleFunc("PATCH /api/v1/nodes/{id}/playback", s.handleUpdatePlayback)
+	mux.HandleFunc("GET /api/v1/repack/candidates", s.handleRepackCandidates)
 
 	mux.HandleFunc("GET /api/v1/nodes", s.handleListNodes)
 	mux.HandleFunc("POST /api/v1/nodes/folder", s.handleCreateFolder)

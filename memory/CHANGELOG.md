@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+17. **2026-12-19 | `T3.5`** — Completed Phase 3: RAM-streamed `.zip`/`.vault` `RepackVolume` worker + `ListRepackCandidates` + `GET /api/v1/repack/candidates` (`internal/engine/repack{,_test}.go`, `internal/api/routes_repack.go`); full 7-package `go test -race ./... && CGO_ENABLED=0 go build` green.
 16. **2026-12-19 | `T3.4`** — Added `ReadNodeRange` (Normal + `ADVC v2` Vault `zip_entry` O(1) seek), `RunResumableDownload` (`flushed_bytes`, zero `.part`), and HTTP `206` `/api/v1/stream/{drive}/{nodeId}` + `/playback` routes (`internal/engine/{range_reader,download_pipeline,download_test}.go`, `internal/api/routes_stream.go`); tests pass (`-race`).
 15. **2026-12-19 | `T3.3`** — Added 3 zero-SSD `UploadItem` intakes, `> 20` auto-ZIP rule, individual-only BLAKE3 dedup, and live `io.Pipe` ZIP volume splitter with exact `STORE`/`DEFLATE` byte offsets (`internal/engine/{upload_intake,dedup,zip_streamer,upload_test}.go`); 7/7 tests pass (`-race`).
 14. **2026-12-19 | `T3.2`** — Added ADVC v2 Vault cryptography (`backend/internal/crypto/{password,bip39,vault_keys,advc_stream,crypto_test}.go`): Argon2id + 24-word BIP-39 dual-wrap `VaultHeader`, `VaultKeyHolder` auto-lock zeroing, 64 KB seekable AES-256-GCM with AAD tamper protection; 4/4 tests pass (`-race`).
