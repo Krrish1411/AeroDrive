@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/config"
@@ -50,6 +51,7 @@ type Server struct {
 	httpSrv     *http.Server
 	baseCtx     context.Context
 	baseCancel  context.CancelFunc
+	netOffline  atomic.Bool
 }
 
 // NewServer constructs a configured loopback API server with auth and CORS middleware.
@@ -114,12 +116,28 @@ func NewServer(deps Deps) (*Server, error) {
 
 	mux.HandleFunc("GET /ws", s.hub.ServeWS)
 
-	handler := LoopbackCORSMiddleware(AuthMiddleware(s.token, mux))
+	handler := LoopbackCORSMiddleware(AuthMiddleware(s.token, OfflineGuardMiddleware(s.IsOffline, mux)))
 	s.httpSrv = &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	return s, nil
+}
+
+// SetNetworkOffline updates the live MTProto connectivity flag used by OfflineGuardMiddleware.
+func (s *Server) SetNetworkOffline(offline bool) {
+	s.netOffline.Store(offline)
+}
+
+// IsOffline reports whether either manual OfflineMode or network disconnection is active.
+func (s *Server) IsOffline() bool {
+	if s.netOffline.Load() {
+		return true
+	}
+	s.cfgMu.RLock()
+	manual := s.cfg.OfflineMode
+	s.cfgMu.RUnlock()
+	return manual
 }
 
 // Hub returns the server's WebSocket event hub.

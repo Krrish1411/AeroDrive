@@ -1,0 +1,34 @@
+package api
+
+import (
+	"net/http"
+	"strings"
+)
+
+// OfflineGuardMiddleware allows local SQLite reads when offline (adding X-AeroDrive-Offline: true)
+// and rejects cloud-dependent transfers, streaming, and sync mutations with 503 ERR_OFFLINE_READ_ONLY.
+func OfflineGuardMiddleware(isOffline func() bool, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isOffline != nil && isOffline() {
+			w.Header().Set("X-AeroDrive-Offline", "true")
+			if isCloudDependentRequest(r.Method, r.URL.Path) {
+				writeError(w, http.StatusServiceUnavailable, "ERR_OFFLINE_READ_ONLY", "AeroDrive is in Offline Read-Only Mode")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func isCloudDependentRequest(method, path string) bool {
+	if strings.HasPrefix(path, "/api/v1/stream/") {
+		return true
+	}
+	if method == http.MethodPost && strings.HasPrefix(path, "/api/v1/transfers/") {
+		return true
+	}
+	if method == http.MethodPost && strings.HasPrefix(path, "/api/v1/sync/") {
+		return true
+	}
+	return false
+}

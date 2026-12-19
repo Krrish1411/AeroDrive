@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T4.2` — Crash-proof Zstd Delta+Snapshot Sync (`10s`/`30s` timers, `AD_SYNC|v2|...`, auto-merge + Conflict Diff routes; verified green `-race`).
-2. `[ ] T4.3` — Offline Read-Only guard (`503 ERR_OFFLINE_READ_ONLY`, `X-AeroDrive-Offline: true`).
-3. `[ ] T4.4` — PC Folder Auto-Sync (`fsnotify` 2s write-settle + optional `ffmpeg` stdout WebP pipe + `/api/v1/pcsync/*`).
+1. `[x] T4.3` — Offline Read-Only guard (`X-AeroDrive-Offline: true`, `503 ERR_OFFLINE_READ_ONLY` on cloud routes, local reads continue; verified green `-race`).
+2. `[ ] T4.4` — PC Folder Auto-Sync (`fsnotify` 2s write-settle + optional `ffmpeg` stdout WebP pipe + `/api/v1/pcsync/*`).
+3. `[ ] T5.1` — Bootstrap `frontend/` (React 19 + TypeScript + Tailwind + `@tanstack/react-virtual`).
