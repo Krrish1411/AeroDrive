@@ -85,8 +85,18 @@ func extractSentMsgID(updates tg.UpdatesClass) int64 {
 		return int64(u.ID)
 	case *tg.Updates:
 		for _, item := range u.Updates {
-			if id, ok := item.(*tg.UpdateMessageID); ok {
+			if id, ok := item.(*tg.UpdateMessageID); ok && id.ID > 0 {
 				return int64(id.ID)
+			}
+			if nm, ok := item.(*tg.UpdateNewMessage); ok {
+				if m, ok := nm.Message.(*tg.Message); ok && m.ID > 0 {
+					return int64(m.ID)
+				}
+			}
+			if ncm, ok := item.(*tg.UpdateNewChannelMessage); ok {
+				if m, ok := ncm.Message.(*tg.Message); ok && m.ID > 0 {
+					return int64(m.ID)
+				}
 			}
 		}
 	}

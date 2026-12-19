@@ -4,6 +4,7 @@ import { CheckCircle2, KeyRound, QrCode, Smartphone } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { APP_VERSION } from '../../lib/version';
 import { useSlidingPill } from '../../hooks/useSlidingPill';
+import type { AuthStatusDTO } from '../../lib/types';
 import { useUiStore } from '../../stores/useUiStore';
 import { ApiGuideModal } from './ApiGuideModal';
 
@@ -24,6 +25,7 @@ interface LoginScreenProps {
 export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   const [tab, setTab] = useState<LoginTab>('qr');
   const [guideOpen, setGuideOpen] = useState(false);
+  const [hasCredentials, setHasCredentials] = useState(false);
   const [phoneStep, setPhoneStep] = useState<PhoneStep>('phone');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
@@ -37,16 +39,39 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   const { containerRef, registerItem, indicatorStyle } = useSlidingPill(tab);
 
   useEffect(() => {
+    let active = true;
+    void apiRequest<AuthStatusDTO>('/api/v1/auth/status')
+      .then((st) => {
+        if (!active) return;
+        setHasCredentials(Boolean(st.has_credentials));
+        if (st.logged_in) onAuthenticated();
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [onAuthenticated]);
+
+  useEffect(() => {
+    if (tab !== 'qr' || !qrDataUrl || phoneStep === 'provisioning') return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      void apiRequest<AuthStatusDTO>('/api/v1/auth/status')
+        .then((st) => {
+          if (!active || !st.logged_in) return;
+          setPhoneStep('provisioning');
+          window.setTimeout(onAuthenticated, 900);
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [tab, qrDataUrl, phoneStep, onAuthenticated]);
+
+  useEffect(() => {
     if (!qrUri) return;
     let active = true;
     QRCode.toDataURL(qrUri, { width: 220, margin: 1 })
-      .then((url) => {
-        if (active) setQrDataUrl(url);
-      })
+      .then((url) => { if (active) setQrDataUrl(url); })
       .catch(() => undefined);
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [qrUri]);
 
   const startQr = async () => {
@@ -115,8 +140,20 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           onClick={() => setGuideOpen(true)}
           className="w-full min-h-[44px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink flex items-center justify-center gap-2 aero-hover-lift"
         >
-          <KeyRound className="w-4 h-4 text-drive" />
-          Configure Encrypted API ID &amp; Hash
+          {hasCredentials ? (
+            <>
+              <CheckCircle2 className="w-4 h-4 text-vault" />
+              <span>API ID &amp; Hash</span>
+              <span className="px-2 py-0.5 rounded-full bg-[var(--accent-vault-soft)] text-[10px] font-semibold text-vault">
+                Configured
+              </span>
+            </>
+          ) : (
+            <>
+              <KeyRound className="w-4 h-4 text-drive" />
+              Step 1: Configure API ID &amp; Hash
+            </>
+          )}
         </button>
 
         <div
@@ -224,6 +261,15 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                     ? 'Verify Code'
                     : 'Unlock Account'}
             </button>
+            {(phoneStep === 'otp' || phoneStep === '2fa') && (
+              <button
+                type="button"
+                onClick={() => { setPhoneStep('phone'); setOtp(''); setPassword2fa(''); setError(null); }}
+                className="w-full min-h-[36px] text-xs text-ink-2 hover:text-ink"
+              >
+                ← Change phone number
+              </button>
+            )}
           </form>
         )}
 
@@ -231,7 +277,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
       </div>
 
       {guideOpen && (
-        <ApiGuideModal onClose={() => setGuideOpen(false)} onSaved={() => setGuideOpen(false)} />
+        <ApiGuideModal onClose={() => setGuideOpen(false)} onSaved={() => { setHasCredentials(true); setError(null); setGuideOpen(false); }} />
       )}
     </div>
   );

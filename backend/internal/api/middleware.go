@@ -95,13 +95,15 @@ func isLoopbackOrigin(origin string) bool {
 	if err != nil || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 		return false
 	}
+	host := strings.ToLower(u.Hostname())
 	switch u.Scheme {
-	case "http", "https", "capacitor", "wails":
+	case "wails":
+		return host == "wails" || host == "wails.localhost" || host == "localhost" || host == "127.0.0.1"
+	case "http", "https", "capacitor":
+		return host == "127.0.0.1" || host == "localhost" || host == "wails.localhost"
 	default:
 		return false
 	}
-	host := strings.ToLower(u.Hostname())
-	return host == "127.0.0.1" || host == "localhost"
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

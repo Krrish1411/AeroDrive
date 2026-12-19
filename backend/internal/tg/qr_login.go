@@ -3,12 +3,13 @@ package tg
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
 )
 
-const qrRefreshInterval = 25 * time.Second
+const qrRefreshInterval = 3 * time.Second
 
 // QRState describes the active tg://login?token=... challenge.
 type QRState struct {
@@ -105,6 +106,17 @@ func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash str
 		case <-ticker.C:
 			token, expiresAt, err := q.authMgr.backend.ExportQRToken(ctx, apiID, apiHash)
 			if err != nil {
+				if errors.Is(err, ErrQRAuthorized) {
+					q.authMgr.CompleteQRAuth()
+					q.mu.Lock()
+					q.cancel = nil
+					q.state = QRState{Status: AuthStateAuthenticated}
+					q.mu.Unlock()
+					if q.emit != nil {
+						q.emit("auth.authenticated", map[string]any{"status": AuthStateAuthenticated})
+					}
+					return
+				}
 				if ctx.Err() != nil {
 					return
 				}

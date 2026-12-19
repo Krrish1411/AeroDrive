@@ -22,6 +22,7 @@ var (
 	ErrInvalidAPICredentials = errors.New("ERR_INVALID_API_CREDENTIALS")
 	ErrPasswordNeeded        = errors.New("SESSION_PASSWORD_NEEDED")
 	ErrAuthStateInvalid      = errors.New("ERR_AUTH_STATE_INVALID")
+	ErrQRAuthorized          = errors.New("QR_LOGIN_AUTHORIZED")
 )
 
 // AuthUser holds non-secret authenticated account display metadata.
@@ -230,6 +231,16 @@ func (m *AuthManager) Submit2FA(ctx context.Context, password string) (AuthSnaps
 	m.status = AuthStateAuthenticated
 	m.mu.Unlock()
 	return m.Status(), nil
+}
+
+// CompleteQRAuth marks an active QR login session as verified and authenticated.
+func (m *AuthManager) CompleteQRAuth() {
+	m.setAuthVerified(true)
+	m.mu.Lock()
+	m.hint = ""
+	m.phoneCodeHash = ""
+	m.status = AuthStateAuthenticated
+	m.mu.Unlock()
 }
 
 // Logout cancels active QR polling and wipes the persisted user session blob.

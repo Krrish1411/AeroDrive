@@ -73,7 +73,17 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(`${apiBaseUrl}${path}`, { ...init, headers });
+  let res: Response;
+  try {
+    res = await fetch(`${apiBaseUrl}${path}`, { ...init, headers });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Network error';
+    throw new ApiError(
+      0,
+      'ENGINE_UNREACHABLE',
+      `Cannot reach local AeroDrive engine (${apiBaseUrl}): ${detail}. Restart AeroDrive and try again.`
+    );
+  }
   if (!res.ok) {
     let code = 'HTTP_ERROR';
     let message = `Request failed (${res.status})`;

@@ -169,15 +169,34 @@ func (b *GotdAuthBackend) ExportQRToken(ctx context.Context, apiID int, apiHash 
 		if eErr != nil {
 			return eErr
 		}
-		if lt, ok := res.(*tg.AuthLoginToken); ok {
+		switch lt := res.(type) {
+		case *tg.AuthLoginToken:
 			token = lt.Token
 			expiresAt = int64(lt.Expires)
 			return nil
+		case *tg.AuthLoginTokenSuccess:
+			return ErrQRAuthorized
+		case *tg.AuthLoginTokenMigrateTo:
+			if mErr := client.MigrateTo(runCtx, lt.DCID); mErr != nil {
+				return mErr
+			}
+			imp, iErr := client.API().AuthImportLoginToken(runCtx, lt.Token)
+			if iErr != nil {
+				return iErr
+			}
+			if _, ok := imp.(*tg.AuthLoginTokenSuccess); ok {
+				return ErrQRAuthorized
+			}
+			return fmt.Errorf("tg.gotd.exportQR: unexpected migrate response %T", imp)
+		default:
+			return fmt.Errorf("tg.gotd.exportQR: unexpected response %T", res)
 		}
-		return fmt.Errorf("tg.gotd.exportQR: unexpected response %T", res)
 	})
 	if runErr != nil {
-		return nil, 0, fmt.Errorf("tg.gotd.exportQR: %w", runErr)
+		if errors.Is(runErr, ErrQRAuthorized) {
+			return nil, 0, ErrQRAuthorized
+		}
+		return nil, 0, friendlyMTProtoAuthError("exportQR", runErr)
 	}
 	return token, expiresAt, nil
 }

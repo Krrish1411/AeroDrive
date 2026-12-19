@@ -20,6 +20,11 @@ func TestLoopbackOriginRejectsLookalikeHosts(t *testing.T) {
 		"https://localhost",
 		"capacitor://localhost",
 		"wails://localhost",
+		"wails://wails",
+		"wails://wails.localhost",
+		"http://wails.localhost",
+		"https://wails.localhost",
+		"http://wails.localhost:34115",
 	}
 	for _, o := range allowed {
 		if !isLoopbackOrigin(o) {
@@ -30,6 +35,8 @@ func TestLoopbackOriginRejectsLookalikeHosts(t *testing.T) {
 	rejected := []string{
 		"http://localhost.evil.com",
 		"http://127.0.0.1.evil.com",
+		"http://wails.localhost.evil.com",
+		"http://wails",
 		"https://evil.com",
 		"http://localhost@evil.com",
 		"http://localhost/path",
