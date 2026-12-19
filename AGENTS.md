@@ -1,0 +1,70 @@
+# AGENTS.md — AeroDrive AI Engineering Protocol (v2)
+
+> Mandatory operating manual for ALL AI models working on **AeroDrive** (Planner/Reviewer: **Gemini Neon**; Fast Executor/Worker: **Gemini Helium**). Follow every rule literally. Zero shortcuts.
+
+---
+
+## 1. MANDATORY PRE-TASK READ ORDER (BEFORE ANY TASK)
+Before answering, planning, or editing a single line of code, ALWAYS read these 3 files in exact order:
+1. `@memory/PROJECT_MAP.md` — architecture, folder tree, and module boundaries.
+2. `@memory/DO_NOT_BREAK.md` — non-negotiable security, RAM, DB isolation, and Telegram safety invariants.
+3. `@memory/STATE.md` — active phase, roadmap, and immediate next tasks.
+
+Conditional reads (load ONLY what the task requires to minimize token burn):
+- Editing UI ↔ Backend API, WebSocket events, or either SQLite DB? Read `@memory/CONTRACTS.md` (do NOT read unrelated Go/TS files).
+- Executing a delegated task as **Helium**? Read `@memory/CURRENT_TASK.md` and ONLY the exact files listed inside it.
+- Deep architectural planning / diff review as **Neon**? Read ONLY the relevant numbered sections of `@BLUEPRINT.md`.
+
+---
+
+## 2. ROLE SPLIT (NEON PLANNER vs HELIUM WORKER)
+- **Planner (Neon):**
+  - Audits architecture against `BLUEPRINT.md`, updates `memory/CONTRACTS.md` BEFORE any cross-layer edit, and writes ONE self-contained micro-task into `memory/CURRENT_TASK.md` (exact target files, function signatures, edge cases, and exact verification command).
+  - Reviews diffs after each task/phase and resolves multi-module bugs.
+- **Worker (Helium):**
+  - Reads `AGENTS.md`, the 3 core memory files, `memory/CURRENT_TASK.md`, and ONLY the target files named in `CURRENT_TASK.md`.
+  - Implements strictly what is specified — no unrequested refactors, no extra abstractions, no speculative features, no unsolicited dependency additions.
+  - Runs the exact verification commands before reporting completion.
+
+---
+
+## 3. BEFORE EDITING CODE (MANDATORY PRE-FLIGHT)
+Before modifying any file, output a brief **3–5 bullet Pre-Flight Plan**:
+- Exact file paths to be created or edited.
+- 1-line purpose of each change.
+- Explicit confirmation that **nothing in `memory/DO_NOT_BREAK.md` will be violated**.
+
+---
+
+## 4. STRICT CODE HYGIENE & TOKEN-SAVING LAWS
+1. **Hard File-Size Cap (<= 300 lines max, target <= 250 lines):** No `.go`, `.ts`, `.tsx`, or `.kt` source file may exceed **300 lines**. Split by single responsibility before adding code.
+2. **Contract-First Development:** Never change an HTTP route, JSON key, WebSocket event name, or SQLite column in `normal_vfs.db` or `vault_vfs.db` without updating `memory/CONTRACTS.md` in the same commit.
+3. **Pure Go Core (`CGO_ENABLED=0` default):** Keep `core/` 100% pure Go across Linux, Windows headless, and Android (`modernc.org/sqlite`, `hanwen/go-fuse/v2`, `klauspost/compress/zstd`). Isolate Windows WinFsp CGO strictly behind `//go:build windows && desktop_mount`.
+4. **Zero Silent Failures:** Wrap every Go error with context (`fmt.Errorf("module.op: %w", err)`) and map to a documented error code in `memory/CONTRACTS.md`.
+5. **Zero Hardcoded Secrets:** NEVER commit Telegram `api_id`, `api_hash`, bot tokens, session keys, or keystores anywhere in source code or repo configs.
+6. **Mandatory Verification Before Done:**
+   - Go edits: `cd core && go vet ./... && go test -race ./...`
+   - React/TS edits: `cd ui && npx tsc --noEmit && npm run lint && npm run build`
+   - Never claim a task is complete if any check fails.
+
+---
+
+## 5. AUTOMATIC POST-UPDATE MEMORY SYNC (WITHOUT BEING ASKED)
+After EVERY code update, automatically synchronize memory files:
+1. **`memory/STATE.md`** (MAX 40 lines): Mark completed task `[x]`, promote next active tasks.
+2. **`memory/CHANGELOG.md`** (**Keep last 25 entries**): Prepend a concise 1–2 line entry at the top with date, task ID, and summary. Prune entries beyond #25.
+3. **`memory/FEATURES_DONE.md`**: Append newly verified user-facing features here (do NOT bloat `DO_NOT_BREAK.md`).
+4. **`memory/DO_NOT_BREAK.md`** (MAX 60 lines): Update ONLY if a new hard safety/security/RAM invariant is introduced.
+5. **`memory/PROJECT_MAP.md`** (MAX 80 lines) / **`memory/DECISIONS.md`** / **`memory/CONTRACTS.md`**: Update immediately if structure, decisions, APIs, or schemas changed.
+6. **`memory/CURRENT_TASK.md`**: Clear completed task or write the next handoff spec.
+
+---
+
+## 6. MANDATORY RESPONSE FOOTER
+End EVERY code-update reply with this exact line:
+`Memory synced: [comma-separated list of updated memory files].`
+
+---
+
+## 7. FIRST-TIME BOOTSTRAP RULE
+Do NOT write application code until the user explicitly approves the setup and assigns `T1.1`.

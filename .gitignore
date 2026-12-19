@@ -1,0 +1,21 @@
+# Local prompts & scratch
+.local prompts
+.local-prompts/
+
+# Databases & encrypted vault blobs
+*.db
+*.db-wal
+*.db-shm
+*.vdb
+
+# Encrypted configs, keystores & signing
+*.aeroconfig
+*.jks
+*.keystore
+keystore.properties
+
+# Build outputs & dependencies
+backend/bin/
+frontend/dist/
+frontend/node_modules/
+android/app/build/
