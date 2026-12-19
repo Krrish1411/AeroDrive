@@ -4,3 +4,5 @@
 -keep class com.getcapacitor.** { *; }
 -keep class com.krrish1411.aerodrive.**Plugin { *; }
 -keep class androidx.biometric.** { *; }
+-keepclassmembers class * { @com.getcapacitor.annotation.ActivityCallback <methods>; }
+-keep class com.krrish1411.aerodrive.AeroDriveService { *; }

@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+45. **2026-12-19 | `ANDROID-BUILD-FIX`** — Added missing `res/values/colors.xml`, explicit `signingConfigs.release` in `android/app/build.gradle`, sanitized `base64 -d` + `--no-daemon --stacktrace` in `release.yml`, R8 `@ActivityCallback`/`AeroDriveService` keep rules, and non-null `freshKey` in `VaultBiometricPlugin.kt`.
 44. **2026-12-19 | `UI-TOKENS`** — Replaced undefined CSS vars (`--bg-elevated`, `--accent-normal`, `--danger`) with defined tokens (`--bg-surface-elevated`, `--accent-drive`, `--status-danger`) in `NewFolderModal.tsx` and `MountStatusSection.tsx`.
 43. **2026-12-19 | `RELEASE-UX`** — Added auto `--prerelease`/`--latest` + tailored Linux release notes in `release.yml`, `GET /api/v1/system/update-check` (`routes_update{,_test}.go`), lazy `UpdateAvailableModal.tsx` & `AppNoticeModal.tsx`, `UpdateAndNoticeSection.tsx`, and `bootChecks.ts`.
 42. **2026-12-19 | `P7-100-POLISH`** — Upgraded Android CI/Gradle to JDK 21, fixed FUSE `kind`→`node_type` + added `fuse_file_linux.go` (`FOPEN_DIRECT_IO` Vault reads + LRU cache) + test, wired live `GotdBlobStore` (`gotd_{blobs,refs}.go`), replaced `window.prompt` with `NewFolderModal.tsx`, and added `routes_static_test.go`.
@@ -26,4 +27,3 @@
 23. **2026-12-19 | `T4.4`** — Completed Phase 4: `fsnotify` recursive `FolderWatcher` (2s write-settle, ignore list, SQLite CRUD), lazy `ffmpeg` stdout WebP probe, `/api/v1/pcsync/*` routes, and `0.4.0-alpha`; all 10 packages pass (`-race`) + `CGO_ENABLED=0` build.
 22. **2026-12-19 | `T4.3`** — Added `OfflineGuardMiddleware` (`backend/internal/api/offline_guard{,_test}.go`): serves local SQLite reads with `X-AeroDrive-Offline: true` and rejects cloud transfers/streams/sync with `503 ERR_OFFLINE_READ_ONLY`; test passes (`-race`).
 21. **2026-12-19 | `T4.2`** — Added crash-proof Delta+Snapshot Sync (`backend/internal/syncer/{delta_log,merge_diff,cloud_sync,syncer_test}.go`, `internal/api/routes_sync.go`): 10s/30s debounce timers, Zstd delta encoding, `AD_SYNC|v2|...` captions, deterministic auto-merge & Conflict Diff routes; all tests pass (`-race`).
-20. **2026-12-19 | `T4.1`** — Added `.atp`/`.vatp` thumbnail pack engine (`backend/internal/thumbs/{encoder,pack_writer,cache_server,thumbs_test}.go`): pure-Go 320px resize, `RIFF....WEBP` 40 KB guard, 80-item/1 MB pack batching, `ADVC0002` Vault packs, Normal disk LRU (150 MB) & Vault RAM-only LRU (16 MB wiped on lock); 3/3 tests pass (`-race`).

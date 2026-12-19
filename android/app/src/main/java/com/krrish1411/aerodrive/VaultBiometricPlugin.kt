@@ -76,9 +76,9 @@ class VaultBiometricPlugin : Plugin() {
             return
         }
         val cipher = try {
-            recreateKeyStoreKey()
+            val freshKey = recreateKeyStoreKey()
             Cipher.getInstance("AES/GCM/NoPadding").apply {
-                init(Cipher.ENCRYPT_MODE, getKeyStoreKey())
+                init(Cipher.ENCRYPT_MODE, freshKey)
             }
         } catch (e: Exception) {
             secretBytes.fill(0)

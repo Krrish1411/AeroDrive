@@ -24,8 +24,22 @@ android {
     kotlinOptions {
         jvmTarget = '21'
     }
+    signingConfigs {
+        release {
+            def ksPath = System.getenv("ANDROID_KEYSTORE_PATH") ?: project.findProperty("android.injected.signing.store.file")
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: project.findProperty("android.injected.signing.store.password")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: project.findProperty("android.injected.signing.key.alias")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: project.findProperty("android.injected.signing.key.password")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (signingConfigs.release.storeFile != null) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
