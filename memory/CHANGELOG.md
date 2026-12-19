@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+9. **2026-12-19 | `T2.2`** — Added idempotent Forum Supergroup & 4-Topic bootstrap (`backend/internal/tg/bootstrap{,_test}.go`): persists only permanent IDs in `normal_vfs.db` `meta`, handles `CHANNELS_TOO_MUCH`; 6/6 `tg` tests pass (`-race`).
 8. **2026-12-19 | `T2.1`** — Added `gotd/td` (`v0.180.0`) encrypted `session.Storage` adapter, Phone/OTP/2FA `AuthManager`, cancellable `QRLoginManager` (25s refresh + `auth.qr_token` WS), and `/api/v1/auth/*` routes (`internal/tg/*`, `internal/api/routes_auth.go`); all tests pass (`-race`).
 7. **2026-12-19 | `T1.5`** — Completed Phase 1: loopback HTTP/WS server (`backend/internal/api/{server,middleware,ws_hub,routes_system,routes_nodes,server_test}.go`) + graceful `main.go`, ephemeral 32-byte Bearer token, strict loopback CORS, 4 Hz WS throttle; full `go test -v -race ./...` green + binary smoke test (`401`/`200`/`EXIT_CODE=0`).
 6. **2026-12-19 | `T1.4`** — Added VFS node CRUD, paginated search, recursive Trash/Restore, `ref_count` & `dead_bytes` repack detection, 30d purge, and storage stats (`backend/internal/vfs/repo_{nodes,trash,stats,test}.go`); 6/6 VFS tests pass (`-race`).

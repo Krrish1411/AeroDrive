@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T2.1` — Encrypted `gotd/td` session storage, Phone/OTP/2FA state machine, QR login manager, and `/api/v1/auth/*` routes (verified green `-race`).
-2. `[ ] T2.2` — Private Supergroup `AeroDrive Storage` & 4 Forum Topics auto-bootstrap (`backend/internal/tg/bootstrap.go`).
-3. `[ ] T2.3` — Global adaptive `FLOOD_WAIT` limiter (`X+1s`, WS `flood.wait`) & `3.2s` `sendMedia` CommitQueue (`backend/internal/tg/ratelimit.go`).
+1. `[x] T2.2` — Supergroup `AeroDrive Storage` & 4 Forum Topics idempotent bootstrap (`backend/internal/tg/bootstrap.go`, verified green `-race`).
+2. `[ ] T2.3` — Global adaptive `FLOOD_WAIT` limiter (`X+1s`, WS `flood.wait`) & `3.2s` `sendMedia` CommitQueue (`backend/internal/tg/ratelimit.go`).
+3. `[ ] T2.4` — Hybrid Worker Pool & Bot Manager (`backend/internal/tg/{worker_pool,bot_manager}.go`, `backend/internal/api/routes_bots.go`).
