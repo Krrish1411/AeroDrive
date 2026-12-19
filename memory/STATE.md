@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** Phase 1 — Foundation, OS-Encrypted Secrets, Dual VFS & Local API
-**Active Branch:** `main` (`T1.1`–`T1.4` complete & verified with Go `1.27.5`, ready for `T1.5`)
+**Current Phase:** Phase 1 Complete ✅ — Ready for Phase 2 (`gotd/td` MTProto & Workers)
+**Active Branch:** `main` (`T1.1`–`T1.5` complete, verified with Go `1.27.5` `-race`, smoke-tested, `CGO_ENABLED=0`)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T1.3` — Dual SQLite VFS (`normal_vfs.db` WAL + encrypted `:memory:` `vault_vfs.db` + Zstd 128 MB cap; 10k query 0.51ms / 3.3ms `-race`, 99.4% Zstd reduction).
-2. `[x] T1.4` — VFS repository ops, Trash/`ref_count`, dead-bytes repack ratio, and storage stats (`backend/internal/vfs/repo_*.go`, 6/6 tests pass `-race`).
-3. `[ ] T1.5` — Local HTTP/WS server, ephemeral Bearer token, CORS, WSHub (4 Hz throttle), core routes, and graceful shutdown (`backend/internal/api/*`, `cmd/aerodrive/main.go`).
+1. `[x] T1.5` — Local HTTP/WS server (`127.0.0.1`), 32-byte Bearer token, loopback CORS, WSHub (4 Hz throttle), health/config/nodes/stats routes, graceful shutdown & smoke test (`200`/`401`/`EXIT_CODE=0`).
+2. `[ ] T2.1` — `gotd/td` MTProto client, OTP/2FA/QR auth, and Supergroup 4-Topic bootstrap (`backend/internal/telegram/*`).
+3. `[ ] T2.2` — Global adaptive `FLOOD_WAIT` limiter, `3.2s` `sendMedia` queue, Bot Pool & per-worker ref cache (`backend/internal/telegram/{limiter,refcache,botpool}.go`).

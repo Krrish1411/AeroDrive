@@ -1,0 +1,113 @@
+package api
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+)
+
+const tokenRandomBytes = 32
+
+type errorEnvelope struct {
+	Error errorBody `json:"error"`
+}
+
+type errorBody struct {
+	Code          string `json:"code"`
+	Message       string `json:"message"`
+	RetryAfterSec int    `json:"retry_after_sec"`
+}
+
+// GenerateLaunchToken returns a cryptographically random 64-hex-char per-launch token.
+func GenerateLaunchToken() (string, error) {
+	buf := make([]byte, tokenRandomBytes)
+	if _, err := rand.Read(buf); err != nil {
+		return "", fmt.Errorf("api.generateLaunchToken: %w", err)
+	}
+	return hex.EncodeToString(buf), nil
+}
+
+// AuthMiddleware enforces Bearer token auth on REST calls and allows ?token=
+// strictly for /ws, /api/v1/stream/*, and /api/v1/thumbs/*.
+func AuthMiddleware(expectedToken string, next http.Handler) http.Handler {
+	expected := []byte(expectedToken)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodOptions {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		provided := extractBearerToken(r.Header.Get("Authorization"))
+		if provided == "" && allowsQueryToken(r.URL.Path) {
+			provided = r.URL.Query().Get("token")
+		}
+
+		if provided == "" || subtle.ConstantTimeCompare([]byte(provided), expected) != 1 {
+			writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Missing or invalid bearer token.")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// LoopbackCORSMiddleware reflects only strict loopback/local app origins (zero wildcard *).
+func LoopbackCORSMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin != "" && isLoopbackOrigin(origin) {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
+		}
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func extractBearerToken(authHeader string) string {
+	if authHeader == "" {
+		return ""
+	}
+	parts := strings.SplitN(authHeader, " ", 2)
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+		return ""
+	}
+	return strings.TrimSpace(parts[1])
+}
+
+func allowsQueryToken(path string) bool {
+	return path == "/ws" ||
+		strings.HasPrefix(path, "/api/v1/stream/") ||
+		strings.HasPrefix(path, "/api/v1/thumbs/")
+}
+
+func isLoopbackOrigin(origin string) bool {
+	return strings.HasPrefix(origin, "http://127.0.0.1") ||
+		strings.HasPrefix(origin, "http://localhost") ||
+		strings.HasPrefix(origin, "https://localhost") ||
+		origin == "capacitor://localhost"
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeError(w http.ResponseWriter, status int, code, msg string) {
+	writeJSON(w, status, errorEnvelope{
+		Error: errorBody{
+			Code:          code,
+			Message:       msg,
+			RetryAfterSec: 0,
+		},
+	})
+}

@@ -1,0 +1,164 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+const (
+	progressThrottleInterval = 250 * time.Millisecond // max 4 updates/sec
+	wsSendBufferSize         = 32
+)
+
+// WSEvent is the JSON frame broadcast to connected WebSocket clients.
+type WSEvent struct {
+	Type    string `json:"type"`
+	TS      int64  `json:"ts"`
+	Payload any    `json:"payload"`
+}
+
+type wsClient struct {
+	conn *websocket.Conn
+	send chan []byte
+}
+
+// WSHub manages loopback WebSocket subscribers and throttles transfer.progress events.
+type WSHub struct {
+	mu               sync.RWMutex
+	clients          map[*wsClient]struct{}
+	lastProgressSent time.Time
+	upgrader         websocket.Upgrader
+	closed           bool
+}
+
+// NewWSHub creates a new event hub restricted to loopback origins.
+func NewWSHub() *WSHub {
+	return &WSHub{
+		clients: make(map[*wsClient]struct{}),
+		upgrader: websocket.Upgrader{
+			ReadBufferSize:  1024,
+			WriteBufferSize: 4096,
+			CheckOrigin: func(r *http.Request) bool {
+				origin := r.Header.Get("Origin")
+				return origin == "" || isLoopbackOrigin(origin)
+			},
+		},
+	}
+}
+
+// ServeWS upgrades an authenticated HTTP request into a WebSocket telemetry stream.
+func (h *WSHub) ServeWS(w http.ResponseWriter, r *http.Request) {
+	conn, err := h.upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+
+	c := &wsClient{
+		conn: conn,
+		send: make(chan []byte, wsSendBufferSize),
+	}
+
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		_ = conn.Close()
+		return
+	}
+	h.clients[c] = struct{}{}
+	h.mu.Unlock()
+
+	go h.writePump(c)
+	h.readPump(c)
+}
+
+// Broadcast sends an event to all connected clients, throttling transfer.progress to 4 Hz.
+func (h *WSHub) Broadcast(eventType string, payload any) {
+	now := time.Now()
+	if eventType == "transfer.progress" {
+		h.mu.Lock()
+		if !h.lastProgressSent.IsZero() && now.Sub(h.lastProgressSent) < progressThrottleInterval {
+			h.mu.Unlock()
+			return
+		}
+		h.lastProgressSent = now
+		h.mu.Unlock()
+	}
+
+	frame, err := json.Marshal(WSEvent{
+		Type:    eventType,
+		TS:      now.UnixMilli(),
+		Payload: payload,
+	})
+	if err != nil {
+		return
+	}
+
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for c := range h.clients {
+		select {
+		case c.send <- frame:
+		default:
+			// Drop frame for slow client instead of stalling backend workers.
+		}
+	}
+}
+
+// ClientCount returns the number of currently connected WebSocket subscribers.
+func (h *WSHub) ClientCount() int {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return len(h.clients)
+}
+
+// Close terminates all active WebSocket connections cleanly.
+func (h *WSHub) Close() {
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return
+	}
+	h.closed = true
+	clients := make([]*wsClient, 0, len(h.clients))
+	for c := range h.clients {
+		clients = append(clients, c)
+		delete(h.clients, c)
+	}
+	h.mu.Unlock()
+
+	for _, c := range clients {
+		close(c.send)
+		_ = c.conn.Close()
+	}
+}
+
+func (h *WSHub) readPump(c *wsClient) {
+	defer func() {
+		h.mu.Lock()
+		if _, ok := h.clients[c]; ok {
+			delete(h.clients, c)
+			close(c.send)
+		}
+		h.mu.Unlock()
+		_ = c.conn.Close()
+	}()
+	c.conn.SetReadLimit(4096)
+	for {
+		if _, _, err := c.conn.ReadMessage(); err != nil {
+			return
+		}
+	}
+}
+
+func (h *WSHub) writePump(c *wsClient) {
+	for msg := range c.send {
+		_ = c.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		if err := c.conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+			return
+		}
+	}
+}

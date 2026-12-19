@@ -1,0 +1,105 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/krrish1411/aerodrive/backend/internal/config"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+)
+
+// Deps supplies all runtime dependencies required by the local loopback HTTP/WS server.
+type Deps struct {
+	Version  string
+	Token    string
+	Paths    config.Paths
+	Config   config.AppConfig
+	NormalDB *vfs.NormalDB
+	VaultDB  *vfs.VaultDB
+}
+
+// Server serves the AeroDrive REST API and WebSocket telemetry strictly on 127.0.0.1.
+type Server struct {
+	version  string
+	token    string
+	paths    config.Paths
+	cfgMu    sync.RWMutex
+	cfg      config.AppConfig
+	normalDB *vfs.NormalDB
+	vaultDB  *vfs.VaultDB
+	hub      *WSHub
+	httpSrv  *http.Server
+}
+
+// NewServer constructs a configured loopback API server with auth and CORS middleware.
+func NewServer(deps Deps) (*Server, error) {
+	if deps.Token == "" {
+		return nil, fmt.Errorf("api.newServer: empty launch token")
+	}
+	if deps.NormalDB == nil || deps.VaultDB == nil {
+		return nil, fmt.Errorf("api.newServer: normalDB and vaultDB are required")
+	}
+
+	s := &Server{
+		version:  deps.Version,
+		token:    deps.Token,
+		paths:    deps.Paths,
+		cfg:      deps.Config,
+		normalDB: deps.NormalDB,
+		vaultDB:  deps.VaultDB,
+		hub:      NewWSHub(),
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/health", s.handleHealth)
+	mux.HandleFunc("GET /api/v1/config", s.handleGetConfig)
+	mux.HandleFunc("PATCH /api/v1/config", s.handlePatchConfig)
+	mux.HandleFunc("GET /api/v1/stats", s.handleGetStats)
+
+	mux.HandleFunc("GET /api/v1/nodes", s.handleListNodes)
+	mux.HandleFunc("POST /api/v1/nodes/folder", s.handleCreateFolder)
+	mux.HandleFunc("PATCH /api/v1/nodes/{id}", s.handlePatchNode)
+	mux.HandleFunc("POST /api/v1/nodes/trash", s.handleTrashNodes)
+	mux.HandleFunc("POST /api/v1/nodes/restore", s.handleRestoreNodes)
+	mux.HandleFunc("POST /api/v1/nodes/delete", s.handleDeleteNodes)
+
+	mux.HandleFunc("GET /ws", s.hub.ServeWS)
+
+	handler := LoopbackCORSMiddleware(AuthMiddleware(s.token, mux))
+	s.httpSrv = &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	return s, nil
+}
+
+// Hub returns the server's WebSocket event hub.
+func (s *Server) Hub() *WSHub {
+	return s.hub
+}
+
+// Start binds strictly to 127.0.0.1:<port> and starts serving in a goroutine.
+func (s *Server) Start(port int) (net.Addr, error) {
+	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	ln, err := net.Listen("tcp4", addr)
+	if err != nil {
+		return nil, fmt.Errorf("api.server.start: listen %s: %w", addr, err)
+	}
+	go func() {
+		_ = s.httpSrv.Serve(ln)
+	}()
+	return ln.Addr(), nil
+}
+
+// Shutdown closes active WebSocket clients and drains the HTTP server gracefully.
+func (s *Server) Shutdown(ctx context.Context) error {
+	s.hub.Close()
+	if err := s.httpSrv.Shutdown(ctx); err != nil {
+		return fmt.Errorf("api.server.shutdown: %w", err)
+	}
+	return nil
+}

@@ -1,0 +1,193 @@
+package api
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/google/uuid"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+)
+
+func (s *Server) resolveDriveDB(w http.ResponseWriter, drive string) (*sql.DB, bool) {
+	switch drive {
+	case "", "normal":
+		return s.normalDB.DB(), true
+	case "vault":
+		db, err := s.vaultDB.DB()
+		if err != nil {
+			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked. Unlock to access.")
+			return nil, false
+		}
+		return db, true
+	default:
+		writeError(w, http.StatusBadRequest, "INVALID_DRIVE", "drive must be 'normal' or 'vault'.")
+		return nil, false
+	}
+}
+
+func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	drive := q.Get("drive")
+	db, ok := s.resolveDriveDB(w, drive)
+	if !ok {
+		return
+	}
+
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	onlyTrashed := q.Get("trashed") == "true"
+
+	items, total, err := vfs.ListNodes(r.Context(), db, vfs.ListOptions{
+		ParentID:    q.Get("parent_id"),
+		Category:    q.Get("category"),
+		SearchQuery: q.Get("q"),
+		SortBy:      q.Get("sort"),
+		SortDir:     q.Get("dir"),
+		Limit:       limit,
+		Offset:      offset,
+		OnlyTrashed: onlyTrashed,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "LIST_NODES_FAILED", err.Error())
+		return
+	}
+
+	s.cfgMu.RLock()
+	offline := s.cfg.OfflineMode
+	s.cfgMu.RUnlock()
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items":       items,
+		"total_count": total,
+		"offline":     offline,
+	})
+}
+
+func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Drive    string `json:"drive"`
+		ParentID string `json:"parent_id"`
+		Name     string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request body.")
+		return
+	}
+	db, ok := s.resolveDriveDB(w, body.Drive)
+	if !ok {
+		return
+	}
+	parentID := body.ParentID
+	if parentID == "" {
+		if body.Drive == "vault" {
+			parentID = vfs.VaultRootID
+		} else {
+			parentID = vfs.NormalRootID
+		}
+	}
+
+	node, err := vfs.CreateFolder(r.Context(), db, uuid.NewString(), parentID, body.Name)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "CREATE_FOLDER_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"node": node})
+}
+
+func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct {
+		Drive    string  `json:"drive"`
+		Name     *string `json:"name"`
+		ParentID *string `json:"parent_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request body.")
+		return
+	}
+	db, ok := s.resolveDriveDB(w, body.Drive)
+	if !ok {
+		return
+	}
+	node, err := vfs.RenameOrMoveNode(r.Context(), db, id, body.Name, body.ParentID)
+	if err != nil {
+		if errors.Is(err, vfs.ErrNodeNotFound) {
+			writeError(w, http.StatusNotFound, "NODE_NOT_FOUND", "Node not found.")
+			return
+		}
+		writeError(w, http.StatusBadRequest, "UPDATE_NODE_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"node": node})
+}
+
+func (s *Server) handleTrashNodes(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Drive   string   `json:"drive"`
+		NodeIDs []string `json:"node_ids"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request body.")
+		return
+	}
+	db, ok := s.resolveDriveDB(w, body.Drive)
+	if !ok {
+		return
+	}
+	updated, err := vfs.MoveToTrash(r.Context(), db, body.NodeIDs)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "TRASH_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"trashed_count": updated})
+}
+
+func (s *Server) handleRestoreNodes(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Drive   string   `json:"drive"`
+		NodeIDs []string `json:"node_ids"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request body.")
+		return
+	}
+	db, ok := s.resolveDriveDB(w, body.Drive)
+	if !ok {
+		return
+	}
+	updated, err := vfs.RestoreFromTrash(r.Context(), db, body.NodeIDs)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "RESTORE_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"restored_count": updated})
+}
+
+func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Drive   string   `json:"drive"`
+		NodeIDs []string `json:"node_ids"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request body.")
+		return
+	}
+	db, ok := s.resolveDriveDB(w, body.Drive)
+	if !ok {
+		return
+	}
+
+	s.cfgMu.RLock()
+	threshold := s.cfg.RepackDeadThresholdPct
+	s.cfgMu.RUnlock()
+
+	res, err := vfs.PermanentDelete(r.Context(), db, body.NodeIDs, threshold)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "DELETE_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
