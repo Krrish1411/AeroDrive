@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AeroDrive
+Comment=RAM-First Cloud Drive & Zero-Knowledge Encrypted Vault
+Exec=aerodrive-desktop %U
+Icon=aerodrive
+Terminal=false
+Categories=Network;FileTransfer;Utility;
+StartupWMClass=aerodrive-desktop

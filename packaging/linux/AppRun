@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(dirname "$(readlink -f "${0}")")"
+
+# Respect user's explicit override if already set
+if [ -z "${WEBKIT_DISABLE_DMABUF_RENDERER+x}" ]; then
+  SAFE_GPU=0
+  for arg in "$@"; do
+    [ "$arg" = "--safe-gpu" ] && SAFE_GPU=1
+  done
+  CFG="${XDG_CONFIG_HOME:-$HOME/.config}/AeroDrive/config.json"
+  if [ -f "$CFG" ] && grep -q '"safe_gpu_fallback": true' "$CFG"; then
+    SAFE_GPU=1
+  fi
+  # Auto-enable ONLY on known broken Linux WebKitGTK stacks:
+  # (1) Missing DRI render node (VM / legacy GPU) OR (2) NVIDIA proprietary on Wayland
+  if [ ! -e /dev/dri/renderD128 ]; then
+    SAFE_GPU=1
+  elif [ "${XDG_SESSION_TYPE:-}" = "wayland" ] && [ -e /proc/driver/nvidia/version ]; then
+    SAFE_GPU=1
+  fi
+  if [ "$SAFE_GPU" -eq 1 ]; then
+    export WEBKIT_DISABLE_DMABUF_RENDERER=1
+  fi
+fi
+
+exec "${HERE}/usr/bin/aerodrive-desktop" "$@"
