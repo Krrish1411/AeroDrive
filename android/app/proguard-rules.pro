@@ -1,0 +1,6 @@
+# AeroDrive Release R8 / ProGuard Rules
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keepclassmembers class * { @com.getcapacitor.PluginMethod <methods>; }
+-keep class com.getcapacitor.** { *; }
+-keep class com.krrish1411.aerodrive.**Plugin { *; }
+-keep class androidx.biometric.** { *; }
