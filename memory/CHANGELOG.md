@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+15. **2026-12-19 | `T3.3`** — Added 3 zero-SSD `UploadItem` intakes, `> 20` auto-ZIP rule, individual-only BLAKE3 dedup, and live `io.Pipe` ZIP volume splitter with exact `STORE`/`DEFLATE` byte offsets (`internal/engine/{upload_intake,dedup,zip_streamer,upload_test}.go`); 7/7 tests pass (`-race`).
 14. **2026-12-19 | `T3.2`** — Added ADVC v2 Vault cryptography (`backend/internal/crypto/{password,bip39,vault_keys,advc_stream,crypto_test}.go`): Argon2id + 24-word BIP-39 dual-wrap `VaultHeader`, `VaultKeyHolder` auto-lock zeroing, 64 KB seekable AES-256-GCM with AAD tamper protection; 4/4 tests pass (`-race`).
 13. **2026-12-19 | `T3.1`** — Added bounded 512 KB `RAMBudgetPool` (`GOMEMLIMIT`, semaphore backpressure, sensitive buffer zeroing, `n..n+32`/`n..n+12` window) and `ReorderRing` (`backend/internal/engine/{ram_pool,ring_buffer,ram_pool_test}.go`); 3/3 tests pass (`-race`).
 12. **2026-12-19 | `T2.5`** — Completed Phase 2: per-worker `WorkerRefCache` (`singleflight.Group`, 20m TTL, session-isolated refs, `FILE_REFERENCE_EXPIRED` self-healing) in `internal/tg/ref_cache{,_test}.go`; full `go vet && go test -race ./... && CGO_ENABLED=0 go build` green.

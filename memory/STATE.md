@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T3.2` — ADVC v2 Vault Crypto (password rules, Argon2id, 24-word BIP-39, `VaultKeyHolder`, 64 KB seekable AES-256-GCM, tamper check; 4/4 tests pass `-race`).
-2. `[ ] T3.3` — 3 Zero-SSD upload intakes, individual BLAKE3 dedup, and `> 20` auto-ZIP live 1.9 GB volume splitter.
-3. `[ ] T3.4` — Resumable download engine (`flushed_bytes`) & HTTP `206` Range media/VLC streamer.
+1. `[x] T3.3` — 3 zero-SSD upload intakes, individual BLAKE3 dedup, `> 20` auto-ZIP & live 1.9 GB ZIP splitter (50-file 4 MB split + exact byte-range extract verified `-race`).
+2. `[ ] T3.4` — Resumable download engine (`flushed_bytes`), `CloudRangeReader`, HTTP `206` Range media/VLC streamer & playback progress route.
+3. `[ ] T3.5` — Virtual `.zip`/`.vault` Repack dead-space reclaim worker & `/api/v1/repack/*` routes.
