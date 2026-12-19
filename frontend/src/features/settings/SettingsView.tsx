@@ -7,6 +7,7 @@ import { useVaultStore } from '../../stores/useVaultStore';
 import type { AppConfigDTO, ThemeMode } from '../../lib/types';
 import { BotPoolSection } from './BotPoolSection';
 import { MountStatusSection } from './MountStatusSection';
+import { UpdateAndNoticeSection } from './UpdateAndNoticeSection';
 
 export default function SettingsView() {
   const [cfg, setCfg] = useState<AppConfigDTO | null>(null);
@@ -184,6 +185,7 @@ export default function SettingsView() {
       )}
 
       <MountStatusSection />
+      <UpdateAndNoticeSection />
       <BotPoolSection />
     </div>
   );

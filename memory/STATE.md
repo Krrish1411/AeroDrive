@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** All 7 Phases + `P7-100-POLISH` Complete (`v0.9.0-rc1`, 90/90 static gates)
-**Active Branch:** `main` (`T1.1`–`T7.4`, `P2-FIX`–`P5-FIX`, `PRE-P6`, `P7-RELEASE-FIX`, `P7-100-POLISH` green)
+**Current Phase:** All 7 Phases + Release UX Complete (`v0.9.0-rc1`, ready to tag)
+**Active Branch:** `main` (`T1.1`–`T7.4`, `P2-FIX`–`P5-FIX`, `PRE-P6`, `P7-RELEASE-FIX`, `P7-100-POLISH`, `RELEASE-UX` green)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -23,4 +23,5 @@
 8. `[x] T7.4` — 10-gate pre-release QA audit green (added `woff2Only()` in `vite.config.ts` to drop legacy `.woff`).
 9. `[x] P7-RELEASE-FIX` — Android JSON handshake, SAF Vault query params, Capacitor 8 Gradle project + `androidBridge.ts`, static UI + `cmd/aerodrive-desktop`, live `GotdAuthBackend`, FUSE VFS root + `/mount/{enable,disable}`, `release.yml`/`ci.yml` fixes + `aerodrive.png` icon.
 10. `[x] P7-100-POLISH` — JDK 21 Android CI/Gradle, FUSE `node_type` fix + `fuse_file_linux.go` (`FOPEN_DIRECT_IO` on Vault), live `GotdBlobStore` (`gotd_blobs.go`/`gotd_refs.go`), `NewFolderModal.tsx`, and `routes_static_test.go`.
-11. `[ ] RELEASE` — Confirm live GitHub CI green, test on device/signing secrets, bump `0.9.0-rc1` → `1.0.0`, and tag `v1.0.0`.
+11. `[x] RELEASE-UX` — Auto `--prerelease`/`--latest` + tailored Linux release notes, `GET /api/v1/system/update-check` (`routes_update.go`), `UpdateAvailableModal.tsx`, `AppNoticeModal.tsx`, `UpdateAndNoticeSection.tsx`, `bootChecks.ts`.
+12. `[ ] RELEASE` — Tag `v0.9.0-rc1` for pre-release testing, verify live GitHub Actions build green, then cut `v1.0.0`.

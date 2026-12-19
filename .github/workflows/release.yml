@@ -271,18 +271,52 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.ver.outputs.tag }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cat <<EOF > /tmp/release-notes.md
-          ### What's New
+          VER="${TAG#v}"
+          BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
+          RELEASE_FLAG="--latest"
+          CHANNEL_NOTE="Stable release"
+          if echo "$TAG" | grep -qiE '-(rc|beta|alpha)'; then
+            RELEASE_FLAG="--prerelease"
+            CHANNEL_NOTE="Pre-release / Beta build for testing"
+          fi
 
-          - Automated multi-OS release for AeroDrive ${TAG}
-          - Verify downloads with \`SHA256SUMS.txt\`
+          cat <<EOF > /tmp/release-notes.md
+          ### AeroDrive ${TAG} (${CHANNEL_NOTE})
+
+          #### Linux Quick Install / Update Commands
+          **Arch Linux / CachyOS (\`.pkg.tar.zst\`):**
+          \`\`\`bash
+          curl -fsSLO "${BASE_URL}/AeroDrive-${VER}-linux-amd64.pkg.tar.zst" && sudo pacman -U "AeroDrive-${VER}-linux-amd64.pkg.tar.zst"
+          \`\`\`
+
+          **Debian / Ubuntu (\`.deb\`):**
+          \`\`\`bash
+          curl -fsSLO "${BASE_URL}/AeroDrive-${VER}-linux-amd64.deb" && sudo apt install "./AeroDrive-${VER}-linux-amd64.deb"
+          \`\`\`
+
+          **Fedora / RHEL (\`.rpm\`):**
+          \`\`\`bash
+          curl -fsSLO "${BASE_URL}/AeroDrive-${VER}-linux-amd64.rpm" && sudo dnf install "./AeroDrive-${VER}-linux-amd64.rpm"
+          \`\`\`
+
+          **Universal Linux (\`.AppImage\`):**
+          \`\`\`bash
+          curl -fsSLO "${BASE_URL}/AeroDrive-${VER}-linux-amd64.AppImage" && chmod +x "AeroDrive-${VER}-linux-amd64.AppImage" && "./AeroDrive-${VER}-linux-amd64.AppImage"
+          \`\`\`
+
+          #### Android & Windows
+          - **Android (Signed ARM64 APK):** Download \`AeroDrive-${VER}-android-arm64.apk\` below.
+          - **Windows (x64):** Download the portable ZIP or EXE below.
+          - Verify checksums with \`SHA256SUMS.txt\`.
 
           ---
-          Zero hardcoded Telegram credentials. Local-only encryption.
+          Zero hardcoded Telegram credentials. RAM-first streaming. Local-only encryption.
           EOF
+
           gh release create "$TAG" release-assets/* \
             --title "AeroDrive ${TAG}" \
             --notes-file /tmp/release-notes.md \
-            --latest
+            "$RELEASE_FLAG"

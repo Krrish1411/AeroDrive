@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ConflictDTO, NodeDTO, ThemeMode } from '../lib/types';
+import type { ConflictDTO, NodeDTO, ThemeMode, UpdateCheckDTO } from '../lib/types';
 
 export type ActiveView = 'drive' | 'vault' | 'transfers' | 'trash' | 'settings';
 
@@ -15,6 +15,8 @@ interface UiState {
   pendingFiles: File[];
   qrConfigOpen: boolean;
   vaultWizardOpen: boolean;
+  noticeOpen: boolean;
+  updateModalInfo: UpdateCheckDTO | null;
   toast: string | null;
   setActiveView: (view: ActiveView) => void;
   setTheme: (theme: ThemeMode) => void;
@@ -29,6 +31,8 @@ interface UiState {
   closeUploadModal: () => void;
   setQrConfigOpen: (open: boolean) => void;
   setVaultWizardOpen: (open: boolean) => void;
+  setNoticeOpen: (open: boolean) => void;
+  setUpdateModalInfo: (info: UpdateCheckDTO | null) => void;
   showToast: (msg: string) => void;
 }
 
@@ -44,6 +48,8 @@ export const useUiStore = create<UiState>((set) => ({
   pendingFiles: [],
   qrConfigOpen: false,
   vaultWizardOpen: false,
+  noticeOpen: false,
+  updateModalInfo: null,
   toast: null,
 
   setActiveView: (activeView) => set({ activeView }),
@@ -63,6 +69,8 @@ export const useUiStore = create<UiState>((set) => ({
   closeUploadModal: () => set({ pendingFiles: [], uploadModalOpen: false }),
   setQrConfigOpen: (qrConfigOpen) => set({ qrConfigOpen }),
   setVaultWizardOpen: (vaultWizardOpen) => set({ vaultWizardOpen }),
+  setNoticeOpen: (noticeOpen) => set({ noticeOpen }),
+  setUpdateModalInfo: (updateModalInfo) => set({ updateModalInfo }),
   showToast: (toast) => {
     set({ toast });
     window.setTimeout(() => {

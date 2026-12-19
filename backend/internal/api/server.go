@@ -111,6 +111,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/config", s.handleGetConfig)
 	mux.HandleFunc("PATCH /api/v1/config", s.handlePatchConfig)
 	mux.HandleFunc("GET /api/v1/stats", s.handleGetStats)
+	mux.HandleFunc("GET /api/v1/system/update-check", s.handleUpdateCheck)
 
 	mux.HandleFunc("GET /api/v1/auth/status", s.handleAuthStatus)
 	mux.HandleFunc("POST /api/v1/auth/credentials", s.handleAuthCredentials)

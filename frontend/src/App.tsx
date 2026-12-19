@@ -7,6 +7,7 @@ import { bindVaultBlurAutoLock, useVaultStore } from './stores/useVaultStore';
 import { useDriveStore } from './stores/useDriveStore';
 import { useTransferStore } from './stores/useTransferStore';
 import { useUiStore } from './stores/useUiStore';
+import { runBootNoticeAndUpdateCheck, skipUpdateVersion } from './lib/bootChecks';
 import type { AppConfigDTO, AuthStatusDTO, ConflictDTO } from './lib/types';
 import { Sidebar } from './layout/Sidebar';
 import { TopCommandBar } from './layout/TopCommandBar';
@@ -27,6 +28,12 @@ const SettingsView = lazy(() => import('./features/settings/SettingsView'));
 const TrashAndRepackView = lazy(() => import('./features/trash/TrashAndRepackView'));
 const VaultSetupWizard = lazy(() => import('./features/vault/VaultSetupWizard'));
 const QrConfigTransferModal = lazy(() => import('./features/settings/QrConfigTransferModal'));
+const UpdateAvailableModal = lazy(() =>
+  import('./features/system/UpdateAvailableModal').then((m) => ({ default: m.UpdateAvailableModal }))
+);
+const AppNoticeModal = lazy(() =>
+  import('./features/system/AppNoticeModal').then((m) => ({ default: m.AppNoticeModal }))
+);
 
 export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -44,6 +51,10 @@ export default function App() {
   const setQrConfigOpen = useUiStore((s) => s.setQrConfigOpen);
   const vaultWizardOpen = useUiStore((s) => s.vaultWizardOpen);
   const setVaultWizardOpen = useUiStore((s) => s.setVaultWizardOpen);
+  const noticeOpen = useUiStore((s) => s.noticeOpen);
+  const setNoticeOpen = useUiStore((s) => s.setNoticeOpen);
+  const updateModalInfo = useUiStore((s) => s.updateModalInfo);
+  const setUpdateModalInfo = useUiStore((s) => s.setUpdateModalInfo);
   const conflicts = useUiStore((s) => s.conflicts);
   const toast = useUiStore((s) => s.toast);
   const showToast = useUiStore((s) => s.showToast);
@@ -76,6 +87,7 @@ export default function App() {
       // Ignore when offline or unconfigured.
     }
     await Promise.all([fetchNodes(), fetchStats()]);
+    runBootNoticeAndUpdateCheck();
   };
 
   useEffect(() => {
@@ -158,6 +170,7 @@ export default function App() {
       }
     }
     await Promise.all([fetchNodes(), fetchStats()]);
+    runBootNoticeAndUpdateCheck();
   };
 
   if (authState === 'checking') {
@@ -256,6 +269,15 @@ export default function App() {
         )}
         {vaultWizardOpen && <VaultSetupWizard onClose={() => setVaultWizardOpen(false)} />}
         {qrConfigOpen && <QrConfigTransferModal onClose={() => setQrConfigOpen(false)} />}
+        {noticeOpen && <AppNoticeModal open={noticeOpen} onClose={() => setNoticeOpen(false)} />}
+        {!noticeOpen && updateModalInfo && (
+          <UpdateAvailableModal
+            open
+            info={updateModalInfo}
+            onClose={() => setUpdateModalInfo(null)}
+            onSkipVersion={skipUpdateVersion}
+          />
+        )}
       </Suspense>
 
       {toast && (

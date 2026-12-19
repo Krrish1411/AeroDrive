@@ -96,3 +96,19 @@ export interface AuthStatusDTO {
   hint?: string;
   user?: { id: number; username?: string; phone_masked?: string };
 }
+
+export interface UpdateCheckDTO {
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+  is_prerelease: boolean;
+  platform: string;
+  package_format: string;
+  package_label: string;
+  asset_name?: string;
+  download_url?: string;
+  release_url?: string;
+  update_command?: string;
+  release_notes?: string;
+  offline?: boolean;
+}
