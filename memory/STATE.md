@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T5.5` — Vault UI (`VaultTopBanner`, `VaultUnlockGate`, lazy `VaultSetupWizard` 24-word quiz, lazy `QrConfigTransferModal`); green build.
-2. `[ ] T5.6` — Lazy-loaded Media Player (Video + `.srt` + Resume + Play in VLC + `pdf.js` + Image Lightbox).
-3. `[ ] T5.7` — Settings, Bot Pool Manager, 30d Trash (Hold-to-Confirm), Repack Volumes, Conflict Diff & full `App.tsx` wiring.
+1. `[x] T5.6` — Lazy `MediaPlayerModal` (`VideoPlayer` w/ `.srt` + Resume + VLC fallback, lazy `pdf.js` range viewer, `ImageLightbox`); green build.
+2. `[ ] T5.7` — Settings, Bot Pool Manager, 30d Trash (Hold-to-Confirm), Repack Volumes, Conflict Diff & full `App.tsx` lazy wiring.
+3. `[ ] T6.1` — Desktop Native Mount (`hanwen/go-fuse/v2` Linux Pure-Go, Windows WinFsp stub) & Android Capacitor bridge.
