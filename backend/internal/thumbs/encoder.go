@@ -1,0 +1,79 @@
+package thumbs
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"image"
+	"image/jpeg"
+	_ "image/png"
+	"io"
+
+	"golang.org/x/image/draw"
+	_ "golang.org/x/image/webp"
+)
+
+const (
+	MaxThumbEdge        = 320
+	MaxClientThumbBytes = 40 * 1024 // 40 KB cap for client-supplied WebP
+	TargetJPEGQuality   = 78
+)
+
+var (
+	ErrInvalidThumbWebP = errors.New("ERR_INVALID_THUMB_WEBP")
+	ErrThumbTooLarge    = errors.New("ERR_THUMB_TOO_LARGE")
+)
+
+// ValidateClientWebP checks RIFF....WEBP magic bytes and the 40 KB size cap.
+func ValidateClientWebP(data []byte) error {
+	if len(data) == 0 || len(data) > MaxClientThumbBytes {
+		return fmt.Errorf("thumbs.validateWebP: size %d: %w", len(data), ErrThumbTooLarge)
+	}
+	if len(data) < 12 || !bytes.Equal(data[0:4], []byte("RIFF")) || !bytes.Equal(data[8:12], []byte("WEBP")) {
+		return fmt.Errorf("thumbs.validateWebP: bad header: %w", ErrInvalidThumbWebP)
+	}
+	return nil
+}
+
+// GenerateThumbnailRAM decodes JPEG/PNG/WebP purely in RAM, resizes max edge to 320px
+// via BiLinear sampling, and encodes compact JPEG bytes with zero temp files.
+func GenerateThumbnailRAM(r io.Reader) ([]byte, error) {
+	src, _, err := image.Decode(r)
+	if err != nil {
+		return nil, fmt.Errorf("thumbs.generate: decode: %w", err)
+	}
+
+	bounds := src.Bounds()
+	w, h := bounds.Dx(), bounds.Dy()
+	if w <= 0 || h <= 0 {
+		return nil, fmt.Errorf("thumbs.generate: empty image dimensions")
+	}
+
+	dstW, dstH := fitWithinMaxEdge(w, h, MaxThumbEdge)
+	dst := image.NewRGBA(image.Rect(0, 0, dstW, dstH))
+	draw.BiLinear.Scale(dst, dst.Bounds(), src, bounds, draw.Over, nil)
+
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: TargetJPEGQuality}); err != nil {
+		return nil, fmt.Errorf("thumbs.generate: encode jpeg: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+func fitWithinMaxEdge(w, h, maxEdge int) (int, int) {
+	if w <= maxEdge && h <= maxEdge {
+		return w, h
+	}
+	if w >= h {
+		nh := (h * maxEdge) / w
+		if nh < 1 {
+			nh = 1
+		}
+		return maxEdge, nh
+	}
+	nw := (w * maxEdge) / h
+	if nw < 1 {
+		nw = 1
+	}
+	return nw, maxEdge
+}

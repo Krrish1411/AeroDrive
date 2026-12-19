@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** Phase 3 Complete ✅ — Ready for Phase 4 (Thumbnails, Zstd Delta/Snapshot Sync & Conflict Diff)
-**Active Branch:** `main` (`T1.1`–`T3.5`, `P2-FIX`, `P3-FIX` complete & verified with Go `1.27.5` `-race`, `CGO_ENABLED=0`)
+**Current Phase:** Phase 4 — Thumbnails, Delta/Snapshot Sync, Offline Mode & PC Folder Auto-Sync
+**Active Branch:** `main` (`T1.1`–`T3.5`, `P2-FIX`, `P3-FIX`, `T4.1` complete & verified `-race`)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] P3-FIX` — Phase 3 audit fixes (bounded 512 KB HTTP `206` stream + fail-closed Vault guard, `ReorderRing` cancel wake + `dispatch:` break, `RepackVolume` streaming/dup-name/ADVC v2 re-encrypt, `0.3.0-alpha`).
-2. `[ ] T4.1` — Thumbnail Packs (`.atp`/`.vatp`), Pure-Go image resize & local LRU cache.
-3. `[ ] T4.2` — `VACUUM`+Zstd 10s/30s Delta+Snapshot Sync engine & Conflict Diff modal backend.
+1. `[x] T4.1` — `.atp`/`.vatp` Thumbnail Packs, pure-Go 320px resize, WebP validation & Normal disk / Vault RAM LRU caches (3/3 tests pass `-race`).
+2. `[ ] T4.2` — `VACUUM`+Zstd 10s/30s Delta+Snapshot Sync engine & Conflict Diff routes.
+3. `[ ] T4.3` — Offline Read-Only guard (`503 ERR_OFFLINE_READ_ONLY`, `X-AeroDrive-Offline: true`).
