@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+25. **2026-12-19 | `T5.2`** — Added `ApiGuideModal` (`my.telegram.org` trust guide, encrypted creds) and `LoginScreen` (sliding-pill QR + Phone/OTP/2FA + provisioning checklist); `tsc` + `eslint` + `vite build` green.
 24. **2026-12-19 | `T5.1`** — Scaffolded `frontend/` (Vite + React 19 + TS + Tailwind v4), `tokens.css`/`motion.css`, Latin-only Inter/JetBrains Mono, typed API/WS client, `useSlidingPill`, and 4 domain Zustand stores; `tsc` + `eslint --max-warnings 0` + `vite build` green.
 23. **2026-12-19 | `T4.4`** — Completed Phase 4: `fsnotify` recursive `FolderWatcher` (2s write-settle, ignore list, SQLite CRUD), lazy `ffmpeg` stdout WebP probe, `/api/v1/pcsync/*` routes, and `0.4.0-alpha`; all 10 packages pass (`-race`) + `CGO_ENABLED=0` build.
 22. **2026-12-19 | `T4.3`** — Added `OfflineGuardMiddleware` (`backend/internal/api/offline_guard{,_test}.go`): serves local SQLite reads with `X-AeroDrive-Offline: true` and rejects cloud transfers/streams/sync with `503 ERR_OFFLINE_READ_ONLY`; test passes (`-race`).

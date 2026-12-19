@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T5.1` — Vite + React 19 + TS + Tailwind v4 scaffold, obsidian-glass tokens, Latin-only fonts, API/WS client, `useSlidingPill`, 4 Zustand stores (`tsc` + `eslint --max-warnings 0` + `vite build` green).
-2. `[ ] T5.2` — Guided `my.telegram.org` Onboarding & Dual Login (QR + Phone/OTP/2FA).
-3. `[ ] T5.3` — 3-Pane Obsidian Shell, 10k+ `@tanstack/react-virtual` Grid & Upload Decision modal.
+1. `[x] T5.2` — Guided `my.telegram.org` `ApiGuideModal` & Dual `LoginScreen` (QR + Phone/OTP/2FA + provisioning checklist; green build).
+2. `[ ] T5.3` — 3-Pane Obsidian Shell, 10k+ `@tanstack/react-virtual` Grid & Upload Decision modal.
+3. `[ ] T5.4` — Live Transfers Drawer, RAM telemetry, `FLOOD_WAIT` pill & Pause/Resume/Cancel controls.

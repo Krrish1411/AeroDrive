@@ -1,0 +1,128 @@
+import { useState } from 'react';
+import { ExternalLink, ShieldCheck, KeyRound, X } from 'lucide-react';
+import { apiRequest } from '../../lib/api';
+
+interface ApiGuideModalProps {
+  onClose: () => void;
+  onSaved: () => void;
+}
+
+export function ApiGuideModal({ onClose, onSaved }: ApiGuideModalProps) {
+  const [apiId, setApiId] = useState('');
+  const [apiHash, setApiHash] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericId = Number.parseInt(apiId.trim(), 10);
+    if (!Number.isFinite(numericId) || numericId <= 0 || apiHash.trim().length < 16) {
+      setError('Enter a valid numeric api_id and 32-character api_hash.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await apiRequest('/api/v1/auth/credentials', {
+        method: 'POST',
+        body: JSON.stringify({ api_id: numericId, api_hash: apiHash.trim() }),
+      });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save credentials');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3">
+      <div className="aero-glass rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto aero-enter">
+        <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
+          <div className="flex items-center gap-2.5">
+            <KeyRound className="w-5 h-5 text-drive" />
+            <h2 className="text-base font-semibold">Telegram API Setup</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-hover text-ink-2"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <div className="rounded-xl p-3.5 bg-[var(--accent-vault-soft)] border border-[var(--accent-vault-border)] flex gap-3">
+            <ShieldCheck className="w-5 h-5 text-vault shrink-0 mt-0.5" />
+            <p className="text-xs leading-relaxed text-ink">
+              Your API keys are encrypted locally on this device (OS KeyStore / DPAPI / machine-bound
+              AES-256-GCM) and never sent to any third-party server.
+            </p>
+          </div>
+
+          <ol className="space-y-2 text-sm text-ink-2 list-decimal list-inside">
+            <li>
+              Open{' '}
+              <a
+                href="https://my.telegram.org"
+                target="_blank"
+                rel="noreferrer"
+                className="text-drive hover:underline inline-flex items-center gap-1"
+              >
+                my.telegram.org <ExternalLink className="w-3.5 h-3.5" />
+              </a>{' '}
+              and sign in with your Telegram phone number.
+            </li>
+            <li>
+              Select <span className="text-ink font-medium">API development tools</span> and create
+              an app (any short title).
+            </li>
+            <li>
+              Copy your <span className="font-mono text-ink">api_id</span> and{' '}
+              <span className="font-mono text-ink">api_hash</span> below.
+            </li>
+          </ol>
+
+          <form onSubmit={handleSubmit} className="space-y-3 pt-1">
+            <div>
+              <label className="block text-xs text-ink-2 mb-1">API ID (numeric)</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={apiId}
+                onChange={(e) => setApiId(e.target.value)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+                placeholder="12345678"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-ink font-mono text-sm focus:outline-none focus:border-drive"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-ink-2 mb-1">API Hash</label>
+              <input
+                type="password"
+                value={apiHash}
+                onChange={(e) => setApiHash(e.target.value)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+                placeholder="32-character hexadecimal hash"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-ink font-mono text-sm focus:outline-none focus:border-drive"
+              />
+            </div>
+
+            {error && <p className="text-xs text-danger">{error}</p>}
+
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full min-h-[48px] rounded-xl bg-drive text-canvas font-semibold text-sm hover:opacity-95 active:scale-[0.99] disabled:opacity-50"
+            >
+              {saving ? 'Encrypting & Saving...' : 'Save Encrypted Credentials'}
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
