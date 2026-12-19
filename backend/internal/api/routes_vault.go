@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -136,7 +137,20 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"unlocked": true})
 }
 
-func (s *Server) handleVaultLock(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) persistVaultIfUnlocked(ctx context.Context) {
+	if s.vaultHolder == nil || !s.vaultDB.IsUnlocked() {
+		return
+	}
+	mk, err := s.vaultHolder.CopyKey()
+	if err != nil {
+		return
+	}
+	defer clear(mk)
+	_ = s.vaultDB.Persist(ctx, mk)
+}
+
+func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
+	s.persistVaultIfUnlocked(r.Context())
 	if s.vaultHolder != nil {
 		s.vaultHolder.Lock("manual")
 	}

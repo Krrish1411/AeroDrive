@@ -60,6 +60,7 @@ export default function App() {
       useUiStore.getState().setOffline(cfg.offline_mode);
       useTransferStore.getState().setRamCapMB(cfg.ram_cap_mb);
       useVaultStore.getState().setLockOnBlur(cfg.vault_lock_on_blur);
+      useVaultStore.getState().setAutoLockSec(Math.max(0, cfg.vault_auto_lock_minutes * 60));
     } catch {
       // Config hydration is best-effort.
     }

@@ -94,6 +94,9 @@ func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "CREATE_FOLDER_FAILED", err.Error())
 		return
 	}
+	if body.Drive == "vault" {
+		s.persistVaultIfUnlocked(r.Context())
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"node": node})
 }
 
@@ -121,6 +124,9 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "UPDATE_NODE_FAILED", err.Error())
 		return
 	}
+	if body.Drive == "vault" {
+		s.persistVaultIfUnlocked(r.Context())
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"node": node})
 }
 
@@ -142,6 +148,9 @@ func (s *Server) handleTrashNodes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "TRASH_FAILED", err.Error())
 		return
 	}
+	if body.Drive == "vault" {
+		s.persistVaultIfUnlocked(r.Context())
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"trashed_count": updated})
 }
 
@@ -162,6 +171,9 @@ func (s *Server) handleRestoreNodes(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "RESTORE_FAILED", err.Error())
 		return
+	}
+	if body.Drive == "vault" {
+		s.persistVaultIfUnlocked(r.Context())
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"restored_count": updated})
 }
@@ -188,6 +200,9 @@ func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "DELETE_FAILED", err.Error())
 		return
+	}
+	if body.Drive == "vault" {
+		s.persistVaultIfUnlocked(r.Context())
 	}
 	writeJSON(w, http.StatusOK, res)
 }

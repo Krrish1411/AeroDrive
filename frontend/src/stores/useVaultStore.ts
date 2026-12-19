@@ -12,6 +12,7 @@ interface VaultState {
   markUnlocked: (autoLockSec: number) => void;
   markLocked: () => void;
   setLockOnBlur: (enabled: boolean) => void;
+  setAutoLockSec: (sec: number) => void;
   tickCountdown: () => void;
   markFilePickerOpened: () => void;
   markFilePickerClosed: () => void;
@@ -31,6 +32,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     set({ initialized: true, unlocked: true, autoLockSec, remainingSec: autoLockSec }),
   markLocked: () => set({ unlocked: false, remainingSec: 0 }),
   setLockOnBlur: (lockOnBlur) => set({ lockOnBlur }),
+  setAutoLockSec: (autoLockSec) =>
+    set((s) => ({ autoLockSec, remainingSec: s.unlocked ? autoLockSec : s.remainingSec })),
 
   tickCountdown: () => {
     const { unlocked, remainingSec, autoLockSec } = get();

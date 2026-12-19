@@ -112,6 +112,9 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 		if len(thumbWebP) > 0 && s.thumbCache != nil {
 			s.thumbCache.Put(drive, nodeID, thumbWebP)
 		}
+		if drive == "vault" {
+			s.persistVaultIfUnlocked(r.Context())
+		}
 		writeJSON(w, http.StatusCreated, map[string]any{"node_id": nodeID, "deduped": true})
 		return
 	}
@@ -127,6 +130,9 @@ VALUES (?, ?, ?, 'file', 'application/octet-stream', ?, ?, 0, ?, ?)`,
 	}
 	if len(thumbWebP) > 0 && s.thumbCache != nil {
 		s.thumbCache.Put(drive, nodeID, thumbWebP)
+	}
+	if drive == "vault" {
+		s.persistVaultIfUnlocked(r.Context())
 	}
 
 	s.hub.Broadcast("transfer.progress", map[string]any{

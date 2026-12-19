@@ -68,5 +68,8 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "REPACK_FAILED", err.Error())
 		return
 	}
+	if drive == "vault" {
+		s.persistVaultIfUnlocked(r.Context())
+	}
 	writeJSON(w, http.StatusOK, res)
 }
