@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T2.2` — Supergroup `AeroDrive Storage` & 4 Forum Topics idempotent bootstrap (`backend/internal/tg/bootstrap.go`, verified green `-race`).
-2. `[ ] T2.3` — Global adaptive `FLOOD_WAIT` limiter (`X+1s`, WS `flood.wait`) & `3.2s` `sendMedia` CommitQueue (`backend/internal/tg/ratelimit.go`).
-3. `[ ] T2.4` — Hybrid Worker Pool & Bot Manager (`backend/internal/tg/{worker_pool,bot_manager}.go`, `backend/internal/api/routes_bots.go`).
+1. `[x] T2.3` — Global adaptive `FLOOD_WAIT`/`FLOOD_PREMIUM_WAIT` limiter (`X+1s`, WS `flood.wait`) & `3.2s` `sendMedia` CommitQueue (verified green `-race`).
+2. `[ ] T2.4` — Hybrid Worker Pool & Bot Manager (`backend/internal/tg/{worker_pool,bot_manager}.go`, `backend/internal/api/routes_bots.go`).
+3. `[ ] T2.5` — Per-worker `WorkerRefCache` (`singleflight.Group`, 20m TTL) & `FILE_REFERENCE_EXPIRED` self-healing (`backend/internal/tg/ref_cache.go`).
