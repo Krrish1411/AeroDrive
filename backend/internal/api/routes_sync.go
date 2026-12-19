@@ -1,0 +1,42 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/krrish1411/aerodrive/backend/internal/syncer"
+)
+
+func (s *Server) handleListConflicts(w http.ResponseWriter, _ *http.Request) {
+	if s.cloudSync == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"conflicts": []syncer.Conflict{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conflicts": s.cloudSync.ListConflicts()})
+}
+
+func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
+	if s.cloudSync == nil {
+		writeError(w, http.StatusServiceUnavailable, "SYNC_NOT_CONFIGURED", "Cloud sync is not configured.")
+		return
+	}
+	id := r.PathValue("id")
+	var body struct {
+		Resolution string `json:"resolution"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid resolution payload.")
+		return
+	}
+	resolved, err := s.cloudSync.Resolve(id, body.Resolution)
+	if err != nil {
+		if errors.Is(err, syncer.ErrConflictNotFound) {
+			writeError(w, http.StatusNotFound, "CONFLICT_NOT_FOUND", "Conflict not found.")
+			return
+		}
+		writeError(w, http.StatusBadRequest, "INVALID_RESOLUTION", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conflict": resolved})
+}

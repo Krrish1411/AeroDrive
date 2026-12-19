@@ -10,6 +10,7 @@ import (
 
 	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
+	"github.com/krrish1411/aerodrive/backend/internal/syncer"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -27,6 +28,7 @@ type Deps struct {
 	BotMgr      *tg.BotManager
 	BlobFetcher engine.BlobRangeFetcher
 	VaultKeyFn  func() ([]byte, error)
+	CloudSync   *syncer.CloudSync
 }
 
 // Server serves the AeroDrive REST API and WebSocket telemetry strictly on 127.0.0.1.
@@ -43,6 +45,7 @@ type Server struct {
 	botMgr      *tg.BotManager
 	blobFetcher engine.BlobRangeFetcher
 	vaultKeyFn  func() ([]byte, error)
+	cloudSync   *syncer.CloudSync
 	hub         *WSHub
 	httpSrv     *http.Server
 	baseCtx     context.Context
@@ -71,6 +74,7 @@ func NewServer(deps Deps) (*Server, error) {
 		botMgr:      deps.BotMgr,
 		blobFetcher: deps.BlobFetcher,
 		vaultKeyFn:  deps.VaultKeyFn,
+		cloudSync:   deps.CloudSync,
 		hub:         NewWSHub(),
 		baseCtx:     baseCtx,
 		baseCancel:  baseCancel,
@@ -98,6 +102,8 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/stream/{drive}/{nodeId}", s.handleStreamNode)
 	mux.HandleFunc("PATCH /api/v1/nodes/{id}/playback", s.handleUpdatePlayback)
 	mux.HandleFunc("GET /api/v1/repack/candidates", s.handleRepackCandidates)
+	mux.HandleFunc("GET /api/v1/sync/conflicts", s.handleListConflicts)
+	mux.HandleFunc("POST /api/v1/sync/conflicts/{id}/resolve", s.handleResolveConflict)
 
 	mux.HandleFunc("GET /api/v1/nodes", s.handleListNodes)
 	mux.HandleFunc("POST /api/v1/nodes/folder", s.handleCreateFolder)

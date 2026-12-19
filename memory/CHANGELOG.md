@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+21. **2026-12-19 | `T4.2`** — Added crash-proof Delta+Snapshot Sync (`backend/internal/syncer/{delta_log,merge_diff,cloud_sync,syncer_test}.go`, `internal/api/routes_sync.go`): 10s/30s debounce timers, Zstd delta encoding, `AD_SYNC|v2|...` captions, deterministic auto-merge & Conflict Diff routes; all tests pass (`-race`).
 20. **2026-12-19 | `T4.1`** — Added `.atp`/`.vatp` thumbnail pack engine (`backend/internal/thumbs/{encoder,pack_writer,cache_server,thumbs_test}.go`): pure-Go 320px resize, `RIFF....WEBP` 40 KB guard, 80-item/1 MB pack batching, `ADVC0002` Vault packs, Normal disk LRU (150 MB) & Vault RAM-only LRU (16 MB wiped on lock); 3/3 tests pass (`-race`).
 19. **2026-12-19 | `P3-FIX`** — Fixed Phase 3 audit findings: bounded 512 KB HTTP `206` streaming + fail-closed Vault stream guard, `ReorderRing` `context.AfterFunc` wake + `dispatch:` break, `RepackVolume` 512 KB streaming/ordered IDs/`ADVC0002` re-encrypt, `main.go` `0.3.0-alpha`, and `PROJECT_MAP.md` sync; all 7 packages green (`-race`).
 18. **2026-12-19 | `P2-FIX`** — Fixed Phase 1 & 2 audit findings: strict `net/url` loopback CORS/WS origin check, empty ZIP/Vault volume delete (`remaining == 0`), QR `baseCtx` lifecycle, `MaxBotWorkers=10` cap + nil-provisioner guard, and `main.go` `0.2.0-alpha` Phase 2 wiring; split `security_test.go` to stay <= 294 lines; all 7 packages green (`-race`).
