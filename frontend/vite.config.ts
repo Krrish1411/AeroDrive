@@ -1,9 +1,26 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+/** Drops legacy .woff fallbacks emitted by @fontsource so dist/ ships Latin .woff2 only. */
+function woff2Only(): Plugin {
+  return {
+    name: 'aerodrive-woff2-only',
+    enforce: 'post',
+    generateBundle(_, bundle) {
+      for (const [fileName, asset] of Object.entries(bundle)) {
+        if (fileName.endsWith('.woff')) {
+          delete bundle[fileName];
+        } else if (fileName.endsWith('.css') && asset.type === 'asset' && typeof asset.source === 'string') {
+          asset.source = asset.source.replace(/,\s*url\([^)]+\.woff\)\s*format\(["']woff["']\)/g, '');
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), woff2Only()],
   server: {
     host: '127.0.0.1',
     port: 5173,

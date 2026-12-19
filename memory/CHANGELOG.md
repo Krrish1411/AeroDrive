@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+40. **2026-12-19 | `T7.4`** — Passed 10-gate QA audit (`96/100 GO`): all 11 Go packages green (`-race` + `CGO_ENABLED=0`), frontend `tsc`/`eslint`/`vite build` green, added `woff2Only()` in `frontend/vite.config.ts` to strip legacy `.woff` assets.
 39. **2026-12-19 | `T7.3`** — Added `.github/workflows/cleanup-runs.yml` (daily keep-latest-10), `scripts/check-version-parity.sh`, `config/version.go`, and `frontend/src/lib/version.ts`; aligned repo versions to `0.9.0-rc1` (`check-version-parity.sh` green).
 38. **2026-12-19 | `T7.2`** — Added `.github/workflows/release.yml` and `packaging/linux/nfpm.yaml`: `ubuntu-22.04` Linux (`.deb`/`.rpm`/Arch/`AppImage`), Windows portable ZIP, Android `libaerodrive.so` + signed APK-only flow, and serialized `publish-release` with `SHA256SUMS.txt`.
 37. **2026-12-19 | `T7.1`** — Added `.github/workflows/ci.yml`: repo hygiene (lockfiles/keystores/300-line cap/security greps), Go `CGO_ENABLED=0 go vet` + `-race` + Linux/Windows checks, and Node 22 `npm ci`/`tsc`/`eslint --max-warnings 0`/`vite build`/asset audit.
@@ -26,4 +27,3 @@
 18. **2026-12-19 | `P2-FIX`** — Fixed Phase 1 & 2 audit findings: strict `net/url` loopback CORS/WS origin check, empty ZIP/Vault volume delete (`remaining == 0`), QR `baseCtx` lifecycle, `MaxBotWorkers=10` cap + nil-provisioner guard, and `main.go` `0.2.0-alpha` Phase 2 wiring; split `security_test.go` to stay <= 294 lines; all 7 packages green (`-race`).
 17. **2026-12-19 | `T3.5`** — Completed Phase 3: RAM-streamed `.zip`/`.vault` `RepackVolume` worker + `ListRepackCandidates` + `GET /api/v1/repack/candidates` (`internal/engine/repack{,_test}.go`, `internal/api/routes_repack.go`); full 7-package `go test -race ./... && CGO_ENABLED=0 go build` green.
 16. **2026-12-19 | `T3.4`** — Added `ReadNodeRange` (Normal + `ADVC v2` Vault `zip_entry` O(1) seek), `RunResumableDownload` (`flushed_bytes`, zero `.part`), and HTTP `206` `/api/v1/stream/{drive}/{nodeId}` + `/playback` routes (`internal/engine/{range_reader,download_pipeline,download_test}.go`, `internal/api/routes_stream.go`); tests pass (`-race`).
-15. **2026-12-19 | `T3.3`** — Added 3 zero-SSD `UploadItem` intakes, `> 20` auto-ZIP rule, individual-only BLAKE3 dedup, and live `io.Pipe` ZIP volume splitter with exact `STORE`/`DEFLATE` byte offsets (`internal/engine/{upload_intake,dedup,zip_streamer,upload_test}.go`); 7/7 tests pass (`-race`).
