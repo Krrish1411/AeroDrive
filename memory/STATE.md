@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
 **Current Phase:** Phase 1 — Foundation, OS-Encrypted Secrets, Dual VFS & Local API
-**Active Branch:** `main` (`T1.1` complete & verified with Go `1.27.5`, ready for `T1.2`)
+**Active Branch:** `main` (`T1.1` & `T1.2` complete & verified with Go `1.27.5`, ready for `T1.3`)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T1.1` — Scaffold `backend/go.mod`, `backend/internal/config/{paths,config,config_test}.go`, `backend/cmd/aerodrive/main.go`, `.gitignore` (verified green: `go mod tidy && go vet ./... && go test -v -race ./internal/config/...`).
-2. `[ ] T1.2` — Implement OS-encrypted Secret Store & `.aeroconfig` (`backend/internal/secrets/*`) + unit tests.
+1. `[x] T1.1` — Scaffold `backend/go.mod`, `backend/internal/config/{paths,config,config_test}.go`, `backend/cmd/aerodrive/main.go`, `.gitignore` (verified green).
+2. `[x] T1.2` — OS-encrypted Secret Store & `.aeroconfig` (`backend/internal/secrets/*`, verified green on Linux `-race` + Windows `go vet`).
 3. `[ ] T1.3` — Implement Dual SQLite VFS (`backend/internal/vfs/{schema,normal_db,vault_db,compress}.go`) matching `memory/CONTRACTS.md` + unit tests.
