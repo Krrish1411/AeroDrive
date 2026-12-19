@@ -106,3 +106,42 @@ func TestRAMPoolReorderRingOutOfOrderSequentialFlush(t *testing.T) {
 		t.Fatalf("expected 0 leaked pool slots after Drain, got %d", pool.InUse())
 	}
 }
+
+func TestReorderRingCancelUnblocksPushAndDrain(t *testing.T) {
+	pool := NewRAMBudgetPoolWithSlots(4)
+	ring := NewReorderRing(pool, 0, 2)
+	ctx, cancel := context.WithCancel(context.Background())
+
+	var out bytes.Buffer
+	drainDone := make(chan error, 1)
+	go func() {
+		drainDone <- ring.Drain(ctx, &out, nil)
+	}()
+
+	buf, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatalf("Acquire failed: %v", err)
+	}
+	pushDone := make(chan error, 1)
+	go func() {
+		// seq 5 is beyond window=2 while seq 0 never arrives, so Push blocks.
+		pushDone <- ring.Push(ctx, 5, buf)
+	}()
+
+	time.Sleep(25 * time.Millisecond)
+	cancel()
+
+	select {
+	case <-pushDone:
+	case <-time.After(150 * time.Millisecond):
+		t.Fatalf("Push stayed deadlocked after context cancel")
+	}
+	select {
+	case <-drainDone:
+	case <-time.After(150 * time.Millisecond):
+		t.Fatalf("Drain stayed deadlocked after context cancel")
+	}
+	if pool.InUse() != 0 {
+		t.Fatalf("expected 0 leaked pool slots after cancel, got %d", pool.InUse())
+	}
+}

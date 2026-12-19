@@ -32,9 +32,8 @@ aerodrive/
 │       ├── config/             # Runtime caps, paths (0700), atomic config.json (0600)
 │       ├── secrets/            # OS-encrypted creds, local bot tokens, .aeroconfig
 │       ├── tg/                 # gotd/td auth (OTP/2FA/QR), Bot Pool, ref cache, limiter
-│       ├── pipeline/           # 512KB sync.Pool, n..n+32 ring, 3 intakes, resume
-│       ├── archive/            # Live-stream ZIP (STORE/DEFLATE), 1.9GB split, >20 auto-zip
-│       ├── vault/              # RAM MasterKey, 64KB AES-256-GCM, BIP-39, :memory: DB crypto
+│       ├── engine/             # 512KB RAM pool, ReorderRing, intakes, ZIP splitter, repack
+│       ├── crypto/             # ADVC v2 64KB AES-256-GCM, Argon2id, BIP-39, VaultKeyHolder
 │       ├── thumbs/             # Pure-Go img WebP + client-assisted vid/pdf + .atp/.vatp packs
 │       ├── vfs/                # Dual SQLite (normal_vfs.db + vault :memory:), BLAKE3, 30d Trash
 │       ├── syncer/             # VACUUM + Zstd 10s/30s Delta+Snapshot sync + Conflict Diff

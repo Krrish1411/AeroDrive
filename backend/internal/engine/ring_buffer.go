@@ -38,6 +38,13 @@ func NewReorderRing(pool *RAMBudgetPool, startSeq int64, maxWindow int) *Reorder
 
 // Push inserts a downloaded chunk at seq, applying backpressure if beyond the lookahead window.
 func (r *ReorderRing) Push(ctx context.Context, seq int64, buf *ChunkBuf) error {
+	stopWake := context.AfterFunc(ctx, func() {
+		r.mu.Lock()
+		r.cond.Broadcast()
+		r.mu.Unlock()
+	})
+	defer stopWake()
+
 	r.mu.Lock()
 	for !r.closed && r.err == nil && seq >= r.nextSeq+int64(r.maxWindow) {
 		if ctx.Err() != nil {
@@ -97,6 +104,13 @@ func (r *ReorderRing) Abort(err error) {
 
 // Drain writes chunks in strict sequential order to dst until Close() is reached or an error occurs.
 func (r *ReorderRing) Drain(ctx context.Context, dst io.Writer, onFlush func(totalFlushed int64)) error {
+	stopWake := context.AfterFunc(ctx, func() {
+		r.mu.Lock()
+		r.cond.Broadcast()
+		r.mu.Unlock()
+	})
+	defer stopWake()
+
 	for {
 		r.mu.Lock()
 		for r.pending[r.nextSeq] == nil && !r.closed && r.err == nil {

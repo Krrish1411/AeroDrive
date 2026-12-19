@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
 **Current Phase:** Phase 3 Complete ✅ — Ready for Phase 4 (Thumbnails, Zstd Delta/Snapshot Sync & Conflict Diff)
-**Active Branch:** `main` (`T1.1`–`T3.5` + `P2-FIX` complete & verified with Go `1.27.5` `-race`, `CGO_ENABLED=0`)
+**Active Branch:** `main` (`T1.1`–`T3.5`, `P2-FIX`, `P3-FIX` complete & verified with Go `1.27.5` `-race`, `CGO_ENABLED=0`)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] P2-FIX` — Phase 1 & 2 audit fixes (strict URL loopback CORS, empty ZIP volume delete, QR `baseCtx` lifecycle, 10-bot cap, nil-provisioner guard, `main.go` manager wiring).
-2. `[x] T3.5` — Phase 3 complete (`T3.1`–`T3.5`: RAM pool, ADVC v2 crypto, live ZIP splitter, resumable download/range stream, repack worker).
-3. `[ ] T4.1` — Thumbnail Packs (`.atp`/`.vatp`), Pure-Go image resize & local LRU cache.
+1. `[x] P3-FIX` — Phase 3 audit fixes (bounded 512 KB HTTP `206` stream + fail-closed Vault guard, `ReorderRing` cancel wake + `dispatch:` break, `RepackVolume` streaming/dup-name/ADVC v2 re-encrypt, `0.3.0-alpha`).
+2. `[ ] T4.1` — Thumbnail Packs (`.atp`/`.vatp`), Pure-Go image resize & local LRU cache.
+3. `[ ] T4.2` — `VACUUM`+Zstd 10s/30s Delta+Snapshot Sync engine & Conflict Diff modal backend.

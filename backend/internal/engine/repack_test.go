@@ -3,12 +3,15 @@ package engine
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -105,5 +108,103 @@ VALUES (?, 'root', ?, 'zip_entry', 'photo', ?, 'VOL-OLD', ?, ?, ?, 0, ?, ?)`,
 		if err != nil || !bytes.Equal(got, originals[surviving]) {
 			t.Fatalf("repacked entry %s mismatch: err=%v", surviving, err)
 		}
+	}
+}
+
+func TestRepackDuplicateBasenamesAndEncryptedVaultVolume(t *testing.T) {
+	ctx := context.Background()
+	ndb, err := vfs.OpenNormalDB(ctx, filepath.Join(t.TempDir(), "vault_repack.db"))
+	if err != nil {
+		t.Fatalf("OpenNormalDB failed: %v", err)
+	}
+	defer func() { _ = ndb.Close() }()
+	db := ndb.DB()
+
+	masterKey := make([]byte, crypto.VaultKeySize)
+	_, _ = rand.Read(masterKey)
+
+	// Two active entries share identical basename "photo.jpg" with distinct contents.
+	dataA := bytes.Repeat([]byte{0xAA}, 64*1024)
+	dataB := bytes.Repeat([]byte{0xBB}, 64*1024)
+	items := []UploadItem{
+		&memUploadItem{rel: "2025/photo.jpg", data: dataA},
+		&memUploadItem{rel: "2026/photo.jpg", data: dataB},
+	}
+
+	var plainVol []byte
+	var entries []ZipEntryMeta
+	err = StreamZipVolumes(ctx, items, 10*1024*1024, func(_ context.Context, _ int, r io.Reader, finalize func() ([]ZipEntryMeta, int64, error)) error {
+		plainVol, err = io.ReadAll(r)
+		if err != nil {
+			return err
+		}
+		entries, _, err = finalize()
+		return err
+	})
+	if err != nil {
+		t.Fatalf("initial StreamZipVolumes failed: %v", err)
+	}
+
+	encR, err := crypto.NewADVCEncryptReader(bytes.NewReader(plainVol), masterKey)
+	if err != nil {
+		t.Fatalf("NewADVCEncryptReader failed: %v", err)
+	}
+	encVol, err := io.ReadAll(encR)
+	if err != nil {
+		t.Fatalf("ReadAll encVol failed: %v", err)
+	}
+
+	now := time.Now().Unix()
+	_, err = db.ExecContext(ctx, `
+INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, ref_count, dead_bytes, is_encrypted, created_at)
+VALUES ('V-OLD', 'vault_volume', 1001, 3, 400, ?, 1, 0, 1, ?)`, len(encVol), now)
+	if err != nil {
+		t.Fatalf("insert vault blob failed: %v", err)
+	}
+	ids := []string{"id-2025", "id-2026"}
+	for i, e := range entries {
+		_, err = db.ExecContext(ctx, `
+INSERT INTO nodes (id, parent_id, name, node_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, is_trashed, created_at, updated_at)
+VALUES (?, 'root', 'photo.jpg', 'zip_entry', 'photo', ?, 'V-OLD', ?, ?, ?, 0, ?, ?)`,
+			ids[i], e.SizeBytes, e.DataOffset, e.CompSize, e.Method, now, now)
+		if err != nil {
+			t.Fatalf("insert node %s failed: %v", ids[i], err)
+		}
+	}
+
+	fetcher := &memBlobFetcher{blobs: map[string][]byte{"V-OLD": encVol}}
+
+	// Missing key on encrypted volume MUST fail closed with ErrVaultLocked.
+	if _, err := RepackVolume(ctx, db, "V-OLD", fetcher, nil, func(context.Context, string, io.Reader) (string, int64, int64, int64, error) {
+		return "BAD", 0, 0, 0, nil
+	}); !errors.Is(err, crypto.ErrVaultLocked) {
+		t.Fatalf("expected ErrVaultLocked without key, got %v", err)
+	}
+
+	var newCipher []byte
+	res, err := RepackVolume(ctx, db, "V-OLD", fetcher, masterKey, func(_ context.Context, _ string, r io.Reader) (string, int64, int64, int64, error) {
+		newCipher, err = io.ReadAll(r)
+		if err != nil {
+			return "", 0, 0, 0, err
+		}
+		fetcher.blobs["V-NEW"] = newCipher
+		return "V-NEW", 1001, 3, 401, nil
+	})
+	if err != nil {
+		t.Fatalf("RepackVolume vault failed: %v", err)
+	}
+	if !bytes.HasPrefix(newCipher, []byte("ADVC0002")) {
+		t.Fatalf("repacked vault volume missing ADVC0002 header")
+	}
+	if res.ActiveEntries != 2 || res.NewSizeBytes != int64(len(newCipher)) {
+		t.Fatalf("unexpected repack vault result: %+v cipherLen=%d", res, len(newCipher))
+	}
+
+	nA, _ := vfs.GetNode(ctx, db, "id-2025")
+	nB, _ := vfs.GetNode(ctx, db, "id-2026")
+	gotA, errA := ReadNodeRange(ctx, nA, fetcher, masterKey, 0, nA.SizeBytes)
+	gotB, errB := ReadNodeRange(ctx, nB, fetcher, masterKey, 0, nB.SizeBytes)
+	if errA != nil || errB != nil || !bytes.Equal(gotA, dataA) || !bytes.Equal(gotB, dataB) {
+		t.Fatalf("duplicate-basename vault entries corrupted after repack: errA=%v errB=%v", errA, errB)
 	}
 }

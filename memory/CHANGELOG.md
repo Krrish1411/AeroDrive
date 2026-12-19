@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+19. **2026-12-19 | `P3-FIX`** — Fixed Phase 3 audit findings: bounded 512 KB HTTP `206` streaming + fail-closed Vault stream guard, `ReorderRing` `context.AfterFunc` wake + `dispatch:` break, `RepackVolume` 512 KB streaming/ordered IDs/`ADVC0002` re-encrypt, `main.go` `0.3.0-alpha`, and `PROJECT_MAP.md` sync; all 7 packages green (`-race`).
 18. **2026-12-19 | `P2-FIX`** — Fixed Phase 1 & 2 audit findings: strict `net/url` loopback CORS/WS origin check, empty ZIP/Vault volume delete (`remaining == 0`), QR `baseCtx` lifecycle, `MaxBotWorkers=10` cap + nil-provisioner guard, and `main.go` `0.2.0-alpha` Phase 2 wiring; split `security_test.go` to stay <= 294 lines; all 7 packages green (`-race`).
 17. **2026-12-19 | `T3.5`** — Completed Phase 3: RAM-streamed `.zip`/`.vault` `RepackVolume` worker + `ListRepackCandidates` + `GET /api/v1/repack/candidates` (`internal/engine/repack{,_test}.go`, `internal/api/routes_repack.go`); full 7-package `go test -race ./... && CGO_ENABLED=0 go build` green.
 16. **2026-12-19 | `T3.4`** — Added `ReadNodeRange` (Normal + `ADVC v2` Vault `zip_entry` O(1) seek), `RunResumableDownload` (`flushed_bytes`, zero `.part`), and HTTP `206` `/api/v1/stream/{drive}/{nodeId}` + `/playback` routes (`internal/engine/{range_reader,download_pipeline,download_test}.go`, `internal/api/routes_stream.go`); tests pass (`-race`).

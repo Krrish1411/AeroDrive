@@ -20,6 +20,21 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	drive := r.PathValue("drive")
 	nodeID := r.PathValue("nodeId")
 
+	var masterKey []byte
+	var err error
+	if drive == "vault" {
+		if s.vaultKeyFn == nil {
+			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
+			return
+		}
+		masterKey, err = s.vaultKeyFn()
+		if err != nil {
+			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
+			return
+		}
+		defer clear(masterKey)
+	}
+
 	db, ok := s.resolveDriveDB(w, drive)
 	if !ok {
 		return
@@ -34,33 +49,16 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var masterKey []byte
-	if drive == "vault" && s.vaultKeyFn != nil {
-		masterKey, err = s.vaultKeyFn()
-		if err != nil {
-			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
-			return
-		}
-		defer clear(masterKey)
-	}
-
 	start, end, isPartial, err := parseHTTPRange(r.Header.Get("Range"), node.SizeBytes)
 	if err != nil {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", node.SizeBytes))
 		writeError(w, http.StatusRequestedRangeNotSatisfiable, "INVALID_RANGE", err.Error())
 		return
 	}
-	length := end - start + 1
+	totalLen := end - start + 1
 	if node.SizeBytes == 0 {
-		length = 0
+		totalLen = 0
 	}
-
-	data, err := engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, start, length)
-	if err != nil {
-		writeError(w, http.StatusBadGateway, "STREAM_READ_FAILED", err.Error())
-		return
-	}
-	defer clear(data)
 
 	mime := node.MimeType
 	if mime == "" {
@@ -68,14 +66,40 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Accept-Ranges", "bytes")
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.Header().Set("Content-Length", strconv.FormatInt(totalLen, 10))
 	if isPartial {
-		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, start+int64(len(data))-1, node.SizeBytes))
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, node.SizeBytes))
 		w.WriteHeader(http.StatusPartialContent)
 	} else {
 		w.WriteHeader(http.StatusOK)
 	}
-	_, _ = w.Write(data)
+
+	flusher, _ := w.(http.Flusher)
+	offset := start
+	remaining := totalLen
+	for remaining > 0 {
+		if r.Context().Err() != nil {
+			return
+		}
+		chunkLen := int64(engine.ChunkSize)
+		if remaining < chunkLen {
+			chunkLen = remaining
+		}
+		chunk, readErr := engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, offset, chunkLen)
+		if readErr != nil || len(chunk) == 0 {
+			return
+		}
+		_, writeErr := w.Write(chunk)
+		clear(chunk)
+		if writeErr != nil {
+			return
+		}
+		if flusher != nil {
+			flusher.Flush()
+		}
+		offset += int64(len(chunk))
+		remaining -= int64(len(chunk))
+	}
 }
 
 func (s *Server) handleUpdatePlayback(w http.ResponseWriter, r *http.Request) {

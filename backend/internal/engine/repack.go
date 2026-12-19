@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -64,19 +64,79 @@ type repackEntryItem struct {
 }
 
 func (r *repackEntryItem) Name() string            { return r.node.Name }
-func (r *repackEntryItem) RelPath() string         { return r.node.Name }
+func (r *repackEntryItem) RelPath() string         { return r.node.ID + "/" + r.node.Name }
 func (r *repackEntryItem) Size() int64             { return r.node.SizeBytes }
 func (r *repackEntryItem) ClientThumbWebP() []byte { return nil }
 func (r *repackEntryItem) Open() (io.ReadCloser, error) {
-	data, err := ReadNodeRange(r.ctx, r.node, r.fetcher, r.masterKey, 0, r.node.SizeBytes)
-	if err != nil {
-		return nil, err
+	return &chunkedNodeReader{
+		ctx:       r.ctx,
+		node:      r.node,
+		fetcher:   r.fetcher,
+		masterKey: r.masterKey,
+	}, nil
+}
+
+// chunkedNodeReader streams a node in bounded 512 KB reads without loading the whole file into RAM.
+type chunkedNodeReader struct {
+	ctx       context.Context
+	node      vfs.Node
+	fetcher   BlobRangeFetcher
+	masterKey []byte
+	offset    int64
+	buf       []byte
+	pos       int
+}
+
+func (c *chunkedNodeReader) Read(p []byte) (int, error) {
+	if c.pos < len(c.buf) {
+		n := copy(p, c.buf[c.pos:])
+		c.pos += n
+		if c.pos == len(c.buf) && len(c.masterKey) > 0 {
+			clear(c.buf)
+			c.buf = nil
+			c.pos = 0
+		}
+		return n, nil
 	}
-	return io.NopCloser(bytes.NewReader(data)), nil
+	if c.offset >= c.node.SizeBytes {
+		return 0, io.EOF
+	}
+	want := int64(ChunkSize)
+	if rem := c.node.SizeBytes - c.offset; rem < want {
+		want = rem
+	}
+	data, err := ReadNodeRange(c.ctx, c.node, c.fetcher, c.masterKey, c.offset, want)
+	if err != nil {
+		return 0, err
+	}
+	if len(data) == 0 {
+		return 0, io.EOF
+	}
+	c.offset += int64(len(data))
+	c.buf = data
+	c.pos = 0
+	n := copy(p, c.buf)
+	c.pos = n
+	if c.pos == len(c.buf) && len(c.masterKey) > 0 {
+		clear(c.buf)
+		c.buf = nil
+		c.pos = 0
+	}
+	return n, nil
+}
+
+func (c *chunkedNodeReader) Close() error {
+	if len(c.masterKey) > 0 && len(c.buf) > 0 {
+		clear(c.buf)
+	}
+	c.buf = nil
+	c.pos = 0
+	return nil
 }
 
 // RepackVolume streams only active (non-trashed) entries from oldBlobID into a fresh compact volume,
-// atomically re-points VFS nodes, deletes the old blob row, and returns its Telegram ref for cleanup.
+// re-encrypts via ADVC v2 when is_encrypted == 1, atomically re-points VFS nodes by ordered index,
+// deletes the old blob row, and returns its Telegram ref for cleanup.
 func RepackVolume(
 	ctx context.Context,
 	db *sql.DB,
@@ -86,8 +146,7 @@ func RepackVolume(
 	commitVol VolumeCommitFunc,
 ) (RepackResult, error) {
 	var oldRef vfs.TelegramBlobRef
-	var oldSize int64
-	var isEncrypted int64
+	var oldSize, isEncrypted int64
 	err := db.QueryRowContext(ctx, `
 SELECT id, kind, channel_id, topic_id, message_id, size_bytes, is_encrypted
 FROM blobs WHERE id = ?`, oldBlobID).Scan(&oldRef.BlobID, &oldRef.Kind, &oldRef.ChannelID, &oldRef.TopicID, &oldRef.MessageID, &oldSize, &isEncrypted)
@@ -96,6 +155,9 @@ FROM blobs WHERE id = ?`, oldBlobID).Scan(&oldRef.BlobID, &oldRef.Kind, &oldRef.
 			return RepackResult{}, fmt.Errorf("engine.repack: blob %s not found", oldBlobID)
 		}
 		return RepackResult{}, fmt.Errorf("engine.repack: load blob: %w", err)
+	}
+	if isEncrypted == 1 && len(masterKey) != crypto.VaultKeySize {
+		return RepackResult{}, fmt.Errorf("engine.repack: %w", crypto.ErrVaultLocked)
 	}
 
 	rows, err := db.QueryContext(ctx, `
@@ -109,16 +171,13 @@ ORDER BY zip_offset ASC`, oldBlobID)
 		return RepackResult{}, fmt.Errorf("engine.repack: query active entries: %w", err)
 	}
 	var items []UploadItem
-	nodeByName := make(map[string]string)
+	var activeNodeIDs []string
 	for rows.Next() {
 		var (
-			n         vfs.Node
-			parentID  sql.NullString
-			blobID    sql.NullString
-			partGroup sql.NullString
-			thumbBlob sql.NullString
-			isTrashed int64
-			trashedAt sql.NullInt64
+			n                                        vfs.Node
+			parentID, blobID, partGroup, thumbBlob   sql.NullString
+			isTrashed                                int64
+			trashedAt                                sql.NullInt64
 		)
 		if err := rows.Scan(&n.ID, &parentID, &n.Name, &n.NodeType, &n.MimeType, &n.Category, &n.SizeBytes, &blobID,
 			&n.ZipOffset, &n.ZipCompSize, &n.ZipCompMethod, &n.PartIndex, &partGroup,
@@ -131,7 +190,7 @@ ORDER BY zip_offset ASC`, oldBlobID)
 			n.BlobID = &v
 		}
 		items = append(items, &repackEntryItem{node: n, ctx: ctx, fetcher: fetcher, masterKey: masterKey})
-		nodeByName[n.Name] = n.ID
+		activeNodeIDs = append(activeNodeIDs, n.ID)
 	}
 	_ = rows.Close()
 	if len(items) == 0 {
@@ -139,28 +198,42 @@ ORDER BY zip_offset ASC`, oldBlobID)
 	}
 
 	var (
-		newBlobID  string
-		newChID    int64
-		newTopicID int64
-		newMsgID   int64
-		newSize    int64
-		newEntries []ZipEntryMeta
+		newBlobID                  string
+		newChID, newTopicID        int64
+		newMsgID, newPlainZipSize  int64
+		newEntries                 []ZipEntryMeta
 	)
 
 	err = StreamZipVolumes(ctx, items, DefaultZipVolumeMaxBytes, func(cCtx context.Context, _ int, r io.Reader, finalize func() ([]ZipEntryMeta, int64, error)) error {
+		uploadReader := r
+		if isEncrypted == 1 {
+			encReader, encErr := crypto.NewADVCEncryptReader(r, masterKey)
+			if encErr != nil {
+				return fmt.Errorf("engine.repack: advc encrypt: %w", encErr)
+			}
+			uploadReader = encReader
+		}
 		var cErr error
-		newBlobID, newChID, newTopicID, newMsgID, cErr = commitVol(cCtx, oldRef.Kind, r)
+		newBlobID, newChID, newTopicID, newMsgID, cErr = commitVol(cCtx, oldRef.Kind, uploadReader)
 		if cErr != nil {
 			return fmt.Errorf("engine.repack: commit volume: %w", cErr)
 		}
 		if newBlobID == "" {
 			newBlobID = uuid.NewString()
 		}
-		newEntries, newSize, cErr = finalize()
+		newEntries, newPlainZipSize, cErr = finalize()
 		return cErr
 	})
 	if err != nil {
 		return RepackResult{}, err
+	}
+	if len(newEntries) != len(activeNodeIDs) {
+		return RepackResult{}, fmt.Errorf("engine.repack: entry count mismatch (%d vs %d)", len(newEntries), len(activeNodeIDs))
+	}
+
+	blobSize := newPlainZipSize
+	if isEncrypted == 1 {
+		blobSize = crypto.EncryptedSize(newPlainZipSize)
 	}
 
 	tx, err := db.BeginTx(ctx, nil)
@@ -173,12 +246,12 @@ ORDER BY zip_offset ASC`, oldBlobID)
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
-		newBlobID, oldRef.Kind, newChID, newTopicID, newMsgID, newSize, isEncrypted, now); err != nil {
+		newBlobID, oldRef.Kind, newChID, newTopicID, newMsgID, blobSize, isEncrypted, now); err != nil {
 		return RepackResult{}, fmt.Errorf("engine.repack: insert new blob: %w", err)
 	}
 
-	for _, e := range newEntries {
-		nodeID := nodeByName[e.Name]
+	for i, e := range newEntries {
+		nodeID := activeNodeIDs[i]
 		if _, err := tx.ExecContext(ctx, `
 UPDATE nodes SET blob_id = ?, zip_offset = ?, zip_comp_size = ?, zip_comp_method = ?, updated_at = ?
 WHERE id = ?`, newBlobID, e.DataOffset, e.CompSize, e.Method, now, nodeID); err != nil {
@@ -193,7 +266,7 @@ WHERE id = ?`, newBlobID, e.DataOffset, e.CompSize, e.Method, now, nodeID); err 
 		return RepackResult{}, fmt.Errorf("engine.repack: commit tx: %w", err)
 	}
 
-	reclaimed := oldSize - newSize
+	reclaimed := oldSize - blobSize
 	if reclaimed < 0 {
 		reclaimed = 0
 	}
@@ -201,7 +274,7 @@ WHERE id = ?`, newBlobID, e.DataOffset, e.CompSize, e.Method, now, nodeID); err 
 		OldBlobID:      oldBlobID,
 		NewBlobID:      newBlobID,
 		OldSizeBytes:   oldSize,
-		NewSizeBytes:   newSize,
+		NewSizeBytes:   blobSize,
 		ReclaimedBytes: reclaimed,
 		ActiveEntries:  len(newEntries),
 		OldTelegramRef: oldRef,

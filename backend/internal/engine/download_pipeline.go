@@ -137,10 +137,11 @@ func RunResumableDownload(
 		}()
 	}
 
+dispatch:
 	for seq := int64(0); seq < totalChunks; seq++ {
 		select {
 		case <-dlCtx.Done():
-			break
+			break dispatch
 		case seqCh <- seq:
 		}
 	}
