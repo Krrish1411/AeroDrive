@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** Phase 7 — CI/CD Matrix & 10-Gate QA Release (`T7.2` done)
-**Active Branch:** `main` (`T1.1`–`T7.2`, `P2-FIX`–`P5-FIX`, `PRE-P6` complete & verified green)
+**Current Phase:** Phase 7 — CI/CD Matrix & 10-Gate QA Release (`T7.3` done)
+**Active Branch:** `main` (`T1.1`–`T7.3`, `P2-FIX`–`P5-FIX`, `PRE-P6` complete & verified green)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** Repo scaffold (`backend/` + `frontend/`), OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -19,4 +19,5 @@
 4. `[x] T6.4` — `VaultBiometricPlugin.kt` (`BIOMETRIC_STRONG`), `SafTransferPlugin.kt`, ProGuard & `keep.xml`.
 5. `[x] T7.1` — `.github/workflows/ci.yml` (hygiene, 300-line cap, Go vet/race/build, Node 22 npm ci/tsc/eslint/build/asset audit).
 6. `[x] T7.2` — `.github/workflows/release.yml` + `packaging/linux/nfpm.yaml` (Linux `.deb`/`.rpm`/Arch/`AppImage`, Windows ZIP, signed Android APK, single `publish-release` job).
-7. `[ ] T7.3`–`T7.4` — `cleanup-runs.yml`, `check-version-parity.sh`, and 10-gate QA audit.
+7. `[x] T7.3` — `.github/workflows/cleanup-runs.yml`, `scripts/check-version-parity.sh`, canonical `0.9.0-rc1` version parity.
+8. `[ ] T7.4` — 10-gate pre-release QA audit.

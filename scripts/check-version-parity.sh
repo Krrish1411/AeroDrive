@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+read_json_ver() {
+  node -e "const fs = require('fs'); const d = JSON.parse(fs.readFileSync(process.argv[1],'utf8')); console.log(process.argv[2].split('.').reduce((o,k)=>o?.[k], d) || '');" "$1" "$2"
+}
+
+REF_VER="$(read_json_ver frontend/package.json version)"
+LOCK_VER="$(read_json_ver frontend/package-lock.json version)"
+WAILS_VER="$(read_json_ver desktop/wails.json info.productVersion)"
+
+FAIL=0
+check_eq() {
+  local label="$1"
+  local actual="$2"
+  if [ "$actual" = "$REF_VER" ]; then
+    echo "OK   ${label}: ${actual}"
+  else
+    echo "FAIL ${label}: '${actual}' != '${REF_VER}'"
+    FAIL=1
+  fi
+}
+
+echo "Reference version (frontend/package.json): ${REF_VER}"
+check_eq "frontend/package-lock.json" "$LOCK_VER"
+check_eq "desktop/wails.json" "$WAILS_VER"
+
+if [ -f frontend/src/lib/version.ts ]; then
+  TS_VER="$(grep -oE 'APP_VERSION\s*=\s*["'\''][^"'\'']+' frontend/src/lib/version.ts | sed -E 's/.*["'\'']//' | head -n1 || true)"
+  check_eq "frontend/src/lib/version.ts" "$TS_VER"
+fi
+
+if [ -f backend/internal/config/version.go ]; then
+  GO_VER="$(grep -oE 'AppVersion\s*=\s*"[^"]+' backend/internal/config/version.go | sed -E 's/.*"//' | head -n1 || true)"
+  check_eq "backend/internal/config/version.go" "$GO_VER"
+fi
+
+if [ -f android/app/build.gradle ]; then
+  AG_VER="$(grep -oE 'versionName\s+"[^"]+' android/app/build.gradle | sed -E 's/.*"//' | head -n1 || true)"
+  check_eq "android/app/build.gradle" "$AG_VER"
+fi
+
+if [ "$FAIL" -ne 0 ]; then
+  echo "Version parity check FAILED."
+  exit 1
+fi
+echo "Version parity check PASSED."

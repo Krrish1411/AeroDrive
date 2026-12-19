@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	appVersion  = "0.5.0-alpha"
+	appVersion  = config.AppVersion
 	defaultPort = 18420
 )
 

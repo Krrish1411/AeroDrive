@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+39. **2026-12-19 | `T7.3`** — Added `.github/workflows/cleanup-runs.yml` (daily keep-latest-10), `scripts/check-version-parity.sh`, `config/version.go`, and `frontend/src/lib/version.ts`; aligned repo versions to `0.9.0-rc1` (`check-version-parity.sh` green).
 38. **2026-12-19 | `T7.2`** — Added `.github/workflows/release.yml` and `packaging/linux/nfpm.yaml`: `ubuntu-22.04` Linux (`.deb`/`.rpm`/Arch/`AppImage`), Windows portable ZIP, Android `libaerodrive.so` + signed APK-only flow, and serialized `publish-release` with `SHA256SUMS.txt`.
 37. **2026-12-19 | `T7.1`** — Added `.github/workflows/ci.yml`: repo hygiene (lockfiles/keystores/300-line cap/security greps), Go `CGO_ENABLED=0 go vet` + `-race` + Linux/Windows checks, and Node 22 `npm ci`/`tsc`/`eslint --max-warnings 0`/`vite build`/asset audit.
 36. **2026-12-19 | `T6.4`** — Completed Phase 6: added `VaultBiometricPlugin.kt` (`BIOMETRIC_STRONG`, `Password` negative btn, `handleOnPause` cleanup), `SafTransferPlugin.kt` (512 KB zero-copy SAF upload + `MediaStore.Downloads`), `proguard-rules.pro`, and `res/raw/keep.xml`.
@@ -26,4 +27,3 @@
 17. **2026-12-19 | `T3.5`** — Completed Phase 3: RAM-streamed `.zip`/`.vault` `RepackVolume` worker + `ListRepackCandidates` + `GET /api/v1/repack/candidates` (`internal/engine/repack{,_test}.go`, `internal/api/routes_repack.go`); full 7-package `go test -race ./... && CGO_ENABLED=0 go build` green.
 16. **2026-12-19 | `T3.4`** — Added `ReadNodeRange` (Normal + `ADVC v2` Vault `zip_entry` O(1) seek), `RunResumableDownload` (`flushed_bytes`, zero `.part`), and HTTP `206` `/api/v1/stream/{drive}/{nodeId}` + `/playback` routes (`internal/engine/{range_reader,download_pipeline,download_test}.go`, `internal/api/routes_stream.go`); tests pass (`-race`).
 15. **2026-12-19 | `T3.3`** — Added 3 zero-SSD `UploadItem` intakes, `> 20` auto-ZIP rule, individual-only BLAKE3 dedup, and live `io.Pipe` ZIP volume splitter with exact `STORE`/`DEFLATE` byte offsets (`internal/engine/{upload_intake,dedup,zip_streamer,upload_test}.go`); 7/7 tests pass (`-race`).
-14. **2026-12-19 | `T3.2`** — Added ADVC v2 Vault cryptography (`backend/internal/crypto/{password,bip39,vault_keys,advc_stream,crypto_test}.go`): Argon2id + 24-word BIP-39 dual-wrap `VaultHeader`, `VaultKeyHolder` auto-lock zeroing, 64 KB seekable AES-256-GCM with AAD tamper protection; 4/4 tests pass (`-race`).
