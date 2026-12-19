@@ -7,7 +7,9 @@ require (
 	github.com/gorilla/websocket v1.5.3
 	github.com/gotd/td v0.180.0
 	github.com/klauspost/compress v1.21.0
+	github.com/tyler-smith/go-bip39 v1.1.0
 	golang.org/x/crypto v0.62.0
+	golang.org/x/sync v0.25.0
 	modernc.org/sqlite v1.64.0
 )
 
@@ -28,7 +30,6 @@ require (
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
-	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
