@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+26. **2026-12-19 | `T5.3`** — Added `Sidebar`, `TopCommandBar` (`Ctrl+K`, RAM pill, Offline badge), `MobileBottomNav`, `FileCard` (no blur on scroll), 10k+ `VirtualFileGrid`, `UploadDecisionModal` (`> 20` auto-ZIP), and `clientThumb.ts`; `tsc` + `eslint` + `vite build` green.
 25. **2026-12-19 | `T5.2`** — Added `ApiGuideModal` (`my.telegram.org` trust guide, encrypted creds) and `LoginScreen` (sliding-pill QR + Phone/OTP/2FA + provisioning checklist); `tsc` + `eslint` + `vite build` green.
 24. **2026-12-19 | `T5.1`** — Scaffolded `frontend/` (Vite + React 19 + TS + Tailwind v4), `tokens.css`/`motion.css`, Latin-only Inter/JetBrains Mono, typed API/WS client, `useSlidingPill`, and 4 domain Zustand stores; `tsc` + `eslint --max-warnings 0` + `vite build` green.
 23. **2026-12-19 | `T4.4`** — Completed Phase 4: `fsnotify` recursive `FolderWatcher` (2s write-settle, ignore list, SQLite CRUD), lazy `ffmpeg` stdout WebP probe, `/api/v1/pcsync/*` routes, and `0.4.0-alpha`; all 10 packages pass (`-race`) + `CGO_ENABLED=0` build.
@@ -26,4 +27,3 @@
 4. **2026-12-19 | `T1.2`** — Added pure-Go OS-encrypted Secret Store (`backend/internal/secrets/{store,machine_key_{linux,windows,android},aeroconfig,store_test}.go`): AES-256-GCM atomic `secrets.enc`, Argon2id `.aeroconfig` stripping sessions; 5/5 tests pass (`-race`) + `GOOS=windows go vet`.
 3. **2026-12-19 | `T1.1`** — Scaffolded `backend/` (`go.mod`, `internal/config/{paths,config,config_test}.go`, `cmd/aerodrive/main.go`), updated `.gitignore`, aligned `memory/PROJECT_MAP.md` to `backend/` + `frontend/`, installed Go `1.27.5`, and verified all config tests green (`-race`).
 2. **2026-12-19 | `ARCH-v2`** — Upgraded blueprint & memory pack to v2: isolated encrypted `:memory:` `vault_vfs.db`, `VACUUM`+Zstd compression, per-worker MTProto ref cache, 3 zero-SSD upload intakes, `> 20` auto-ZIP, local-only bot tokens (QR/`.aeroconfig`), client-assisted video/PDF thumbs, Pure-Go Linux `go-fuse/v2`, smart conditional AppImage GPU guard, interrupted download resume, `.srt`/Resume/VLC fallback, and Offline Read-Only mode.
-1. **2026-12-19 | `SETUP`** — Locked initial **AeroDrive** architecture (`BLUEPRINT.md`), non-coder guide, `AGENTS.md`, and complete AI memory pack.

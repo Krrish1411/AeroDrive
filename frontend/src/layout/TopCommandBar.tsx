@@ -1,0 +1,105 @@
+import { useEffect, useRef } from 'react';
+import { FolderPlus, Grid3X3, List, RefreshCw, Search, WifiOff } from 'lucide-react';
+import { useDriveStore } from '../stores/useDriveStore';
+import { useTransferStore } from '../stores/useTransferStore';
+import { useUiStore } from '../stores/useUiStore';
+
+interface TopCommandBarProps {
+  onCreateFolder: () => void;
+}
+
+export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const searchQuery = useDriveStore((s) => s.searchQuery);
+  const setSearchQuery = useDriveStore((s) => s.setSearchQuery);
+  const viewMode = useDriveStore((s) => s.viewMode);
+  const setViewMode = useDriveStore((s) => s.setViewMode);
+  const fetchNodes = useDriveStore((s) => s.fetchNodes);
+  const ramUsedMB = useTransferStore((s) => s.ramUsedMB);
+  const ramCapMB = useTransferStore((s) => s.ramCapMB);
+  const offline = useUiStore((s) => s.offline);
+  const syncState = useUiStore((s) => s.syncState);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  return (
+    <header className="sticky top-0 z-20 flex flex-wrap items-center gap-2.5 px-3 md:px-5 py-2.5 bg-surface/90 border-b border-[var(--border-subtle)]">
+      <div className="relative flex-1 min-w-[160px]">
+        <Search className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          ref={searchRef}
+          type="text"
+          value={searchQuery}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            void fetchNodes();
+          }}
+          placeholder="Search files... (Ctrl+K)"
+          className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-drive"
+        />
+      </div>
+
+      <div className="inline-flex items-center gap-1.5 px-2.5 min-h-[34px] rounded-full bg-elevated border border-[var(--border-subtle)] text-[11px] font-mono tabular-nums text-drive shrink-0">
+        <span>RAM {ramUsedMB} / {ramCapMB} MB</span>
+      </div>
+
+      {offline ? (
+        <div className="inline-flex items-center gap-1.5 px-2.5 min-h-[34px] rounded-full bg-[var(--status-danger-soft)] text-[11px] font-medium text-danger shrink-0">
+          <WifiOff className="w-3.5 h-3.5" /> Offline Read-Only
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => void fetchNodes()}
+          className="inline-flex items-center gap-1.5 px-2.5 min-h-[34px] rounded-full bg-[var(--accent-vault-soft)] text-[11px] font-medium text-vault shrink-0"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-vault" />
+          {syncState === 'synced' ? 'Synced' : syncState}
+          <RefreshCw className="w-3 h-3" />
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={onCreateFolder}
+        title="New Folder"
+        className="min-h-[38px] min-w-[38px] px-2.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink inline-flex items-center gap-1.5 hover:bg-hover shrink-0"
+      >
+        <FolderPlus className="w-4 h-4" />
+        <span className="hidden lg:inline">New Folder</span>
+      </button>
+
+      <div className="inline-flex rounded-xl bg-elevated border border-[var(--border-subtle)] p-0.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => setViewMode('grid')}
+          aria-label="Grid View"
+          className={`min-h-[32px] min-w-[32px] rounded-lg inline-flex items-center justify-center ${
+            viewMode === 'grid' ? 'bg-surface text-drive' : 'text-ink-muted'
+          }`}
+        >
+          <Grid3X3 className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('list')}
+          aria-label="List View"
+          className={`min-h-[32px] min-w-[32px] rounded-lg inline-flex items-center justify-center ${
+            viewMode === 'list' ? 'bg-surface text-drive' : 'text-ink-muted'
+          }`}
+        >
+          <List className="w-4 h-4" />
+        </button>
+      </div>
+    </header>
+  );
+}

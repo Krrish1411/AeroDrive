@@ -13,6 +13,6 @@
 - **Phase 7 — CI/CD & QA Release:** Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
 
 ## Exact Next 3 Tasks
-1. `[x] T5.2` — Guided `my.telegram.org` `ApiGuideModal` & Dual `LoginScreen` (QR + Phone/OTP/2FA + provisioning checklist; green build).
-2. `[ ] T5.3` — 3-Pane Obsidian Shell, 10k+ `@tanstack/react-virtual` Grid & Upload Decision modal.
-3. `[ ] T5.4` — Live Transfers Drawer, RAM telemetry, `FLOOD_WAIT` pill & Pause/Resume/Cancel controls.
+1. `[x] T5.3` — 3-Pane Obsidian Shell (`Sidebar`, `TopCommandBar`, `MobileBottomNav`), 10k+ `@tanstack/react-virtual` `VirtualFileGrid`, `FileCard`, `UploadDecisionModal` & `clientThumb.ts`.
+2. `[ ] T5.4` — Live Transfers Drawer, RAM telemetry, `FLOOD_WAIT` pill & Pause/Resume/Cancel controls.
+3. `[ ] T5.5` — Encrypted Vault Setup Wizard (24-word BIP-39), Unlock Gate, Auto-lock Banner & QR/`.aeroconfig` transfer.
