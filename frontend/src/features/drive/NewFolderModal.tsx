@@ -79,9 +79,9 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
           disabled={submitting}
           placeholder="Folder name"
           maxLength={128}
-          className="mt-3 min-h-[44px] w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-normal)]"
+          className="mt-3 min-h-[44px] w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-drive)]"
         />
-        {error && <p className="mt-2 text-xs text-[var(--danger)]">{error}</p>}
+        {error && <p className="mt-2 text-xs text-[var(--status-danger)]">{error}</p>}
         <div className="mt-4 flex items-center justify-end gap-2">
           <button
             type="button"
@@ -94,7 +94,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
           <button
             type="submit"
             disabled={submitting}
-            className="min-h-[40px] rounded-[8px] bg-[var(--accent-normal)] px-4 text-xs font-semibold text-[var(--bg-canvas)] disabled:opacity-50"
+            className="min-h-[40px] rounded-[8px] bg-[var(--accent-drive)] px-4 text-xs font-semibold text-[var(--bg-canvas)] disabled:opacity-50"
           >
             {submitting ? 'Creating...' : 'Create'}
           </button>
