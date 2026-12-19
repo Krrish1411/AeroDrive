@@ -51,25 +51,24 @@ jobs:
         working-directory: frontend
         run: npm ci && npm run build
 
-      - name: Install WebKitGTK and Wails v2 CLI
+      - name: Install WebKitGTK build dependencies
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.11.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Build pure-Go Linux server & native Wails desktop binary
         run: |
           set -euo pipefail
-          mkdir -p build
+          mkdir -p build desktop/frontend/dist
           cd backend
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o ../build/aerodrive-server-linux-amd64 ./cmd/aerodrive
           cd ..
+          rm -rf desktop/frontend/dist/*
           cp -r frontend/dist/* desktop/frontend/dist/
           cd desktop
-          wails build -tags webkit2_41 -o aerodrive-desktop
-          cp build/bin/aerodrive-desktop ../build/aerodrive-desktop
+          go mod tidy
+          CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -tags "desktop,production,webkit2_41" -ldflags="-s -w" -o ../build/aerodrive-desktop .
 
       - name: Install nfpm
         run: |
@@ -147,14 +146,12 @@ jobs:
         working-directory: frontend
         run: npm ci && npm run build
 
-      - name: Install NSIS and Wails v2 CLI
+      - name: Install NSIS
         shell: bash
         run: |
           set -euo pipefail
           choco install nsis -y --no-progress
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.11.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-          echo "/c/Program Files (x86)/NSIS" >> "$GITHUB_PATH"
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
 
       - name: Build Windows Wails WebView2 binary, Portable ZIP & NSIS Setup EXE
         shell: bash
@@ -162,18 +159,20 @@ jobs:
           VER: ${{ steps.ver.outputs.ver }}
         run: |
           set -euo pipefail
-          mkdir -p dist-release win-pkg
+          mkdir -p dist-release win-pkg desktop/frontend/dist
           cd backend
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ../win-pkg/aerodrive-server.exe ./cmd/aerodrive
           cd ..
+          rm -rf desktop/frontend/dist/*
           cp -r frontend/dist/* desktop/frontend/dist/
           cd desktop
-          wails build -platform windows/amd64 -o aerodrive-desktop.exe
-          cp build/bin/aerodrive-desktop.exe ../win-pkg/aerodrive-desktop.exe
+          go mod tidy
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags "desktop,production" -ldflags="-s -w -H windowsgui" -o ../win-pkg/aerodrive-desktop.exe .
           cd ..
           cp -r frontend/dist win-pkg/dist
           powershell -Command "Compress-Archive -Path 'win-pkg/*' -DestinationPath 'dist-release/AeroDrive-${VER}-windows-amd64-portable.zip' -Force"
-          makensis -DVERSION="${VER}" packaging/windows/aerodrive.nsi
+          MAKENSIS="$(command -v makensis || echo '/c/Program Files (x86)/NSIS/makensis.exe')"
+          "$MAKENSIS" -DVERSION="${VER}" packaging/windows/aerodrive.nsi
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4

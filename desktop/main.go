@@ -85,7 +85,7 @@ func run() error {
 		Height:           780,
 		MinWidth:         380,
 		MinHeight:        560,
-		BackgroundColour: &options.RGBA{R: 11, G: 18, B: 32, A: 1},
+		BackgroundColour: &options.RGBA{R: 11, G: 18, B: 32, A: 255},
 		AssetServer: &assetserver.Options{
 			Assets:     subFS,
 			Middleware: middleware,
