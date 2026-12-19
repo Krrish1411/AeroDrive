@@ -7,6 +7,7 @@ import (
 	"syscall"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
+	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -28,6 +29,9 @@ func NewManager(
 ) *Manager {
 	return &Manager{cache: cache}
 }
+
+// SetBlobFetcher is a no-op on Windows until WinFsp data callbacks are mounted.
+func (m *Manager) SetBlobFetcher(_ engine.BlobRangeFetcher) {}
 
 // Status reports whether winfsp-x64.dll is installed on the host.
 func (m *Manager) Status() Status {

@@ -15,6 +15,7 @@ import (
 	"github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
+	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -28,6 +29,20 @@ type Manager struct {
 	vaultHolder *crypto.VaultKeyHolder
 	adapter     *Adapter
 	cache       *IdleFreeingLRUCache
+	blobFetcher engine.BlobRangeFetcher
+}
+
+// SetBlobFetcher attaches the live or mock Telegram blob range fetcher for FUSE reads.
+func (m *Manager) SetBlobFetcher(fetcher engine.BlobRangeFetcher) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.blobFetcher = fetcher
+}
+
+func (m *Manager) getBlobFetcher() engine.BlobRangeFetcher {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.blobFetcher
 }
 
 // NewManager creates a Linux FUSE mount manager wired to the Dual VFS stores.
@@ -216,19 +231,19 @@ func (d *fuseDirNode) Readdir(ctx context.Context) (fs.DirStream, syscall.Errno)
 	if db == nil {
 		return fs.NewListDirStream(nil), 0
 	}
-	rows, err := db.QueryContext(ctx, `SELECT id, name, kind FROM nodes WHERE parent_id = ? AND is_trashed = 0 ORDER BY name ASC`, d.nodeID)
+	rows, err := db.QueryContext(ctx, `SELECT id, name, node_type FROM nodes WHERE parent_id = ? AND is_trashed = 0 ORDER BY name ASC`, d.nodeID)
 	if err != nil {
 		return nil, syscall.EIO
 	}
 	defer func() { _ = rows.Close() }()
 	var list []fuse.DirEntry
 	for rows.Next() {
-		var id, name, kind string
-		if scanErr := rows.Scan(&id, &name, &kind); scanErr != nil {
+		var id, name, nodeType string
+		if scanErr := rows.Scan(&id, &name, &nodeType); scanErr != nil {
 			continue
 		}
 		mode := uint32(syscall.S_IFREG)
-		if kind == "folder" {
+		if nodeType == "folder" || nodeType == "zip_folder" {
 			mode = syscall.S_IFDIR
 		}
 		list = append(list, fuse.DirEntry{Name: name, Mode: mode, Ino: stableIno(d.drive, id)})
@@ -241,31 +256,23 @@ func (d *fuseDirNode) Lookup(ctx context.Context, name string, out *fuse.EntryOu
 	if db == nil {
 		return nil, syscall.ENOENT
 	}
-	var id, kind string
+	var id, nodeType string
 	var size int64
-	err := db.QueryRowContext(ctx, `SELECT id, kind, size_bytes FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id, &kind, &size)
+	err := db.QueryRowContext(ctx, `SELECT id, node_type, size_bytes FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id, &nodeType, &size)
 	if err != nil {
 		return nil, syscall.ENOENT
 	}
 	ino := stableIno(d.drive, id)
-	if kind == "folder" {
+	if nodeType == "folder" || nodeType == "zip_folder" {
 		out.Mode = 0o700 | syscall.S_IFDIR
 		return d.NewInode(ctx, &fuseDirNode{mgr: d.mgr, drive: d.drive, nodeID: id}, fs.StableAttr{Mode: syscall.S_IFDIR, Ino: ino}), 0
 	}
 	out.Mode = 0o600 | syscall.S_IFREG
 	out.Size = uint64(size)
-	return d.NewInode(ctx, &fuseFileNode{size: uint64(size)}, fs.StableAttr{Mode: syscall.S_IFREG, Ino: ino}), 0
-}
-
-type fuseFileNode struct {
-	fs.Inode
-	size uint64
-}
-
-var _ = (fs.NodeGetattrer)((*fuseFileNode)(nil))
-
-func (f *fuseFileNode) Getattr(_ context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
-	out.Mode = 0o600 | syscall.S_IFREG
-	out.Size = f.size
-	return 0
+	return d.NewInode(ctx, &fuseFileNode{
+		mgr:    d.mgr,
+		drive:  d.drive,
+		nodeID: id,
+		size:   uint64(size),
+	}, fs.StableAttr{Mode: syscall.S_IFREG, Ino: ino}), 0
 }

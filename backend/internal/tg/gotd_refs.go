@@ -1,0 +1,100 @@
+package tg
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"fmt"
+
+	"github.com/gotd/td/tg"
+)
+
+func resolveMessageDocument(ctx context.Context, api *tg.Client, chatID int64, msgID int) (*tg.Document, error) {
+	idInput := []tg.InputMessageClass{&tg.InputMessageID{ID: msgID}}
+	var res tg.MessagesMessagesClass
+	var err error
+	if chatID == 0 {
+		res, err = api.MessagesGetMessages(ctx, idInput)
+	} else {
+		ch, cErr := resolveInputChannel(ctx, api, chatID)
+		if cErr != nil {
+			return nil, cErr
+		}
+		res, err = api.ChannelsGetMessages(ctx, &tg.ChannelsGetMessagesRequest{Channel: ch, ID: idInput})
+	}
+	if err != nil {
+		return nil, err
+	}
+	var msgs []tg.MessageClass
+	switch v := res.(type) {
+	case *tg.MessagesMessages:
+		msgs = v.Messages
+	case *tg.MessagesMessagesSlice:
+		msgs = v.Messages
+	case *tg.MessagesChannelMessages:
+		msgs = v.Messages
+	}
+	for _, mc := range msgs {
+		m, ok := mc.(*tg.Message)
+		if !ok || m.ID != msgID {
+			continue
+		}
+		if md, ok := m.Media.(*tg.MessageMediaDocument); ok {
+			if doc, ok := md.Document.(*tg.Document); ok {
+				return doc, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("document not found for %d:%d", chatID, msgID)
+}
+
+func resolveInputChannel(ctx context.Context, api *tg.Client, channelID int64) (*tg.InputChannel, error) {
+	dialogs, err := api.MessagesGetDialogs(ctx, &tg.MessagesGetDialogsRequest{
+		OffsetPeer: &tg.InputPeerEmpty{},
+		Limit:      100,
+	})
+	if err != nil {
+		return nil, err
+	}
+	var chats []tg.ChatClass
+	switch d := dialogs.(type) {
+	case *tg.MessagesDialogs:
+		chats = d.Chats
+	case *tg.MessagesDialogsSlice:
+		chats = d.Chats
+	}
+	for _, c := range chats {
+		if ch, ok := c.(*tg.Channel); ok && ch.ID == channelID {
+			return &tg.InputChannel{ChannelID: ch.ID, AccessHash: ch.AccessHash}, nil
+		}
+	}
+	return nil, fmt.Errorf("channel %d not found in dialogs", channelID)
+}
+
+func resolveChannelInputPeer(ctx context.Context, api *tg.Client, channelID int64) (*tg.InputPeerChannel, error) {
+	ch, err := resolveInputChannel(ctx, api, channelID)
+	if err != nil {
+		return nil, err
+	}
+	return &tg.InputPeerChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash}, nil
+}
+
+func extractSentMsgID(updates tg.UpdatesClass) int64 {
+	switch u := updates.(type) {
+	case *tg.UpdateShortSentMessage:
+		return int64(u.ID)
+	case *tg.Updates:
+		for _, item := range u.Updates {
+			if id, ok := item.(*tg.UpdateMessageID); ok {
+				return int64(id.ID)
+			}
+		}
+	}
+	return 0
+}
+
+func randomInt64() int64 {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return int64(binary.LittleEndian.Uint64(b[:]))
+}

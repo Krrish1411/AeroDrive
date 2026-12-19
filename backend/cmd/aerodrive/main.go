@@ -129,6 +129,8 @@ func run() error {
 	})
 	mountCache := mount.NewIdleFreeingLRUCache(mount.DefaultLRUCacheMB, 0, 0)
 	mountMgr := mount.NewManager(normalDB, vaultDB, vaultHolder, mountAdapter, mountCache)
+	blobStore := tg.NewGotdBlobStore(secretStore, storeMu, pool, normalDB.DB())
+	mountMgr.SetBlobFetcher(blobStore)
 
 	pcSync, pcErr := pcsync.NewFolderWatcher(normalDB.DB(), 0, func(folder pcsync.SyncFolder, filePath string) {
 		if srv != nil {
@@ -157,6 +159,8 @@ func run() error {
 		AuthMgr:     authMgr,
 		QRMgr:       qrMgr,
 		BotMgr:      botMgr,
+		BlobFetcher: blobStore,
+		CommitVol:   blobStore.CommitVolume,
 		PCSync:      pcSync,
 		MountMgr:    mountMgr,
 	})

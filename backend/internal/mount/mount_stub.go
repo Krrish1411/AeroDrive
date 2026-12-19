@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
+	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -31,6 +32,9 @@ func (m *Manager) Status() Status {
 		Reason:    "unsupported_platform",
 	}
 }
+
+// SetBlobFetcher is a no-op on Android (native mount is Desktop-only).
+func (m *Manager) SetBlobFetcher(_ engine.BlobRangeFetcher) {}
 
 func (m *Manager) Mount(_ string) error { return ErrUnsupportedPlatform }
 func (m *Manager) Unmount() error       { return nil }

@@ -12,6 +12,7 @@ import { Sidebar } from './layout/Sidebar';
 import { TopCommandBar } from './layout/TopCommandBar';
 import { MobileBottomNav } from './layout/MobileBottomNav';
 import { VirtualFileGrid } from './features/drive/VirtualFileGrid';
+import { NewFolderModal } from './features/drive/NewFolderModal';
 import { UploadDecisionModal } from './features/drive/UploadDecisionModal';
 import { TransferDrawer } from './features/transfers/TransferDrawer';
 import { VaultTopBanner } from './features/vault/VaultTopBanner';
@@ -30,6 +31,7 @@ const QrConfigTransferModal = lazy(() => import('./features/settings/QrConfigTra
 export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>('checking');
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
 
   const activeView = useUiStore((s) => s.activeView);
   const playerNode = useUiStore((s) => s.playerNode);
@@ -115,19 +117,13 @@ export default function App() {
     fileInputRef.current?.click();
   };
 
-  const handleCreateFolder = async () => {
-    const name = window.prompt('New folder name:');
-    if (!name?.trim()) return;
-    try {
-      await apiRequest('/api/v1/nodes/folder', {
-        method: 'POST',
-        body: JSON.stringify({ drive, parent_id: parentId, name: name.trim() }),
-      });
-      await fetchNodes();
-      showToast(`Created "${name.trim()}"`);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to create folder');
-    }
+  const submitCreateFolder = async (name: string) => {
+    await apiRequest('/api/v1/nodes/folder', {
+      method: 'POST',
+      body: JSON.stringify({ drive, parent_id: parentId, name }),
+    });
+    await fetchNodes();
+    showToast(`Created "${name}"`);
   };
 
   const handleConfirmUpload = async (mode: 'individual' | 'zip_folder') => {
@@ -211,7 +207,7 @@ export default function App() {
       <Sidebar onTriggerUpload={triggerUploadPicker} />
 
       <main className="flex-1 flex flex-col min-w-0 min-h-0">
-        <TopCommandBar onCreateFolder={() => void handleCreateFolder()} />
+        <TopCommandBar onCreateFolder={() => setNewFolderOpen(true)} />
         {activeView === 'vault' && <VaultTopBanner />}
 
         <Suspense
@@ -247,6 +243,12 @@ export default function App() {
       )}
 
       {conflicts[0] && <ConflictDiffModal conflict={conflicts[0]} />}
+
+      <NewFolderModal
+        open={newFolderOpen}
+        onClose={() => setNewFolderOpen(false)}
+        onSubmit={submitCreateFolder}
+      />
 
       <Suspense fallback={null}>
         {playerNode && (
