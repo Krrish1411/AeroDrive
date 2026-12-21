@@ -145,12 +145,16 @@ class AeroDriveService : Service() {
                         val line = reader.readLine() ?: break
                         val trimmed = line.trim()
                         if (!ready) {
-                            if (trimmed.startsWith("{") && trimmed.contains("\"port\"")) {
-                                val json = JSONObject(trimmed)
-                                val port = json.getInt("port")
-                                val token = json.getString("token")
-                                endpointRef.set(EngineEndpoint(port, token))
-                                ready = true
+                            if (trimmed.startsWith("{") && trimmed.contains("\"port\"") && trimmed.contains("\"token\"")) {
+                                runCatching {
+                                    val json = JSONObject(trimmed)
+                                    val port = json.getInt("port")
+                                    val token = json.getString("token")
+                                    if (port > 0 && token.isNotEmpty()) {
+                                        endpointRef.set(EngineEndpoint(port, token))
+                                        ready = true
+                                    }
+                                }
                             } else if (trimmed.startsWith("AERODRIVE_READY ")) {
                                 val urlMatch = Regex("""url=http://127\.0\.0\.1:(\d+)""").find(trimmed)
                                 val tokMatch = Regex("""token=(\S+)""").find(trimmed)

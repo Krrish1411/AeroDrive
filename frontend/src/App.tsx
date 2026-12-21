@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from './lib/api';
 import { connectAndroidEngine } from './lib/androidBridge';
 import { extractVideoThumbWebP } from './lib/clientThumb';
@@ -64,7 +64,7 @@ export default function App() {
   const markFilePickerOpened = useVaultStore((s) => s.markFilePickerOpened);
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
 
-  const hydrateSession = async () => {
+  const hydrateSession = useCallback(async () => {
     try {
       const cfg = await apiRequest<AppConfigDTO>('/api/v1/config');
       useUiStore.getState().setTheme(cfg.theme);
@@ -88,7 +88,12 @@ export default function App() {
       .then((res) => { if (!res.active_channel_id) setChannelModalOpen(true); })
       .catch(() => undefined);
     runBootNoticeAndUpdateCheck();
-  };
+  }, [fetchNodes, fetchStats, setChannelModalOpen]);
+
+  const handleAuthenticated = useCallback(() => {
+    setAuthState('authenticated');
+    void hydrateSession();
+  }, [hydrateSession]);
 
   useEffect(() => {
     const unbind = bindVaultBlurAutoLock();
@@ -187,12 +192,7 @@ export default function App() {
           </div>
         }
       >
-        <LoginScreen
-          onAuthenticated={() => {
-            setAuthState('authenticated');
-            void hydrateSession();
-          }}
-        />
+        <LoginScreen onAuthenticated={handleAuthenticated} />
       </Suspense>
     );
   }
