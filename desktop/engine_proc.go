@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,6 +56,7 @@ func startEngineProcess(extraArgs []string) (*EngineProcess, error) {
 				var msg EngineReady
 				if uErr := json.Unmarshal([]byte(line), &msg); uErr == nil && msg.URL != "" && msg.Token != "" {
 					readyCh <- msg
+					_, _ = io.Copy(io.Discard, stdout)
 					return
 				}
 			}

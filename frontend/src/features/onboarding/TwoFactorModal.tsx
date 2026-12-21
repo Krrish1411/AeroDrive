@@ -17,8 +17,6 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
 
   useEffect(() => {
     if (!open) return;
-    setPassword('');
-    setError(null);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy) onClose();
     };

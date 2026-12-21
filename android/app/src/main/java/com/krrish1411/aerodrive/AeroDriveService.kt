@@ -134,27 +134,31 @@ class AeroDriveService : Service() {
                     "--port=0"
                 ).apply {
                     directory(filesDir)
-                    redirectErrorStream(false)
-                    environment()["AERODRIVE_STORAGE_KEY"] = storageKeyB64
+                    redirectErrorStream(true)
+                    environment()["AERODRIVE_ANDROID_KEYSTORE_KEY"] = storageKeyB64
                 }
                 val proc = pb.start()
                 process = proc
-                val reader = BufferedReader(InputStreamReader(proc.inputStream))
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    val trimmed = line?.trim().orEmpty()
-                    if (trimmed.startsWith("{") && trimmed.contains("\"port\"")) {
-                        val json = JSONObject(trimmed)
-                        val port = json.getInt("port")
-                        val token = json.getString("token")
-                        endpointRef.set(EngineEndpoint(port, token))
-                        break
-                    } else if (trimmed.startsWith("AERODRIVE_READY ")) {
-                        val urlMatch = Regex("""url=http://127\.0\.0\.1:(\d+)""").find(trimmed)
-                        val tokMatch = Regex("""token=(\S+)""").find(trimmed)
-                        if (urlMatch != null && tokMatch != null) {
-                            endpointRef.set(EngineEndpoint(urlMatch.groupValues[1].toInt(), tokMatch.groupValues[1]))
-                            break
+                BufferedReader(InputStreamReader(proc.inputStream)).use { reader ->
+                    var ready = false
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        val trimmed = line.trim()
+                        if (!ready) {
+                            if (trimmed.startsWith("{") && trimmed.contains("\"port\"")) {
+                                val json = JSONObject(trimmed)
+                                val port = json.getInt("port")
+                                val token = json.getString("token")
+                                endpointRef.set(EngineEndpoint(port, token))
+                                ready = true
+                            } else if (trimmed.startsWith("AERODRIVE_READY ")) {
+                                val urlMatch = Regex("""url=http://127\.0\.0\.1:(\d+)""").find(trimmed)
+                                val tokMatch = Regex("""token=(\S+)""").find(trimmed)
+                                if (urlMatch != null && tokMatch != null) {
+                                    endpointRef.set(EngineEndpoint(urlMatch.groupValues[1].toInt(), tokMatch.groupValues[1]))
+                                    ready = true
+                                }
+                            }
                         }
                     }
                 }

@@ -48,7 +48,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [onAuthenticated]);
 
   useEffect(() => {
     let active = true;
@@ -274,15 +274,17 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           }}
         />
       )}
-      <TwoFactorModal
-        open={twoFactorOpen}
-        hint={hint}
-        onSuccess={() => {
-          setTwoFactorOpen(false);
-          onAuthenticated();
-        }}
-        onClose={() => setTwoFactorOpen(false)}
-      />
+      {twoFactorOpen && (
+        <TwoFactorModal
+          open
+          hint={hint}
+          onSuccess={() => {
+            setTwoFactorOpen(false);
+            onAuthenticated();
+          }}
+          onClose={() => setTwoFactorOpen(false)}
+        />
+      )}
     </div>
   );
 }

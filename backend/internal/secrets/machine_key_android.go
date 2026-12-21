@@ -7,10 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 )
 
-const androidKeyEnvVar = "AERODRIVE_ANDROID_KEYSTORE_KEY"
+const (
+	androidKeyEnvVar       = "AERODRIVE_ANDROID_KEYSTORE_KEY"
+	legacyAndroidKeyEnvVar = "AERODRIVE_STORAGE_KEY"
+)
 
 var (
 	androidKeyMu  sync.Mutex
@@ -42,11 +46,15 @@ func deriveMachineKey(_ string) ([]byte, error) {
 		return out, nil
 	}
 
-	raw := os.Getenv(androidKeyEnvVar)
+	raw := strings.TrimSpace(os.Getenv(androidKeyEnvVar))
+	if raw == "" {
+		raw = strings.TrimSpace(os.Getenv(legacyAndroidKeyEnvVar))
+	}
 	if raw == "" {
 		return nil, errors.New("secrets.androidKey: keystore wrapping key not provided")
 	}
 	_ = os.Unsetenv(androidKeyEnvVar)
+	_ = os.Unsetenv(legacyAndroidKeyEnvVar)
 
 	decoded, err := base64.StdEncoding.DecodeString(raw)
 	if err != nil {
