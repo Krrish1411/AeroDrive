@@ -3,12 +3,14 @@ import { ExternalLink, ShieldCheck, KeyRound, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 
 interface ApiGuideModalProps {
+  initialApiId?: number;
+  savedHashHint?: string;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (apiId: number, hashHint: string) => void;
 }
 
-export function ApiGuideModal({ onClose, onSaved }: ApiGuideModalProps) {
-  const [apiId, setApiId] = useState('');
+export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }: ApiGuideModalProps) {
+  const [apiId, setApiId] = useState(() => (initialApiId ? String(initialApiId) : ''));
   const [apiHash, setApiHash] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -16,7 +18,8 @@ export function ApiGuideModal({ onClose, onSaved }: ApiGuideModalProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const numericId = Number.parseInt(apiId.trim(), 10);
-    if (!Number.isFinite(numericId) || numericId <= 0 || apiHash.trim().length < 16) {
+    const trimmedHash = apiHash.trim();
+    if (!Number.isFinite(numericId) || numericId <= 0 || trimmedHash.length < 16) {
       setError('Enter a valid numeric api_id and 32-character api_hash.');
       return;
     }
@@ -25,9 +28,10 @@ export function ApiGuideModal({ onClose, onSaved }: ApiGuideModalProps) {
     try {
       await apiRequest('/api/v1/auth/credentials', {
         method: 'POST',
-        body: JSON.stringify({ api_id: numericId, api_hash: apiHash.trim() }),
+        body: JSON.stringify({ api_id: numericId, api_hash: trimmedHash }),
       });
-      onSaved();
+      const hashHint = '••••••••' + trimmedHash.slice(-4);
+      onSaved(numericId, hashHint);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save credentials');
     } finally {
@@ -100,13 +104,18 @@ export function ApiGuideModal({ onClose, onSaved }: ApiGuideModalProps) {
             </div>
 
             <div>
-              <label className="block text-xs text-ink-2 mb-1">API Hash</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs text-ink-2">API Hash</label>
+                {savedHashHint && (
+                  <span className="text-[11px] font-mono text-drive">Saved: {savedHashHint}</span>
+                )}
+              </div>
               <input
                 type="password"
                 value={apiHash}
                 onChange={(e) => setApiHash(e.target.value)}
                 onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-                placeholder="32-character hexadecimal hash"
+                placeholder={savedHashHint ? 'Saved encrypted — paste new hash to replace' : '32-character hexadecimal hash'}
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-ink font-mono text-sm focus:outline-none focus:border-drive"
               />
             </div>

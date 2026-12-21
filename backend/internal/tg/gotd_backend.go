@@ -58,6 +58,20 @@ func (b *GotdAuthBackend) creds() (int, string, error) {
 	return p.APIID, p.APIHash, nil
 }
 
+func (b *GotdAuthBackend) clearUnverifiedSession() {
+	if b.store == nil {
+		return
+	}
+	b.storeMu.Lock()
+	defer b.storeMu.Unlock()
+	p, err := b.store.Unseal()
+	if err != nil || p.AuthVerified {
+		return
+	}
+	p.UserSessionBlob = nil
+	_ = b.store.Seal(p)
+}
+
 // SendCode invokes MTProto auth.sendCode for the given phone number.
 func (b *GotdAuthBackend) SendCode(ctx context.Context, apiID int, apiHash, phone string) (string, error) {
 	if apiID <= 0 || apiHash == "" {
@@ -68,6 +82,18 @@ func (b *GotdAuthBackend) SendCode(ctx context.Context, apiID int, apiHash, phon
 	b.apiHash = apiHash
 	b.mu.Unlock()
 
+	hash, err := b.sendCodeOnce(ctx, apiID, apiHash, phone)
+	if err != nil && isAuthRestartError(err) {
+		b.clearUnverifiedSession()
+		hash, err = b.sendCodeOnce(ctx, apiID, apiHash, phone)
+	}
+	if err != nil {
+		return "", friendlyMTProtoAuthError("sendCode", err)
+	}
+	return hash, nil
+}
+
+func (b *GotdAuthBackend) sendCodeOnce(ctx context.Context, apiID int, apiHash, phone string) (string, error) {
 	client := b.newClient(apiID, apiHash)
 	var phoneCodeHash string
 	err := client.Run(ctx, func(runCtx context.Context) error {
@@ -81,10 +107,7 @@ func (b *GotdAuthBackend) SendCode(ctx context.Context, apiID int, apiHash, phon
 		}
 		return fmt.Errorf("tg.gotd.sendCode: unexpected response type %T", sent)
 	})
-	if err != nil {
-		return "", friendlyMTProtoAuthError("sendCode", err)
-	}
-	return phoneCodeHash, nil
+	return phoneCodeHash, err
 }
 
 // SignIn completes MTProto auth.signIn with the user's OTP code.
@@ -120,6 +143,9 @@ func (b *GotdAuthBackend) SignIn(ctx context.Context, phone, phoneCodeHash, code
 		if is2FANeeded(runErr) {
 			return AuthUser{}, hint, ErrPasswordNeeded
 		}
+		if isAuthRestartError(runErr) {
+			b.clearUnverifiedSession()
+		}
 		return AuthUser{}, "", friendlyMTProtoAuthError("signIn", runErr)
 	}
 	return out, "", nil
@@ -148,6 +174,9 @@ func (b *GotdAuthBackend) CheckPassword(ctx context.Context, password string) (A
 		return nil
 	})
 	if runErr != nil {
+		if isAuthRestartError(runErr) {
+			b.clearUnverifiedSession()
+		}
 		return AuthUser{}, friendlyMTProtoAuthError("checkPassword", runErr)
 	}
 	return out, nil
@@ -158,6 +187,24 @@ func (b *GotdAuthBackend) ExportQRToken(ctx context.Context, apiID int, apiHash 
 	if apiID <= 0 || apiHash == "" {
 		return nil, 0, ErrInvalidAPICredentials
 	}
+	token, expiresAt, runErr := b.exportQRTokenOnce(ctx, apiID, apiHash)
+	if runErr != nil && isAuthRestartError(runErr) {
+		b.clearUnverifiedSession()
+		token, expiresAt, runErr = b.exportQRTokenOnce(ctx, apiID, apiHash)
+	}
+	if runErr != nil {
+		if errors.Is(runErr, ErrQRAuthorized) {
+			return nil, 0, ErrQRAuthorized
+		}
+		if is2FANeeded(runErr) {
+			return nil, 0, ErrPasswordNeeded
+		}
+		return nil, 0, friendlyMTProtoAuthError("exportQR", runErr)
+	}
+	return token, expiresAt, nil
+}
+
+func (b *GotdAuthBackend) exportQRTokenOnce(ctx context.Context, apiID int, apiHash string) ([]byte, int64, error) {
 	client := b.newClient(apiID, apiHash)
 	var token []byte
 	var expiresAt int64
@@ -198,37 +245,11 @@ func (b *GotdAuthBackend) ExportQRToken(ctx context.Context, apiID int, apiHash 
 			return fmt.Errorf("tg.gotd.exportQR: unexpected response %T", res)
 		}
 	})
-	if runErr != nil {
-		if errors.Is(runErr, ErrQRAuthorized) {
-			return nil, 0, ErrQRAuthorized
-		}
-		if is2FANeeded(runErr) {
-			return nil, 0, ErrPasswordNeeded
-		}
-		return nil, 0, friendlyMTProtoAuthError("exportQR", runErr)
-	}
-	return token, expiresAt, nil
+	return token, expiresAt, runErr
 }
 
 func is2FANeeded(err error) bool {
 	return errors.Is(err, ErrPasswordNeeded) ||
 		errors.Is(err, auth.ErrPasswordAuthNeeded) ||
 		tgerr.Is(err, "SESSION_PASSWORD_NEEDED")
-}
-
-func friendlyMTProtoAuthError(op string, err error) error {
-	switch {
-	case tgerr.Is(err, "PHONE_NUMBER_INVALID"):
-		return fmt.Errorf("Invalid phone number. Include country code (e.g. +91...).")
-	case tgerr.Is(err, "PHONE_CODE_INVALID"):
-		return fmt.Errorf("Invalid OTP code. Please check Telegram and try again.")
-	case tgerr.Is(err, "PHONE_CODE_EXPIRED"):
-		return fmt.Errorf("OTP code expired. Please request a new code.")
-	case tgerr.Is(err, "PASSWORD_HASH_INVALID"):
-		return fmt.Errorf("Incorrect 2FA cloud password. Please try again.")
-	case tgerr.Is(err, "API_ID_INVALID"):
-		return fmt.Errorf("Invalid Telegram API ID or API Hash.")
-	default:
-		return fmt.Errorf("tg.gotd.%s: %w", op, err)
-	}
 }

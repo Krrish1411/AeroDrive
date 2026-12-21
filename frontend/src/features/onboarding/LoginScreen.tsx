@@ -22,6 +22,8 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   const [guideOpen, setGuideOpen] = useState(false);
   const [checkingCreds, setCheckingCreds] = useState(true);
   const [hasCredentials, setHasCredentials] = useState(false);
+  const [savedApiId, setSavedApiId] = useState<number | undefined>(undefined);
+  const [savedHashHint, setSavedHashHint] = useState<string | undefined>(undefined);
   const [phoneStep, setPhoneStep] = useState<PhoneStep>('phone');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
@@ -56,6 +58,8 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
       .then((st) => {
         if (!active) return;
         setHasCredentials(Boolean(st.has_credentials));
+        setSavedApiId(st.api_id);
+        setSavedHashHint(st.api_hash_hint);
         if (st.logged_in) onAuthenticated();
         else if (st.status === 'awaiting_2fa') { setHint(st.hint ?? ''); setTwoFactorOpen(true); }
       })
@@ -265,12 +269,12 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
 
       {guideOpen && (
         <ApiGuideModal
+          initialApiId={savedApiId}
+          savedHashHint={savedHashHint}
           onClose={() => setGuideOpen(false)}
-          onSaved={() => {
-            qrAutoTriedRef.current = false;
-            setHasCredentials(true);
-            setError(null);
-            setGuideOpen(false);
+          onSaved={(newId, newHint) => {
+            qrAutoTriedRef.current = false; setSavedApiId(newId); setSavedHashHint(newHint);
+            setHasCredentials(true); setError(null); setGuideOpen(false);
           }}
         />
       )}

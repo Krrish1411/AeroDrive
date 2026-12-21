@@ -92,6 +92,8 @@ export interface ConflictDTO {
 export interface AuthStatusDTO {
   status: 'idle' | 'awaiting_otp' | 'awaiting_2fa' | 'qr_pending' | 'authenticated';
   has_credentials: boolean;
+  api_id?: number;
+  api_hash_hint?: string;
   logged_in: boolean;
   hint?: string;
   user?: { id: number; username?: string; phone_masked?: string };

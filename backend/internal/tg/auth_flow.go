@@ -36,6 +36,8 @@ type AuthUser struct {
 type AuthSnapshot struct {
 	Status         string    `json:"status"`
 	HasCredentials bool      `json:"has_credentials"`
+	APIID          int       `json:"api_id,omitempty"`
+	APIHashHint    string    `json:"api_hash_hint,omitempty"`
 	LoggedIn       bool      `json:"logged_in"`
 	Hint           string    `json:"hint,omitempty"`
 	User           *AuthUser `json:"user,omitempty"`
@@ -97,6 +99,10 @@ func (m *AuthManager) SaveCredentials(apiID int, apiHash string) error {
 	if err != nil && !errors.Is(err, secrets.ErrNotFound) {
 		return fmt.Errorf("tg.auth.saveCreds: unseal: %w", err)
 	}
+	if payload.APIID != apiID || payload.APIHash != hash {
+		payload.AuthVerified = false
+		payload.UserSessionBlob = nil
+	}
 	payload.APIID = apiID
 	payload.APIHash = hash
 	if err := m.store.Seal(payload); err != nil {
@@ -135,9 +141,17 @@ func (m *AuthManager) Status() AuthSnapshot {
 	if loggedIn && status == AuthStateIdle {
 		status = AuthStateAuthenticated
 	}
+	var apiID int
+	var apiHashHint string
+	if hasCreds {
+		apiID = payload.APIID
+		apiHashHint = maskAPIHash(payload.APIHash)
+	}
 	return AuthSnapshot{
 		Status:         status,
 		HasCredentials: hasCreds,
+		APIID:          apiID,
+		APIHashHint:    apiHashHint,
 		LoggedIn:       loggedIn,
 		Hint:           m.hint,
 		User:           m.user,
@@ -146,7 +160,7 @@ func (m *AuthManager) Status() AuthSnapshot {
 
 // StartPhoneAuth initiates auth.sendCode and transitions to awaiting_otp.
 func (m *AuthManager) StartPhoneAuth(ctx context.Context, phone string) (AuthSnapshot, error) {
-	trimmed := strings.TrimSpace(phone)
+	trimmed := normalizePhone(phone)
 	if trimmed == "" {
 		return AuthSnapshot{}, fmt.Errorf("tg.auth.startPhone: empty phone number")
 	}
@@ -285,11 +299,4 @@ func (m *AuthManager) setAuthVerified(verified bool) {
 	}
 	payload.AuthVerified = verified
 	_ = m.store.Seal(payload)
-}
-
-func maskPhone(phone string) string {
-	if len(phone) <= 4 {
-		return "****"
-	}
-	return strings.Repeat("*", len(phone)-4) + phone[len(phone)-4:]
 }
