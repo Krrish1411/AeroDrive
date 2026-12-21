@@ -191,11 +191,14 @@ func probePkgCmd(bin string, args ...string) bool {
 func buildTailoredCommand(pkgFormat, assetName, downloadURL string) string {
 	switch pkgFormat {
 	case "arch":
-		return fmt.Sprintf("curl -fsSLO %q && sudo pacman -U %q", downloadURL, assetName)
+		tmpPath := "/tmp/" + assetName
+		return fmt.Sprintf("curl -fsSL %q -o %q && sudo pacman -U %q && rm -f %q", downloadURL, tmpPath, tmpPath, tmpPath)
 	case "deb":
-		return fmt.Sprintf("curl -fsSLO %q && sudo apt install %q", downloadURL, "./"+assetName)
+		tmpPath := "/tmp/" + assetName
+		return fmt.Sprintf("curl -fsSL %q -o %q && sudo apt install %q && rm -f %q", downloadURL, tmpPath, tmpPath, tmpPath)
 	case "rpm":
-		return fmt.Sprintf("curl -fsSLO %q && sudo dnf install %q", downloadURL, "./"+assetName)
+		tmpPath := "/tmp/" + assetName
+		return fmt.Sprintf("curl -fsSL %q -o %q && sudo dnf install %q && rm -f %q", downloadURL, tmpPath, tmpPath, tmpPath)
 	case "appimage":
 		return fmt.Sprintf("curl -fsSLO %q && chmod +x %q && %q", downloadURL, assetName, "./"+assetName)
 	default:

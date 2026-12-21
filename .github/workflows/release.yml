@@ -315,17 +315,17 @@ jobs:
           #### Linux Quick Install / Update Commands
           **Arch Linux / CachyOS (\`.pkg.tar.zst\`):**
           \`\`\`bash
-          curl -fsSLO "${BASE_URL}/AeroDrive-${VER}-linux-amd64.pkg.tar.zst" && sudo pacman -U "AeroDrive-${VER}-linux-amd64.pkg.tar.zst"
+          curl -fsSL "${BASE_URL}/AeroDrive-${VER}-linux-amd64.pkg.tar.zst" -o "/tmp/AeroDrive-${VER}-linux-amd64.pkg.tar.zst" && sudo pacman -U "/tmp/AeroDrive-${VER}-linux-amd64.pkg.tar.zst" && rm -f "/tmp/AeroDrive-${VER}-linux-amd64.pkg.tar.zst"
           \`\`\`
 
           **Debian / Ubuntu (\`.deb\`):**
           \`\`\`bash
-          curl -fsSLO "${BASE_URL}/AeroDrive-${VER}-linux-amd64.deb" && sudo apt install "./AeroDrive-${VER}-linux-amd64.deb"
+          curl -fsSL "${BASE_URL}/AeroDrive-${VER}-linux-amd64.deb" -o "/tmp/AeroDrive-${VER}-linux-amd64.deb" && sudo apt install "/tmp/AeroDrive-${VER}-linux-amd64.deb" && rm -f "/tmp/AeroDrive-${VER}-linux-amd64.deb"
           \`\`\`
 
           **Fedora / RHEL (\`.rpm\`):**
           \`\`\`bash
-          curl -fsSLO "${BASE_URL}/AeroDrive-${VER}-linux-amd64.rpm" && sudo dnf install "./AeroDrive-${VER}-linux-amd64.rpm"
+          curl -fsSL "${BASE_URL}/AeroDrive-${VER}-linux-amd64.rpm" -o "/tmp/AeroDrive-${VER}-linux-amd64.rpm" && sudo dnf install "/tmp/AeroDrive-${VER}-linux-amd64.rpm" && rm -f "/tmp/AeroDrive-${VER}-linux-amd64.rpm"
           \`\`\`
 
           **Universal Linux (\`.AppImage\`):**
