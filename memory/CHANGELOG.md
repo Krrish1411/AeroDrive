@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+48. **2026-12-21 | `GRAPHIFY`** — Installed `graphify 0.9.132` (linked in `/home/comrade/.local/bin`), built `graphify-out/` (1687 nodes, 5264 edges), updated `AGENTS.md` (Graph-First rules + `backend/`/`frontend/`), and fixed `StorageChannelModal` refetch loop + boot `?local=true`.
 47. **2026-12-19 | `AUTH-BLANK-FIX`** — Added `AuthVerified` flag to `SecretsPayload` (`secrets/store.go`), gated `AuthManager.Status()` on `AuthVerified && len(UserSessionBlob) > 0`, set `true` only after `SubmitOTP`/`Submit2FA` succeed and `false` on `Logout` (+ regression test), and changed `App.tsx` auth-status `catch` to `unauthenticated`.
 46. **2026-12-19 | `NATIVE-DESKTOP`** — Fixed 2FA `errors.Is` + friendly MTProto auth errors + `LoginScreen` `APP_VERSION`, added native Wails v2 `desktop/` shell (injects `__AERODRIVE_CONFIG__`, `HideWindow: true`), Windows NSIS `aerodrive.nsi`, Universal Android APK (`arm64-v8a` + NDK `armeabi-v7a`), updated `routes_update.go` suffixes, and guarded 32-bit `go-fuse/v2/splice`.
 45. **2026-12-19 | `ANDROID-BUILD-FIX`** — Added missing `res/values/colors.xml`, explicit `signingConfigs.release` in `android/app/build.gradle`, sanitized `base64 -d` + `--no-daemon --stacktrace` in `release.yml`, R8 `@ActivityCallback`/`AeroDriveService` keep rules, and non-null `freshKey` in `VaultBiometricPlugin.kt`.
@@ -26,4 +27,3 @@
 26. **2026-12-19 | `T5.3`** — Added `Sidebar`, `TopCommandBar` (`Ctrl+K`, RAM pill, Offline badge), `MobileBottomNav`, `FileCard` (no blur on scroll), 10k+ `VirtualFileGrid`, `UploadDecisionModal` (`> 20` auto-ZIP), and `clientThumb.ts`; `tsc` + `eslint` + `vite build` green.
 25. **2026-12-19 | `T5.2`** — Added `ApiGuideModal` (`my.telegram.org` trust guide, encrypted creds) and `LoginScreen` (sliding-pill QR + Phone/OTP/2FA + provisioning checklist); `tsc` + `eslint` + `vite build` green.
 24. **2026-12-19 | `T5.1`** — Scaffolded `frontend/` (Vite + React 19 + TS + Tailwind v4), `tokens.css`/`motion.css`, Latin-only Inter/JetBrains Mono, typed API/WS client, `useSlidingPill`, and 4 domain Zustand stores; `tsc` + `eslint --max-warnings 0` + `vite build` green.
-23. **2026-12-19 | `T4.4`** — Completed Phase 4: `fsnotify` recursive `FolderWatcher` (2s write-settle, ignore list, SQLite CRUD), lazy `ffmpeg` stdout WebP probe, `/api/v1/pcsync/*` routes, and `0.4.0-alpha`; all 10 packages pass (`-race`) + `CGO_ENABLED=0` build.

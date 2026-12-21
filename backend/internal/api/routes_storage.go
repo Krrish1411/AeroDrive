@@ -10,6 +10,14 @@ func (s *Server) handleListStorageChannels(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusServiceUnavailable, "CHANNELS_UNAVAILABLE", "Channel manager is not configured.")
 		return
 	}
+	if r.URL.Query().Get("local") == "true" {
+		id, title := s.channelMgr.ActiveChannel(r.Context())
+		writeJSON(w, http.StatusOK, map[string]any{
+			"active_channel_id":    id,
+			"active_channel_title": title,
+		})
+		return
+	}
 	res, err := s.channelMgr.ListChannels(r.Context())
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "CHANNELS_LIST_FAILED", err.Error())

@@ -15,6 +15,16 @@ Conditional reads (load ONLY what the task requires to minimize token burn):
 - Executing a delegated task as **Helium**? Read `@memory/CURRENT_TASK.md` and ONLY the exact files listed inside it.
 - Deep architectural planning / diff review as **Neon**? Read ONLY the relevant numbered sections of `@BLUEPRINT.md`.
 
+## 1A. GRAPH-FIRST, LOW-TOKEN WORKFLOW (GRAPHIFY)
+Before grepping or reading multiple raw source files, ALWAYS check the knowledge graph first to minimize token burn:
+1. Skim `@graphify-out/GRAPH_REPORT.md` for subsystem boundaries and high-connectivity hubs ("god nodes").
+2. Run targeted CLI queries against `graphify-out/graph.json`:
+   - `graphify query "<question>"` — scoped subgraph instead of full-file reads.
+   - `graphify explain "<Symbol>"` — callers, imports, and exact line references.
+   - `graphify path "<A>" "<B>"` — trace how two modules connect before changing shared code.
+3. Read raw source files ONLY for the exact paths/lines returned by Graphify or `memory/CURRENT_TASK.md`.
+4. After major structural commits (new files, routes, or cross-module refactors), refresh `graphify-out/` so the graph stays accurate.
+
 ---
 
 ## 2. ROLE SPLIT (NEON PLANNER vs HELIUM WORKER)
@@ -39,12 +49,12 @@ Before modifying any file, output a brief **3–5 bullet Pre-Flight Plan**:
 ## 4. STRICT CODE HYGIENE & TOKEN-SAVING LAWS
 1. **Hard File-Size Cap (<= 300 lines max, target <= 250 lines):** No `.go`, `.ts`, `.tsx`, or `.kt` source file may exceed **300 lines**. Split by single responsibility before adding code.
 2. **Contract-First Development:** Never change an HTTP route, JSON key, WebSocket event name, or SQLite column in `normal_vfs.db` or `vault_vfs.db` without updating `memory/CONTRACTS.md` in the same commit.
-3. **Pure Go Core (`CGO_ENABLED=0` default):** Keep `core/` 100% pure Go across Linux, Windows headless, and Android (`modernc.org/sqlite`, `hanwen/go-fuse/v2`, `klauspost/compress/zstd`). Isolate Windows WinFsp CGO strictly behind `//go:build windows && desktop_mount`.
+3. **Pure Go Core (`CGO_ENABLED=0` default):** Keep `backend/` 100% pure Go across Linux, Windows headless, and Android (`modernc.org/sqlite`, `hanwen/go-fuse/v2`, `klauspost/compress/zstd`). Isolate Windows WinFsp CGO strictly behind `//go:build windows && desktop_mount`.
 4. **Zero Silent Failures:** Wrap every Go error with context (`fmt.Errorf("module.op: %w", err)`) and map to a documented error code in `memory/CONTRACTS.md`.
 5. **Zero Hardcoded Secrets:** NEVER commit Telegram `api_id`, `api_hash`, bot tokens, session keys, or keystores anywhere in source code or repo configs.
 6. **Mandatory Verification Before Done:**
-   - Go edits: `cd core && go vet ./... && go test -race ./...`
-   - React/TS edits: `cd ui && npx tsc --noEmit && npm run lint && npm run build`
+   - Go edits: `cd backend && go vet ./... && go test -race ./...`
+   - React/TS edits: `cd frontend && npx tsc --noEmit && npm run lint && npm run build`
    - Never claim a task is complete if any check fails.
 
 ---

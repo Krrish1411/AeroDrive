@@ -25,4 +25,5 @@
 10. `[x] P7-100-POLISH` — JDK 21 Android CI/Gradle, FUSE `node_type` fix + `fuse_file_linux.go` (`FOPEN_DIRECT_IO` on Vault), live `GotdBlobStore` (`gotd_blobs.go`/`gotd_refs.go`), `NewFolderModal.tsx`, and `routes_static_test.go`.
 11. `[x] RELEASE-UX` — Auto `--prerelease`/`--latest` + tailored Linux release notes, `GET /api/v1/system/update-check` (`routes_update.go`), `UpdateAvailableModal.tsx`, `AppNoticeModal.tsx`, `UpdateAndNoticeSection.tsx`, `bootChecks.ts`.
 12. `[x] NATIVE-DESKTOP` — 2FA `errors.Is` + friendly MTProto errors, native Wails v2 `desktop/` shell, Windows NSIS `setup.exe`, Universal Android APK (`arm64-v8a` + NDK `armeabi-v7a`), 32-bit `mount_stub.go` guard.
-13. `[ ] RELEASE` — Retag `v0.9.0-rc1` (or bump to `v0.9.0-rc2` / `v1.0.0`) to publish native builds.
+13. `[x] GRAPHIFY` — Installed `graphify 0.9.132`, generated `graphify-out/` (1687 nodes, 5264 edges), updated `AGENTS.md` graph-first rules, fixed `StorageChannelModal` refetch loop & boot `?local=true`.
+14. `[ ] RELEASE` — Retag `v0.9.0-rc1` (or bump to `v0.9.0-rc2` / `v1.0.0`) to publish latest builds.

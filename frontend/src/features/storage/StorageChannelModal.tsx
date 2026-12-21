@@ -47,6 +47,10 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
   useEffect(() => {
     if (!open) return;
     void load();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && busyId === null) onClose();
     };

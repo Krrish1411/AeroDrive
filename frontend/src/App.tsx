@@ -84,7 +84,7 @@ export default function App() {
       // Ignore when offline or unconfigured.
     }
     await Promise.all([fetchNodes(), fetchStats()]);
-    apiRequest<{ active_channel_id: number }>('/api/v1/storage/channels')
+    apiRequest<{ active_channel_id: number }>('/api/v1/storage/channels?local=true')
       .then((res) => { if (!res.active_channel_id) setChannelModalOpen(true); })
       .catch(() => undefined);
     runBootNoticeAndUpdateCheck();
@@ -168,7 +168,7 @@ export default function App() {
       }
     }
     await Promise.all([fetchNodes(), fetchStats()]);
-    apiRequest<{ active_channel_id: number }>('/api/v1/storage/channels')
+    apiRequest<{ active_channel_id: number }>('/api/v1/storage/channels?local=true')
       .then((res) => { if (!res.active_channel_id) setChannelModalOpen(true); })
       .catch(() => undefined);
     runBootNoticeAndUpdateCheck();
