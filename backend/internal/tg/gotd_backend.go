@@ -99,7 +99,7 @@ func (b *GotdAuthBackend) SignIn(ctx context.Context, phone, phoneCodeHash, code
 	runErr := client.Run(ctx, func(runCtx context.Context) error {
 		authRes, signErr := client.Auth().SignIn(runCtx, phone, code, phoneCodeHash)
 		if signErr != nil {
-			if tgerr.Is(signErr, "SESSION_PASSWORD_NEEDED") {
+			if is2FANeeded(signErr) {
 				if pwd, pErr := client.API().AccountGetPassword(runCtx); pErr == nil {
 					hint = pwd.Hint
 				}
@@ -117,7 +117,7 @@ func (b *GotdAuthBackend) SignIn(ctx context.Context, phone, phoneCodeHash, code
 		return nil
 	})
 	if runErr != nil {
-		if errors.Is(runErr, ErrPasswordNeeded) || tgerr.Is(runErr, "SESSION_PASSWORD_NEEDED") {
+		if is2FANeeded(runErr) {
 			return AuthUser{}, hint, ErrPasswordNeeded
 		}
 		return AuthUser{}, "", friendlyMTProtoAuthError("signIn", runErr)
@@ -167,6 +167,9 @@ func (b *GotdAuthBackend) ExportQRToken(ctx context.Context, apiID int, apiHash 
 			APIHash: apiHash,
 		})
 		if eErr != nil {
+			if is2FANeeded(eErr) {
+				return ErrPasswordNeeded
+			}
 			return eErr
 		}
 		switch lt := res.(type) {
@@ -182,6 +185,9 @@ func (b *GotdAuthBackend) ExportQRToken(ctx context.Context, apiID int, apiHash 
 			}
 			imp, iErr := client.API().AuthImportLoginToken(runCtx, lt.Token)
 			if iErr != nil {
+				if is2FANeeded(iErr) {
+					return ErrPasswordNeeded
+				}
 				return iErr
 			}
 			if _, ok := imp.(*tg.AuthLoginTokenSuccess); ok {
@@ -196,9 +202,18 @@ func (b *GotdAuthBackend) ExportQRToken(ctx context.Context, apiID int, apiHash 
 		if errors.Is(runErr, ErrQRAuthorized) {
 			return nil, 0, ErrQRAuthorized
 		}
+		if is2FANeeded(runErr) {
+			return nil, 0, ErrPasswordNeeded
+		}
 		return nil, 0, friendlyMTProtoAuthError("exportQR", runErr)
 	}
 	return token, expiresAt, nil
+}
+
+func is2FANeeded(err error) bool {
+	return errors.Is(err, ErrPasswordNeeded) ||
+		errors.Is(err, auth.ErrPasswordAuthNeeded) ||
+		tgerr.Is(err, "SESSION_PASSWORD_NEEDED")
 }
 
 func friendlyMTProtoAuthError(op string, err error) error {

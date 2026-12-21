@@ -54,6 +54,14 @@ func (q *QRLoginManager) Start(parentCtx context.Context) (QRState, error) {
 
 	token, expiresAt, err := q.authMgr.backend.ExportQRToken(parentCtx, apiID, apiHash)
 	if err != nil {
+		if errors.Is(err, ErrQRAuthorized) {
+			q.authMgr.CompleteQRAuth()
+			return QRState{Status: AuthStateAuthenticated}, nil
+		}
+		if errors.Is(err, ErrPasswordNeeded) {
+			q.authMgr.RequireQR2FA("")
+			return QRState{Status: AuthStateAwaiting2FA}, nil
+		}
 		return QRState{}, fmt.Errorf("tg.qr.start: export token: %w", err)
 	}
 
@@ -114,6 +122,17 @@ func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash str
 					q.mu.Unlock()
 					if q.emit != nil {
 						q.emit("auth.authenticated", map[string]any{"status": AuthStateAuthenticated})
+					}
+					return
+				}
+				if errors.Is(err, ErrPasswordNeeded) {
+					q.authMgr.RequireQR2FA("")
+					q.mu.Lock()
+					q.cancel = nil
+					q.state = QRState{Status: AuthStateAwaiting2FA}
+					q.mu.Unlock()
+					if q.emit != nil {
+						q.emit("auth.2fa_required", map[string]any{"status": AuthStateAwaiting2FA})
 					}
 					return
 				}

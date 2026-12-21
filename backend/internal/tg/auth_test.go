@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gotd/td/session"
+	"github.com/gotd/td/telegram/auth"
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 )
 
@@ -154,6 +155,46 @@ func TestAuthFlowWrapped2FAError(t *testing.T) {
 	snap, err := mgr.SubmitOTP(ctx, "12345")
 	if err != nil || snap.Status != AuthStateAwaiting2FA || snap.Hint != "my pet" {
 		t.Fatalf("expected awaiting_2fa on wrapped ErrPasswordNeeded, got %+v err=%v", snap, err)
+	}
+}
+
+type fakeQR2FABackend struct{ fakeAuthBackend }
+
+func (fakeQR2FABackend) ExportQRToken(_ context.Context, _ int, _ string) ([]byte, int64, error) {
+	return nil, 0, ErrPasswordNeeded
+}
+
+func TestIs2FANeededDetectsGotdErrPasswordAuthNeeded(t *testing.T) {
+	if !is2FANeeded(auth.ErrPasswordAuthNeeded) {
+		t.Fatal("expected is2FANeeded(auth.ErrPasswordAuthNeeded) to be true")
+	}
+	if !is2FANeeded(fmt.Errorf("callback: %w", auth.ErrPasswordAuthNeeded)) {
+		t.Fatal("expected is2FANeeded(wrapped auth.ErrPasswordAuthNeeded) to be true")
+	}
+	if !is2FANeeded(ErrPasswordNeeded) {
+		t.Fatal("expected is2FANeeded(ErrPasswordNeeded) to be true")
+	}
+}
+
+func TestQRLogin2FARequiredTransitionsToAwaiting2FA(t *testing.T) {
+	ctx := context.Background()
+	store := secrets.NewStore(t.TempDir())
+	var mu sync.Mutex
+	mgr := NewAuthManager(store, &mu, &fakeQR2FABackend{})
+	if err := mgr.SaveCredentials(123456, "0123456789abcdef0123456789abcdef"); err != nil {
+		t.Fatalf("SaveCredentials failed: %v", err)
+	}
+	qr := NewQRLoginManager(mgr, nil)
+	state, err := qr.Start(ctx)
+	if err != nil || state.Status != AuthStateAwaiting2FA {
+		t.Fatalf("expected QR Start awaiting_2fa, got %+v err=%v", state, err)
+	}
+	if st := mgr.Status(); st.Status != AuthStateAwaiting2FA {
+		t.Fatalf("expected AuthManager status awaiting_2fa, got %+v", st)
+	}
+	snap, err := mgr.Submit2FA(ctx, "secret2fa")
+	if err != nil || !snap.LoggedIn || snap.Status != AuthStateAuthenticated {
+		t.Fatalf("expected Submit2FA after QR to authenticate, got %+v err=%v", snap, err)
 	}
 }
 

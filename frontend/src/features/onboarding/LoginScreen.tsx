@@ -8,9 +8,10 @@ import type { AuthStatusDTO } from '../../lib/types';
 import { useUiStore } from '../../stores/useUiStore';
 import { ApiGuideModal } from './ApiGuideModal';
 import { StepOneApiSetup } from './StepOneApiSetup';
+import { TwoFactorModal } from './TwoFactorModal';
 
 type LoginTab = 'qr' | 'phone';
-type PhoneStep = 'phone' | 'otp' | '2fa';
+type PhoneStep = 'phone' | 'otp';
 
 interface LoginScreenProps {
   onAuthenticated: () => void;
@@ -24,7 +25,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   const [phoneStep, setPhoneStep] = useState<PhoneStep>('phone');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
-  const [password2fa, setPassword2fa] = useState('');
+  const [twoFactorOpen, setTwoFactorOpen] = useState(false);
   const [hint, setHint] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -38,8 +39,10 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     setBusy(true);
     setError(null);
     try {
-      const res = await apiRequest<{ qr_uri: string }>('/api/v1/auth/qr/start', { method: 'POST' });
-      useUiStore.getState().setQrUri(res.qr_uri);
+      const res = await apiRequest<{ status?: string; qr_uri?: string }>('/api/v1/auth/qr/start', { method: 'POST' });
+      if (res.status === 'authenticated') { onAuthenticated(); return; }
+      if (res.status === 'awaiting_2fa') { setTwoFactorOpen(true); return; }
+      if (res.qr_uri) useUiStore.getState().setQrUri(res.qr_uri);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to start QR login');
     } finally {
@@ -54,6 +57,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
         if (!active) return;
         setHasCredentials(Boolean(st.has_credentials));
         if (st.logged_in) onAuthenticated();
+        else if (st.status === 'awaiting_2fa') { setHint(st.hint ?? ''); setTwoFactorOpen(true); }
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Engine unreachable');
@@ -75,7 +79,11 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     let active = true;
     const timer = window.setInterval(() => {
       void apiRequest<AuthStatusDTO>('/api/v1/auth/status')
-        .then((st) => { if (active && st.logged_in) onAuthenticated(); })
+        .then((st) => {
+          if (!active) return;
+          if (st.logged_in) onAuthenticated();
+          else if (st.status === 'awaiting_2fa') { setHint(st.hint ?? ''); setTwoFactorOpen(true); }
+        })
         .catch(() => undefined);
     }, 3000);
     return () => { active = false; window.clearInterval(timer); };
@@ -103,18 +111,8 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           method: 'POST',
           body: JSON.stringify({ code: otp }),
         });
-        if (res.status === 'awaiting_2fa') {
-          setHint(res.hint ?? '');
-          setPhoneStep('2fa');
-        } else {
-          onAuthenticated();
-        }
-      } else if (phoneStep === '2fa') {
-        await apiRequest('/api/v1/auth/2fa', {
-          method: 'POST',
-          body: JSON.stringify({ password: password2fa }),
-        });
-        onAuthenticated();
+        if (res.status === 'awaiting_2fa') { setHint(res.hint ?? ''); setTwoFactorOpen(true); }
+        else onAuthenticated();
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication step failed');
@@ -241,31 +239,17 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                     className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono tracking-widest text-center aero-otp-pop focus:outline-none focus:border-drive"
                   />
                 )}
-                {phoneStep === '2fa' && (
-                  <div className="aero-modal rounded-xl p-3.5 space-y-2">
-                    <p className="text-xs font-semibold text-ink">2FA Cloud Password Required</p>
-                    {hint && <p className="text-xs text-ink-2">Hint: {hint}</p>}
-                    <input
-                      type="password"
-                      value={password2fa}
-                      onChange={(e) => setPassword2fa(e.target.value)}
-                      onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-                      placeholder="Cloud 2FA Password"
-                      className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-drive"
-                    />
-                  </div>
-                )}
                 <button
                   type="submit"
                   disabled={busy}
                   className="w-full min-h-[48px] rounded-xl bg-drive text-canvas font-semibold text-sm disabled:opacity-50"
                 >
-                  {busy ? 'Verifying...' : phoneStep === 'phone' ? 'Send Login Code' : phoneStep === 'otp' ? 'Verify Code' : 'Unlock Account'}
+                  {busy ? 'Verifying...' : phoneStep === 'phone' ? 'Send Login Code' : 'Verify Code'}
                 </button>
-                {(phoneStep === 'otp' || phoneStep === '2fa') && (
+                {phoneStep === 'otp' && (
                   <button
                     type="button"
-                    onClick={() => { setPhoneStep('phone'); setOtp(''); setPassword2fa(''); setError(null); }}
+                    onClick={() => { setPhoneStep('phone'); setOtp(''); setError(null); }}
                     className="w-full min-h-[36px] text-xs text-ink-2 hover:text-ink"
                   >
                     ← Change phone number
@@ -290,6 +274,15 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           }}
         />
       )}
+      <TwoFactorModal
+        open={twoFactorOpen}
+        hint={hint}
+        onSuccess={() => {
+          setTwoFactorOpen(false);
+          onAuthenticated();
+        }}
+        onClose={() => setTwoFactorOpen(false)}
+      />
     </div>
   );
 }

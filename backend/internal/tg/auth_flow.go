@@ -236,11 +236,12 @@ func (m *AuthManager) Submit2FA(ctx context.Context, password string) (AuthSnaps
 // CompleteQRAuth marks an active QR login session as verified and authenticated.
 func (m *AuthManager) CompleteQRAuth() {
 	m.setAuthVerified(true)
-	m.mu.Lock()
-	m.hint = ""
-	m.phoneCodeHash = ""
-	m.status = AuthStateAuthenticated
-	m.mu.Unlock()
+	m.mu.Lock(); m.hint = ""; m.phoneCodeHash = ""; m.status = AuthStateAuthenticated; m.mu.Unlock()
+}
+
+// RequireQR2FA transitions an active QR login flow to awaiting_2fa so Submit2FA can complete it.
+func (m *AuthManager) RequireQR2FA(hint string) {
+	m.mu.Lock(); m.status = AuthStateAwaiting2FA; m.hint = hint; m.mu.Unlock()
 }
 
 // Logout cancels active QR polling and wipes the persisted user session blob.
