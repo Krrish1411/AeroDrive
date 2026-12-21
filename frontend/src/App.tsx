@@ -20,20 +20,15 @@ import { VaultTopBanner } from './features/vault/VaultTopBanner';
 import { VaultUnlockGate } from './features/vault/VaultUnlockGate';
 import { ConflictDiffModal } from './features/sync/ConflictDiffModal';
 
-const LoginScreen = lazy(() =>
-  import('./features/onboarding/LoginScreen').then((m) => ({ default: m.LoginScreen }))
-);
+const LoginScreen = lazy(() => import('./features/onboarding/LoginScreen').then((m) => ({ default: m.LoginScreen })));
 const MediaPlayerModal = lazy(() => import('./features/player/MediaPlayerModal'));
 const SettingsView = lazy(() => import('./features/settings/SettingsView'));
 const TrashAndRepackView = lazy(() => import('./features/trash/TrashAndRepackView'));
 const VaultSetupWizard = lazy(() => import('./features/vault/VaultSetupWizard'));
 const QrConfigTransferModal = lazy(() => import('./features/settings/QrConfigTransferModal'));
-const UpdateAvailableModal = lazy(() =>
-  import('./features/system/UpdateAvailableModal').then((m) => ({ default: m.UpdateAvailableModal }))
-);
-const AppNoticeModal = lazy(() =>
-  import('./features/system/AppNoticeModal').then((m) => ({ default: m.AppNoticeModal }))
-);
+const UpdateAvailableModal = lazy(() => import('./features/system/UpdateAvailableModal').then((m) => ({ default: m.UpdateAvailableModal })));
+const AppNoticeModal = lazy(() => import('./features/system/AppNoticeModal').then((m) => ({ default: m.AppNoticeModal })));
+const StorageChannelModal = lazy(() => import('./features/storage/StorageChannelModal').then((m) => ({ default: m.StorageChannelModal })));
 
 export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -53,6 +48,8 @@ export default function App() {
   const setVaultWizardOpen = useUiStore((s) => s.setVaultWizardOpen);
   const noticeOpen = useUiStore((s) => s.noticeOpen);
   const setNoticeOpen = useUiStore((s) => s.setNoticeOpen);
+  const channelModalOpen = useUiStore((s) => s.channelModalOpen);
+  const setChannelModalOpen = useUiStore((s) => s.setChannelModalOpen);
   const updateModalInfo = useUiStore((s) => s.updateModalInfo);
   const setUpdateModalInfo = useUiStore((s) => s.setUpdateModalInfo);
   const conflicts = useUiStore((s) => s.conflicts);
@@ -87,6 +84,9 @@ export default function App() {
       // Ignore when offline or unconfigured.
     }
     await Promise.all([fetchNodes(), fetchStats()]);
+    apiRequest<{ active_channel_id: number }>('/api/v1/storage/channels')
+      .then((res) => { if (!res.active_channel_id) setChannelModalOpen(true); })
+      .catch(() => undefined);
     runBootNoticeAndUpdateCheck();
   };
 
@@ -168,6 +168,9 @@ export default function App() {
       }
     }
     await Promise.all([fetchNodes(), fetchStats()]);
+    apiRequest<{ active_channel_id: number }>('/api/v1/storage/channels')
+      .then((res) => { if (!res.active_channel_id) setChannelModalOpen(true); })
+      .catch(() => undefined);
     runBootNoticeAndUpdateCheck();
   };
 
@@ -268,7 +271,14 @@ export default function App() {
         {vaultWizardOpen && <VaultSetupWizard onClose={() => setVaultWizardOpen(false)} />}
         {qrConfigOpen && <QrConfigTransferModal onClose={() => setQrConfigOpen(false)} />}
         {noticeOpen && <AppNoticeModal open={noticeOpen} onClose={() => setNoticeOpen(false)} />}
-        {!noticeOpen && updateModalInfo && (
+        {channelModalOpen && (
+          <StorageChannelModal
+            open={channelModalOpen}
+            onClose={() => setChannelModalOpen(false)}
+            onConnected={(title) => { setChannelModalOpen(false); void Promise.all([fetchNodes(), fetchStats()]); showToast(`Connected: ${title}`); }}
+          />
+        )}
+        {!noticeOpen && !channelModalOpen && updateModalInfo && (
           <UpdateAvailableModal
             open
             info={updateModalInfo}

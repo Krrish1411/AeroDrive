@@ -42,7 +42,7 @@ export function UpdateAvailableModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="update-modal-title"
@@ -50,7 +50,7 @@ export function UpdateAvailableModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-[14px] border border-[var(--border-subtle)] bg-surface p-5 shadow-xl"
+        className="aero-modal w-full max-w-md rounded-[14px] p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">

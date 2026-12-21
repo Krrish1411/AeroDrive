@@ -55,7 +55,7 @@ export function AppNoticeModal({ open, onClose }: AppNoticeModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="app-notice-title"
@@ -63,7 +63,7 @@ export function AppNoticeModal({ open, onClose }: AppNoticeModalProps) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-[14px] border border-[var(--border-subtle)] bg-surface p-5 shadow-xl"
+        className="aero-modal w-full max-w-md rounded-[14px] p-5"
       >
         <div className="flex flex-wrap items-center gap-2">
           <h2 id="app-notice-title" className="text-sm font-semibold text-[var(--text-primary)]">

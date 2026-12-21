@@ -1,0 +1,219 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { CheckCircle2, Database, Plus, Radio, RefreshCw, X } from 'lucide-react';
+import { apiRequest } from '../../lib/api';
+
+interface StorageChannelSummary {
+  id: number;
+  title: string;
+  is_forum: boolean;
+  is_aerodrive: boolean;
+  is_active: boolean;
+}
+
+interface StorageChannelsResponse {
+  active_channel_id: number;
+  active_channel_title: string;
+  suggested_title: string;
+  channels: StorageChannelSummary[];
+}
+
+interface StorageChannelModalProps {
+  open: boolean;
+  onClose: () => void;
+  onConnected: (title: string) => void;
+}
+
+export function StorageChannelModal({ open, onClose, onConnected }: StorageChannelModalProps) {
+  const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState<number | 'create' | null>(null);
+  const [channels, setChannels] = useState<StorageChannelSummary[]>([]);
+  const [newTitle, setNewTitle] = useState('AeroDrive Storage');
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await apiRequest<StorageChannelsResponse>('/api/v1/storage/channels');
+      setChannels(res.channels ?? []);
+      if (res.suggested_title) setNewTitle(res.suggested_title);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to fetch Telegram channels.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    void load();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && busyId === null) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose, busyId]);
+
+  if (!open) return null;
+
+  const selectChannel = async (ch: StorageChannelSummary) => {
+    setBusyId(ch.id);
+    setError(null);
+    try {
+      const res = await apiRequest<{ title: string }>('/api/v1/storage/select', {
+        method: 'POST',
+        body: JSON.stringify({ channel_id: ch.id }),
+      });
+      onConnected(res.title || ch.title);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to link channel.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const createChannel = async (e: FormEvent) => {
+    e.preventDefault();
+    const title = newTitle.trim();
+    if (!title) {
+      setError('Enter a name for your new Telegram Drive channel.');
+      return;
+    }
+    setBusyId('create');
+    setError(null);
+    try {
+      const res = await apiRequest<{ title: string }>('/api/v1/storage/create', {
+        method: 'POST',
+        body: JSON.stringify({ title }),
+      });
+      onConnected(res.title || title);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create channel.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="storage-channel-title"
+      onClick={() => { if (busyId === null) onClose(); }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="aero-modal w-full max-w-lg max-h-[92%] overflow-y-auto rounded-2xl p-5 space-y-5 aero-enter"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="rounded-lg bg-[var(--accent-drive-soft)] p-2 text-drive">
+              <Database className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 id="storage-channel-title" className="text-sm font-semibold text-ink">
+                Telegram Storage Channel
+              </h2>
+              <p className="text-xs text-ink-2">
+                Link an existing channel or create a private 4-topic forum drive.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={busyId !== null}
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-ink-2 hover:text-ink hover:bg-elevated"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+              Your Telegram Channels
+            </span>
+            <button
+              type="button"
+              disabled={loading || busyId !== null}
+              onClick={() => void load()}
+              className="inline-flex items-center gap-1 text-[11px] text-drive hover:underline disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </div>
+
+          {loading ? (
+            <p className="py-4 text-center text-xs text-ink-2">Scanning Telegram dialogs...</p>
+          ) : channels.length === 0 ? (
+            <p className="py-3 text-center text-xs text-ink-muted rounded-xl bg-elevated border border-[var(--border-subtle)]">
+              No owned or admin channels found. Create a new one below.
+            </p>
+          ) : (
+            <div className="space-y-2 max-h-52 overflow-y-auto">
+              {channels.map((ch) => (
+                <div
+                  key={ch.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-elevated px-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <Radio className="w-3.5 h-3.5 text-drive shrink-0" />
+                      <span className="text-xs font-medium text-ink truncate">{ch.title}</span>
+                      {ch.is_aerodrive && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-[var(--accent-drive-soft)] text-[10px] font-semibold text-drive">
+                          AeroDrive
+                        </span>
+                      )}
+                      {ch.is_active && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[var(--accent-vault-soft)] text-[10px] font-semibold text-vault">
+                          <CheckCircle2 className="w-2.5 h-2.5" /> Active
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyId !== null}
+                    onClick={() => void selectChannel(ch)}
+                    className="min-h-[32px] px-3 rounded-lg border border-[var(--border-subtle)] bg-surface text-xs font-medium text-ink hover:bg-hover disabled:opacity-50"
+                  >
+                    {busyId === ch.id ? 'Linking...' : ch.is_active ? 'Re-Sync' : 'Link & Provision'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <form onSubmit={(e) => void createChannel(e)} className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
+          <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+            Create New Drive Channel
+          </label>
+          <input
+            type="text"
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            disabled={busyId !== null}
+            placeholder="AeroDrive — @username"
+            className="w-full min-h-[42px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:outline-none focus:border-drive"
+          />
+          <button
+            type="submit"
+            disabled={busyId !== null}
+            className="w-full min-h-[44px] rounded-xl bg-drive text-canvas font-semibold text-xs flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            <Plus className="w-4 h-4" />
+            {busyId === 'create' ? 'Creating & Provisioning Topics...' : 'Create Private Forum Drive'}
+          </button>
+        </form>
+
+        {error && <p className="text-xs text-[var(--status-danger)] text-center">{error}</p>}
+      </div>
+    </div>
+  );
+}

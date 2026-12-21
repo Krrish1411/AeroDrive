@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 )
 
@@ -129,8 +130,8 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 
 func writeAuthError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, tg.ErrInvalidAPICredentials):
-		writeError(w, http.StatusBadRequest, "ERR_INVALID_API_CREDENTIALS", err.Error())
+	case errors.Is(err, tg.ErrInvalidAPICredentials), errors.Is(err, secrets.ErrNotFound):
+		writeError(w, http.StatusBadRequest, "ERR_INVALID_API_CREDENTIALS", "Please configure your Telegram API ID and API Hash first.")
 	case errors.Is(err, tg.ErrAuthStateInvalid):
 		writeError(w, http.StatusConflict, "ERR_AUTH_STATE_INVALID", err.Error())
 	default:

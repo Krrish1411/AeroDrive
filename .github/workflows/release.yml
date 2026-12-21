@@ -343,6 +343,10 @@ jobs:
           Zero hardcoded Telegram credentials. RAM-first streaming. Local-only encryption.
           EOF
 
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Existing release ${TAG} found — replacing with updated assets..."
+            gh release delete "$TAG" --yes
+          fi
           gh release create "$TAG" release-assets/* \
             --title "AeroDrive ${TAG}" \
             --notes-file /tmp/release-notes.md \

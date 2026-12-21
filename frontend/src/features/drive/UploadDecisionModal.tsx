@@ -16,8 +16,8 @@ export function UploadDecisionModal({ files, onCancel, onConfirm }: UploadDecisi
   const totalBytes = files.reduce((acc, f) => acc + f.size, 0);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3">
-      <div className="aero-glass rounded-2xl w-full max-w-md max-h-[96%] overflow-y-auto aero-enter">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3">
+      <div className="aero-modal rounded-2xl w-full max-w-md max-h-[96%] overflow-y-auto aero-enter">
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <h2 className="text-base font-semibold">Upload {files.length} item(s)</h2>
           <button

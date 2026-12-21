@@ -1,0 +1,102 @@
+import { useState, type FormEvent } from 'react';
+import { HelpCircle, KeyRound, Lock, ShieldCheck, Zap } from 'lucide-react';
+import { apiRequest } from '../../lib/api';
+
+interface StepOneApiSetupProps {
+  onSaved: () => void;
+  onOpenGuide: () => void;
+}
+
+export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) {
+  const [apiId, setApiId] = useState('');
+  const [apiHash, setApiHash] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const idNum = Number.parseInt(apiId.trim(), 10);
+    const hash = apiHash.trim();
+    if (!Number.isInteger(idNum) || idNum <= 0) {
+      setError('Enter a valid numeric Telegram API ID.');
+      return;
+    }
+    if (hash.length < 16) {
+      setError('Enter your full 32-character Telegram API Hash.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await apiRequest('/api/v1/auth/credentials', {
+        method: 'POST',
+        body: JSON.stringify({ api_id: idNum, api_hash: hash }),
+      });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save API credentials.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-elevated p-3.5 space-y-2.5">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+          Why is this needed &amp; why is it safe?
+        </p>
+        <div className="space-y-2 text-xs text-[var(--text-secondary)]">
+          <div className="flex items-start gap-2">
+            <Zap className="w-3.5 h-3.5 mt-0.5 shrink-0 text-drive" />
+            <span><strong className="text-ink">Direct Connection:</strong> AeroDrive talks straight from your device to Telegram (no middleman server).</span>
+          </div>
+          <div className="flex items-start gap-2">
+            <Lock className="w-3.5 h-3.5 mt-0.5 shrink-0 text-vault" />
+            <span><strong className="text-ink">100% Private &amp; Local:</strong> Your API ID and Hash are encrypted on-device (OS KeyStore / DPAPI / AES-256-GCM) and never leave your machine.</span>
+          </div>
+          <div className="flex items-start gap-2">
+            <ShieldCheck className="w-3.5 h-3.5 mt-0.5 shrink-0 text-drive" />
+            <span><strong className="text-ink">One-Time 60s Setup:</strong> Create free keys at my.telegram.org, paste them below, and unlock QR / Phone login.</span>
+          </div>
+        </div>
+      </div>
+
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-2.5">
+        <input
+          type="text"
+          inputMode="numeric"
+          value={apiId}
+          onChange={(e) => setApiId(e.target.value)}
+          placeholder="API ID (e.g. 12345678)"
+          className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-drive"
+        />
+        <input
+          type="text"
+          value={apiHash}
+          onChange={(e) => setApiHash(e.target.value)}
+          placeholder="API Hash (32 characters)"
+          className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-drive"
+        />
+        {error && <p className="text-xs text-[var(--status-danger)] text-center">{error}</p>}
+        <button
+          type="submit"
+          disabled={busy}
+          className="w-full min-h-[46px] rounded-xl bg-drive text-canvas font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50"
+        >
+          <KeyRound className="w-4 h-4" />
+          {busy ? 'Encrypting...' : 'Save & Continue to Sign In'}
+        </button>
+      </form>
+
+      <button
+        type="button"
+        onClick={onOpenGuide}
+        className="w-full min-h-[34px] text-xs text-ink-2 hover:text-ink flex items-center justify-center gap-1.5"
+      >
+        <HelpCircle className="w-3.5 h-3.5" />
+        Need help? View 3-step guide
+      </button>
+    </div>
+  );
+}

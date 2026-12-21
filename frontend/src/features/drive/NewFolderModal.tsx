@@ -55,7 +55,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="new-folder-title"
@@ -66,7 +66,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
       <form
         onSubmit={(e) => void handleSubmit(e)}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 shadow-xl"
+        className="aero-modal w-full max-w-sm rounded-[14px] p-5"
       >
         <h2 id="new-folder-title" className="text-sm font-semibold text-[var(--text-primary)]">
           New Folder

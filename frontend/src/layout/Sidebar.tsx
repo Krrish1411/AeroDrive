@@ -1,5 +1,6 @@
 import {
   Archive,
+  Database,
   FileText,
   Film,
   HardDrive,
@@ -155,6 +156,13 @@ export function Sidebar({ onTriggerUpload }: SidebarProps) {
           }`}
         >
           <Trash2 className="w-3.5 h-3.5" /> Trash &amp; Repack
+        </button>
+        <button
+          type="button"
+          onClick={() => useUiStore.getState().setChannelModalOpen(true)}
+          className="w-full min-h-[36px] px-2.5 rounded-lg text-xs flex items-center gap-2.5 text-ink-2 hover:bg-hover"
+        >
+          <Database className="w-3.5 h-3.5" /> Switch Storage Channel
         </button>
         <button
           type="button"

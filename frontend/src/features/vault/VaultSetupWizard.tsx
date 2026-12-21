@@ -63,7 +63,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3">
-      <div className="aero-glass rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto aero-enter border-[var(--accent-vault-border)]">
+      <div className="aero-modal rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto aero-enter border-[var(--accent-vault-border)]">
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-vault" />

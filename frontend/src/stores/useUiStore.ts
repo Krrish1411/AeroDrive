@@ -16,6 +16,7 @@ interface UiState {
   qrConfigOpen: boolean;
   vaultWizardOpen: boolean;
   noticeOpen: boolean;
+  channelModalOpen: boolean;
   updateModalInfo: UpdateCheckDTO | null;
   toast: string | null;
   setActiveView: (view: ActiveView) => void;
@@ -32,6 +33,7 @@ interface UiState {
   setQrConfigOpen: (open: boolean) => void;
   setVaultWizardOpen: (open: boolean) => void;
   setNoticeOpen: (open: boolean) => void;
+  setChannelModalOpen: (open: boolean) => void;
   setUpdateModalInfo: (info: UpdateCheckDTO | null) => void;
   showToast: (msg: string) => void;
 }
@@ -49,6 +51,7 @@ export const useUiStore = create<UiState>((set) => ({
   qrConfigOpen: false,
   vaultWizardOpen: false,
   noticeOpen: false,
+  channelModalOpen: false,
   updateModalInfo: null,
   toast: null,
 
@@ -70,6 +73,7 @@ export const useUiStore = create<UiState>((set) => ({
   setQrConfigOpen: (qrConfigOpen) => set({ qrConfigOpen }),
   setVaultWizardOpen: (vaultWizardOpen) => set({ vaultWizardOpen }),
   setNoticeOpen: (noticeOpen) => set({ noticeOpen }),
+  setChannelModalOpen: (channelModalOpen) => set({ channelModalOpen }),
   setUpdateModalInfo: (updateModalInfo) => set({ updateModalInfo }),
   showToast: (toast) => {
     set({ toast });

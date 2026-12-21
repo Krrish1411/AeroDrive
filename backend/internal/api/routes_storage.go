@@ -1,0 +1,59 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+)
+
+func (s *Server) handleListStorageChannels(w http.ResponseWriter, r *http.Request) {
+	if s.channelMgr == nil {
+		writeError(w, http.StatusServiceUnavailable, "CHANNELS_UNAVAILABLE", "Channel manager is not configured.")
+		return
+	}
+	res, err := s.channelMgr.ListChannels(r.Context())
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "CHANNELS_LIST_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleSelectStorageChannel(w http.ResponseWriter, r *http.Request) {
+	if s.channelMgr == nil {
+		writeError(w, http.StatusServiceUnavailable, "CHANNELS_UNAVAILABLE", "Channel manager is not configured.")
+		return
+	}
+	var body struct {
+		ChannelID int64 `json:"channel_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Expected JSON with channel_id.")
+		return
+	}
+	topo, title, err := s.channelMgr.SelectAndProvisionChannel(r.Context(), body.ChannelID)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "CHANNEL_SELECT_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"topology": topo, "title": title})
+}
+
+func (s *Server) handleCreateStorageChannel(w http.ResponseWriter, r *http.Request) {
+	if s.channelMgr == nil {
+		writeError(w, http.StatusServiceUnavailable, "CHANNELS_UNAVAILABLE", "Channel manager is not configured.")
+		return
+	}
+	var body struct {
+		Title string `json:"title"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Expected JSON with title.")
+		return
+	}
+	topo, title, err := s.channelMgr.CreateAndProvisionChannel(r.Context(), body.Title)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "CHANNEL_CREATE_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"topology": topo, "title": title})
+}

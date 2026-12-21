@@ -42,6 +42,7 @@ type Deps struct {
 	PCSync      *pcsync.FolderWatcher
 	ThumbCache  *thumbs.ThumbCache
 	MountMgr    *mount.Manager
+	ChannelMgr  *tg.ChannelManager
 }
 
 // Server serves the AeroDrive REST API and WebSocket telemetry strictly on 127.0.0.1.
@@ -65,6 +66,7 @@ type Server struct {
 	pcSync      *pcsync.FolderWatcher
 	thumbCache  *thumbs.ThumbCache
 	mountMgr    *mount.Manager
+	channelMgr  *tg.ChannelManager
 	hub         *WSHub
 	httpSrv     *http.Server
 	baseCtx     context.Context
@@ -101,6 +103,7 @@ func NewServer(deps Deps) (*Server, error) {
 		pcSync:      deps.PCSync,
 		thumbCache:  deps.ThumbCache,
 		mountMgr:    deps.MountMgr,
+		channelMgr:  deps.ChannelMgr,
 		hub:         NewWSHub(),
 		baseCtx:     baseCtx,
 		baseCancel:  baseCancel,
@@ -143,6 +146,9 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/mount/status", s.handleMountStatus)
 	mux.HandleFunc("POST /api/v1/mount/enable", s.handleMountEnable)
 	mux.HandleFunc("POST /api/v1/mount/disable", s.handleMountDisable)
+	mux.HandleFunc("GET /api/v1/storage/channels", s.handleListStorageChannels)
+	mux.HandleFunc("POST /api/v1/storage/select", s.handleSelectStorageChannel)
+	mux.HandleFunc("POST /api/v1/storage/create", s.handleCreateStorageChannel)
 	mux.HandleFunc("GET /api/v1/sync/conflicts", s.handleListConflicts)
 	mux.HandleFunc("POST /api/v1/sync/conflicts/{id}/resolve", s.handleResolveConflict)
 
