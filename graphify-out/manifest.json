@@ -12,15 +12,15 @@
     "semantic_hash": ""
   },
   ".github/workflows/release.yml": {
-    "mtime": 1797877927.6462646,
-    "seen": 1797908783.1934316,
-    "ast_hash": "1dec16a82f78d17d55dfaece61eaccb4",
+    "mtime": 1797928338.523245,
+    "seen": 1797933786.0229578,
+    "ast_hash": "e0a5b0fc64c4fb15c818dfc1cfe8b2d6",
     "semantic_hash": ""
   },
   "android/app/build.gradle": {
-    "mtime": 1797700069.5909522,
-    "seen": 1797867195.9861944,
-    "ast_hash": "1e00009654a0e6a9ae678b849c8a32d4",
+    "mtime": 1797933448.4713297,
+    "seen": 1797933786.02296,
+    "ast_hash": "52111d61cab21d864549dfcd70204e1b",
     "semantic_hash": ""
   },
   "android/app/capacitor.build.gradle": {
@@ -36,15 +36,15 @@
     "semantic_hash": ""
   },
   "android/app/src/main/java/com/krrish1411/aerodrive/AeroDriveService.kt": {
-    "mtime": 1797877166.1428232,
-    "seen": 1797908783.1934457,
-    "ast_hash": "6d921a55ce4e86791a281665879625e4",
+    "mtime": 1797930952.2040777,
+    "seen": 1797933786.022965,
+    "ast_hash": "2f5668c97663f63297d602d0deb19999",
     "semantic_hash": ""
   },
   "android/app/src/main/java/com/krrish1411/aerodrive/EngineBridgePlugin.kt": {
-    "mtime": 1797685824.5779295,
-    "seen": 1797867195.9861994,
-    "ast_hash": "76399bc025433579344eba7ec40aa941",
+    "mtime": 1797930952.233077,
+    "seen": 1797933786.022966,
+    "ast_hash": "44f8a3beb91eaa89a3bf8c1232e1e3c1",
     "semantic_hash": ""
   },
   "android/app/src/main/java/com/krrish1411/aerodrive/MainActivity.java": {
@@ -72,9 +72,9 @@
     "semantic_hash": ""
   },
   "android/build.gradle": {
-    "mtime": 1797685854.3666675,
-    "seen": 1797867195.9862049,
-    "ast_hash": "9dcdedff1e8cb8d8b8fbdc0e9b18e32d",
+    "mtime": 1797928338.483246,
+    "seen": 1797933786.022972,
+    "ast_hash": "0b748757c3deda873f64cf8772516651",
     "semantic_hash": ""
   },
   "android/capacitor.settings.gradle": {
@@ -156,9 +156,9 @@
     "semantic_hash": ""
   },
   "backend/internal/api/routes_nodes.go": {
-    "mtime": 1797919333.25014,
-    "seen": 1797919428.8400652,
-    "ast_hash": "80c5c7d4683d62712629e208ffabf940",
+    "mtime": 1797931179.5808053,
+    "seen": 1797933786.0229902,
+    "ast_hash": "77946f5d61397cfae4d6dc08bb6f9501",
     "semantic_hash": ""
   },
   "backend/internal/api/routes_pcsync.go": {
@@ -186,9 +186,9 @@
     "semantic_hash": ""
   },
   "backend/internal/api/routes_storage.go": {
-    "mtime": 1797867061.5912306,
-    "seen": 1797867195.9862268,
-    "ast_hash": "72b2023d91d51ac4ca175fe5fca96cf9",
+    "mtime": 1797933457.6191146,
+    "seen": 1797933786.022996,
+    "ast_hash": "1211465ea1e73c4626d9b8687e733130",
     "semantic_hash": ""
   },
   "backend/internal/api/routes_stream.go": {
@@ -210,15 +210,15 @@
     "semantic_hash": ""
   },
   "backend/internal/api/routes_thumbs.go": {
-    "mtime": 1797681817.8776705,
-    "seen": 1797867195.9862309,
-    "ast_hash": "a238b7fe4d5e6a9a43f84f6986d0e806",
+    "mtime": 1797930957.1869545,
+    "seen": 1797933786.0230005,
+    "ast_hash": "61813ef2b8e3c439774cba67e55d6d65",
     "semantic_hash": ""
   },
   "backend/internal/api/routes_transfers.go": {
-    "mtime": 1797919320.2835584,
-    "seen": 1797919428.8400862,
-    "ast_hash": "4106ddb39df99e0cda07d0a7463e6dab",
+    "mtime": 1797923830.224665,
+    "seen": 1797933786.0230017,
+    "ast_hash": "8effb93fc1f6507e9adeb3619be99cc7",
     "semantic_hash": ""
   },
   "backend/internal/api/routes_update.go": {
@@ -246,9 +246,9 @@
     "semantic_hash": ""
   },
   "backend/internal/api/server.go": {
-    "mtime": 1797919333.2661395,
-    "seen": 1797919428.8400958,
-    "ast_hash": "556b5a24ada967ff08a386af89719f3e",
+    "mtime": 1797933457.6411142,
+    "seen": 1797933786.0230088,
+    "ast_hash": "98c472f3cb02fba66a97646ba27a7dad",
     "semantic_hash": ""
   },
   "backend/internal/api/server_test.go": {
@@ -582,9 +582,9 @@
     "semantic_hash": ""
   },
   "backend/internal/tg/gotd_blobs.go": {
-    "mtime": 1797919373.8948524,
-    "seen": 1797919428.8402195,
-    "ast_hash": "a35f42d1db7072c0d08826f9e1303431",
+    "mtime": 1797921809.5493455,
+    "seen": 1797933786.0230742,
+    "ast_hash": "85b572f8a4d7c9550ebca83c95eab473",
     "semantic_hash": ""
   },
   "backend/internal/tg/gotd_blobs_test.go": {
@@ -594,9 +594,9 @@
     "semantic_hash": ""
   },
   "backend/internal/tg/gotd_channels.go": {
-    "mtime": 1797866322.6546824,
-    "seen": 1797867195.9863024,
-    "ast_hash": "4e08decb7c50dec6366ade58debc10c0",
+    "mtime": 1797923823.6407976,
+    "seen": 1797933786.0230765,
+    "ast_hash": "3e2e99d23db94c8400e2a297776e6eaf",
     "semantic_hash": ""
   },
   "backend/internal/tg/gotd_channels_helpers.go": {
@@ -696,9 +696,9 @@
     "semantic_hash": ""
   },
   "backend/internal/vfs/repo_nodes.go": {
-    "mtime": 1797919333.2341404,
-    "seen": 1797919428.840254,
-    "ast_hash": "fd085991332a628c0478be8ef7d2624d",
+    "mtime": 1797931049.713665,
+    "seen": 1797933786.023102,
+    "ast_hash": "d686eec9413ad0a6e041b2e661a28031",
     "semantic_hash": ""
   },
   "backend/internal/vfs/repo_stats.go": {
@@ -720,9 +720,9 @@
     "semantic_hash": ""
   },
   "backend/internal/vfs/schema.go": {
-    "mtime": 1797677863.5983915,
-    "seen": 1797867195.9863284,
-    "ast_hash": "a82187f2ca93d2d42c1243a1f898ded2",
+    "mtime": 1797931049.7016654,
+    "seen": 1797933786.0231092,
+    "ast_hash": "2f7db2b055b06c52f6c482441138dda7",
     "semantic_hash": ""
   },
   "backend/internal/vfs/vault_db.go": {
@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "frontend/src/App.tsx": {
-    "mtime": 1797919333.215141,
-    "seen": 1797919428.840284,
-    "ast_hash": "dc47f43e3ea04b47c1e417235d0c9d7a",
+    "mtime": 1797931179.6058056,
+    "seen": 1797933786.0231235,
+    "ast_hash": "c1255448fcfdc0bff85c2b652b0cdb94",
     "semantic_hash": ""
   },
   "frontend/src/components/HoldToConfirmButton.tsx": {
@@ -804,15 +804,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/drive/FileCard.tsx": {
-    "mtime": 1797682117.8387542,
-    "seen": 1797867195.9863856,
-    "ast_hash": "90af5862039cdac96b81ba031f3a6307",
+    "mtime": 1797931079.8529193,
+    "seen": 1797933786.0231307,
+    "ast_hash": "7f230d312ca98c065c0c84c64615e3a7",
     "semantic_hash": ""
   },
   "frontend/src/features/drive/NewFolderModal.tsx": {
-    "mtime": 1797908639.9227421,
-    "seen": 1797908783.1937895,
-    "ast_hash": "7cd9905d41bec148cded764ae464e1ef",
+    "mtime": 1797931179.5938056,
+    "seen": 1797933786.0231333,
+    "ast_hash": "151fadcf8f067aec27e4462ec0f8e6a2",
     "semantic_hash": ""
   },
   "frontend/src/features/drive/UploadDecisionModal.tsx": {
@@ -822,9 +822,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/drive/VirtualFileGrid.tsx": {
-    "mtime": 1797681358.5464985,
-    "seen": 1797867195.9863892,
-    "ast_hash": "ee8ddc160f4126eba438cfd4d38db77d",
+    "mtime": 1797933448.4293306,
+    "seen": 1797933786.0231378,
+    "ast_hash": "6c4e2cd06001d159a9bf53f66c94a8e0",
     "semantic_hash": ""
   },
   "frontend/src/features/onboarding/ApiGuideModal.tsx": {
@@ -888,9 +888,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/settings/SettingsView.tsx": {
-    "mtime": 1797919343.2838187,
-    "seen": 1797919428.840316,
-    "ast_hash": "0f9c9631124c434952d513023e0c0fa9",
+    "mtime": 1797928338.4672465,
+    "seen": 1797933786.0231574,
+    "ast_hash": "dadeef4609ec2760171847fa5ff2482b",
     "semantic_hash": ""
   },
   "frontend/src/features/settings/UpdateAndNoticeSection.tsx": {
@@ -930,9 +930,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/transfers/TransferRow.tsx": {
-    "mtime": 1797681488.2917485,
-    "seen": 1797867195.9864092,
-    "ast_hash": "2549305d1b11295cb2c3ef010bf6509c",
+    "mtime": 1797921823.0070753,
+    "seen": 1797933786.0231655,
+    "ast_hash": "d40a72da7eca84323f0cb3ce64faa615",
     "semantic_hash": ""
   },
   "frontend/src/features/trash/TrashAndRepackView.tsx": {
@@ -984,15 +984,15 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/androidBridge.ts": {
-    "mtime": 1797685854.4076664,
-    "seen": 1797867195.986419,
-    "ast_hash": "4c615e847b9ffe73520c93f51c363eb4",
+    "mtime": 1797930952.2470767,
+    "seen": 1797933786.0231807,
+    "ast_hash": "5ae9bc916475ddb0f10e8541dffae2a9",
     "semantic_hash": ""
   },
   "frontend/src/lib/api.ts": {
-    "mtime": 1797702912.4748726,
-    "seen": 1797867195.9864202,
-    "ast_hash": "ab7949fb9d4703d2017f1324c896c831",
+    "mtime": 1797930952.2590764,
+    "seen": 1797933786.023182,
+    "ast_hash": "a9d06822b4ccab024d5ec99012bbd079",
     "semantic_hash": ""
   },
   "frontend/src/lib/bootChecks.ts": {
@@ -1014,9 +1014,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/types.ts": {
-    "mtime": 1797877730.910794,
-    "seen": 1797908783.1938822,
-    "ast_hash": "4c7a1dc78176d8924e5c48d81e60496f",
+    "mtime": 1797931079.8399196,
+    "seen": 1797933786.0231895,
+    "ast_hash": "039b9080bd9f9e77336e45bf6e778b69",
     "semantic_hash": ""
   },
   "frontend/src/lib/version.ts": {
@@ -1026,9 +1026,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/ws.ts": {
-    "mtime": 1797681142.999068,
-    "seen": 1797867195.9864275,
-    "ast_hash": "e39169b4038ef72af30783c2c70c20ff",
+    "mtime": 1797921822.9870758,
+    "seen": 1797933786.0231917,
+    "ast_hash": "3f0bbe5d5d7ef7e131140d2cb50c5176",
     "semantic_hash": ""
   },
   "frontend/src/main.tsx": {
@@ -1044,9 +1044,9 @@
     "semantic_hash": ""
   },
   "frontend/src/stores/useTransferStore.ts": {
-    "mtime": 1797919320.328557,
-    "seen": 1797919428.8403647,
-    "ast_hash": "681d81cc5325408c47a992a654a72bd6",
+    "mtime": 1797921822.9990754,
+    "seen": 1797933786.0231955,
+    "ast_hash": "5c12ad032dd95826edbcaf8f38f59e38",
     "semantic_hash": ""
   },
   "frontend/src/stores/useUiStore.ts": {
@@ -1146,9 +1146,9 @@
     "semantic_hash": ""
   },
   "memory/CHANGELOG.md": {
-    "mtime": 1797867245.9845142,
-    "seen": 1797908783.193922,
-    "ast_hash": "dd509b06fac9cdfa0ade70e9097dda82",
+    "mtime": 1797933477.6236472,
+    "seen": 1797933786.023215,
+    "ast_hash": "777f49939edabaf19f78b792aa8f45ee",
     "semantic_hash": ""
   },
   "memory/CONTRACTS.md": {
@@ -1356,9 +1356,9 @@
     "semantic_hash": ""
   },
   "backend/cmd/aerodrive/sync_wire.go": {
-    "mtime": 1797908611.2521229,
-    "seen": 1797908783.1934752,
-    "ast_hash": "a5e5e5c9825c39b22e8cff46c8c8e3b8",
+    "mtime": 1797931060.6753938,
+    "seen": 1797933786.0229795,
+    "ast_hash": "8bb9f2caccfdaf94a9be0c755979d127",
     "semantic_hash": ""
   },
   "backend/internal/tg/auth_helpers.go": {
@@ -1440,9 +1440,69 @@
     "semantic_hash": ""
   },
   "backend/internal/api/routes_transfers_helpers.go": {
-    "mtime": 1797919320.2415597,
-    "seen": 1797919428.8400886,
-    "ast_hash": "034eda659cde2c655ec76dd8a84a11f8",
+    "mtime": 1797924977.454122,
+    "seen": 1797933786.0230029,
+    "ast_hash": "a8f47cb5016defea0ed03cba11e0fd16",
+    "semantic_hash": ""
+  },
+  "backend/internal/tg/gotd_delete.go": {
+    "mtime": 1797933457.5791156,
+    "seen": 1797933786.0230796,
+    "ast_hash": "bdd4d57cb666cdf8b1b770a24721600e",
+    "semantic_hash": ""
+  },
+  "backend/internal/tg/gotd_verify.go": {
+    "mtime": 1797933464.8929443,
+    "seen": 1797933786.0230825,
+    "ast_hash": "4448aa46984f94748b132eba030989d4",
+    "semantic_hash": ""
+  },
+  "backend/internal/thumbs/active_pack.go": {
+    "mtime": 1797931179.563805,
+    "seen": 1797933786.0230935,
+    "ast_hash": "5138c95420fcdca538c9f43d99e8a6f1",
+    "semantic_hash": ""
+  },
+  "backend/internal/vfs/reset.go": {
+    "mtime": 1797925850.7915432,
+    "seen": 1797933786.0231078,
+    "ast_hash": "1cac22ddb000f53cc4449e444a5b37c0",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/drive/FileActionMenu.tsx": {
+    "mtime": 1797931085.5727777,
+    "seen": 1797933786.0231297,
+    "ast_hash": "97367888002e20fbfe6250d31ded6805",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/drive/MoveFolderModal.tsx": {
+    "mtime": 1797933481.9505463,
+    "seen": 1797933786.0231318,
+    "ast_hash": "a29bfdec80459c81207f77dab474898b",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/drive/RenameModal.tsx": {
+    "mtime": 1797923901.7632234,
+    "seen": 1797933786.0231342,
+    "ast_hash": "6498aee2507dcdf8cee6a2070afe8867",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/drive/SelectionActionBar.tsx": {
+    "mtime": 1797923848.974287,
+    "seen": 1797933786.0231354,
+    "ast_hash": "ca5a9b94649327539d0b7d136dcb89e7",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/settings/LocalCacheResetSection.tsx": {
+    "mtime": 1797928338.452247,
+    "seen": 1797933786.0231495,
+    "ast_hash": "e898bb035be272309f25b6b2ad414cf7",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/folderColors.ts": {
+    "mtime": 1797931079.82792,
+    "seen": 1797933786.0231857,
+    "ast_hash": "4a31bfb49dd69e02cfbda5f648294a6e",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {
