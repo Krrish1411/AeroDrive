@@ -23,14 +23,10 @@ func (b *GotdBlobStore) DeleteMessages(ctx context.Context, channelID int64, msg
 			if pErr != nil {
 				return pErr
 			}
-			chPeer, ok := peer.(*tg.InputPeerChannel)
-			if !ok {
-				return fmt.Errorf("expected InputPeerChannel, got %T", peer)
-			}
 			_, dErr := client.API().ChannelsDeleteMessages(runCtx, &tg.ChannelsDeleteMessagesRequest{
 				Channel: &tg.InputChannel{
-					ChannelID:  chPeer.ChannelID,
-					AccessHash: chPeer.AccessHash,
+					ChannelID:  peer.ChannelID,
+					AccessHash: peer.AccessHash,
 				},
 				ID: msgIDs,
 			})
