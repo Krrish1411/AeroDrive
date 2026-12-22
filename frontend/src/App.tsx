@@ -131,10 +131,10 @@ export default function App() {
     onNewFolder: () => setNewFolderOpen(true),
   });
 
-  const submitCreateFolder = async (name: string) => {
+  const submitCreateFolder = async (name: string, color = '') => {
     await apiRequest('/api/v1/nodes/folder', {
       method: 'POST',
-      body: JSON.stringify({ drive, parent_id: parentId, name }),
+      body: JSON.stringify({ drive, parent_id: parentId, name, color }),
     });
     await fetchNodes();
     showToast(`Created "${name}"`);

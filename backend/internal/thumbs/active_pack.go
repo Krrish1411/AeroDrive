@@ -1,0 +1,118 @@
+package thumbs
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+)
+
+const (
+	// ActivePackMaxItems freezes the rolling .atp pack once it reaches 80 thumbnails.
+	ActivePackMaxItems = 80
+	// ActivePackMaxBytes freezes the rolling .atp pack once it reaches 1 MiB.
+	ActivePackMaxBytes = 1024 * 1024
+)
+
+// ActivePackEntry records a thumbnail's byte range inside the active pack file.
+type ActivePackEntry struct {
+	NodeID string `json:"node_id"`
+	Offset int64  `json:"offset"`
+	Size   int64  `json:"size"`
+}
+
+// ActivePackState stores the active rolling thumbnail pack metadata on local disk.
+type ActivePackState struct {
+	MsgID   int64             `json:"msg_id"`
+	BlobID  string            `json:"blob_id"`
+	Entries []ActivePackEntry `json:"entries"`
+}
+
+// ActivePackManager manages one rolling open .atp pack per drive so thumbnails
+// stay persisted on Telegram even before reaching 80 items.
+type ActivePackManager struct {
+	mu  sync.Mutex
+	dir string
+}
+
+// NewActivePackManager creates a rolling pack manager storing state under dir.
+func NewActivePackManager(dir string) *ActivePackManager {
+	return &ActivePackManager{dir: dir}
+}
+
+func (m *ActivePackManager) packPath(drive string) string {
+	return filepath.Join(m.dir, "active_pack_"+drive+".atp")
+}
+
+func (m *ActivePackManager) statePath(drive string) string {
+	return filepath.Join(m.dir, "active_pack_"+drive+".json")
+}
+
+// Append adds a thumbnail to the rolling active pack and returns the updated pack bytes,
+// the previous Telegram message ID (for replacement/delete), and whether the pack is now frozen.
+func (m *ActivePackManager) Append(drive, nodeID string, thumb []byte) (packData []byte, prevMsgID int64, frozen bool, entry ActivePackEntry, err error) {
+	if len(thumb) == 0 {
+		return nil, 0, false, ActivePackEntry{}, fmt.Errorf("thumbs.activePack: empty thumbnail")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if err = os.MkdirAll(m.dir, 0o700); err != nil {
+		return nil, 0, false, ActivePackEntry{}, fmt.Errorf("thumbs.activePack: mkdir: %w", err)
+	}
+
+	var st ActivePackState
+	if raw, rErr := os.ReadFile(m.statePath(drive)); rErr == nil {
+		_ = json.Unmarshal(raw, &st)
+	}
+	existing, _ := os.ReadFile(m.packPath(drive))
+	prevMsgID = st.MsgID
+
+	entry = ActivePackEntry{
+		NodeID: nodeID,
+		Offset: int64(len(existing)),
+		Size:   int64(len(thumb)),
+	}
+	var buf bytes.Buffer
+	buf.Write(existing)
+	buf.Write(thumb)
+	packData = buf.Bytes()
+
+	st.Entries = append(st.Entries, entry)
+	frozen = len(st.Entries) >= ActivePackMaxItems || len(packData) >= ActivePackMaxBytes
+
+	if err = os.WriteFile(m.packPath(drive), packData, 0o600); err != nil {
+		return nil, 0, false, ActivePackEntry{}, fmt.Errorf("thumbs.activePack: write pack: %w", err)
+	}
+	rawState, _ := json.Marshal(st)
+	if err = os.WriteFile(m.statePath(drive), rawState, 0o600); err != nil {
+		return nil, 0, false, ActivePackEntry{}, fmt.Errorf("thumbs.activePack: write state: %w", err)
+	}
+	return packData, prevMsgID, frozen, entry, nil
+}
+
+// MarkUploaded records the new Telegram message/blob ID after uploading the active pack.
+// If frozen is true, the active pack files are cleared so the next upload starts a fresh pack.
+func (m *ActivePackManager) MarkUploaded(drive, blobID string, msgID int64, frozen bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if frozen {
+		_ = os.Remove(m.packPath(drive))
+		_ = os.Remove(m.statePath(drive))
+		return nil
+	}
+	var st ActivePackState
+	if raw, rErr := os.ReadFile(m.statePath(drive)); rErr == nil {
+		_ = json.Unmarshal(raw, &st)
+	}
+	st.BlobID = blobID
+	st.MsgID = msgID
+	rawState, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(m.statePath(drive), rawState, 0o600)
+}

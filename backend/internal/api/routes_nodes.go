@@ -81,9 +81,16 @@ func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 		Drive    string `json:"drive"`
 		ParentID string `json:"parent_id"`
 		Name     string `json:"name"`
+		Color    string `json:"color"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request body.")
+		return
+	}
+	switch body.Color {
+	case "", "cyan", "blue", "violet", "emerald", "amber", "rose", "slate":
+	default:
+		writeError(w, http.StatusBadRequest, "INVALID_COLOR", "Unsupported folder color preset.")
 		return
 	}
 	db, ok := s.resolveDriveDB(w, body.Drive)
@@ -103,6 +110,11 @@ func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "CREATE_FOLDER_FAILED", err.Error())
 		return
+	}
+	if body.Color != "" {
+		if _, cErr := db.ExecContext(r.Context(), `UPDATE nodes SET color = ? WHERE id = ?`, body.Color, node.ID); cErr == nil {
+			node.Color = body.Color
+		}
 	}
 	if body.Drive == "vault" {
 		s.persistVaultIfUnlocked(r.Context())
