@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Archive,
   File,
@@ -6,6 +6,7 @@ import {
   Film,
   Folder,
   Image as ImageIcon,
+  MoreVertical,
   Music,
 } from 'lucide-react';
 import { buildThumbUrl, formatBytes } from '../../lib/api';
@@ -15,7 +16,12 @@ interface FileCardProps {
   node: NodeDTO;
   drive: DriveType;
   listMode?: boolean;
+  selected?: boolean;
+  selectedCount?: number;
   onOpen: (node: NodeDTO) => void;
+  onToggleSelect?: (nodeId: string) => void;
+  onLongPress?: (node: NodeDTO) => void;
+  onOpenMenu?: (node: NodeDTO, e: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
 function NodeIcon({ node }: { node: NodeDTO }) {
@@ -37,24 +43,104 @@ function NodeIcon({ node }: { node: NodeDTO }) {
   }
 }
 
-export function FileCard({ node, drive, listMode, onOpen }: FileCardProps) {
+export function FileCard({
+  node,
+  drive,
+  listMode,
+  selected = false,
+  selectedCount = 0,
+  onOpen,
+  onToggleSelect,
+  onLongPress,
+  onOpenMenu,
+}: FileCardProps) {
   const [thumbFailed, setThumbFailed] = useState(false);
+  const pressTimerRef = useRef<number | null>(null);
+  const startPosRef = useRef<{ x: number; y: number } | null>(null);
+  const didLongPressRef = useRef(false);
+
   useEffect(() => {
     setThumbFailed(false);
   }, [node.id, drive]);
 
+  useEffect(() => {
+    return () => {
+      if (pressTimerRef.current !== null) {
+        window.clearTimeout(pressTimerRef.current);
+      }
+    };
+  }, []);
+
+  const clearPressTimer = () => {
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+    startPosRef.current = null;
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) return;
+    startPosRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    didLongPressRef.current = false;
+    clearPressTimer();
+    pressTimerRef.current = window.setTimeout(() => {
+      didLongPressRef.current = true;
+      pressTimerRef.current = null;
+      onLongPress?.(node);
+    }, 450);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!startPosRef.current || e.touches.length !== 1) return;
+    const dx = Math.abs(e.touches[0].clientX - startPosRef.current.x);
+    const dy = Math.abs(e.touches[0].clientY - startPosRef.current.y);
+    if (dx > 10 || dy > 10) {
+      clearPressTimer();
+    }
+  };
+
+  const handleClick = (e: React.MouseEvent) => {
+    if (didLongPressRef.current) {
+      didLongPressRef.current = false;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (selectedCount > 0 && onToggleSelect) {
+      onToggleSelect(node.id);
+      return;
+    }
+    onOpen(node);
+  };
+
   const isZipFolder = node.node_type === 'zip_folder';
+  const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
   const showThumb =
-    node.thumb_available &&
     !thumbFailed &&
-    (node.category === 'photo' || node.category === 'video');
+    (node.thumb_available || isImage) &&
+    (isImage || node.category === 'video');
 
   if (listMode) {
     return (
-      <button
-        type="button"
-        onClick={() => onOpen(node)}
-        className="w-full min-h-[52px] px-3 rounded-xl bg-surface border border-[var(--border-subtle)] flex items-center gap-3 text-left aero-hover-lift"
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={handleClick}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onOpen(node);
+          }
+        }}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={clearPressTimer}
+        onTouchCancel={clearPressTimer}
+        className={`w-full min-h-[52px] px-3 rounded-xl bg-surface border flex items-center gap-3 text-left aero-hover-lift select-none cursor-pointer ${
+          selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
+        }`}
+        style={{ WebkitTouchCallout: 'none' }}
       >
         <NodeIcon node={node} />
         <div className="min-w-0 flex-1">
@@ -68,15 +154,40 @@ export function FileCard({ node, drive, listMode, onOpen }: FileCardProps) {
         <span className="text-xs font-mono tabular-nums text-ink-2 shrink-0">
           {node.node_type === 'folder' ? 'Folder' : formatBytes(node.size_bytes)}
         </span>
-      </button>
+        <button
+          type="button"
+          aria-label="Actions"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenMenu?.(node, e);
+          }}
+          className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0"
+        >
+          <MoreVertical className="w-4 h-4" />
+        </button>
+      </div>
     );
   }
 
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(node)}
-      className="w-full rounded-xl bg-surface border border-[var(--border-subtle)] overflow-hidden text-left aero-hover-lift flex flex-col"
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={handleClick}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpen(node);
+        }
+      }}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={clearPressTimer}
+      onTouchCancel={clearPressTimer}
+      className={`w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift flex flex-col select-none cursor-pointer ${
+        selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
+      }`}
+      style={{ WebkitTouchCallout: 'none' }}
     >
       <div className="relative aspect-[16/10] w-full bg-elevated flex items-center justify-center overflow-hidden">
         {showThumb ? (
@@ -84,6 +195,7 @@ export function FileCard({ node, drive, listMode, onOpen }: FileCardProps) {
             src={buildThumbUrl(drive, node.id)}
             alt={node.name}
             loading="lazy"
+            decoding="async"
             onError={() => setThumbFailed(true)}
             className="w-full h-full object-cover"
           />
@@ -96,12 +208,25 @@ export function FileCard({ node, drive, listMode, onOpen }: FileCardProps) {
           </span>
         )}
       </div>
-      <div className="p-2.5 space-y-0.5">
-        <p className="text-xs font-medium truncate text-ink">{node.name}</p>
-        <p className="text-[11px] font-mono tabular-nums text-ink-muted">
-          {node.node_type === 'folder' ? 'Folder' : formatBytes(node.size_bytes)}
-        </p>
+      <div className="p-2.5 pr-1 flex items-center justify-between gap-1">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <p className="text-xs font-medium truncate text-ink">{node.name}</p>
+          <p className="text-[11px] font-mono tabular-nums text-ink-muted">
+            {node.node_type === 'folder' ? 'Folder' : formatBytes(node.size_bytes)}
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-label="Actions"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenMenu?.(node, e);
+          }}
+          className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0"
+        >
+          <MoreVertical className="w-4 h-4" />
+        </button>
       </div>
-    </button>
+    </div>
   );
 }

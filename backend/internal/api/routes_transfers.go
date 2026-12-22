@@ -19,18 +19,38 @@ import (
 )
 
 type countingReader struct {
-	r        io.Reader
-	n        int64
-	lastEmit time.Time
-	onTick   func(bytesDone int64)
+	r         io.Reader
+	n         int64
+	startAt   time.Time
+	lastEmit  time.Time
+	lastBytes int64
+	onTick    func(bytesDone int64, speedBps int64)
 }
 
 func (c *countingReader) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
-	c.n += int64(n)
-	if c.onTick != nil && time.Since(c.lastEmit) >= 300*time.Millisecond {
-		c.lastEmit = time.Now()
-		c.onTick(c.n)
+	if n > 0 {
+		c.n += int64(n)
+		now := time.Now()
+		if c.startAt.IsZero() {
+			c.startAt = now
+			c.lastEmit = now
+		}
+		if c.onTick != nil && now.Sub(c.lastEmit) >= 250*time.Millisecond {
+			dt := now.Sub(c.lastEmit).Seconds()
+			var bps int64
+			if dt > 0 {
+				bps = int64(float64(c.n-c.lastBytes) / dt)
+			}
+			if bps <= 0 {
+				if totalDt := now.Sub(c.startAt).Seconds(); totalDt > 0 {
+					bps = int64(float64(c.n) / totalDt)
+				}
+			}
+			c.lastEmit = now
+			c.lastBytes = c.n
+			c.onTick(c.n, bps)
+		}
 	}
 	return n, err
 }
@@ -119,7 +139,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 				emitID := jobID
 				counter := &countingReader{
 					r: io.TeeReader(part, hasher),
-					onTick: func(done int64) {
+					onTick: func(done int64, speedBps int64) {
 						if emitID == "" {
 							return
 						}
@@ -130,6 +150,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 							"direction":   "upload",
 							"bytes_done":  done,
 							"bytes_total": hintTotal,
+							"speed_bps":   speedBps,
 							"parts_done":  0,
 							"parts_total": 1,
 							"phase":       "uploading",
@@ -222,14 +243,11 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 		nullableBlob = sql.NullString{String: blobID, Valid: true}
 	}
 
-	var thumbBlobID sql.NullString
-	if len(thumbWebP) > 0 {
-		thumbBlobID = sql.NullString{String: "ram:" + nodeID, Valid: true}
-	}
+	thumbSize := len(thumbWebP)
 	if _, err := db.ExecContext(r.Context(), `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, thumb_blob_id, is_trashed, created_at, updated_at)
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, thumb_size, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 0, ?, ?)`,
-		nodeID, parentID, fileName, mimeType, cat, sizeBytes, nullableBlob, thumbBlobID, now, now); err != nil {
+		nodeID, parentID, fileName, mimeType, cat, sizeBytes, nullableBlob, thumbSize, now, now); err != nil {
 		writeError(w, http.StatusInternalServerError, "NODE_INSERT_FAILED", err.Error())
 		return
 	}

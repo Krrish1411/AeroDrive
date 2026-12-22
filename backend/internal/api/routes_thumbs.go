@@ -4,8 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"strings"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
+	"github.com/krrish1411/aerodrive/backend/internal/engine"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 func (s *Server) handleGetThumb(w http.ResponseWriter, r *http.Request) {
@@ -52,10 +55,53 @@ func (s *Server) handleGetThumb(w http.ResponseWriter, r *http.Request) {
 
 	var blobID sql.NullString
 	var offset, size int64
-	if err := db.QueryRowContext(r.Context(), `
+	err = db.QueryRowContext(r.Context(), `
 SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID).
-		Scan(&blobID, &offset, &size); err != nil || !blobID.Valid || blobID.String == "" || size <= 0 {
-		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
+		Scan(&blobID, &offset, &size)
+	if err != nil || !blobID.Valid || blobID.String == "" || size <= 0 {
+		// Fallback for previously uploaded / uncached photos (<= 10 MiB):
+		// stream the image blob directly so thumbnails still appear after restart.
+		if s.blobFetcher == nil {
+			writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
+			return
+		}
+		node, nErr := vfs.GetNode(r.Context(), db, nodeID)
+		isImg := nErr == nil && (node.Category == "photo" || strings.HasPrefix(node.MimeType, "image/"))
+		if !isImg || node.BlobID == nil || node.SizeBytes <= 0 || node.SizeBytes > 10*1024*1024 {
+			writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
+			return
+		}
+		mime := node.MimeType
+		if mime == "" {
+			mime = "image/jpeg"
+		}
+		w.Header().Set("Content-Type", mime)
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		w.WriteHeader(http.StatusOK)
+		remaining := node.SizeBytes
+		var off int64
+		for remaining > 0 {
+			if r.Context().Err() != nil {
+				return
+			}
+			chunkLen := int64(engine.ChunkSize)
+			if remaining < chunkLen {
+				chunkLen = remaining
+			}
+			chunk, readErr := engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, off, chunkLen)
+			if readErr != nil || len(chunk) == 0 {
+				return
+			}
+			_, writeErr := w.Write(chunk)
+			if drive == "vault" {
+				clear(chunk)
+			}
+			if writeErr != nil {
+				return
+			}
+			off += int64(len(chunk))
+			remaining -= int64(len(chunk))
+		}
 		return
 	}
 	if s.blobFetcher == nil {

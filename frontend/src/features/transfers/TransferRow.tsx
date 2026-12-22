@@ -81,7 +81,7 @@ export function TransferRow({ job, onAction }: TransferRowProps) {
         )}
         {job.status === 'running' && (
           <span className={isVault ? 'text-vault' : 'text-drive'}>
-            {formatBytes(job.speed_bps)}/s
+            {job.speed_bps > 0 ? `${formatBytes(job.speed_bps)}/s` : 'Starting...'}
           </span>
         )}
       </div>

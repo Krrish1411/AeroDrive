@@ -49,7 +49,7 @@ type ListOptions struct {
 const nodeSelectCols = `
 id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id,
 zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id,
-thumb_blob_id, playback_pos_sec, is_trashed, trashed_at, created_at, updated_at`
+thumb_blob_id, thumb_size, playback_pos_sec, is_trashed, trashed_at, created_at, updated_at`
 
 // ListNodes returns a paginated slice of nodes and the total matching count.
 func ListNodes(ctx context.Context, db *sql.DB, opts ListOptions) ([]Node, int, error) {
@@ -206,13 +206,14 @@ func scanNode(s rowScanner) (Node, error) {
 		blobID    sql.NullString
 		partGroup sql.NullString
 		thumbBlob sql.NullString
+		thumbSize int64
 		isTrashed int64
 		trashedAt sql.NullInt64
 	)
 	if err := s.Scan(
 		&n.ID, &parentID, &n.Name, &n.NodeType, &n.MimeType, &n.Category, &n.SizeBytes, &blobID,
 		&n.ZipOffset, &n.ZipCompSize, &n.ZipCompMethod, &n.PartIndex, &partGroup,
-		&thumbBlob, &n.PlaybackPosSec, &isTrashed, &trashedAt, &n.CreatedAt, &n.UpdatedAt,
+		&thumbBlob, &thumbSize, &n.PlaybackPosSec, &isTrashed, &trashedAt, &n.CreatedAt, &n.UpdatedAt,
 	); err != nil {
 		return Node{}, err
 	}
@@ -228,7 +229,7 @@ func scanNode(s rowScanner) (Node, error) {
 		v := partGroup.String
 		n.PartGroupID = &v
 	}
-	n.ThumbAvailable = thumbBlob.Valid && thumbBlob.String != ""
+	n.ThumbAvailable = (thumbBlob.Valid && thumbBlob.String != "") || thumbSize > 0
 	n.IsTrashed = isTrashed != 0
 	if trashedAt.Valid {
 		v := trashedAt.Int64
