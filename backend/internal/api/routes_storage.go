@@ -79,3 +79,24 @@ func (s *Server) handleResetStorageCache(w http.ResponseWriter, r *http.Request)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"reset": true})
 }
+
+func (s *Server) handleVerifyStorageChannel(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeJSON(w, http.StatusOK, map[string]any{"exists": true, "offline": true})
+		return
+	}
+	if s.channelMgr == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"exists": false, "reason": "not_configured"})
+		return
+	}
+	exists, id, title, reason := s.channelMgr.VerifyActiveChannel(r.Context())
+	resp := map[string]any{
+		"exists":               exists,
+		"active_channel_id":    id,
+		"active_channel_title": title,
+	}
+	if reason != "" {
+		resp["reason"] = reason
+	}
+	writeJSON(w, http.StatusOK, resp)
+}

@@ -150,6 +150,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/storage/select", s.handleSelectStorageChannel)
 	mux.HandleFunc("POST /api/v1/storage/create", s.handleCreateStorageChannel)
 	mux.HandleFunc("POST /api/v1/storage/reset-cache", s.handleResetStorageCache)
+	mux.HandleFunc("GET /api/v1/storage/verify", s.handleVerifyStorageChannel)
 	mux.HandleFunc("GET /api/v1/sync/conflicts", s.handleListConflicts)
 	mux.HandleFunc("POST /api/v1/sync/conflicts/{id}/resolve", s.handleResolveConflict)
 	mux.HandleFunc("POST /api/v1/sync/push", s.handleSyncPush)

@@ -24,7 +24,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
     apiRequest<{ items: NodeDTO[] }>(`/api/v1/nodes?drive=${drive}&limit=500`)
       .then((res) => {
         if (!active) return;
-        const excluded = new Set(nodeIds);
+        const excluded = new Set([rootId, 'root', 'vault_root', ...nodeIds]);
         setFolders(
           (res.items ?? []).filter((n) => n.node_type === 'folder' && !excluded.has(n.id))
         );
@@ -38,7 +38,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
     return () => {
       active = false;
     };
-  }, [drive, nodeIds]);
+  }, [drive, nodeIds, rootId]);
 
   const handleMove = async () => {
     setMoving(true);
@@ -93,7 +93,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
             }`}
           >
             <Folder className="w-4 h-4 shrink-0" />
-            <span>Root ({drive === 'vault' ? 'Encrypted Vault' : 'Normal Drive'})</span>
+            <span>{drive === 'vault' ? 'Encrypted Vault (Root)' : 'Normal Drive (Root)'}</span>
           </button>
 
           {loading ? (

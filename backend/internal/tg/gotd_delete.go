@@ -23,12 +23,20 @@ func (b *GotdBlobStore) DeleteMessages(ctx context.Context, channelID int64, msg
 			if pErr != nil {
 				return pErr
 			}
+			ch := &tg.InputChannel{
+				ChannelID:  peer.ChannelID,
+				AccessHash: peer.AccessHash,
+			}
+			for _, id := range msgIDs {
+				_, _ = client.API().MessagesUpdatePinnedMessage(runCtx, &tg.MessagesUpdatePinnedMessageRequest{
+					Peer:  peer,
+					ID:    id,
+					Unpin: true,
+				})
+			}
 			_, dErr := client.API().ChannelsDeleteMessages(runCtx, &tg.ChannelsDeleteMessagesRequest{
-				Channel: &tg.InputChannel{
-					ChannelID:  peer.ChannelID,
-					AccessHash: peer.AccessHash,
-				},
-				ID: msgIDs,
+				Channel: ch,
+				ID:      msgIDs,
 			})
 			return dErr
 		}

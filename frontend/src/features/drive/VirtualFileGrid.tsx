@@ -210,8 +210,12 @@ export function VirtualFileGrid() {
                         onOpen={handleOpenNode}
                         onToggleSelect={(id) => toggleSelect(id)}
                         onLongPress={(n) => {
+                          try {
+                            navigator.vibrate?.(15);
+                          } catch {
+                            // Vibration API may be unavailable.
+                          }
                           if (!selectedIds.includes(n.id)) toggleSelect(n.id);
-                          setMenuState({ node: n, x: 0, y: 0 });
                         }}
                         onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })}
                       />
