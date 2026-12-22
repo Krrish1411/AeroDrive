@@ -160,8 +160,9 @@ export default function App() {
         });
         useTransferStore.getState().updateJobStatus(jobId, res.deduped ? 'deduped' : 'completed');
       } catch (err) {
-        useTransferStore.getState().updateJobStatus(jobId, 'failed');
-        showToast(err instanceof Error ? err.message : `Upload failed: ${file.name}`);
+        const msg = err instanceof Error ? err.message : `Upload failed: ${file.name}`;
+        useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
+        showToast(msg);
       }
     }
     await Promise.all([fetchNodes(), fetchStats()]);

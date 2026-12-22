@@ -3,6 +3,8 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 func (s *Server) handleListStorageChannels(w http.ResponseWriter, r *http.Request) {
@@ -64,4 +66,16 @@ func (s *Server) handleCreateStorageChannel(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"topology": topo, "title": title})
+}
+
+func (s *Server) handleResetStorageCache(w http.ResponseWriter, r *http.Request) {
+	if s.normalDB == nil {
+		writeError(w, http.StatusServiceUnavailable, "DB_UNAVAILABLE", "Normal drive database is not available.")
+		return
+	}
+	if err := vfs.ResetNormalDriveData(r.Context(), s.normalDB.DB()); err != nil {
+		writeError(w, http.StatusInternalServerError, "RESET_CACHE_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reset": true})
 }
