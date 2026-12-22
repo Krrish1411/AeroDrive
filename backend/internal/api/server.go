@@ -163,6 +163,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("PATCH /api/v1/nodes/{id}", s.handlePatchNode)
 	mux.HandleFunc("POST /api/v1/nodes/trash", s.handleTrashNodes)
 	mux.HandleFunc("POST /api/v1/nodes/restore", s.handleRestoreNodes)
+	mux.HandleFunc("POST /api/v1/nodes/copy", s.handleCopyNodes)
 	mux.HandleFunc("POST /api/v1/nodes/delete", s.handleDeleteNodes)
 
 	mux.HandleFunc("GET /ws", s.hub.ServeWS)

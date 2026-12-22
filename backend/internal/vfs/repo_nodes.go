@@ -30,6 +30,7 @@ type Node struct {
 	TrashedAt      *int64  `json:"trashed_at,omitempty"`
 	CreatedAt      int64   `json:"created_at"`
 	UpdatedAt      int64   `json:"updated_at"`
+	Path           string  `json:"path,omitempty"`
 }
 
 // ListOptions configures indexed pagination, filtering, and sorting for ListNodes.
@@ -72,7 +73,8 @@ func ListNodes(ctx context.Context, db *sql.DB, opts ListOptions) ([]Node, int, 
 		conds = append(conds, "is_trashed = 0")
 	}
 
-	if opts.ParentID != "" {
+	isGlobal := strings.TrimSpace(opts.SearchQuery) != "" || (opts.Category != "" && opts.Category != "all")
+	if opts.ParentID != "" && !isGlobal {
 		conds = append(conds, "parent_id = ?")
 		args = append(args, opts.ParentID)
 	}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, X } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, X } from 'lucide-react';
 import { buildStreamUrl } from '../../lib/api';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { VideoPlayer } from './VideoPlayer';
@@ -37,6 +37,7 @@ export default function MediaPlayerModal({ node, drive, onClose }: MediaPlayerMo
   const isPdf = node.mime_type === 'application/pdf' || node.name.toLowerCase().endsWith('.pdf');
   const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
   const isVideo = node.category === 'video' || node.mime_type.startsWith('video/');
+  const isAudio = node.category === 'audio' || node.mime_type.startsWith('audio/');
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 md:p-4">
@@ -52,12 +53,22 @@ export default function MediaPlayerModal({ node, drive, onClose }: MediaPlayerMo
               {copied ? <Check className="w-3.5 h-3.5 text-vault" /> : <Copy className="w-3.5 h-3.5" />}
               <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy Link'}</span>
             </button>
-            <a
-              href={`vlc://${streamUrl}`}
-              className="min-h-[36px] px-3 rounded-lg bg-drive text-canvas font-semibold text-xs inline-flex items-center gap-1.5"
-            >
-              <ExternalLink className="w-3.5 h-3.5" /> Play in VLC
-            </a>
+            {isVideo || isAudio ? (
+              <a
+                href={`vlc://${streamUrl}`}
+                className="min-h-[36px] px-3 rounded-lg bg-drive text-canvas font-semibold text-xs inline-flex items-center gap-1.5"
+              >
+                <ExternalLink className="w-3.5 h-3.5" /> Play in VLC
+              </a>
+            ) : (
+              <a
+                href={streamUrl}
+                download={node.name}
+                className="min-h-[36px] px-3 rounded-lg bg-drive text-canvas font-semibold text-xs inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" /> Download
+              </a>
+            )}
             <button
               type="button"
               onClick={onClose}

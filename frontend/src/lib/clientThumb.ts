@@ -52,3 +52,29 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
     URL.revokeObjectURL(objectUrl);
   }
 }
+
+/**
+ * Generates a 320px WebP thumbnail from a local image File purely in browser RAM.
+ */
+export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
+  if (!file.type.startsWith('image/')) return null;
+  try {
+    const bmp = await createImageBitmap(file);
+    try {
+      const scale = Math.min(1, 320 / Math.max(bmp.width, bmp.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bmp.width * scale));
+      canvas.height = Math.max(1, Math.round(bmp.height * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      return await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((blob) => resolve(blob), 'image/webp', 0.74)
+      );
+    } finally {
+      bmp.close();
+    }
+  } catch {
+    return null;
+  }
+}

@@ -4,29 +4,34 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"io"
-	"mime"
 	"net/http"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
+	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 	"github.com/zeebo/blake3"
 )
 
 type countingReader struct {
-	r io.Reader
-	n int64
+	r        io.Reader
+	n        int64
+	lastEmit time.Time
+	onTick   func(bytesDone int64)
 }
 
 func (c *countingReader) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
 	c.n += int64(n)
+	if c.onTick != nil && time.Since(c.lastEmit) >= 300*time.Millisecond {
+		c.lastEmit = time.Now()
+		c.onTick(c.n)
+	}
 	return n, err
 }
 
@@ -75,6 +80,8 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 
 	var (
 		fileName  = q.Get("name")
+		jobID     = q.Get("job_id")
+		hintTotal, _ = strconv.ParseInt(q.Get("size_bytes"), 10, 64)
 		thumbWebP []byte
 		hashHex   string
 		sizeBytes int64
@@ -109,7 +116,27 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 			}
 			if s.commitVol != nil {
 				hasher := blake3.New()
-				counter := &countingReader{r: io.TeeReader(part, hasher)}
+				emitID := jobID
+				counter := &countingReader{
+					r: io.TeeReader(part, hasher),
+					onTick: func(done int64) {
+						if emitID == "" {
+							return
+						}
+						s.hub.Broadcast("transfer.progress", map[string]any{
+							"job_id":      emitID,
+							"name":        fileName,
+							"drive":       drive,
+							"direction":   "upload",
+							"bytes_done":  done,
+							"bytes_total": hintTotal,
+							"parts_done":  0,
+							"parts_total": 1,
+							"phase":       "uploading",
+							"status":      "running",
+						})
+					},
+				}
 				var uploadSrc io.Reader = counter
 				commitKind := "individual"
 				if drive == "vault" {
@@ -122,7 +149,8 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 					}
 					uploadSrc = encReader
 				}
-				bID, cID, tID, mID, cErr := s.commitVol(r.Context(), commitKind, uploadSrc)
+				uploadCtx := tg.WithUploadMeta(r.Context(), fileName, inferMimeType(fileName))
+				bID, cID, tID, mID, cErr := s.commitVol(uploadCtx, commitKind, uploadSrc)
 				_ = part.Close()
 				if cErr != nil {
 					writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", cErr.Error())
@@ -194,10 +222,14 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 		nullableBlob = sql.NullString{String: blobID, Valid: true}
 	}
 
+	var thumbBlobID sql.NullString
+	if len(thumbWebP) > 0 {
+		thumbBlobID = sql.NullString{String: "ram:" + nodeID, Valid: true}
+	}
 	if _, err := db.ExecContext(r.Context(), `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
-		nodeID, parentID, fileName, mimeType, cat, sizeBytes, nullableBlob, now, now); err != nil {
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, thumb_blob_id, is_trashed, created_at, updated_at)
+VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 0, ?, ?)`,
+		nodeID, parentID, fileName, mimeType, cat, sizeBytes, nullableBlob, thumbBlobID, now, now); err != nil {
 		writeError(w, http.StatusInternalServerError, "NODE_INSERT_FAILED", err.Error())
 		return
 	}
@@ -209,73 +241,20 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 	}
 	s.markDriveDirty(drive)
 
+	if jobID == "" {
+		jobID = nodeID
+	}
 	s.hub.Broadcast("transfer.progress", map[string]any{
-		"job_id":      nodeID,
+		"job_id":      jobID,
 		"name":        fileName,
 		"drive":       drive,
 		"direction":   "upload",
 		"bytes_done":  sizeBytes,
 		"bytes_total": sizeBytes,
-		"speed_bps":   0,
+		"parts_done":  1,
+		"parts_total": 1,
+		"phase":       "completed",
 		"status":      "completed",
 	})
 	writeJSON(w, http.StatusCreated, map[string]any{"node_id": nodeID, "deduped": false})
-}
-
-func inferMimeType(name string) string {
-	ext := strings.ToLower(filepath.Ext(name))
-	switch ext {
-	case ".jpg", ".jpeg":
-		return "image/jpeg"
-	case ".png":
-		return "image/png"
-	case ".webp":
-		return "image/webp"
-	case ".gif":
-		return "image/gif"
-	case ".mp4":
-		return "video/mp4"
-	case ".webm":
-		return "video/webm"
-	case ".mkv":
-		return "video/x-matroska"
-	case ".mov":
-		return "video/quicktime"
-	case ".mp3":
-		return "audio/mpeg"
-	case ".wav":
-		return "audio/wav"
-	case ".ogg":
-		return "audio/ogg"
-	case ".flac":
-		return "audio/flac"
-	case ".pdf":
-		return "application/pdf"
-	case ".txt", ".md", ".csv":
-		return "text/plain; charset=utf-8"
-	case ".zip":
-		return "application/zip"
-	}
-	if detected := mime.TypeByExtension(ext); detected != "" {
-		return detected
-	}
-	return "application/octet-stream"
-}
-
-func inferCategory(name string) string {
-	ext := strings.ToLower(filepath.Ext(name))
-	switch ext {
-	case ".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic":
-		return "photo"
-	case ".mp4", ".mkv", ".mov", ".webm", ".avi":
-		return "video"
-	case ".pdf", ".doc", ".docx", ".txt", ".md", ".csv":
-		return "doc"
-	case ".zip", ".7z", ".rar", ".tar", ".gz":
-		return "archive"
-	case ".mp3", ".flac", ".aac", ".wav", ".ogg":
-		return "audio"
-	default:
-		return "other"
-	}
 }

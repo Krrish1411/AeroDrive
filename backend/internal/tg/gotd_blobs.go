@@ -17,6 +17,19 @@ import (
 
 const gotdChunkAlign = int64(64 * 1024)
 
+type uploadMetaKey struct{}
+
+// UploadMeta carries the original filename and MIME type for individual MTProto uploads.
+type UploadMeta struct {
+	FileName string
+	MimeType string
+}
+
+// WithUploadMeta attaches original filename and MIME metadata onto ctx for CommitVolume.
+func WithUploadMeta(ctx context.Context, fileName, mimeType string) context.Context {
+	return context.WithValue(ctx, uploadMetaKey{}, UploadMeta{FileName: fileName, MimeType: mimeType})
+}
+
 // GotdBlobStore implements engine.BlobRangeFetcher and engine.VolumeCommitFunc over live gotd/td MTProto.
 type GotdBlobStore struct {
 	store   *secrets.Store
@@ -159,7 +172,25 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 	chID := b.metaInt(ctx, MetaStorageChannelID)
 	topicKey := MetaTopicNormalID
 	fileName := "aerodrive_volume.zip"
-	if strings.Contains(kind, "vault") {
+	mimeType := "application/octet-stream"
+	if meta, ok := ctx.Value(uploadMetaKey{}).(UploadMeta); ok {
+		if strings.Contains(kind, "vault") {
+			topicKey = MetaTopicVaultID
+			fileName = "aerodrive_volume.vault"
+		} else if kind == "zip_volume" {
+			mimeType = "application/zip"
+			if strings.HasSuffix(strings.ToLower(meta.FileName), ".zip") {
+				fileName = meta.FileName
+			} else {
+				fileName = "aerodrive_bundle.zip"
+			}
+		} else if kind == "individual" && strings.TrimSpace(meta.FileName) != "" {
+			fileName = meta.FileName
+			if strings.TrimSpace(meta.MimeType) != "" {
+				mimeType = meta.MimeType
+			}
+		}
+	} else if strings.Contains(kind, "vault") {
 		topicKey = MetaTopicVaultID
 		fileName = "aerodrive_volume.vault"
 	}
@@ -186,7 +217,7 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 			RandomID: randomInt64(),
 			Media: &tg.InputMediaUploadedDocument{
 				File:     inputFile,
-				MimeType: "application/octet-stream",
+				MimeType: mimeType,
 				Attributes: []tg.DocumentAttributeClass{
 					&tg.DocumentAttributeFilename{FileName: fileName},
 				},

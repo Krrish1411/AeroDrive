@@ -41,11 +41,21 @@ export const useTransferStore = create<TransferState>((set) => ({
       const status = (payload.status as TransferJobDTO['status']) ?? 'running';
 
       const existingIdx = state.jobs.findIndex((j) => j.id === id);
+      const partsDone = typeof payload.parts_done === 'number' ? payload.parts_done : undefined;
+      const partsTotal = typeof payload.parts_total === 'number' ? payload.parts_total : undefined;
       let nextJobs: TransferJobDTO[];
       if (existingIdx >= 0) {
         nextJobs = state.jobs.map((j, idx) =>
           idx === existingIdx
-            ? { ...j, bytes_done: bytesDone, bytes_total: bytesTotal, speed_bps: speedBps, status }
+            ? {
+                ...j,
+                bytes_done: bytesDone,
+                bytes_total: bytesTotal > 0 ? bytesTotal : j.bytes_total,
+                speed_bps: speedBps,
+                parts_done: partsDone ?? j.parts_done,
+                parts_total: partsTotal ?? j.parts_total,
+                status,
+              }
             : j
         );
       } else {
@@ -87,7 +97,17 @@ export const useTransferStore = create<TransferState>((set) => ({
 
   updateJobStatus: (id, status) =>
     set((state) => ({
-      jobs: state.jobs.map((j) => (j.id === id ? { ...j, status, speed_bps: status === 'running' ? j.speed_bps : 0 } : j)),
+      jobs: state.jobs.map((j) =>
+        j.id === id
+          ? {
+              ...j,
+              status,
+              speed_bps: status === 'running' ? j.speed_bps : 0,
+              bytes_done: status === 'completed' || status === 'deduped' ? j.bytes_total : j.bytes_done,
+              parts_done: status === 'completed' || status === 'deduped' ? Math.max(1, j.parts_total) : j.parts_done,
+            }
+          : j
+      ),
     })),
 
   clearCompleted: () =>

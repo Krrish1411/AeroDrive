@@ -156,9 +156,9 @@
     "semantic_hash": ""
   },
   "backend/internal/api/routes_nodes.go": {
-    "mtime": 1797908611.2721176,
-    "seen": 1797908783.1934977,
-    "ast_hash": "b1b2afed9408dd31f0a621cbb75eb0c0",
+    "mtime": 1797919333.25014,
+    "seen": 1797919428.8400652,
+    "ast_hash": "80c5c7d4683d62712629e208ffabf940",
     "semantic_hash": ""
   },
   "backend/internal/api/routes_pcsync.go": {
@@ -216,9 +216,9 @@
     "semantic_hash": ""
   },
   "backend/internal/api/routes_transfers.go": {
-    "mtime": 1797908611.2811153,
-    "seen": 1797908783.1935189,
-    "ast_hash": "a0cfe31a25bc42213e81f97bcd7c5856",
+    "mtime": 1797919320.2835584,
+    "seen": 1797919428.8400862,
+    "ast_hash": "4106ddb39df99e0cda07d0a7463e6dab",
     "semantic_hash": ""
   },
   "backend/internal/api/routes_update.go": {
@@ -246,9 +246,9 @@
     "semantic_hash": ""
   },
   "backend/internal/api/server.go": {
-    "mtime": 1797908611.3021097,
-    "seen": 1797908783.1935296,
-    "ast_hash": "1d8c20909a40a2e579d618854b11c30e",
+    "mtime": 1797919333.2661395,
+    "seen": 1797919428.8400958,
+    "ast_hash": "556b5a24ada967ff08a386af89719f3e",
     "semantic_hash": ""
   },
   "backend/internal/api/server_test.go": {
@@ -582,9 +582,9 @@
     "semantic_hash": ""
   },
   "backend/internal/tg/gotd_blobs.go": {
-    "mtime": 1797908611.2411258,
-    "seen": 1797908783.1936972,
-    "ast_hash": "eaa1e0f40bf50f9ad5021760762b7c47",
+    "mtime": 1797919373.8948524,
+    "seen": 1797919428.8402195,
+    "ast_hash": "a35f42d1db7072c0d08826f9e1303431",
     "semantic_hash": ""
   },
   "backend/internal/tg/gotd_blobs_test.go": {
@@ -696,9 +696,9 @@
     "semantic_hash": ""
   },
   "backend/internal/vfs/repo_nodes.go": {
-    "mtime": 1797678132.297369,
-    "seen": 1797867195.9863234,
-    "ast_hash": "874dbf788c124b523d494c40b8865be3",
+    "mtime": 1797919333.2341404,
+    "seen": 1797919428.840254,
+    "ast_hash": "fd085991332a628c0478be8ef7d2624d",
     "semantic_hash": ""
   },
   "backend/internal/vfs/repo_stats.go": {
@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "frontend/src/App.tsx": {
-    "mtime": 1797917125.0253258,
-    "seen": 1797917200.3727102,
-    "ast_hash": "89f604238235fa508dd3bd7bbc718978",
+    "mtime": 1797919333.215141,
+    "seen": 1797919428.840284,
+    "ast_hash": "dc47f43e3ea04b47c1e417235d0c9d7a",
     "semantic_hash": ""
   },
   "frontend/src/components/HoldToConfirmButton.tsx": {
@@ -852,9 +852,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/player/MediaPlayerModal.tsx": {
-    "mtime": 1797681618.5130975,
-    "seen": 1797867195.9863946,
-    "ast_hash": "8664e8d439b3911600583fcdd93a05ef",
+    "mtime": 1797919320.351556,
+    "seen": 1797919428.8403037,
+    "ast_hash": "67b4137eb0db2d008116447f02157882",
     "semantic_hash": ""
   },
   "frontend/src/features/player/PdfViewer.tsx": {
@@ -888,9 +888,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/settings/SettingsView.tsx": {
-    "mtime": 1797917145.6336648,
-    "seen": 1797917200.372739,
-    "ast_hash": "29c373e06e8a04f2f55ec2b4f68b8531",
+    "mtime": 1797919343.2838187,
+    "seen": 1797919428.840316,
+    "ast_hash": "0f9c9631124c434952d513023e0c0fa9",
     "semantic_hash": ""
   },
   "frontend/src/features/settings/UpdateAndNoticeSection.tsx": {
@@ -1002,9 +1002,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/clientThumb.ts": {
-    "mtime": 1797681358.6284962,
-    "seen": 1797867195.9864223,
-    "ast_hash": "6f06b7b60c17b44eceda3d4509f42cdb",
+    "mtime": 1797919320.3085575,
+    "seen": 1797919428.8403463,
+    "ast_hash": "68a9f516a394ccf0b1fd32bc1ea1b418",
     "semantic_hash": ""
   },
   "frontend/src/lib/srtToVtt.ts": {
@@ -1044,9 +1044,9 @@
     "semantic_hash": ""
   },
   "frontend/src/stores/useTransferStore.ts": {
-    "mtime": 1797681161.6624784,
-    "seen": 1797867195.9864306,
-    "ast_hash": "e6277eb40db81b8ac36b6529e5c0be65",
+    "mtime": 1797919320.328557,
+    "seen": 1797919428.8403647,
+    "ast_hash": "681d81cc5325408c47a992a654a72bd6",
     "semantic_hash": ""
   },
   "frontend/src/stores/useUiStore.ts": {
@@ -1437,6 +1437,12 @@
     "mtime": 1797917125.0073254,
     "seen": 1797917200.372757,
     "ast_hash": "be491759ebbf8336c2f21b4d2dd53f0b",
+    "semantic_hash": ""
+  },
+  "backend/internal/api/routes_transfers_helpers.go": {
+    "mtime": 1797919320.2415597,
+    "seen": 1797919428.8400886,
+    "ast_hash": "034eda659cde2c655ec76dd8a84a11f8",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

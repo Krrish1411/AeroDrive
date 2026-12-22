@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { QrCode, Save } from 'lucide-react';
+import { useSlidingPill } from '../../hooks/useSlidingPill';
 import { apiRequest } from '../../lib/api';
+import { isDesktopPlatform } from '../../lib/platform';
 import { useUiStore } from '../../stores/useUiStore';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useVaultStore } from '../../stores/useVaultStore';
@@ -11,9 +13,21 @@ import { SettingsDesktopAndShortcuts } from './SettingsDesktopAndShortcuts';
 import { SettingsEngineAndSecurity } from './SettingsEngineAndSecurity';
 import { UpdateAndNoticeSection } from './UpdateAndNoticeSection';
 
+type SettingsTab = 'general' | 'engine' | 'desktop' | 'system';
+
+const BASE_TABS: { id: SettingsTab; label: string }[] = [
+  { id: 'general', label: 'Appearance & Storage' },
+  { id: 'engine', label: 'Engine & Security' },
+  ...(isDesktopPlatform() ? [{ id: 'desktop' as const, label: 'Desktop' }] : []),
+  { id: 'system', label: 'System & Bots' },
+];
+
 export default function SettingsView() {
+  const [tab, setTab] = useState<SettingsTab>('general');
   const [cfg, setCfg] = useState<AppConfigDTO | null>(null);
   const [saving, setSaving] = useState(false);
+  const { containerRef, registerItem, indicatorStyle } = useSlidingPill(tab);
+
   const setTheme = useUiStore((s) => s.setTheme);
   const setOffline = useUiStore((s) => s.setOffline);
   const setQrConfigOpen = useUiStore((s) => s.setQrConfigOpen);
@@ -56,7 +70,7 @@ export default function SettingsView() {
 
   return (
     <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-24 md:pb-8 space-y-5 max-w-3xl">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-semibold">Settings &amp; Safety Controls</h1>
         <div className="flex items-center gap-2">
           <button
@@ -77,16 +91,40 @@ export default function SettingsView() {
         </div>
       </div>
 
-      {cfg && (
+      <div className="overflow-x-auto no-scrollbar">
+        <div
+          ref={containerRef}
+          className="relative inline-flex items-center p-1 rounded-xl bg-elevated border border-[var(--border-subtle)] gap-0.5 min-w-max"
+        >
+          <div
+            style={indicatorStyle}
+            className="aero-pill-indicator absolute top-0 left-0 rounded-lg bg-[var(--accent-drive-soft)] border border-[var(--accent-drive-border)] pointer-events-none"
+          />
+          {BASE_TABS.map((t) => (
+            <button
+              key={t.id}
+              ref={registerItem(t.id)}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`relative z-10 min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap ${
+                tab === t.id ? 'text-drive' : 'text-ink-2 hover:text-ink'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {cfg && tab === 'general' && <SettingsAppearanceAndStorage cfg={cfg} update={update} />}
+      {cfg && tab === 'engine' && <SettingsEngineAndSecurity cfg={cfg} update={update} />}
+      {cfg && tab === 'desktop' && <SettingsDesktopAndShortcuts cfg={cfg} update={update} />}
+      {tab === 'system' && (
         <div className="space-y-4">
-          <SettingsAppearanceAndStorage cfg={cfg} update={update} />
-          <SettingsEngineAndSecurity cfg={cfg} update={update} />
-          <SettingsDesktopAndShortcuts cfg={cfg} update={update} />
+          <UpdateAndNoticeSection />
+          <BotPoolSection />
         </div>
       )}
-
-      <UpdateAndNoticeSection />
-      <BotPoolSection />
     </div>
   );
 }

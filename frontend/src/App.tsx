@@ -4,7 +4,7 @@ import { apiRequest } from './lib/api';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { useDesktopShortcuts } from './hooks/useDesktopShortcuts';
 import { connectAndroidEngine } from './lib/androidBridge';
-import { extractVideoThumbWebP } from './lib/clientThumb';
+import { extractImageThumbWebP, extractVideoThumbWebP } from './lib/clientThumb';
 import { connectWebSocket, disconnectWebSocket } from './lib/ws';
 import { bindVaultBlurAutoLock, useVaultStore } from './stores/useVaultStore';
 import { useDriveStore } from './stores/useDriveStore';
@@ -130,9 +130,9 @@ export default function App() {
     showToast(`Created "${name}"`);
   };
 
-  const handleConfirmUpload = async (mode: 'individual' | 'zip_folder') => {
-    const files = [...pendingFiles];
-    closeUploadModal();
+  const handleConfirmUpload = async (mode: 'individual' | 'zip_folder', overrideFiles?: File[]) => {
+    const files = overrideFiles ? [...overrideFiles] : [...pendingFiles];
+    if (!overrideFiles) closeUploadModal();
     const apiMode = mode === 'zip_folder' ? 'zip' : 'individual';
     for (const file of files) {
       const jobId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -146,10 +146,13 @@ export default function App() {
         if (file.type.startsWith('video/')) {
           const thumb = await extractVideoThumbWebP(file).catch(() => null);
           if (thumb) form.append('thumb_webp', thumb, 'thumb.webp');
+        } else if (file.type.startsWith('image/')) {
+          const thumb = await extractImageThumbWebP(file).catch(() => null);
+          if (thumb) form.append('thumb_webp', thumb, 'thumb.webp');
         }
         form.append('file', file, file.name);
         const qs = new URLSearchParams({
-          drive, parent_id: parentId, mode: apiMode, name: file.name, size_bytes: String(file.size),
+          drive, parent_id: parentId, mode: apiMode, name: file.name, size_bytes: String(file.size), job_id: jobId,
         });
         const res = await apiRequest<{ deduped?: boolean }>(`/api/v1/transfers/upload?${qs.toString()}`, {
           method: 'POST',
@@ -199,7 +202,8 @@ export default function App() {
         onChange={(e) => {
           markFilePickerClosed();
           const list = Array.from(e.target.files ?? []);
-          if (list.length > 0) openUploadModal(list);
+          if (list.length === 1) void handleConfirmUpload('individual', list);
+          else if (list.length > 1) openUploadModal(list);
           e.target.value = '';
         }}
       />
