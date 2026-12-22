@@ -37,7 +37,11 @@ func (s *Server) handleGetThumb(w http.ResponseWriter, r *http.Request) {
 
 	if s.thumbCache != nil {
 		if cached, hit := s.thumbCache.Get(drive, nodeID); hit {
-			w.Header().Set("Content-Type", "image/webp")
+			ct := "image/webp"
+			if len(cached) >= 2 && cached[0] == 0xFF && cached[1] == 0xD8 {
+				ct = "image/jpeg"
+			}
+			w.Header().Set("Content-Type", ct)
 			w.Header().Set("Cache-Control", "private, max-age=86400")
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write(cached)

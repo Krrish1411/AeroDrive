@@ -51,9 +51,11 @@ class AeroDriveService : Service() {
 
         private val endpointRef = AtomicReference<EngineEndpoint?>(null)
         private val lastErrorRef = AtomicReference<String?>(null)
+        private val processRef = AtomicReference<Process?>(null)
 
         fun currentEndpoint(): EngineEndpoint? = endpointRef.get()
         fun lastError(): String? = lastErrorRef.get()
+        fun isEngineAlive(): Boolean = processRef.get()?.isAlive == true && endpointRef.get() != null
 
         fun openNotificationChannelSettings(context: Context, channelId: String = CHANNEL_TRANSFERS) {
             val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -139,6 +141,14 @@ class AeroDriveService : Service() {
                 }
                 val proc = pb.start()
                 process = proc
+                processRef.set(proc)
+                Thread({
+                    try { proc.waitFor() } catch (_: InterruptedException) {}
+                    if (processRef.get() === proc) {
+                        processRef.set(null)
+                        endpointRef.set(null)
+                    }
+                }, "aerodrive-proc-watch").apply { isDaemon = true; start() }
                 BufferedReader(InputStreamReader(proc.inputStream)).use { reader ->
                     var ready = false
                     while (true) {
@@ -177,6 +187,7 @@ class AeroDriveService : Service() {
 
     private fun stopEngine() {
         endpointRef.set(null)
+        processRef.set(null)
         process?.destroy()
         process = null
         if (isForegroundActive) {

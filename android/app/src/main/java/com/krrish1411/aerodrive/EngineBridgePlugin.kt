@@ -36,6 +36,14 @@ class EngineBridgePlugin : Plugin() {
 
     @PluginMethod
     fun getEngineEndpoint(call: PluginCall) {
+        if (!AeroDriveService.isEngineAlive()) {
+            val intent = Intent(context, AeroDriveService::class.java).apply {
+                action = AeroDriveService.ACTION_START
+            }
+            context.startService(intent)
+            call.reject(AeroDriveService.lastError() ?: "engine_restarting")
+            return
+        }
         val endpoint = AeroDriveService.currentEndpoint()
         if (endpoint == null) {
             val err = AeroDriveService.lastError() ?: "engine_not_ready"

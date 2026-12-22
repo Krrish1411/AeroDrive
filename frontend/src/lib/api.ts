@@ -20,6 +20,11 @@ declare global {
 
 let apiBaseUrl = 'http://127.0.0.1:18420';
 let launchToken = '';
+let engineReconnectFn: (() => Promise<boolean>) | null = null;
+
+export function registerEngineReconnect(fn: () => Promise<boolean>): void {
+  engineReconnectFn = fn;
+}
 
 export function initApiFromRuntime(): void {
   if (typeof window === 'undefined') return;
@@ -77,12 +82,32 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   try {
     res = await fetch(`${apiBaseUrl}${path}`, { ...init, headers });
   } catch (err) {
-    const detail = err instanceof Error ? err.message : 'Network error';
-    throw new ApiError(
-      0,
-      'ENGINE_UNREACHABLE',
-      `Cannot reach local AeroDrive engine (${apiBaseUrl}): ${detail}. Restart AeroDrive and try again.`
-    );
+    if (engineReconnectFn && (await engineReconnectFn())) {
+      const retryHeaders = new Headers(init.headers);
+      if (launchToken) {
+        retryHeaders.set('Authorization', `Bearer ${launchToken}`);
+      }
+      if (init.body && typeof init.body === 'string' && !retryHeaders.has('Content-Type')) {
+        retryHeaders.set('Content-Type', 'application/json');
+      }
+      try {
+        res = await fetch(`${apiBaseUrl}${path}`, { ...init, headers: retryHeaders });
+      } catch (retryErr) {
+        const detail = retryErr instanceof Error ? retryErr.message : 'Network error';
+        throw new ApiError(
+          0,
+          'ENGINE_UNREACHABLE',
+          `Cannot reach local AeroDrive engine (${apiBaseUrl}): ${detail}. Restart AeroDrive and try again.`
+        );
+      }
+    } else {
+      const detail = err instanceof Error ? err.message : 'Network error';
+      throw new ApiError(
+        0,
+        'ENGINE_UNREACHABLE',
+        `Cannot reach local AeroDrive engine (${apiBaseUrl}): ${detail}. Restart AeroDrive and try again.`
+      );
+    }
   }
   if (!res.ok) {
     let code = 'HTTP_ERROR';

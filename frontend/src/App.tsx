@@ -1,9 +1,9 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
-import { apiRequest } from './lib/api';
+import { apiRequest, registerEngineReconnect } from './lib/api';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { useDesktopShortcuts } from './hooks/useDesktopShortcuts';
-import { connectAndroidEngine } from './lib/androidBridge';
+import { connectAndroidEngine, reconnectAndroidEngine } from './lib/androidBridge';
 import { extractImageThumbWebP, extractVideoThumbWebP } from './lib/clientThumb';
 import { connectWebSocket, disconnectWebSocket } from './lib/ws';
 import { bindVaultBlurAutoLock, useVaultStore } from './stores/useVaultStore';
@@ -28,6 +28,16 @@ const TrashAndRepackView = lazy(() => import('./features/trash/TrashAndRepackVie
 
 export default function App() {
   useKeyboardInset();
+  useEffect(() => {
+    registerEngineReconnect(reconnectAndroidEngine);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void reconnectAndroidEngine();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>('checking');
   const [newFolderOpen, setNewFolderOpen] = useState(false);
