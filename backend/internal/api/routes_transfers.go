@@ -19,43 +19,6 @@ import (
 	"github.com/zeebo/blake3"
 )
 
-type countingReader struct {
-	r         io.Reader
-	n         int64
-	startAt   time.Time
-	lastEmit  time.Time
-	lastBytes int64
-	onTick    func(bytesDone int64, speedBps int64)
-}
-
-func (c *countingReader) Read(p []byte) (int, error) {
-	n, err := c.r.Read(p)
-	if n > 0 {
-		c.n += int64(n)
-		now := time.Now()
-		if c.startAt.IsZero() {
-			c.startAt = now
-			c.lastEmit = now
-		}
-		if c.onTick != nil && now.Sub(c.lastEmit) >= 250*time.Millisecond {
-			dt := now.Sub(c.lastEmit).Seconds()
-			var bps int64
-			if dt > 0 {
-				bps = int64(float64(c.n-c.lastBytes) / dt)
-			}
-			if bps <= 0 {
-				if totalDt := now.Sub(c.startAt).Seconds(); totalDt > 0 {
-					bps = int64(float64(c.n) / totalDt)
-				}
-			}
-			c.lastEmit = now
-			c.lastBytes = c.n
-			c.onTick(c.n, bps)
-		}
-	}
-	return n, err
-}
-
 // handleStreamUpload processes multipart uploads STRICTLY via r.MultipartReader()
 // (zero r.ParseMultipartForm, zero /tmp SSD spill).
 func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
@@ -227,6 +190,13 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 	nodeID := uuid.NewString()
 	now := time.Now().Unix()
 
+	tx, err := db.BeginTx(r.Context(), nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "DB_TX_FAILED", err.Error())
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	var nullableBlob sql.NullString
 	if blobID != "" {
 		blobKind := "individual"
@@ -237,31 +207,43 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 			isEnc = 1
 			hashVal = nil
 		}
-		res, bErr := db.ExecContext(r.Context(), `
-INSERT OR IGNORE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
-			blobID, blobKind, chatID, topicID, msgID, sizeBytes, hashVal, isEnc, now)
-		if bErr != nil {
-			writeError(w, http.StatusInternalServerError, "BLOB_INSERT_FAILED", bErr.Error())
-			return
-		}
-		if affected, _ := res.RowsAffected(); affected == 0 && blobKind == "individual" && hashHex != "" {
+
+		reused := false
+		if blobKind == "individual" && hashHex != "" {
 			var existingID string
-			if qErr := db.QueryRowContext(r.Context(),
+			if qErr := tx.QueryRowContext(r.Context(),
 				`SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? LIMIT 1`, hashHex).Scan(&existingID); qErr == nil && existingID != "" {
-				_, _ = db.ExecContext(r.Context(), `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID)
+				if _, uErr := tx.ExecContext(r.Context(), `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID); uErr != nil {
+					writeError(w, http.StatusInternalServerError, "BLOB_REF_UPDATE_FAILED", uErr.Error())
+					return
+				}
 				blobID = existingID
+				reused = true
+			}
+		}
+
+		if !reused {
+			if _, bErr := tx.ExecContext(r.Context(), `
+INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
+				blobID, blobKind, chatID, topicID, msgID, sizeBytes, hashVal, isEnc, now); bErr != nil {
+				writeError(w, http.StatusInternalServerError, "BLOB_INSERT_FAILED", bErr.Error())
+				return
 			}
 		}
 		nullableBlob = sql.NullString{String: blobID, Valid: true}
 	}
 
 	thumbSize := len(thumbWebP)
-	if _, err := db.ExecContext(r.Context(), `
+	if _, err := tx.ExecContext(r.Context(), `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, thumb_size, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 0, ?, ?)`,
 		nodeID, parentID, fileName, mimeType, cat, sizeBytes, nullableBlob, thumbSize, now, now); err != nil {
 		writeError(w, http.StatusInternalServerError, "NODE_INSERT_FAILED", err.Error())
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		writeError(w, http.StatusInternalServerError, "DB_COMMIT_FAILED", err.Error())
 		return
 	}
 	if len(thumbWebP) > 0 && s.thumbCache != nil {

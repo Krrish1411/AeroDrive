@@ -1,0 +1,97 @@
+import { Copy, FolderInput, Pencil, Scissors, Trash2, X } from 'lucide-react';
+
+interface SelectionActionBarProps {
+  selectedCount: number;
+  onRename: () => void;
+  onMove: () => void;
+  onCopy: () => void;
+  onCut: () => void;
+  onTrash: () => void;
+  onSelectAll: () => void;
+  onClear: () => void;
+}
+
+export function SelectionActionBar({
+  selectedCount,
+  onRename,
+  onMove,
+  onCopy,
+  onCut,
+  onTrash,
+  onSelectAll,
+  onClear,
+}: SelectionActionBarProps) {
+  if (selectedCount === 0) return null;
+
+  return (
+    <div className="mx-3 md:mx-5 mb-2 px-3 py-2 rounded-xl bg-elevated border border-[var(--accent-drive-border)] flex items-center justify-between gap-2 overflow-x-auto">
+      <div className="flex items-center gap-2 shrink-0">
+        <span className="text-xs font-mono font-semibold text-drive tabular-nums">
+          {selectedCount} selected
+        </span>
+        <button
+          type="button"
+          onClick={onSelectAll}
+          className="text-[11px] px-2 py-1 rounded-md hover:bg-hover text-ink-2"
+        >
+          All
+        </button>
+      </div>
+
+      <div className="flex items-center gap-1 shrink-0">
+        {selectedCount === 1 && (
+          <button
+            type="button"
+            onClick={onRename}
+            aria-label="Rename"
+            className="min-h-[32px] px-2 rounded-lg hover:bg-hover text-ink-2 inline-flex items-center gap-1 text-xs"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Rename</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onMove}
+          aria-label="Move"
+          className="min-h-[32px] px-2 rounded-lg hover:bg-hover text-ink-2 inline-flex items-center gap-1 text-xs"
+        >
+          <FolderInput className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Move</span>
+        </button>
+        <button
+          type="button"
+          onClick={onCopy}
+          aria-label="Copy"
+          className="min-h-[32px] px-2 rounded-lg hover:bg-hover text-ink-2 inline-flex items-center gap-1 text-xs"
+        >
+          <Copy className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onCut}
+          aria-label="Cut"
+          className="min-h-[32px] px-2 rounded-lg hover:bg-hover text-ink-2 inline-flex items-center gap-1 text-xs"
+        >
+          <Scissors className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onTrash}
+          aria-label="Move to Trash"
+          className="min-h-[32px] px-2 rounded-lg hover:bg-[var(--status-danger-soft)] text-danger inline-flex items-center gap-1 text-xs"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onClear}
+          aria-label="Clear selection"
+          className="min-h-[32px] px-2 rounded-lg hover:bg-hover text-ink-2 inline-flex items-center justify-center"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,178 @@
+import {
+  ClipboardPaste,
+  Copy,
+  Download,
+  ExternalLink,
+  FolderInput,
+  Pencil,
+  Scissors,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { buildStreamUrl } from '../../lib/api';
+import type { DriveType, NodeDTO } from '../../lib/types';
+
+interface FileActionMenuProps {
+  node: NodeDTO;
+  drive: DriveType;
+  x: number;
+  y: number;
+  hasClipboard: boolean;
+  onClose: () => void;
+  onOpen: (node: NodeDTO) => void;
+  onRename: (node: NodeDTO) => void;
+  onMove: (nodeIds: string[]) => void;
+  onCut: (nodeIds: string[]) => void;
+  onCopy: (nodeIds: string[]) => void;
+  onPaste: () => void;
+  onTrash: (nodeIds: string[]) => void;
+}
+
+export function FileActionMenu({
+  node,
+  drive,
+  x,
+  y,
+  hasClipboard,
+  onClose,
+  onOpen,
+  onRename,
+  onMove,
+  onCut,
+  onCopy,
+  onPaste,
+  onTrash,
+}: FileActionMenuProps) {
+  const isFile = node.node_type !== 'folder';
+  const menuStyle: React.CSSProperties =
+    x > 0 && y > 0
+      ? {
+          left: Math.min(x, window.innerWidth - 220),
+          top: Math.min(y, window.innerHeight - 360),
+        }
+      : {};
+
+  const actions = (
+    <div className="py-1.5 text-sm">
+      <button
+        type="button"
+        onClick={() => {
+          onOpen(node);
+          onClose();
+        }}
+        className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
+      >
+        <ExternalLink className="w-4 h-4 text-ink-2" /> Open
+      </button>
+      {isFile && (
+        <a
+          href={buildStreamUrl(drive, node.id)}
+          download={node.name}
+          onClick={onClose}
+          className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
+        >
+          <Download className="w-4 h-4 text-ink-2" /> Download
+        </a>
+      )}
+      <button
+        type="button"
+        onClick={() => {
+          onRename(node);
+          onClose();
+        }}
+        className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
+      >
+        <Pencil className="w-4 h-4 text-ink-2" /> Rename
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onMove([node.id]);
+          onClose();
+        }}
+        className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
+      >
+        <FolderInput className="w-4 h-4 text-ink-2" /> Move to Folder
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onCut([node.id]);
+          onClose();
+        }}
+        className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
+      >
+        <Scissors className="w-4 h-4 text-ink-2" /> Cut
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onCopy([node.id]);
+          onClose();
+        }}
+        className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
+      >
+        <Copy className="w-4 h-4 text-ink-2" /> Copy
+      </button>
+      {hasClipboard && (
+        <button
+          type="button"
+          onClick={() => {
+            onPaste();
+            onClose();
+          }}
+          className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover"
+        >
+          <ClipboardPaste className="w-4 h-4 text-drive" /> Paste Here
+        </button>
+      )}
+      <div className="my-1 border-t border-[var(--border-subtle)]" />
+      <button
+        type="button"
+        onClick={() => {
+          onTrash([node.id]);
+          onClose();
+        }}
+        className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-danger hover:bg-[var(--status-danger-soft)]"
+      >
+        <Trash2 className="w-4 h-4 text-danger" /> Move to Trash
+      </button>
+    </div>
+  );
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/40 md:bg-transparent"
+      onClick={onClose}
+      role="presentation"
+    >
+      <div
+        className="hidden md:block fixed w-52 rounded-xl bg-surface border border-[var(--border-subtle)] shadow-2xl overflow-hidden"
+        style={menuStyle}
+        onClick={(e) => e.stopPropagation()}
+        role="menu"
+      >
+        {actions}
+      </div>
+
+      <div
+        className="md:hidden fixed inset-x-0 bottom-0 rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] shadow-2xl aero-sheet-up pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
+        onClick={(e) => e.stopPropagation()}
+        role="menu"
+      >
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)]">
+          <p className="text-sm font-semibold text-ink truncate pr-2">{node.name}</p>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close menu"
+            className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        {actions}
+      </div>
+    </div>
+  );
+}

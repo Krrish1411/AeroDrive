@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronRight, FolderOpen } from 'lucide-react';
+import { apiRequest } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { NodeDTO } from '../../lib/types';
+import { FileActionMenu } from './FileActionMenu';
 import { FileCard } from './FileCard';
+import { MoveFolderModal } from './MoveFolderModal';
+import { RenameModal } from './RenameModal';
+import { SelectionActionBar } from './SelectionActionBar';
 
 function computeColumns(width: number, listMode: boolean): number {
   if (listMode) return 1;
@@ -17,6 +22,11 @@ function computeColumns(width: number, listMode: boolean): number {
 export function VirtualFileGrid() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(1024);
+  const [menuState, setMenuState] = useState<{ node: NodeDTO; x: number; y: number } | null>(null);
+  const [renameTarget, setRenameTarget] = useState<NodeDTO | null>(null);
+  const [moveTargets, setMoveTargets] = useState<string[] | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [clipboard, setClipboard] = useState<{ mode: 'cut' | 'copy'; ids: string[]; drive: 'normal' | 'vault' } | null>(null);
 
   const drive = useDriveStore((s) => s.drive);
   const items = useDriveStore((s) => s.items);
@@ -24,10 +34,19 @@ export function VirtualFileGrid() {
   const error = useDriveStore((s) => s.error);
   const viewMode = useDriveStore((s) => s.viewMode);
   const breadcrumbs = useDriveStore((s) => s.breadcrumbs);
+  const currentParentId = useDriveStore((s) => s.parentId);
   const openFolder = useDriveStore((s) => s.openFolder);
   const navigateBreadcrumb = useDriveStore((s) => s.navigateBreadcrumb);
   const fetchNodes = useDriveStore((s) => s.fetchNodes);
+  const fetchStats = useDriveStore((s) => s.fetchStats);
   const openPlayer = useUiStore((s) => s.openPlayer);
+  const showToast = useUiStore((s) => s.showToast);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+  const selectAll = () => setSelectedIds(items.map((n) => n.id));
+  const clearSelection = () => setSelectedIds([]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -60,6 +79,55 @@ export function VirtualFileGrid() {
     openPlayer(node);
   };
 
+  const handleTrash = async (ids: string[]) => {
+    try {
+      await apiRequest('/api/v1/nodes/trash', {
+        method: 'POST',
+        body: JSON.stringify({ drive, node_ids: ids }),
+      });
+      clearSelection();
+      showToast(`Moved ${ids.length} item${ids.length === 1 ? '' : 's'} to Trash`);
+      await Promise.all([fetchNodes(), fetchStats()]);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to trash item');
+    }
+  };
+
+  const handleCut = (ids: string[]) => {
+    setClipboard({ mode: 'cut', ids, drive });
+    showToast(`Cut ${ids.length} item${ids.length === 1 ? '' : 's'} — open target folder to Paste`);
+  };
+
+  const handleCopy = (ids: string[]) => {
+    setClipboard({ mode: 'copy', ids, drive });
+    showToast(`Copied ${ids.length} item${ids.length === 1 ? '' : 's'} — open target folder to Paste`);
+  };
+
+  const handlePaste = async () => {
+    if (!clipboard || clipboard.ids.length === 0) return;
+    try {
+      if (clipboard.mode === 'copy') {
+        await apiRequest('/api/v1/nodes/copy', {
+          method: 'POST',
+          body: JSON.stringify({ drive: clipboard.drive, node_ids: clipboard.ids, target_parent_id: currentParentId }),
+        });
+      } else {
+        for (const id of clipboard.ids) {
+          await apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ drive: clipboard.drive, parent_id: currentParentId }),
+          });
+        }
+        setClipboard(null);
+      }
+      clearSelection();
+      showToast('Pasted successfully');
+      await Promise.all([fetchNodes(), fetchStats()]);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Paste failed');
+    }
+  };
+
   const gridStyle = useMemo<React.CSSProperties>(
     () => ({ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }),
     [cols]
@@ -87,6 +155,20 @@ export function VirtualFileGrid() {
         ))}
       </div>
 
+      <SelectionActionBar
+        selectedCount={selectedIds.length}
+        onRename={() => {
+          const target = items.find((n) => n.id === selectedIds[0]);
+          if (target) setRenameTarget(target);
+        }}
+        onMove={() => setMoveTargets(selectedIds)}
+        onCopy={() => handleCopy(selectedIds)}
+        onCut={() => handleCut(selectedIds)}
+        onTrash={() => void handleTrash(selectedIds)}
+        onSelectAll={selectAll}
+        onClear={clearSelection}
+      />
+
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 md:px-5 pb-20 md:pb-6">
         {error ? (
           <div className="rounded-xl p-6 bg-[var(--status-danger-soft)] text-danger text-sm text-center">
@@ -100,13 +182,7 @@ export function VirtualFileGrid() {
             <p className="text-sm">This folder is empty</p>
           </div>
         ) : (
-          <div
-            style={{
-              height: `${virtualizer.getTotalSize()}px`,
-              position: 'relative',
-              width: '100%',
-            }}
-          >
+          <div style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }}>
             {virtualizer.getVirtualItems().map((vRow) => {
               const start = vRow.index * cols;
               const slice = items.slice(start, start + cols);
@@ -129,7 +205,15 @@ export function VirtualFileGrid() {
                         node={node}
                         drive={drive}
                         listMode={listMode}
+                        selected={selectedIds.includes(node.id)}
+                        selectedCount={selectedIds.length}
                         onOpen={handleOpenNode}
+                        onToggleSelect={(id) => toggleSelect(id)}
+                        onLongPress={(n) => {
+                          if (!selectedIds.includes(n.id)) toggleSelect(n.id);
+                          setMenuState({ node: n, x: 0, y: 0 });
+                        }}
+                        onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })}
                       />
                     ))}
                   </div>
@@ -139,6 +223,51 @@ export function VirtualFileGrid() {
           </div>
         )}
       </div>
+
+      {menuState && (
+        <FileActionMenu
+          node={menuState.node}
+          drive={drive}
+          x={menuState.x}
+          y={menuState.y}
+          hasClipboard={Boolean(clipboard && clipboard.ids.length > 0)}
+          onClose={() => setMenuState(null)}
+          onOpen={handleOpenNode}
+          onRename={(n) => setRenameTarget(n)}
+          onMove={(ids) => setMoveTargets(ids)}
+          onCut={handleCut}
+          onCopy={handleCopy}
+          onPaste={() => void handlePaste()}
+          onTrash={(ids) => void handleTrash(ids)}
+        />
+      )}
+
+      {renameTarget && (
+        <RenameModal
+          node={renameTarget}
+          drive={drive}
+          onClose={() => setRenameTarget(null)}
+          onRenamed={() => {
+            showToast('Renamed successfully');
+            void fetchNodes();
+          }}
+          onError={(msg) => showToast(msg)}
+        />
+      )}
+
+      {moveTargets && (
+        <MoveFolderModal
+          drive={drive}
+          nodeIds={moveTargets}
+          onClose={() => setMoveTargets(null)}
+          onMoved={() => {
+            clearSelection();
+            showToast('Moved successfully');
+            void Promise.all([fetchNodes(), fetchStats()]);
+          }}
+          onError={(msg) => showToast(msg)}
+        />
+      )}
     </div>
   );
 }

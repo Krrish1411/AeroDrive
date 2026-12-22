@@ -21,7 +21,7 @@ interface FileCardProps {
   onOpen: (node: NodeDTO) => void;
   onToggleSelect?: (nodeId: string) => void;
   onLongPress?: (node: NodeDTO) => void;
-  onOpenMenu?: (node: NodeDTO, e: React.MouseEvent<HTMLButtonElement>) => void;
+  onOpenMenu?: (node: NodeDTO, e: React.MouseEvent<HTMLElement>) => void;
 }
 
 function NodeIcon({ node }: { node: NodeDTO }) {
@@ -137,6 +137,10 @@ export function FileCard({
         onTouchMove={handleTouchMove}
         onTouchEnd={clearPressTimer}
         onTouchCancel={clearPressTimer}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onOpenMenu?.(node, e);
+        }}
         className={`w-full min-h-[52px] px-3 rounded-xl bg-surface border flex items-center gap-3 text-left aero-hover-lift select-none cursor-pointer ${
           selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
         }`}
@@ -184,6 +188,10 @@ export function FileCard({
       onTouchMove={handleTouchMove}
       onTouchEnd={clearPressTimer}
       onTouchCancel={clearPressTimer}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onOpenMenu?.(node, e);
+      }}
       className={`w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift flex flex-col select-none cursor-pointer ${
         selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
       }`}

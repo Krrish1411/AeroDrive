@@ -37,13 +37,38 @@ type ChannelManager struct {
 	store   *secrets.Store
 	storeMu *sync.Mutex
 	meta    *SQLMetaStore
+	db      *sql.DB
 }
 
 func NewChannelManager(store *secrets.Store, storeMu *sync.Mutex, db *sql.DB) *ChannelManager {
 	if storeMu == nil {
 		storeMu = &sync.Mutex{}
 	}
-	return &ChannelManager{store: store, storeMu: storeMu, meta: NewSQLMetaStore(db)}
+	return &ChannelManager{store: store, storeMu: storeMu, meta: NewSQLMetaStore(db), db: db}
+}
+
+func resetLocalVFSForNewChannel(ctx context.Context, db *sql.DB) error {
+	if db == nil {
+		return nil
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	stmts := []string{
+		`DELETE FROM nodes WHERE id != 'root'`,
+		`DELETE FROM blobs`,
+		`DELETE FROM sync_deltas`,
+		`DELETE FROM transfer_jobs`,
+		`DELETE FROM meta WHERE key IN ('last_vfs_msg_id_normal', 'last_vfs_msg_id_vault')`,
+	}
+	for _, q := range stmts {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (m *ChannelManager) sessionCreds() (int, string, error) {
@@ -182,6 +207,7 @@ func (m *ChannelManager) CreateAndProvisionChannel(ctx context.Context, title st
 	if runErr != nil {
 		return StorageTopology{}, "", runErr
 	}
+	_ = resetLocalVFSForNewChannel(ctx, m.db)
 	return topo, cleanTitle, nil
 }
 
@@ -191,6 +217,7 @@ func (m *ChannelManager) SelectAndProvisionChannel(ctx context.Context, channelI
 	if channelID <= 0 {
 		return StorageTopology{}, "", fmt.Errorf("tg.channels.select: invalid channel_id")
 	}
+	prevID, _ := m.ActiveChannel(ctx)
 	apiID, apiHash, err := m.sessionCreds()
 	if err != nil {
 		return StorageTopology{}, "", err
@@ -215,6 +242,9 @@ func (m *ChannelManager) SelectAndProvisionChannel(ctx context.Context, channelI
 	})
 	if runErr != nil {
 		return StorageTopology{}, "", runErr
+	}
+	if prevID != channelID {
+		_ = resetLocalVFSForNewChannel(ctx, m.db)
 	}
 	return topo, title, nil
 }
