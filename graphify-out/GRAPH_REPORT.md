@@ -1,17 +1,17 @@
-# Graph Report - AeroDrive  (2026-12-21)
+# Graph Report - AeroDrive  (2026-12-22)
 
 ## Corpus Check
-- 198 files · ~99,799 words
+- 208 files · ~103,235 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 24 file(s) not represented in the graph (top: .xml 13, (none) 4, .properties 2)
 
 ## Summary
-- 1687 nodes · 5264 edges · 102 communities (85 shown, 17 thin omitted)
-- Extraction: 84% EXTRACTED · 16% INFERRED · 0% AMBIGUOUS · INFERRED: 847 edges (avg confidence: 0.85)
+- 1733 nodes · 5477 edges · 103 communities (84 shown, 19 thin omitted)
+- Extraction: 84% EXTRACTED · 16% INFERRED · 0% AMBIGUOUS · INFERRED: 885 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b3a92de4`
+- Built from commit: `515ec619`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -20,26 +20,26 @@
 - Server
 - Manager
 - ci.yml
-- routes_update.go
+- EngineProcess
 - testing.T
-- FEATURES_DONE.md — AeroDrive Verified Completed Features
-- sync.Mutex
 - context.Context
+- sync.Mutex
+- AuthUser
 - repackEntryItem
 - types.ts
 - SafTransferPlugin.kt
-- RepackVolume
+- FEATURES_DONE.md — AeroDrive Verified Completed Features
 - App.tsx
 - api.ts
-- apiRequest
+- react
 - run
 - useUiStore
 - VaultBiometricPlugin
 - RunResumableDownload
-- WorkerRefCache
+- WorkerPool
 - react
 - FolderWatcher
-- WorkerPool
+- Manager
 - VaultKeyHolder
 - AeroDrive
 - AeroDriveService
@@ -47,7 +47,7 @@
 - ChannelManager
 - AeroDrive — Aasan Bhasha Mein Poora Deep-Dive Blueprint (Non-Coder Guide v2)
 - cleanup-runs.yml
-- useUiStore.ts
+- GotdAuthBackend
 - compilerOptions
 - nfpm.yaml
 - AuthManager
@@ -61,10 +61,10 @@
 - wails.json
 - EngineBridgePlugin
 - XVI. FRONTEND SPA ARCHITECTURE (REACT 19 + TS + TAILWIND, 10K+ VIRTUALIZED GRID, RICH PLAYER, OFFLINE MODE)
-- formatBytes
+- io.Reader
 - ExampleInstrumentedTest.java
 - QRLoginManager
-- ThumbCache
+- CHANGELOG.md — AeroDrive Rolling Log (Keep Last 25 Entries)
 - env
 - 2. Core REST API Endpoints
 - eslint.config.js
@@ -72,22 +72,22 @@
 - steps
 - with
 - AGENTS.md — AeroDrive AI Engineering Protocol (v2)
-- memzero
-- delta_log.go
-- time.Duration
+- .Unseal
+- deriveMachineKey
+- CURRENT_TASK.md — Neon -> Helium Handoff (v2)
 - PackBuilder
-- USER_CONVERSATION.md — AeroDrive Complete Ideation, Audit & Locked Decisions (v2)
+- XI. VIRTUAL OVERLAY EDITS & ZERO-SSD-WEAR DEAD-BYTE ARCHIVE REPACKING
 - androidBridge.ts
 - IV. TELEGRAM MTPROTO ENGINE, MULTI-BOT POOL, PER-WORKER REFERENCE CACHE & RATE-LIMIT DEFENSE
 - package.json
 - StorageChannelModal.tsx
 - version
-- TrashAndRepackView.tsx
+- apiRequest
 - VI. LIVE-STREAMED SEEKABLE `.zip` PACKAGING, `> 20` AUTO-ZIP RULE & 1.9 GB VOLUME SPLITTING
 - vite.config.ts
 - DO_NOT_BREAK.md — AeroDrive Hard Invariants (Max 60 Lines)
 - TestFFmpegProbeNeverPanics
-- .Unlock
+- AeroSlider.tsx
 - II. GLOBAL SYSTEM TOPOLOGY, PROCESS LIFECYCLE & SECURITY PERIMETER
 - VII. ZERO-KNOWLEDGE ENCRYPTED VAULT: KEY HIERARCHY, `.vault` BINARY FORMAT & RAM `:memory:` DB
 - snapshotPayload
@@ -109,103 +109,104 @@
 - DECISIONS.md
 - github.com/krrish1411/aerodrive/backend
 - github.com/krrish1411/aerodrive/desktop
+- AeroToggle.tsx
 
 ## God Nodes (most connected - your core abstractions)
-1. `Server` - 82 edges
-2. `NewServer()` - 63 edges
+1. `Server` - 85 edges
+2. `NewServer()` - 64 edges
 3. `writeError()` - 48 edges
-4. `writeJSON()` - 47 edges
-5. `run()` - 37 edges
-6. `apiRequest()` - 37 edges
-7. `Manager` - 34 edges
-8. `App()` - 32 edges
-9. `lucide-react` - 30 edges
-10. `react` - 30 edges
+4. `writeJSON()` - 48 edges
+5. `apiRequest()` - 40 edges
+6. `App()` - 35 edges
+7. `react` - 35 edges
+8. `Manager` - 34 edges
+9. `lucide-react` - 34 edges
+10. `run()` - 29 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `20.3 Phased Build Roadmap (Neon Planner -> Helium Worker Micro-Tasks)` --references--> `WorkerRefCache`  [INFERRED]
-  BLUEPRINT.md → backend/internal/tg/ref_cache.go
 - `Mode B: Hybrid Bot Pool (`worker_mode = "bot_pool"`)` --references--> `WorkerPool`  [INFERRED]
   BLUEPRINT.md → backend/internal/tg/worker_pool.go
 - `CHANGELOG.md — AeroDrive Rolling Log (Keep Last 25 Entries)` --references--> `AeroDriveService`  [INFERRED]
   memory/CHANGELOG.md → android/app/src/main/java/com/krrish1411/aerodrive/AeroDriveService.kt
 - `FEATURES_DONE.md — AeroDrive Verified Completed Features` --references--> `AeroDriveService`  [INFERRED]
   memory/FEATURES_DONE.md → android/app/src/main/java/com/krrish1411/aerodrive/AeroDriveService.kt
-- `FEATURES_DONE.md — AeroDrive Verified Completed Features` --references--> `OfflineGuardMiddleware()`  [INFERRED]
-  memory/FEATURES_DONE.md → backend/internal/api/offline_guard.go
+- `FEATURES_DONE.md — AeroDrive Verified Completed Features` --references--> `CloudSync`  [INFERRED]
+  memory/FEATURES_DONE.md → backend/internal/syncer/cloud_sync.go
+- `FEATURES_DONE.md — AeroDrive Verified Completed Features` --references--> `AuthManager`  [INFERRED]
+  memory/FEATURES_DONE.md → backend/internal/tg/auth_flow.go
 
 ## Import Cycles
 - None detected.
 
-## Communities (102 total, 17 thin omitted)
+## Communities (103 total, 19 thin omitted)
 
 ### Community 0 - "aerodrive/main.go"
-Cohesion: 0.08
-Nodes (17): WSEvent, RecommendedWindow(), TestRAMPoolRecommendedWindow(), ResolveEffectiveMode(), TestResolveEffectiveModeAutoZip(), deriveMachineKey(), loadOrCreateSalt(), readLinuxMachineID() (+9 more)
+Cohesion: 0.07
+Nodes (21): ghRelease, ghReleaseAsset, UpdateCheckResponse, WSEvent, comparePrerelease(), compareSemver(), parseSemver(), TestCompareSemver() (+13 more)
 
 ### Community 1 - "Server"
-Cohesion: 0.09
-Nodes (24): errorBody, errorEnvelope, Server, wsClient, WSHub, allowsQueryToken(), AuthMiddleware(), extractBearerToken() (+16 more)
+Cohesion: 0.07
+Nodes (30): errorBody, errorEnvelope, Server, wsClient, WSHub, allowsQueryToken(), AuthMiddleware(), extractBearerToken() (+22 more)
 
 ### Community 2 - "Manager"
-Cohesion: 0.09
-Nodes (8): stableIno(), BlobRangeFetcher, chunkedNodeReader, fuseDirNode, fuseFileNode, fuseRootNode, Manager, Status
+Cohesion: 0.21
+Nodes (4): stableIno(), fuseDirNode, fuseFileNode, fuseRootNode
 
 ### Community 3 - "ci.yml"
 Cohesion: 0.06
 Nodes (39): defaults, name, runs-on, steps, concurrency, cancel-in-progress, group, run (+31 more)
 
-### Community 4 - "routes_update.go"
-Cohesion: 0.07
-Nodes (22): ghRelease, ghReleaseAsset, UpdateCheckResponse, assetSuffixForFormat(), buildTailoredCommand(), comparePrerelease(), compareSemver(), detectPackageFormat() (+14 more)
+### Community 4 - "EngineProcess"
+Cohesion: 0.17
+Nodes (10): locateServerBinary(), startEngineProcess(), EngineProcess, EngineReady, main(), run(), configureProcAttrs(), stopProc() (+2 more)
 
 ### Community 5 - "testing.T"
-Cohesion: 0.20
-Nodes (26): GenerateLaunchToken(), TestOfflineReadOnlyGuard(), TestStaticUIServingAndAuthBoundary(), TestHandleUpdateCheckWithMockGitHub(), TestQRStartSurvivesRequestContextAndCancelsOnShutdown(), setupTestServer(), TestConfigAndNodeCRUDCycle(), TestHealthAuthAndVaultLocked() (+18 more)
+Cohesion: 0.13
+Nodes (40): detectUIDir(), main(), run(), GenerateLaunchToken(), TestOfflineReadOnlyGuard(), TestStaticUIServingAndAuthBoundary(), TestHandleUpdateCheckWithMockGitHub(), TestQRStartSurvivesRequestContextAndCancelsOnShutdown() (+32 more)
 
-### Community 6 - "FEATURES_DONE.md — AeroDrive Verified Completed Features"
-Cohesion: 0.12
-Nodes (30): CheckAndLinkIndividualDedup(), ReadNodeRange(), ListRepackCandidates(), TestRepackVolumeReclaimsDeadSpace(), CompressSnapshot(), readSnapshot(), CreateFolder(), GetNode() (+22 more)
+### Community 6 - "context.Context"
+Cohesion: 0.10
+Nodes (29): recordingBlobFetcher, CheckAndLinkIndividualDedup(), EncodeDeltasZstd(), AppendDelta(), FormatSyncCaption(), ListPendingDeltas(), MarkDeltasUploaded(), TestDeltaLogCaptionAndZstdEncoding() (+21 more)
 
 ### Community 7 - "sync.Mutex"
-Cohesion: 0.14
-Nodes (20): Deps, NewStore(), TestStoreCorruptPreservesFile(), TestStoreMissingReturnsErrNotFound(), TestStoreSealUnsealRoundTripAndNoPlaintext(), TestEncryptedSessionStorageUserAndBotIsolation(), MinimalBotAdminRights(), NewBotManager() (+12 more)
+Cohesion: 0.20
+Nodes (11): Deps, MinimalBotAdminRights(), NewBotManager(), TestBotManagerAddListTestRemove(), TestBotManagerCapAndNilProvisionerGuard(), VolumeCommitFunc, BotAdminRights, BotInfo (+3 more)
 
-### Community 8 - "context.Context"
-Cohesion: 0.14
-Nodes (10): fakeQRAuthBackend, recordingBlobFetcher, maskPhone(), friendlyMTProtoAuthError(), memBlobFetcher, mockRangeFetcher, AuthUser, fakeAuthBackend (+2 more)
+### Community 8 - "AuthUser"
+Cohesion: 0.18
+Nodes (5): fakeQRAuthBackend, AuthUser, fakeAuthBackend, fakeQR2FABackend, PhoneAuthBackend
 
 ### Community 9 - "repackEntryItem"
 Cohesion: 0.10
-Nodes (6): NewLocalFileItem(), LocalFileItem, memUploadItem, repackEntryItem, StreamUploadItem, UploadItem
+Nodes (5): NewLocalFileItem(), LocalFileItem, memUploadItem, repackEntryItem, StreamUploadItem
 
 ### Community 10 - "types.ts"
-Cohesion: 0.13
-Nodes (19): BotPoolSection(), handleAdd(), handleRemove(), loadBots(), MountStatusDTO, MountStatusSection(), SettingsView(), UpdateAndNoticeSection() (+11 more)
+Cohesion: 0.12
+Nodes (19): BotPoolSection(), handleAdd(), handleRemove(), loadBots(), MountStatusSection(), SettingsView(), UpdateAndNoticeSection(), TransferDrawer() (+11 more)
 
-### Community 12 - "RepackVolume"
-Cohesion: 0.08
-Nodes (26): countingReader, DecryptRange(), deriveFileKey(), EncodeADVCHeader(), EncryptedSize(), makeBlockAAD(), makeBlockNonce(), NewADVCEncryptReader() (+18 more)
+### Community 12 - "FEATURES_DONE.md — AeroDrive Verified Completed Features"
+Cohesion: 0.09
+Nodes (33): DecryptRange(), deriveFileKey(), EncodeADVCHeader(), EncryptedSize(), makeBlockAAD(), makeBlockNonce(), NewADVCEncryptReader(), ParseADVCHeader() (+25 more)
 
 ### Community 13 - "App.tsx"
-Cohesion: 0.10
-Nodes (20): App(), handleConfirmUpload(), hydrateSession(), submitCreateFolder(), AppNoticeModal, MediaPlayerModal, SettingsView, NewFolderModal() (+12 more)
+Cohesion: 0.08
+Nodes (28): App(), handleConfirmUpload(), submitCreateFolder(), LoginScreen, MediaPlayerModal, SettingsView, UpdateAvailableModal, NewFolderModal() (+20 more)
 
 ### Community 14 - "api.ts"
-Cohesion: 0.12
-Nodes (20): QrConfigTransferModal, VaultSetupWizard, QrConfigTransferModal(), handleImportFile(), QrConfigTransferModalProps, VaultSetupWizard(), VaultSetupWizardProps, VaultTopBanner() (+12 more)
-
-### Community 15 - "apiRequest"
 Cohesion: 0.11
-Nodes (22): LoginScreen, ApiGuideModal(), handleSubmit(), ApiGuideModalProps, LoginScreen(), handlePhoneSubmit(), LoginScreenProps, LoginTab (+14 more)
+Nodes (22): QrConfigTransferModal, VaultSetupWizard, QrConfigTransferModal(), handleImportFile(), QrConfigTransferModalProps, VaultSetupWizard(), VaultSetupWizardProps, VaultTopBanner() (+14 more)
+
+### Community 15 - "react"
+Cohesion: 0.10
+Nodes (22): AppNoticeModal, AeroSelectOption, AeroSelectProps, ApiGuideModal(), ApiGuideModalProps, LoginScreen(), LoginScreenProps, LoginTab (+14 more)
 
 ### Community 17 - "run"
-Cohesion: 0.13
-Nodes (20): detectUIDir(), main(), run(), Load(), Save(), TestLoadCorruptJSONReturnsError(), TestLoadMissingReturnsDefaults(), TestResolvePathsOverrideAndPermissions() (+12 more)
+Cohesion: 0.22
+Nodes (10): newCloudSyncWire(), Load(), Save(), TestLoadCorruptJSONReturnsError(), TestLoadMissingReturnsDefaults(), TestSanitizeClampsBounds(), TestSaveAndLoadRoundTrip(), ensureSecureDir() (+2 more)
 
 ### Community 18 - "useUiStore"
-Cohesion: 0.13
-Nodes (18): computeColumns(), VirtualFileGrid(), VaultUnlockGate(), handleUnlock(), triggerShake(), MobileBottomNav(), TABS, CATEGORIES (+10 more)
+Cohesion: 0.11
+Nodes (26): computeColumns(), VirtualFileGrid(), DesktopShortcutHandlers, useDesktopShortcuts(), MobileBottomNav(), TABS, MOBILE_CATS, MobileCategoryBar() (+18 more)
 
 ### Community 19 - "VaultBiometricPlugin"
 Cohesion: 0.14
@@ -215,37 +216,37 @@ Nodes (3): VaultBiometricPlugin, AuthenticationCallback, AuthenticationCallback
 Cohesion: 0.18
 Nodes (13): RunResumableDownload(), TestResumableDownloadDropAndResumeAt50Pct(), NewRAMBudgetPool(), NewRAMBudgetPoolWithSlots(), TestRAMPoolBudgetBackpressureAndSensitiveZeroing(), TestRAMPoolReorderRingOutOfOrderSequentialFlush(), TestReorderRingCancelUnblocksPushAndDrain(), NewReorderRing() (+5 more)
 
-### Community 21 - "WorkerRefCache"
-Cohesion: 0.13
-Nodes (13): cloneLocation(), isFileReferenceError(), NewWorkerRefCache(), TestWorkerRefCacheFileReferenceExpiredSelfHealing(), TestWorkerRefCacheSingleflightCoalescingAndIsolation(), XIX. COMPREHENSIVE FAILURE MODE, DISASTER RECOVERY & EDGE-CASE MATRIX, cacheEntry, cachedRef (+5 more)
+### Community 21 - "WorkerPool"
+Cohesion: 0.05
+Nodes (37): NewWorkerLimiter(), TestRateLimitFloodWaitAndPremiumWait(), cloneLocation(), isFileReferenceError(), NewWorkerRefCache(), TestWorkerRefCacheFileReferenceExpiredSelfHealing(), TestWorkerRefCacheSingleflightCoalescingAndIsolation(), NewWorkerPool() (+29 more)
 
 ### Community 22 - "react"
-Cohesion: 0.20
-Nodes (15): FileCardProps, ImageLightbox(), ImageLightboxProps, MediaPlayerModal(), MediaPlayerModalProps, PdfViewer(), PdfViewerProps, SPEEDS (+7 more)
+Cohesion: 0.14
+Nodes (20): FileCard(), FileCardProps, NodeIcon(), ImageLightbox(), ImageLightboxProps, MediaPlayerModal(), MediaPlayerModalProps, PdfViewer() (+12 more)
 
 ### Community 23 - "FolderWatcher"
-Cohesion: 0.19
-Nodes (10): ShouldIgnorePath(), TestFolderWatcherLoadAndWatchAndIdempotentClose(), TestFolderWatcherSettleAndCRUD(), TestShouldIgnorePathPatterns(), NewFolderWatcher(), initApiFromRuntime(), woff2Only(), CHANGELOG.md — AeroDrive Rolling Log (Keep Last 25 Entries) (+2 more)
+Cohesion: 0.27
+Nodes (7): ShouldIgnorePath(), TestFolderWatcherLoadAndWatchAndIdempotentClose(), TestFolderWatcherSettleAndCRUD(), TestShouldIgnorePathPatterns(), NewFolderWatcher(), FolderWatcher, SyncFolder
 
-### Community 24 - "WorkerPool"
-Cohesion: 0.19
-Nodes (10): NewWorkerLimiter(), TestRateLimitFloodWaitAndPremiumWait(), NewWorkerPool(), selectLeastInFlight(), TestWorkerPoolGracefulDrainRemove(), TestWorkerPoolRoutingFloodSkipAndFallback(), TransferMode, Worker (+2 more)
+### Community 24 - "Manager"
+Cohesion: 0.16
+Nodes (3): BlobRangeFetcher, Manager, Status
 
 ### Community 25 - "VaultKeyHolder"
-Cohesion: 0.16
-Nodes (11): TestVaultKeyHolderAutoLock(), NewVaultKeyHolder(), NewManager(), NewManager(), TestAdapterInPlaceEditCapAndEveryTimeWarning(), NewManager(), NewAdapter(), VaultKeyHolder (+3 more)
+Cohesion: 0.20
+Nodes (8): TestVaultKeyHolderAutoLock(), NewManager(), NewManager(), TestAdapterInPlaceEditCapAndEveryTimeWarning(), NewManager(), NewAdapter(), VaultKeyHolder, Adapter
 
 ### Community 26 - "AeroDrive"
 Cohesion: 0.10
 Nodes (20): 1. Build Frontend, 2. Build Pure-Go Backend Server, 3. Build Native Desktop App (Linux), 4. Run Tests, AeroDrive, Android, Arch Linux / CachyOS / EndeavourOS, Architecture (+12 more)
 
 ### Community 28 - "GotdBlobStore"
-Cohesion: 0.16
-Nodes (9): NewGotdBlobStore(), parseBlobRef(), TestGotdBlobStoreValidationAndUnconfiguredSession(), TestParseBlobRef(), randomInt64(), resolveChannelInputPeer(), resolveInputChannel(), resolveMessageDocument() (+1 more)
+Cohesion: 0.26
+Nodes (8): TestEncryptedSessionStorageUserAndBotIsolation(), NewGotdBlobStore(), parseBlobRef(), TestGotdBlobStoreValidationAndUnconfiguredSession(), TestParseBlobRef(), randomInt64(), NewEncryptedSessionStorage(), GotdBlobStore
 
 ### Community 29 - "ChannelManager"
-Cohesion: 0.19
-Nodes (8): extractCreatedChannel(), findChannelByID(), extractSentMsgID(), ChannelManager, SQLMetaStore, StorageChannelsResponse, StorageChannelSummary, StorageTopology
+Cohesion: 0.12
+Nodes (12): loadTopologyFromMeta(), extractCreatedChannel(), findChannelByID(), NewChannelManager(), extractSentMsgID(), resolveChannelInputPeer(), resolveInputChannel(), resolveMessageDocument() (+4 more)
 
 ### Community 30 - "AeroDrive — Aasan Bhasha Mein Poora Deep-Dive Blueprint (Non-Coder Guide v2)"
 Cohesion: 0.11
@@ -255,9 +256,9 @@ Nodes (18): 10. Rich Media Player, VLC Fallback & Offline Read-Only Mode, 11. Sa
 Cohesion: 0.11
 Nodes (18): GH_TOKEN, REPO, jobs, prune-runs, name, on, schedule, workflow_dispatch (+10 more)
 
-### Community 32 - "useUiStore.ts"
-Cohesion: 0.20
-Nodes (10): UpdateAvailableModal, ConflictDiffModalProps, UpdateAvailableModal(), UpdateAvailableModalProps, skipUpdateVersion(), ConflictDTO, ThemeMode, UpdateCheckDTO (+2 more)
+### Community 32 - "GotdAuthBackend"
+Cohesion: 0.33
+Nodes (5): friendlyMTProtoAuthError(), isAuthRestartError(), TestIs2FANeededDetectsGotdErrPasswordAuthNeeded(), is2FANeeded(), GotdAuthBackend
 
 ### Community 33 - "compilerOptions"
 Cohesion: 0.12
@@ -268,56 +269,56 @@ Cohesion: 0.12
 Nodes (16): arch, contents, dst, file_info, src, type, description, mode (+8 more)
 
 ### Community 35 - "AuthManager"
-Cohesion: 0.32
-Nodes (6): NewAuthManager(), TestAuthFlowPhoneOTP2FAAndLogout(), TestAuthFlowWrapped2FAError(), TestUnverifiedSessionBlobNotLoggedIn(), AuthManager, AuthSnapshot
+Cohesion: 0.22
+Nodes (13): NewStore(), NewAuthManager(), maskAPIHash(), maskPhone(), normalizePhone(), TestAuthFlowPhoneOTP2FAAndLogout(), TestAuthFlowWrapped2FAError(), TestQRLogin2FARequiredTransitionsToAwaiting2FA() (+5 more)
 
 ### Community 36 - "EnsureStorageGroup"
-Cohesion: 0.21
-Nodes (6): EnsureStorageGroup(), loadTopologyFromMeta(), wrapBootstrapErr(), BootstrapAPI, fakeBootstrapAPI, MetaStore
+Cohesion: 0.27
+Nodes (4): EnsureStorageGroup(), wrapBootstrapErr(), BootstrapAPI, fakeBootstrapAPI
 
 ### Community 37 - "dependencies"
 Cohesion: 0.12
-Nodes (16): dependencies, @capacitor/android@^8.7.1, @capacitor/core@^8.7.1, @fontsource/inter@^5.2.5, @fontsource/jetbrains-mono@^5.2.5, lucide-react@^0.487.0, pdfjs-dist@^5.1.91, qrcode@^1.5.4 (+8 more)
+Nodes (16): dependencies, @capacitor/android@^8.7.1, @fontsource/inter@^5.2.5, @fontsource/jetbrains-mono@^5.2.5, lucide-react@^0.487.0, pdfjs-dist@^5.1.91, qrcode@^1.5.4, react@^19.1.0 (+8 more)
 
 ### Community 38 - "CreateVaultHeader"
 Cohesion: 0.25
 Nodes (15): writeVaultHeaderAtomic(), DeriveSeedKEK(), GenerateMnemonic24(), ValidateMnemonic24(), TestValidatePasswordRules(), TestVaultHeaderBIP39AndPasswordChange(), DerivePasswordKEK(), ValidatePassword() (+7 more)
 
 ### Community 39 - "IdleFreeingLRUCache"
-Cohesion: 0.22
-Nodes (6): NewIdleFreeingLRUCache(), TestIdleFreeingLRUCacheEvictsToZeroMB(), Exact Next 3 Tasks, Phase Roadmap, STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines), IdleFreeingLRUCache
+Cohesion: 0.21
+Nodes (7): NewIdleFreeingLRUCache(), TestIdleFreeingLRUCacheEvictsToZeroMB(), NewCommitQueue(), parseFloodWait(), TestRateLimitCommitQueueSpacingAndCancel(), IdleFreeingLRUCache, CommitQueue
 
 ### Community 40 - "BLUEPRINT.md"
-Cohesion: 0.13
-Nodes (14): 11.1 Zero-Bandwidth Virtual Overlay Operations, 11.2 User-Configurable Dead-Byte Repack Engine (`core/archive/repack.go`), 14.1 Desktop Folder Watcher (`core/pcsync/watcher.go`), 14.2 Android Folder Auto-Sync (`SAFBridge` + `WorkManager`), 15.1 Zero-Copy VLC & Built-In Media Range Streamer (`core/api/stream.go`), 15.2 Complete API Error Code Reference, 8.1 Zero-Bloat Generation Matrix (No 80 MB Bundled `ffmpeg`!), 8.2 Cloud Thumbnail Pack Format (`.atp` & `.vatp`) (+6 more)
+Cohesion: 0.17
+Nodes (11): 14.1 Desktop Folder Watcher (`core/pcsync/watcher.go`), 14.2 Android Folder Auto-Sync (`SAFBridge` + `WorkManager`), 15.1 Zero-Copy VLC & Built-In Media Range Streamer (`core/api/stream.go`), 15.2 Complete API Error Code Reference, 8.1 Zero-Bloat Generation Matrix (No 80 MB Bundled `ffmpeg`!), 8.2 Cloud Thumbnail Pack Format (`.atp` & `.vatp`), BLUEPRINT.md — AeroDrive Exhaustive Technical Architecture & Engineering Bible (v2.0), MASTER TABLE OF CONTENTS (+3 more)
 
 ### Community 41 - "release.yml"
 Cohesion: 0.13
 Nodes (14): name, runs-on, concurrency, cancel-in-progress, group, jobs, build-linux, publish-release (+6 more)
 
 ### Community 42 - "CloudSync"
-Cohesion: 0.25
-Nodes (6): NewCloudSync(), ReconcileDeltas(), ValidateResolution(), TestReconcileAutoMergeAndConflictResolution(), CloudSync, Conflict
+Cohesion: 0.22
+Nodes (7): NewCloudSync(), ReconcileDeltas(), ValidateResolution(), TestReconcileAutoMergeAndConflictResolution(), CloudSync, Conflict, DeltaEntry
 
 ### Community 43 - "wails.json"
 Cohesion: 0.14
 Nodes (13): author, name, frontend:build, frontend:dev:serverUrl, frontend:dir, frontend:install, info, comments (+5 more)
 
 ### Community 45 - "XVI. FRONTEND SPA ARCHITECTURE (REACT 19 + TS + TAILWIND, 10K+ VIRTUALIZED GRID, RICH PLAYER, OFFLINE MODE)"
-Cohesion: 0.17
-Nodes (12): 16.1 State Management & Render-Storm Prevention, 16.2 10,000+ Files 60 FPS Virtualization Architecture, 16.3 Feature-Rich Built-In Media Player (`ui/src/features/media/`), 16.4 Offline Read-Only Mode (`ui/src/components/OfflineBanner.tsx`), 20.1 Mandatory Automated Test Suites, 20.2 Target Performance Benchmarks (v1 Release Gate), 20.3 Phased Build Roadmap (Neon Planner -> Helium Worker Micro-Tasks), XVI. FRONTEND SPA ARCHITECTURE (REACT 19 + TS + TAILWIND, 10K+ VIRTUALIZED GRID, RICH PLAYER, OFFLINE MODE) (+4 more)
+Cohesion: 0.40
+Nodes (5): 16.1 State Management & Render-Storm Prevention, 16.2 10,000+ Files 60 FPS Virtualization Architecture, 16.3 Feature-Rich Built-In Media Player (`ui/src/features/media/`), 16.4 Offline Read-Only Mode (`ui/src/components/OfflineBanner.tsx`), XVI. FRONTEND SPA ARCHITECTURE (REACT 19 + TS + TAILWIND, 10K+ VIRTUALIZED GRID, RICH PLAYER, OFFLINE MODE)
 
-### Community 46 - "formatBytes"
-Cohesion: 0.22
-Nodes (8): FileCard(), NodeIcon(), UploadDecisionModal(), UploadDecisionModalProps, TransferDrawer(), TransferRow(), buildThumbUrl(), formatBytes()
+### Community 46 - "io.Reader"
+Cohesion: 0.20
+Nodes (7): countingReader, ComputeBLAKE3Stream(), fitWithinMaxEdge(), GenerateThumbnailRAM(), ValidateClientWebP(), TestGenerateThumbnailRAMAndWebPValidation(), advcEncryptReader
 
 ### Community 48 - "QRLoginManager"
-Cohesion: 0.35
-Nodes (5): TestQRLoginStartAndCancel(), formatQRLoginURI(), NewQRLoginManager(), QRLoginManager, QRState
+Cohesion: 0.36
+Nodes (3): formatQRLoginURI(), QRLoginManager, QRState
 
-### Community 49 - "ThumbCache"
-Cohesion: 0.29
-Nodes (5): NewThumbCache(), safeFileName(), TestThumbCacheHydratesDiskLRUOnRestartAndHardensFilename(), TestThumbCacheNormalDiskAndVaultRAMWipe(), ThumbCache
+### Community 49 - "CHANGELOG.md — AeroDrive Rolling Log (Keep Last 25 Entries)"
+Cohesion: 0.22
+Nodes (6): initApiFromRuntime(), woff2Only(), CHANGELOG.md — AeroDrive Rolling Log (Keep Last 25 Entries), Exact Next 3 Tasks, Phase Roadmap, STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
 ### Community 50 - "env"
 Cohesion: 0.17
@@ -347,37 +348,37 @@ Nodes (11): with, cache, cache-dependency-path, distribution, go-version-file, i
 Cohesion: 0.20
 Nodes (9): 1. MANDATORY PRE-TASK READ ORDER (BEFORE ANY TASK), 1A. GRAPH-FIRST, LOW-TOKEN WORKFLOW (GRAPHIFY), 2. ROLE SPLIT (NEON PLANNER vs HELIUM WORKER), 3. BEFORE EDITING CODE (MANDATORY PRE-FLIGHT), 4. STRICT CODE HYGIENE & TOKEN-SAVING LAWS, 5. AUTOMATIC POST-UPDATE MEMORY SYNC (WITHOUT BEING ASKED), 6. MANDATORY RESPONSE FOOTER, 7. FIRST-TIME BOOTSTRAP RULE (+1 more)
 
-### Community 57 - "memzero"
-Cohesion: 0.24
-Nodes (10): ExportAeroConfig(), ImportAeroConfig(), deriveMachineKey(), SetAndroidWrappingKey(), memzero(), TestAeroConfigInvalidHeader(), TestAeroConfigRoundTripStripsSessions(), AeroConfigPayload (+2 more)
+### Community 57 - ".Unseal"
+Cohesion: 0.15
+Nodes (16): ExportAeroConfig(), ImportAeroConfig(), deriveMachineKey(), SetAndroidWrappingKey(), memzero(), TestAeroConfigInvalidHeader(), TestAeroConfigRoundTripStripsSessions(), TestStoreCorruptPreservesFile() (+8 more)
 
-### Community 58 - "delta_log.go"
-Cohesion: 0.36
-Nodes (9): EncodeDeltasZstd(), AppendDelta(), FormatSyncCaption(), ListPendingDeltas(), MarkDeltasUploaded(), ParseSyncCaption(), TestDeltaLogCaptionAndZstdEncoding(), DeltaEntry (+1 more)
+### Community 58 - "deriveMachineKey"
+Cohesion: 0.25
+Nodes (7): deriveMachineKey(), loadOrCreateSalt(), readLinuxMachineID(), deriveMachineKey(), dpapiProtect(), dpapiUnprotect(), atomicWriteFile()
 
-### Community 59 - "time.Duration"
+### Community 59 - "CURRENT_TASK.md — Neon -> Helium Handoff (v2)"
 Cohesion: 0.29
-Nodes (5): NewCommitQueue(), parseFloodWait(), TestRateLimitCommitQueueSpacingAndCancel(), CommitQueue, fakeRefResolver
+Nodes (6): Allowed Files to Create / Edit (DO NOT touch others), CURRENT_TASK.md — Neon -> Helium Handoff (v2), Exact Requirements & Defaults, Objective, Post-Completion Sync, Verification Commands (MUST PASS 100%)
 
 ### Community 60 - "PackBuilder"
 Cohesion: 0.40
 Nodes (7): BuildPack(), ExtractFromPack(), NewPackBuilder(), TestPackBuilderAndEncryptedVATP(), BuiltPack, PackBuilder, ThumbItem
 
-### Community 61 - "USER_CONVERSATION.md — AeroDrive Complete Ideation, Audit & Locked Decisions (v2)"
-Cohesion: 0.20
-Nodes (9): Final 5 User Decisions Locked for v2, Resolved Architectural Details, Stage 1 — Initial Vision & Core Requirements (User), Stage 2 — First Round Q&A & Locked Core Decisions, Stage 3 — Official Telegram Docs Audit, Go Lock & Deep Gap Resolution, Stage 4 — High-Reasoning Architectural Audit (7 Major Traps Fixed & 5 Final Decisions), Stage 5 — Final v2 Delivery, USER_CONVERSATION.md — AeroDrive Complete Ideation, Audit & Locked Decisions (v2) (+1 more)
+### Community 61 - "XI. VIRTUAL OVERLAY EDITS & ZERO-SSD-WEAR DEAD-BYTE ARCHIVE REPACKING"
+Cohesion: 0.67
+Nodes (3): 11.1 Zero-Bandwidth Virtual Overlay Operations, 11.2 User-Configurable Dead-Byte Repack Engine (`core/archive/repack.go`), XI. VIRTUAL OVERLAY EDITS & ZERO-SSD-WEAR DEAD-BYTE ARCHIVE REPACKING
 
 ### Community 62 - "androidBridge.ts"
-Cohesion: 0.24
-Nodes (6): connectAndroidEngine(), delay(), EngineBridge, EngineBridgePlugin, EngineEndpoint, configureApi()
+Cohesion: 0.20
+Nodes (8): @capacitor/core@^8.7.1, connectAndroidEngine(), delay(), EngineBridge, EngineBridgePlugin, EngineEndpoint, configureApi(), @capacitor/core
 
 ### Community 63 - "IV. TELEGRAM MTPROTO ENGINE, MULTI-BOT POOL, PER-WORKER REFERENCE CACHE & RATE-LIMIT DEFENSE"
 Cohesion: 0.22
 Nodes (9): 4.1 Official Telegram MTProto Specifications (Hard Rules), 4.2 Dual Worker Pool Design (Single Account vs Hybrid Bot Pool), 4.3 Per-Worker MTProto Reference Cache (The Multi-Bot Bug Fix), 4.4 Global Adaptive `FLOOD_WAIT` Coordinator & `sendMedia` FIFO Queue, IV. TELEGRAM MTPROTO ENGINE, MULTI-BOT POOL, PER-WORKER REFERENCE CACHE & RATE-LIMIT DEFENSE, Mode A: Single User Account (`worker_mode = "single"`), Mode B: Hybrid Bot Pool (`worker_mode = "bot_pool"`), Resolution & Auto-Refresh Flow (+1 more)
 
 ### Community 64 - "package.json"
-Cohesion: 0.22
-Nodes (8): react-dom@^19.1.0, @types/react@^19.1.0, name, private, type, version, react-dom, @types/react
+Cohesion: 0.29
+Nodes (6): @types/react@^19.1.0, name, private, type, version, @types/react
 
 ### Community 65 - "StorageChannelModal.tsx"
 Cohesion: 0.22
@@ -387,9 +388,9 @@ Nodes (5): StorageChannelModal, StorageChannelModal(), StorageChannelModalProps,
 Cohesion: 0.22
 Nodes (9): version, on, push, workflow_dispatch, tags, default, description, required (+1 more)
 
-### Community 67 - "TrashAndRepackView.tsx"
-Cohesion: 0.29
-Nodes (4): TrashAndRepackView, HoldToConfirmButton(), HoldToConfirmButtonProps, RepackCandidateDTO
+### Community 67 - "apiRequest"
+Cohesion: 0.14
+Nodes (15): TrashAndRepackView, HoldToConfirmButton(), HoldToConfirmButtonProps, handleSubmit(), handlePhoneSubmit(), handleSubmit(), handleSubmit(), TrashAndRepackView() (+7 more)
 
 ### Community 68 - "VI. LIVE-STREAMED SEEKABLE `.zip` PACKAGING, `> 20` AUTO-ZIP RULE & 1.9 GB VOLUME SPLITTING"
 Cohesion: 0.29
@@ -406,10 +407,6 @@ Nodes (6): 1. Zero-SSD-Wear, RAM Caps & Resume, 2. Telegram API, Multi-Bot & Cre
 ### Community 71 - "TestFFmpegProbeNeverPanics"
 Cohesion: 0.53
 Nodes (3): NewFFmpegThumbProbe(), TestFFmpegProbeNeverPanics(), FFmpegThumbProbe
-
-### Community 72 - ".Unlock"
-Cohesion: 0.33
-Nodes (5): DecompressSnapshot(), RestoreSnapshot(), ApplySchema(), SeedRootNode(), decryptVaultBlob()
 
 ### Community 73 - "II. GLOBAL SYSTEM TOPOLOGY, PROCESS LIFECYCLE & SECURITY PERIMETER"
 Cohesion: 0.33
@@ -481,23 +478,23 @@ Nodes (3): name, runs-on, build-windows
 
 ## Knowledge Gaps
 - **2 isolated node(s):** `github.com/krrish1411/aerodrive/backend`, `github.com/krrish1411/aerodrive/desktop`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 427 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **17 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 435 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **19 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `FEATURES_DONE.md — AeroDrive Verified Completed Features` connect `FEATURES_DONE.md — AeroDrive Verified Completed Features` to `Server`, `sync.Mutex`, `repackEntryItem`, `RepackVolume`, `apiRequest`, `run`, `VaultBiometricPlugin`, `RunResumableDownload`, `WorkerRefCache`, `FolderWatcher`, `WorkerPool`, `VaultKeyHolder`, `AeroDriveService`, `AuthManager`, `EnsureStorageGroup`, `CreateVaultHeader`, `IdleFreeingLRUCache`, `CloudSync`, `QRLoginManager`, `time.Duration`?**
-  _High betweenness centrality (0.263) - this node is a cross-community bridge._
-- **Are the 59 inferred relationships involving `NewServer()` (e.g. with `TestStaticUIServingAndAuthBoundary()` and `TestHandleUpdateCheckWithMockGitHub()`) actually correct?**
-  _`NewServer()` has 59 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `FEATURES_DONE.md — AeroDrive Verified Completed Features` connect `FEATURES_DONE.md — AeroDrive Verified Completed Features` to `Server`, `context.Context`, `sync.Mutex`, `repackEntryItem`, `react`, `run`, `VaultBiometricPlugin`, `RunResumableDownload`, `WorkerPool`, `FolderWatcher`, `VaultKeyHolder`, `AeroDriveService`, `AuthManager`, `EnsureStorageGroup`, `CreateVaultHeader`, `IdleFreeingLRUCache`, `CloudSync`, `QRLoginManager`, `CHANGELOG.md — AeroDrive Rolling Log (Keep Last 25 Entries)`, `.Unseal`?**
+  _High betweenness centrality (0.246) - this node is a cross-community bridge._
+- **Are the 60 inferred relationships involving `NewServer()` (e.g. with `TestStaticUIServingAndAuthBoundary()` and `TestHandleUpdateCheckWithMockGitHub()`) actually correct?**
+  _`NewServer()` has 60 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `github.com/krrish1411/aerodrive/backend`, `github.com/krrish1411/aerodrive/desktop` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `aerodrive/main.go` be split into smaller, more focused modules?**
-  _Cohesion score 0.08232359230220955 - nodes in this community are weakly interconnected._
-- **Why does `useSlidingPill()` connect `apiRequest` to `FEATURES_DONE.md — AeroDrive Verified Completed Features`, `FolderWatcher`?**
+  _Cohesion score 0.07437810945273632 - nodes in this community are weakly interconnected._
+- **Why does `useSlidingPill()` connect `react` to `FEATURES_DONE.md — AeroDrive Verified Completed Features`, `CHANGELOG.md — AeroDrive Rolling Log (Keep Last 25 Entries)`?**
   _High betweenness centrality (0.134) - this node is a cross-community bridge._
 - **Should `Server` be split into smaller, more focused modules?**
-  _Cohesion score 0.08662280701754387 - nodes in this community are weakly interconnected._
-- **Why does `AeroDriveService` connect `AeroDriveService` to `FEATURES_DONE.md — AeroDrive Verified Completed Features`, `AeroDriveService.kt`, `FolderWatcher`, `EngineBridgePlugin`?**
-  _High betweenness centrality (0.075) - this node is a cross-community bridge._
+  _Cohesion score 0.07220523275569148 - nodes in this community are weakly interconnected._
+- **Why does `WorkerRefCache` connect `WorkerPool` to `aerodrive/main.go`, `FEATURES_DONE.md — AeroDrive Verified Completed Features`, `IdleFreeingLRUCache`?**
+  _High betweenness centrality (0.084) - this node is a cross-community bridge._

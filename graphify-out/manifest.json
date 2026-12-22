@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   ".github/workflows/release.yml": {
-    "mtime": 1797866276.7079067,
-    "seen": 1797867195.986193,
-    "ast_hash": "f948fd448083f9bcda21d350457e79d5",
+    "mtime": 1797877927.6462646,
+    "seen": 1797908783.1934316,
+    "ast_hash": "1dec16a82f78d17d55dfaece61eaccb4",
     "semantic_hash": ""
   },
   "android/app/build.gradle": {
@@ -36,9 +36,9 @@
     "semantic_hash": ""
   },
   "android/app/src/main/java/com/krrish1411/aerodrive/AeroDriveService.kt": {
-    "mtime": 1797685824.5778697,
-    "seen": 1797867195.9861982,
-    "ast_hash": "2455c4a06a0bb5d7087eee199e10c978",
+    "mtime": 1797877166.1428232,
+    "seen": 1797908783.1934457,
+    "ast_hash": "6d921a55ce4e86791a281665879625e4",
     "semantic_hash": ""
   },
   "android/app/src/main/java/com/krrish1411/aerodrive/EngineBridgePlugin.kt": {
@@ -102,9 +102,9 @@
     "semantic_hash": ""
   },
   "backend/cmd/aerodrive/main.go": {
-    "mtime": 1797866331.7191129,
-    "seen": 1797867195.9862103,
-    "ast_hash": "dbfcbb12dc92acdfac7189311caf917d",
+    "mtime": 1797908611.2621202,
+    "seen": 1797908783.1934717,
+    "ast_hash": "7c42136dea773c2fa902c5ea84f99654",
     "semantic_hash": ""
   },
   "backend/go.mod": {
@@ -156,9 +156,9 @@
     "semantic_hash": ""
   },
   "backend/internal/api/routes_nodes.go": {
-    "mtime": 1797682448.802224,
-    "seen": 1797867195.986221,
-    "ast_hash": "d0a42274af27112c5adf281f2716714d",
+    "mtime": 1797908611.2721176,
+    "seen": 1797908783.1934977,
+    "ast_hash": "b1b2afed9408dd31f0a621cbb75eb0c0",
     "semantic_hash": ""
   },
   "backend/internal/api/routes_pcsync.go": {
@@ -198,9 +198,9 @@
     "semantic_hash": ""
   },
   "backend/internal/api/routes_sync.go": {
-    "mtime": 1797680700.963815,
-    "seen": 1797867195.9862287,
-    "ast_hash": "a975ee793dfcb3c2cc54f6b560ce57d9",
+    "mtime": 1797908611.2941117,
+    "seen": 1797908783.1935124,
+    "ast_hash": "396b49aff9ef029a44324bbf8990293b",
     "semantic_hash": ""
   },
   "backend/internal/api/routes_system.go": {
@@ -216,15 +216,15 @@
     "semantic_hash": ""
   },
   "backend/internal/api/routes_transfers.go": {
-    "mtime": 1797702912.4738038,
-    "seen": 1797867195.986232,
-    "ast_hash": "b7d28bc24c26d48a8912ca27ba4c0714",
+    "mtime": 1797908611.2811153,
+    "seen": 1797908783.1935189,
+    "ast_hash": "a0cfe31a25bc42213e81f97bcd7c5856",
     "semantic_hash": ""
   },
   "backend/internal/api/routes_update.go": {
-    "mtime": 1797700980.85657,
-    "seen": 1797867195.986233,
-    "ast_hash": "d2a5c50200885394e4550072c68ff7e8",
+    "mtime": 1797877927.6562643,
+    "seen": 1797908783.1935213,
+    "ast_hash": "ff54d78b5d75f20353e55e0d18258ba4",
     "semantic_hash": ""
   },
   "backend/internal/api/routes_update_test.go": {
@@ -246,9 +246,9 @@
     "semantic_hash": ""
   },
   "backend/internal/api/server.go": {
-    "mtime": 1797866331.6921144,
-    "seen": 1797867195.9862375,
-    "ast_hash": "78224f969362453711a8b6e1f506a922",
+    "mtime": 1797908611.3021097,
+    "seen": 1797908783.1935296,
+    "ast_hash": "1d8c20909a40a2e579d618854b11c30e",
     "semantic_hash": ""
   },
   "backend/internal/api/server_test.go": {
@@ -492,9 +492,9 @@
     "semantic_hash": ""
   },
   "backend/internal/secrets/machine_key_android.go": {
-    "mtime": 1797677725.8725965,
-    "seen": 1797867195.986283,
-    "ast_hash": "dd192453e4b10b7e1af2f73c0c5a140a",
+    "mtime": 1797876352.6031673,
+    "seen": 1797908783.193663,
+    "ast_hash": "cbbf79875ffddf91d9b2d8b21fcb9099",
     "semantic_hash": ""
   },
   "backend/internal/secrets/machine_key_linux.go": {
@@ -522,9 +522,9 @@
     "semantic_hash": ""
   },
   "backend/internal/syncer/cloud_sync.go": {
-    "mtime": 1797680700.8748186,
-    "seen": 1797867195.9862895,
-    "ast_hash": "4b38ab7a55f73d0b92369d959fb1ed71",
+    "mtime": 1797908611.2301288,
+    "seen": 1797908783.1936743,
+    "ast_hash": "584d1258acd6a70a9c0fa7d84b443fa1",
     "semantic_hash": ""
   },
   "backend/internal/syncer/delta_log.go": {
@@ -546,15 +546,15 @@
     "semantic_hash": ""
   },
   "backend/internal/tg/auth_flow.go": {
-    "mtime": 1797702912.4739752,
-    "seen": 1797867195.9862938,
-    "ast_hash": "1b3ec097396d7c296f96c36b4f3a4d4a",
+    "mtime": 1797877730.9007943,
+    "seen": 1797908783.1936827,
+    "ast_hash": "334d4bd6040cd2e17f17ac4e2b795d59",
     "semantic_hash": ""
   },
   "backend/internal/tg/auth_test.go": {
-    "mtime": 1797701290.187632,
-    "seen": 1797867195.9862947,
-    "ast_hash": "bd0fc4d1bf618280cbf936cb351ee356",
+    "mtime": 1797869087.1550677,
+    "seen": 1797908783.1936882,
+    "ast_hash": "7913c447febc4c5de756b756177c5591",
     "semantic_hash": ""
   },
   "backend/internal/tg/bootstrap.go": {
@@ -576,15 +576,15 @@
     "semantic_hash": ""
   },
   "backend/internal/tg/gotd_backend.go": {
-    "mtime": 1797702912.4742212,
-    "seen": 1797867195.986299,
-    "ast_hash": "80ba6bffaa745e4d88e528b2f2f11d1a",
+    "mtime": 1797877730.8897946,
+    "seen": 1797908783.1936955,
+    "ast_hash": "a5a989f1283f243bb55a422d1fe95d5e",
     "semantic_hash": ""
   },
   "backend/internal/tg/gotd_blobs.go": {
-    "mtime": 1797697094.2748303,
-    "seen": 1797867195.9863002,
-    "ast_hash": "08950f09b090d1c3e287592f9ac7059f",
+    "mtime": 1797908611.2411258,
+    "seen": 1797908783.1936972,
+    "ast_hash": "eaa1e0f40bf50f9ad5021760762b7c47",
     "semantic_hash": ""
   },
   "backend/internal/tg/gotd_blobs_test.go": {
@@ -612,9 +612,9 @@
     "semantic_hash": ""
   },
   "backend/internal/tg/qr_login.go": {
-    "mtime": 1797702912.4744549,
-    "seen": 1797867195.986308,
-    "ast_hash": "8f7c64e68498beb417bae0510c2262b3",
+    "mtime": 1797869062.4126272,
+    "seen": 1797908783.1937075,
+    "ast_hash": "ad774f4773ae6011d078eff2670ad3d2",
     "semantic_hash": ""
   },
   "backend/internal/tg/ratelimit.go": {
@@ -738,9 +738,9 @@
     "semantic_hash": ""
   },
   "desktop/engine_proc.go": {
-    "mtime": 1797700969.9247308,
-    "seen": 1797867195.9863331,
-    "ast_hash": "f8a77b3e97c092c36ca1e0dc816e7f23",
+    "mtime": 1797876352.6491659,
+    "seen": 1797908783.1937535,
+    "ast_hash": "6fd411e3b35403220409f68c73941811",
     "semantic_hash": ""
   },
   "desktop/go.mod": {
@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "frontend/src/App.tsx": {
-    "mtime": 1797867061.6352293,
-    "seen": 1797867195.9863832,
-    "ast_hash": "34e195eed92f852e9744583f9f4bcaff",
+    "mtime": 1797908678.3794188,
+    "seen": 1797908783.1937761,
+    "ast_hash": "bc64d12d43a86dacf7fb5725244b25f7",
     "semantic_hash": ""
   },
   "frontend/src/components/HoldToConfirmButton.tsx": {
@@ -810,9 +810,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/drive/NewFolderModal.tsx": {
-    "mtime": 1797866284.9672804,
-    "seen": 1797867195.9863868,
-    "ast_hash": "00fde9e65cdc2c66806749bc5a30ab80",
+    "mtime": 1797908639.9227421,
+    "seen": 1797908783.1937895,
+    "ast_hash": "7cd9905d41bec148cded764ae464e1ef",
     "semantic_hash": ""
   },
   "frontend/src/features/drive/UploadDecisionModal.tsx": {
@@ -828,15 +828,15 @@
     "semantic_hash": ""
   },
   "frontend/src/features/onboarding/ApiGuideModal.tsx": {
-    "mtime": 1797866284.9412823,
-    "seen": 1797867195.9863904,
-    "ast_hash": "c77f48ec7666f9bd97fd79e25b794f02",
+    "mtime": 1797908639.943742,
+    "seen": 1797908783.1937966,
+    "ast_hash": "5ee1ecf557d1b9426ab65e8badc33f19",
     "semantic_hash": ""
   },
   "frontend/src/features/onboarding/LoginScreen.tsx": {
-    "mtime": 1797866305.5088153,
-    "seen": 1797867195.9863913,
-    "ast_hash": "f987e675dcabc9bde140f24d03a7e75e",
+    "mtime": 1797908648.5408864,
+    "seen": 1797908783.193799,
+    "ast_hash": "05d50132a1dbd28d2adf452c86b7a949",
     "semantic_hash": ""
   },
   "frontend/src/features/onboarding/StepOneApiSetup.tsx": {
@@ -972,15 +972,15 @@
     "semantic_hash": ""
   },
   "frontend/src/layout/Sidebar.tsx": {
-    "mtime": 1797866348.0241334,
-    "seen": 1797867195.9864168,
-    "ast_hash": "fd99e6c00ee0760d1c5e1488b2c7fc31",
+    "mtime": 1797908658.9554808,
+    "seen": 1797908783.1938648,
+    "ast_hash": "8261a190862c97bf4424620d1e4c9ed2",
     "semantic_hash": ""
   },
   "frontend/src/layout/TopCommandBar.tsx": {
-    "mtime": 1797681358.4085026,
-    "seen": 1797867195.986418,
-    "ast_hash": "7fe9e39321f047d4231e4e7e17973240",
+    "mtime": 1797908648.5518868,
+    "seen": 1797908783.1938667,
+    "ast_hash": "76f182976f784bd2a174393f56e2aaf1",
     "semantic_hash": ""
   },
   "frontend/src/lib/androidBridge.ts": {
@@ -1014,9 +1014,9 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/types.ts": {
-    "mtime": 1797698144.3475313,
-    "seen": 1797867195.9864242,
-    "ast_hash": "e0952bbe663f8532549a8909286f66e4",
+    "mtime": 1797877730.910794,
+    "seen": 1797908783.1938822,
+    "ast_hash": "4c7a1dc78176d8924e5c48d81e60496f",
     "semantic_hash": ""
   },
   "frontend/src/lib/version.ts": {
@@ -1062,15 +1062,15 @@
     "semantic_hash": ""
   },
   "frontend/src/styles/motion.css": {
-    "mtime": 1797681142.8610723,
-    "seen": 1797867195.986434,
-    "ast_hash": "77a5f687105f4614d9d74a6f64940129",
+    "mtime": 1797908639.9107423,
+    "seen": 1797908783.193899,
+    "ast_hash": "fea5b6f12c20e07d1276c265052c1fcb",
     "semantic_hash": ""
   },
   "frontend/src/styles/tokens.css": {
-    "mtime": 1797866276.679909,
-    "seen": 1797867195.9864352,
-    "ast_hash": "d6279ec61b92bb206dbeb71e15ad455d",
+    "mtime": 1797908639.8997424,
+    "seen": 1797908783.1939013,
+    "ast_hash": "5588ce181aacc94f373ca549381a5979",
     "semantic_hash": ""
   },
   "frontend/src/vite-env.d.ts": {
@@ -1146,9 +1146,9 @@
     "semantic_hash": ""
   },
   "memory/CHANGELOG.md": {
-    "mtime": 1797701340.5411332,
-    "seen": 1797867195.98645,
-    "ast_hash": "a0f982199ce7ca839b97536b3025b11d",
+    "mtime": 1797867245.9845142,
+    "seen": 1797908783.193922,
+    "ast_hash": "dd509b06fac9cdfa0ade70e9097dda82",
     "semantic_hash": ""
   },
   "memory/CONTRACTS.md": {
@@ -1188,9 +1188,9 @@
     "semantic_hash": ""
   },
   "memory/STATE.md": {
-    "mtime": 1797701235.430225,
-    "seen": 1797867195.9864576,
-    "ast_hash": "a1d6579b92b9b9157d177edad1b33de7",
+    "mtime": 1797867245.9155164,
+    "seen": 1797908783.193932,
+    "ast_hash": "dcdd0c8aaef0263063086a16229f4b45",
     "semantic_hash": ""
   },
   "android/app/src/main/res/drawable-land-hdpi/splash.png": {
@@ -1260,99 +1260,159 @@
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-hdpi/ic_launcher.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.9864705,
-    "ast_hash": "1956941339dd5fe36d5c66601c89a08d",
+    "mtime": 1797876417.065505,
+    "seen": 1797908783.1939511,
+    "ast_hash": "b5384ec4f76e556c1ed69dc49f97574e",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.9864717,
-    "ast_hash": "73b1e06d769fa08a9c3b8328cc15fd75",
+    "mtime": 1797876417.1654842,
+    "seen": 1797908783.1939526,
+    "ast_hash": "0bc5f4f4c945e993ea519d9e7c96a3e0",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.9864726,
-    "ast_hash": "f43e5674865a00186dd76183cf1f2f8e",
+    "mtime": 1797876417.1168463,
+    "seen": 1797908783.1939538,
+    "ast_hash": "b5384ec4f76e556c1ed69dc49f97574e",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-mdpi/ic_launcher.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.9864738,
-    "ast_hash": "7ed1b3739b83215d0c4a0b4a7f2dcab4",
+    "mtime": 1797876416.8696883,
+    "seen": 1797908783.1939552,
+    "ast_hash": "2d615ab7ba7bfb01deb60009bda9aabb",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.9864748,
-    "ast_hash": "5b77e8aec8b17eed320a97567c7cb8bf",
+    "mtime": 1797876417.0015252,
+    "seen": 1797908783.1939561,
+    "ast_hash": "338184d9bf6dfb74e4bd4dd2b51dab02",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.986476,
-    "ast_hash": "a49547a32c7d9b529af607b033811d81",
+    "mtime": 1797876416.9357154,
+    "seen": 1797908783.1939576,
+    "ast_hash": "2d615ab7ba7bfb01deb60009bda9aabb",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.9864771,
-    "ast_hash": "5689511ee4e41a367d0342f37ac48bdf",
+    "mtime": 1797876417.2131853,
+    "seen": 1797908783.1939588,
+    "ast_hash": "7ec3c1b64f8749c15a8120ac05d2dbe1",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.986478,
-    "ast_hash": "15cdded29b9877ac98c5931024c5da5d",
+    "mtime": 1797876417.311344,
+    "seen": 1797908783.1939602,
+    "ast_hash": "5e863ecdf86094d6dc1e1cf5cd57bff0",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.9864793,
-    "ast_hash": "c890fa4af62a63486d5dea62441ce7ab",
+    "mtime": 1797876417.2593024,
+    "seen": 1797908783.1939614,
+    "ast_hash": "7ec3c1b64f8749c15a8120ac05d2dbe1",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.9864805,
-    "ast_hash": "a3285eeaedda8201f04e7737b9df8421",
+    "mtime": 1797876417.3755424,
+    "seen": 1797908783.1939628,
+    "ast_hash": "a80601fec51e9a2f22bd19ab0b164f8c",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.9864814,
-    "ast_hash": "4e9584ecc16d1fc75afb798688ce576f",
+    "mtime": 1797876417.4985602,
+    "seen": 1797908783.193964,
+    "ast_hash": "fa2e0b980fa06a8391e2838dea4cfbe7",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.9864824,
-    "ast_hash": "14cde87848553e24d7106f56eb8ceb6f",
+    "mtime": 1797876417.4317818,
+    "seen": 1797908783.193965,
+    "ast_hash": "a80601fec51e9a2f22bd19ab0b164f8c",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.9864838,
-    "ast_hash": "9e029293ab1ae8e3a6a7b7d0b7177e46",
+    "mtime": 1797876417.553531,
+    "seen": 1797908783.1939664,
+    "ast_hash": "265ec5982b905dea450f3ee8ffe9c648",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.9864848,
-    "ast_hash": "ed3696b7c52d9747411a475dbe3fa34a",
+    "mtime": 1797876417.665343,
+    "seen": 1797908783.1939676,
+    "ast_hash": "5b3f19e684b5ac12f8ad38c5ba0ffe0d",
     "semantic_hash": ""
   },
   "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png": {
-    "mtime": 1797013084.0,
-    "seen": 1797867195.9864857,
-    "ast_hash": "85addb4159ecd3f76f02fbacd5ec86de",
+    "mtime": 1797876417.6028538,
+    "seen": 1797908783.1939685,
+    "ast_hash": "265ec5982b905dea450f3ee8ffe9c648",
     "semantic_hash": ""
   },
   "packaging/linux/aerodrive.png": {
     "mtime": 1797686060.8875775,
     "seen": 1797867195.9864867,
     "ast_hash": "d396c1422d32170f41db5a55cbe22b3b",
+    "semantic_hash": ""
+  },
+  "backend/cmd/aerodrive/sync_wire.go": {
+    "mtime": 1797908611.2521229,
+    "seen": 1797908783.1934752,
+    "ast_hash": "a5e5e5c9825c39b22e8cff46c8c8e3b8",
+    "semantic_hash": ""
+  },
+  "backend/internal/tg/auth_helpers.go": {
+    "mtime": 1797877730.8797948,
+    "seen": 1797908783.1936853,
+    "ast_hash": "01338ac4881fa2f035f2accb1c90bd68",
+    "semantic_hash": ""
+  },
+  "frontend/src/components/ui/AeroSelect.tsx": {
+    "mtime": 1797908670.6135428,
+    "seen": 1797908783.193781,
+    "ast_hash": "f9ac18ec31d174d362ab8f8279029267",
+    "semantic_hash": ""
+  },
+  "frontend/src/components/ui/AeroSlider.tsx": {
+    "mtime": 1797908670.624544,
+    "seen": 1797908783.193783,
+    "ast_hash": "30ef990243985ca5e43078b4c5bb940b",
+    "semantic_hash": ""
+  },
+  "frontend/src/components/ui/AeroToggle.tsx": {
+    "mtime": 1797908670.6325448,
+    "seen": 1797908783.1937847,
+    "ast_hash": "184b51a01c20fe3bbb5f6f33c002f0cb",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/onboarding/TwoFactorModal.tsx": {
+    "mtime": 1797908639.934742,
+    "seen": 1797908783.1938035,
+    "ast_hash": "1c1c7659eb3c296c9979317ab5dacfcc",
+    "semantic_hash": ""
+  },
+  "frontend/src/hooks/useDesktopShortcuts.ts": {
+    "mtime": 1797908670.6425457,
+    "seen": 1797908783.1938524,
+    "ast_hash": "4d00c723f8357c0ec31bf30ae19d0265",
+    "semantic_hash": ""
+  },
+  "frontend/src/hooks/useKeyboardInset.ts": {
+    "mtime": 1797908639.8877423,
+    "seen": 1797908783.193855,
+    "ast_hash": "7183bac0170d1083ce65ab33e153e9c9",
+    "semantic_hash": ""
+  },
+  "frontend/src/layout/MobileCategoryBar.tsx": {
+    "mtime": 1797908658.94348,
+    "seen": 1797908783.1938624,
+    "ast_hash": "a55bbc7e9f7fa6eeb1180f1919432bd5",
+    "semantic_hash": ""
+  },
+  "frontend/src/lib/platform.ts": {
+    "mtime": 1797908648.5058851,
+    "seen": 1797908783.1938777,
+    "ast_hash": "4acd372062cf0d1db7d5c4c53dd5ea7e",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {
