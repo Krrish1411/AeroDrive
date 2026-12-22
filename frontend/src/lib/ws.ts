@@ -71,10 +71,11 @@ function scheduleReconnect(): void {
 function dispatchFrame(frame: WSFrame): void {
   const p = frame.payload ?? {};
   switch (frame.type) {
+    case 'system.ram':
     case 'ram.stats': {
       const t = useTransferStore.getState();
       if (typeof p.ram_used_bytes === 'number') {
-        t.setRamUsedMB(Math.round(p.ram_used_bytes / (1024 * 1024)));
+        t.setRamUsedMB(Math.max(1, Math.round(p.ram_used_bytes / (1024 * 1024))));
       }
       if (typeof p.ram_cap_mb === 'number') {
         t.setRamCapMB(p.ram_cap_mb);

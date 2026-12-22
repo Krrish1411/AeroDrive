@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"time"
 
@@ -143,18 +144,21 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 						if emitID == "" {
 							return
 						}
+						var ms runtime.MemStats
+						runtime.ReadMemStats(&ms)
 						s.hub.Broadcast("transfer.progress", map[string]any{
-							"job_id":      emitID,
-							"name":        fileName,
-							"drive":       drive,
-							"direction":   "upload",
-							"bytes_done":  done,
-							"bytes_total": hintTotal,
-							"speed_bps":   speedBps,
-							"parts_done":  0,
-							"parts_total": 1,
-							"phase":       "uploading",
-							"status":      "running",
+							"job_id":         emitID,
+							"name":           fileName,
+							"drive":          drive,
+							"direction":      "upload",
+							"bytes_done":     done,
+							"bytes_total":    hintTotal,
+							"speed_bps":      speedBps,
+							"ram_used_bytes": ms.HeapAlloc,
+							"parts_done":     0,
+							"parts_total":    1,
+							"phase":          "uploading",
+							"status":         "running",
 						})
 					},
 				}
@@ -233,12 +237,21 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 			isEnc = 1
 			hashVal = nil
 		}
-		if _, bErr := db.ExecContext(r.Context(), `
+		res, bErr := db.ExecContext(r.Context(), `
 INSERT OR IGNORE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
-			blobID, blobKind, chatID, topicID, msgID, sizeBytes, hashVal, isEnc, now); bErr != nil {
+			blobID, blobKind, chatID, topicID, msgID, sizeBytes, hashVal, isEnc, now)
+		if bErr != nil {
 			writeError(w, http.StatusInternalServerError, "BLOB_INSERT_FAILED", bErr.Error())
 			return
+		}
+		if affected, _ := res.RowsAffected(); affected == 0 && blobKind == "individual" && hashHex != "" {
+			var existingID string
+			if qErr := db.QueryRowContext(r.Context(),
+				`SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? LIMIT 1`, hashHex).Scan(&existingID); qErr == nil && existingID != "" {
+				_, _ = db.ExecContext(r.Context(), `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID)
+				blobID = existingID
+			}
 		}
 		nullableBlob = sql.NullString{String: blobID, Valid: true}
 	}

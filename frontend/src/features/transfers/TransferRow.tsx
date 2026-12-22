@@ -85,6 +85,9 @@ export function TransferRow({ job, onAction }: TransferRowProps) {
           </span>
         )}
       </div>
+      {job.status === 'failed' && job.error_msg && (
+        <p className="text-[10px] font-mono text-danger break-words">{job.error_msg}</p>
+      )}
     </div>
   );
 }

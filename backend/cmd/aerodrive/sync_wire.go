@@ -53,7 +53,8 @@ func newCloudSyncWire(
 			if rErr != nil {
 				err = rErr
 			} else {
-				err = blobStore.UploadSnapshot(syncCtx, tg.MetaTopicVaultID, "vault_vfs.vdb", "AD_VFS_SNAPSHOT drive=vault", bytes.NewReader(raw))
+				upCtx := tg.WithUploadMeta(syncCtx, "vault_vfs.vdb", "application/octet-stream")
+				_, _, _, _, err = blobStore.CommitVolume(upCtx, "vfs_vault_snapshot", bytes.NewReader(raw))
 			}
 		} else {
 			raw, rErr := os.ReadFile(paths.NormalDBPath())
@@ -64,7 +65,8 @@ func newCloudSyncWire(
 			} else {
 				compressed := enc.EncodeAll(raw, make([]byte, 0, len(raw)/2))
 				_ = enc.Close()
-				err = blobStore.UploadSnapshot(syncCtx, tg.MetaTopicNormalID, "normal_vfs.db.zst", "AD_VFS_SNAPSHOT drive=normal", bytes.NewReader(compressed))
+				upCtx := tg.WithUploadMeta(syncCtx, "normal_vfs.db.zst", "application/zstd")
+				_, _, _, _, err = blobStore.CommitVolume(upCtx, "vfs_snapshot", bytes.NewReader(compressed))
 			}
 		}
 

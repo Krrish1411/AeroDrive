@@ -171,11 +171,18 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 
 	chID := b.metaInt(ctx, MetaStorageChannelID)
 	topicKey := MetaTopicNormalID
+	switch {
+	case strings.Contains(kind, "vfs"):
+		topicKey = MetaTopicVFSID
+	case strings.Contains(kind, "thumb"):
+		topicKey = MetaTopicThumbsID
+	case strings.Contains(kind, "vault"):
+		topicKey = MetaTopicVaultID
+	}
 	fileName := "aerodrive_volume.zip"
 	mimeType := "application/octet-stream"
 	if meta, ok := ctx.Value(uploadMetaKey{}).(UploadMeta); ok {
-		if strings.Contains(kind, "vault") {
-			topicKey = MetaTopicVaultID
+		if strings.Contains(kind, "vault") && !strings.Contains(kind, "vfs") {
 			fileName = "aerodrive_volume.vault"
 		} else if kind == "zip_volume" {
 			mimeType = "application/zip"
@@ -184,14 +191,13 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 			} else {
 				fileName = "aerodrive_bundle.zip"
 			}
-		} else if kind == "individual" && strings.TrimSpace(meta.FileName) != "" {
+		} else if strings.TrimSpace(meta.FileName) != "" {
 			fileName = meta.FileName
 			if strings.TrimSpace(meta.MimeType) != "" {
 				mimeType = meta.MimeType
 			}
 		}
-	} else if strings.Contains(kind, "vault") {
-		topicKey = MetaTopicVaultID
+	} else if strings.Contains(kind, "vault") && !strings.Contains(kind, "vfs") {
 		fileName = "aerodrive_volume.vault"
 	}
 	topicID := b.metaInt(ctx, topicKey)

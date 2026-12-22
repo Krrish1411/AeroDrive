@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+50. **2026-12-22 | `FIX-VFS-TOPIC-FK787-RAM`** — Routed VFS snapshots to `MetaTopicVFSID` (`#VFS-Index-Backups`) via `CommitVolume` + added `gotd_delete.go` (`DeleteMessages`), fixed Cause B FK-787 duplicate-hash `INSERT OR IGNORE` in `routes_transfers.go`, added `ram_used_bytes` in `transfer.progress` + `system.ram` WS handler, and added `error_msg` display on failed `TransferRow`s.
 49. **2026-12-22 | `FIX-FK787-SPEED-UX-THUMBS`** — Fixed SQLite FK 787 upload crash (`thumb_size` instead of fake `ram:` `thumb_blob_id`), added `thumb_size` to `repo_nodes.go`, computed live `speed_bps` in `countingReader` (+ `TransferRow` `'Starting...'`), added Android long-press + 3-dot `MoreVertical` button to `FileCard.tsx`, and added image blob fallback in `routes_thumbs.go`.
 48. **2026-12-21 | `GRAPHIFY`** — Installed `graphify 0.9.132` (linked in `/home/comrade/.local/bin`), built `graphify-out/` (1687 nodes, 5264 edges), updated `AGENTS.md` (Graph-First rules + `backend/`/`frontend/`), and fixed `StorageChannelModal` refetch loop + boot `?local=true`.
 47. **2026-12-19 | `AUTH-BLANK-FIX`** — Added `AuthVerified` flag to `SecretsPayload` (`secrets/store.go`), gated `AuthManager.Status()` on `AuthVerified && len(UserSessionBlob) > 0`, set `true` only after `SubmitOTP`/`Submit2FA` succeed and `false` on `Logout` (+ regression test), and changed `App.tsx` auth-status `catch` to `unauthenticated`.

@@ -64,6 +64,7 @@ export interface TransferJobDTO {
   parts_done: number;
   parts_total: number;
   status: 'queued' | 'running' | 'paused' | 'completed' | 'deduped' | 'failed' | 'cancelled';
+  error_msg?: string;
 }
 
 export interface BotInfoDTO {

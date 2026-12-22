@@ -14,7 +14,7 @@ interface TransferState {
   setFloodWaitSec: (sec: number) => void;
   upsertProgress: (payload: Record<string, unknown>) => void;
   addJob: (job: TransferJobDTO) => void;
-  updateJobStatus: (id: string, status: TransferJobDTO['status']) => void;
+  updateJobStatus: (id: string, status: TransferJobDTO['status'], errorMsg?: string) => void;
   clearCompleted: () => void;
 }
 
@@ -95,13 +95,14 @@ export const useTransferStore = create<TransferState>((set) => ({
 
   addJob: (job) => set((state) => ({ jobs: [job, ...state.jobs] })),
 
-  updateJobStatus: (id, status) =>
+  updateJobStatus: (id, status, errorMsg) =>
     set((state) => ({
       jobs: state.jobs.map((j) =>
         j.id === id
           ? {
               ...j,
               status,
+              error_msg: errorMsg ?? (status === 'failed' ? j.error_msg : undefined),
               speed_bps: status === 'running' ? j.speed_bps : 0,
               bytes_done: status === 'completed' || status === 'deduped' ? j.bytes_total : j.bytes_done,
               parts_done: status === 'completed' || status === 'deduped' ? Math.max(1, j.parts_total) : j.parts_done,
