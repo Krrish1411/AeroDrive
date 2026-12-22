@@ -134,8 +134,8 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-ink flex items-center justify-center p-4">
-      <div className="aero-modal rounded-2xl w-full max-w-md p-6 space-y-5 aero-enter">
+    <div className="min-h-[100dvh] bg-canvas text-ink flex items-center justify-center px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))]">
+      <div className="aero-modal aero-modal-pop rounded-2xl w-full max-w-md p-6 space-y-5">
         <div className="text-center space-y-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-elevated text-xs font-mono text-drive">
             AeroDrive v{APP_VERSION}
@@ -225,6 +225,8 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                 {phoneStep === 'phone' && (
                   <input
                     type="tel"
+                    autoComplete="tel"
+                    enterKeyHint="go"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
@@ -236,6 +238,8 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                   <input
                     type="text"
                     inputMode="numeric"
+                    autoComplete="one-time-code"
+                    enterKeyHint="done"
                     value={otp}
                     onChange={(e) => setOtp(e.target.value)}
                     onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}

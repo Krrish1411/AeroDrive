@@ -40,3 +40,16 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"conflict": resolved})
 }
+
+func (s *Server) handleSyncPush(w http.ResponseWriter, r *http.Request) {
+	if s.cloudSync == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"status": "noop"})
+		return
+	}
+	drive := r.URL.Query().Get("drive")
+	if drive == "" {
+		drive = "normal"
+	}
+	go s.cloudSync.FlushNow(drive)
+	writeJSON(w, http.StatusAccepted, map[string]any{"status": "syncing", "drive": drive})
+}

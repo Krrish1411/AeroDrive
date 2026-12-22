@@ -49,7 +49,7 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      className="aero-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="twofa-modal-title"
@@ -57,7 +57,7 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="aero-modal w-full max-w-sm rounded-2xl p-5 space-y-4 aero-enter"
+        className="aero-modal aero-modal-pop w-full max-w-sm max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-4"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -95,8 +95,10 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
             <input
               type={showPw ? 'text' : 'password'}
               autoFocus
+              enterKeyHint="done"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
               placeholder="Enter Telegram 2FA Password"
               className="w-full min-h-[46px] pl-3.5 pr-11 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:outline-none focus:border-drive"
             />

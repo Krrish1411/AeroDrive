@@ -151,6 +151,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/storage/create", s.handleCreateStorageChannel)
 	mux.HandleFunc("GET /api/v1/sync/conflicts", s.handleListConflicts)
 	mux.HandleFunc("POST /api/v1/sync/conflicts/{id}/resolve", s.handleResolveConflict)
+	mux.HandleFunc("POST /api/v1/sync/push", s.handleSyncPush)
 
 	mux.HandleFunc("GET /api/v1/pcsync/folders", s.handleListPCSyncFolders)
 	mux.HandleFunc("POST /api/v1/pcsync/folders", s.handleAddPCSyncFolder)

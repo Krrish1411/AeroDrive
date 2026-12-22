@@ -207,6 +207,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 	if drive == "vault" {
 		s.persistVaultIfUnlocked(r.Context())
 	}
+	s.markDriveDirty(drive)
 
 	s.hub.Broadcast("transfer.progress", map[string]any{
 		"job_id":      nodeID,

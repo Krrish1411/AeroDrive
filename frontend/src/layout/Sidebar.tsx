@@ -5,8 +5,10 @@ import {
   Film,
   HardDrive,
   Image as ImageIcon,
+  Layers,
   Lock,
   LockOpen,
+  Music,
   Plus,
   Settings,
   Trash2,
@@ -22,10 +24,12 @@ interface SidebarProps {
   onTriggerUpload: () => void;
 }
 
-const CATEGORIES: { id: FileCategory; label: string; icon: typeof ImageIcon }[] = [
+const CATEGORIES: { id: FileCategory | 'all'; label: string; icon: typeof ImageIcon }[] = [
+  { id: 'all', label: 'All Files', icon: Layers },
   { id: 'photo', label: 'Photos', icon: ImageIcon },
   { id: 'video', label: 'Videos', icon: Film },
   { id: 'doc', label: 'Documents', icon: FileText },
+  { id: 'audio', label: 'Audio', icon: Music },
   { id: 'archive', label: 'Archives', icon: Archive },
 ];
 
@@ -46,7 +50,7 @@ export function Sidebar({ onTriggerUpload }: SidebarProps) {
     void fetchNodes();
   };
 
-  const selectCategory = (cat: FileCategory) => {
+  const selectCategory = (cat: FileCategory | 'all') => {
     setCategory(cat);
     setActiveView(drive === 'vault' ? 'vault' : 'drive');
     void fetchNodes();

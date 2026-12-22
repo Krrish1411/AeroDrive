@@ -1,5 +1,7 @@
 :root {
-  --ease-out-quart: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-quart: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-in-quick: cubic-bezier(0.4, 0, 1, 1);
   --dur-fast: 140ms;
   --dur-base: 220ms;
@@ -14,6 +16,39 @@
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes aero-dropdown-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes aero-sheet-up {
+  from {
+    opacity: 0.6;
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes aero-modal-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
   }
 }
 
@@ -35,6 +70,26 @@
   animation: aero-fade-in var(--dur-base) var(--ease-out-quart) both;
 }
 
+.aero-dropdown {
+  transform-origin: top center;
+  animation: aero-dropdown-in 160ms var(--ease-out-quart) both;
+}
+
+.aero-sheet-up {
+  animation: aero-sheet-up 240ms var(--ease-sheet) both;
+}
+
+.aero-modal-pop {
+  animation: aero-modal-pop 200ms var(--ease-out-quart) both;
+}
+
+.aero-press {
+  transition: transform 120ms var(--ease-out-quart);
+}
+.aero-press:active {
+  transform: scale(0.97);
+}
+
 .aero-shake {
   animation: aero-shake 280ms var(--ease-out-quart);
 }
@@ -51,7 +106,7 @@
   will-change: transform, width, height;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .aero-hover-lift {
     transition:
       background-color var(--dur-fast) var(--ease-out-quart),

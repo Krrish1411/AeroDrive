@@ -28,6 +28,16 @@ func (s *Server) resolveDriveDB(w http.ResponseWriter, drive string) (*sql.DB, b
 	}
 }
 
+func (s *Server) markDriveDirty(drive string) {
+	if s.cloudSync == nil {
+		return
+	}
+	if drive == "" {
+		drive = "normal"
+	}
+	s.cloudSync.MarkDirty(drive)
+}
+
 func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	drive := q.Get("drive")
@@ -97,6 +107,7 @@ func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 	if body.Drive == "vault" {
 		s.persistVaultIfUnlocked(r.Context())
 	}
+	s.markDriveDirty(body.Drive)
 	writeJSON(w, http.StatusCreated, map[string]any{"node": node})
 }
 
@@ -127,6 +138,7 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 	if body.Drive == "vault" {
 		s.persistVaultIfUnlocked(r.Context())
 	}
+	s.markDriveDirty(body.Drive)
 	writeJSON(w, http.StatusOK, map[string]any{"node": node})
 }
 
@@ -151,6 +163,7 @@ func (s *Server) handleTrashNodes(w http.ResponseWriter, r *http.Request) {
 	if body.Drive == "vault" {
 		s.persistVaultIfUnlocked(r.Context())
 	}
+	s.markDriveDirty(body.Drive)
 	writeJSON(w, http.StatusOK, map[string]any{"trashed_count": updated})
 }
 
@@ -175,6 +188,7 @@ func (s *Server) handleRestoreNodes(w http.ResponseWriter, r *http.Request) {
 	if body.Drive == "vault" {
 		s.persistVaultIfUnlocked(r.Context())
 	}
+	s.markDriveDirty(body.Drive)
 	writeJSON(w, http.StatusOK, map[string]any{"restored_count": updated})
 }
 
@@ -204,5 +218,6 @@ func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
 	if body.Drive == "vault" {
 		s.persistVaultIfUnlocked(r.Context())
 	}
+	s.markDriveDirty(body.Drive)
 	writeJSON(w, http.StatusOK, res)
 }

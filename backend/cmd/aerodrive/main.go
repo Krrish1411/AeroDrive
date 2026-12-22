@@ -133,6 +133,9 @@ func run() error {
 	channelMgr := tg.NewChannelManager(secretStore, storeMu, normalDB.DB())
 	mountMgr.SetBlobFetcher(blobStore)
 
+	cloudSync := newCloudSyncWire(ctx, paths, &cfg, channelMgr, blobStore, vaultDB, func() *api.Server { return srv })
+	defer cloudSync.Stop()
+
 	pcSync, pcErr := pcsync.NewFolderWatcher(normalDB.DB(), 0, func(folder pcsync.SyncFolder, filePath string) {
 		if srv != nil {
 			srv.Hub().Broadcast("pcsync.file_ready", map[string]any{"folder_id": folder.ID, "path": filePath})
@@ -162,6 +165,7 @@ func run() error {
 		BotMgr:      botMgr,
 		BlobFetcher: blobStore,
 		CommitVol:   blobStore.CommitVolume,
+		CloudSync:   cloudSync,
 		PCSync:      pcSync,
 		MountMgr:    mountMgr,
 		ChannelMgr:  channelMgr,

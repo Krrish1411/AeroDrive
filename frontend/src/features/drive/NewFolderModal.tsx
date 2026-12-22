@@ -14,9 +14,6 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
 
   useEffect(() => {
     if (!open) return;
-    setName('');
-    setError('');
-    setSubmitting(false);
     const id = window.setTimeout(() => inputRef.current?.focus(), 0);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !submitting) onClose();
@@ -55,7 +52,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      className="aero-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="new-folder-title"
@@ -66,7 +63,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
       <form
         onSubmit={(e) => void handleSubmit(e)}
         onClick={(e) => e.stopPropagation()}
-        className="aero-modal w-full max-w-sm rounded-[14px] p-5"
+        className="aero-modal aero-modal-pop w-full max-w-sm max-h-[96%] overflow-y-auto rounded-[14px] p-5"
       >
         <h2 id="new-folder-title" className="text-sm font-semibold text-[var(--text-primary)]">
           New Folder
@@ -74,8 +71,10 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
         <input
           ref={inputRef}
           type="text"
+          enterKeyHint="done"
           value={name}
           onChange={(e) => setName(e.target.value)}
+          onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
           disabled={submitting}
           placeholder="Folder name"
           maxLength={128}

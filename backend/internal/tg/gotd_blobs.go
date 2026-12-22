@@ -211,3 +211,47 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 	}
 	return fmt.Sprintf("%d:%d", chID, msgID), chID, topicID, msgID, nil
 }
+
+// UploadSnapshot uploads a VFS metadata snapshot to the active channel's topic.
+func (b *GotdBlobStore) UploadSnapshot(ctx context.Context, topicKey, fileName, caption string, r io.Reader) error {
+	if r == nil {
+		return fmt.Errorf("tg.gotd.uploadSnapshot: nil reader")
+	}
+	apiID, apiHash, err := b.sessionCreds()
+	if err != nil {
+		return fmt.Errorf("tg.gotd.uploadSnapshot: %w", err)
+	}
+	chID := b.metaInt(ctx, MetaStorageChannelID)
+	topicID := b.metaInt(ctx, topicKey)
+	if chID == 0 {
+		return nil
+	}
+	client := b.newClient(apiID, apiHash)
+	return client.Run(ctx, func(runCtx context.Context) error {
+		inputFile, uErr := uploader.NewUploader(client.API()).FromReader(runCtx, fileName, r)
+		if uErr != nil {
+			return uErr
+		}
+		peer, pErr := resolveChannelInputPeer(runCtx, client.API(), chID)
+		if pErr != nil {
+			return pErr
+		}
+		req := &tg.MessagesSendMediaRequest{
+			Peer:     peer,
+			RandomID: randomInt64(),
+			Media: &tg.InputMediaUploadedDocument{
+				File:     inputFile,
+				MimeType: "application/octet-stream",
+				Attributes: []tg.DocumentAttributeClass{
+					&tg.DocumentAttributeFilename{FileName: fileName},
+				},
+			},
+			Message: caption,
+		}
+		if topicID > 0 {
+			req.SetReplyTo(&tg.InputReplyToMessage{ReplyToMsgID: int(topicID)})
+		}
+		_, sErr := client.API().MessagesSendMedia(runCtx, req)
+		return sErr
+	})
+}

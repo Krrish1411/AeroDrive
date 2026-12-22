@@ -1,0 +1,67 @@
+import { useEffect } from 'react';
+import { isDesktopPlatform } from '../lib/platform';
+import { useDriveStore } from '../stores/useDriveStore';
+import { useUiStore } from '../stores/useUiStore';
+
+interface DesktopShortcutHandlers {
+  onUpload: () => void;
+  onNewFolder: () => void;
+}
+
+export function useDesktopShortcuts({ onUpload, onNewFolder }: DesktopShortcutHandlers) {
+  useEffect(() => {
+    if (!isDesktopPlatform()) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inField =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'u') {
+        e.preventDefault();
+        onUpload();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        onNewFolder();
+        return;
+      }
+      if (inField || e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const drive = useDriveStore.getState();
+      const ui = useUiStore.getState();
+
+      switch (e.key.toLowerCase()) {
+        case '1':
+          drive.setDrive('normal');
+          ui.setActiveView('drive');
+          void drive.fetchNodes();
+          break;
+        case '2':
+          drive.setDrive('vault');
+          ui.setActiveView('vault');
+          void drive.fetchNodes();
+          break;
+        case 'g':
+          drive.setViewMode('grid');
+          break;
+        case 'l':
+          drive.setViewMode('list');
+          break;
+        case 'r':
+          void drive.fetchNodes();
+          break;
+        default:
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onUpload, onNewFolder]);
+}

@@ -84,6 +84,33 @@ func (c *CloudSync) MarkDirty(drive string) {
 	})
 }
 
+// SetDebounce overrides the default idle debounce and active checkpoint durations.
+func (c *CloudSync) SetDebounce(idle, max time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if idle > 0 {
+		c.idleDebounce = idle
+	}
+	if max > 0 {
+		c.activeCheckpoint = max
+	}
+}
+
+// FlushNow cancels any pending debounce timer for drive and invokes onFlush immediately.
+func (c *CloudSync) FlushNow(drive string) {
+	c.mu.Lock()
+	if t := c.idleTimers[drive]; t != nil {
+		t.Stop()
+		delete(c.idleTimers, drive)
+	}
+	delete(c.dirtySince, drive)
+	fn := c.onFlush
+	c.mu.Unlock()
+	if fn != nil {
+		fn(drive)
+	}
+}
+
 // Stop cancels all pending debounce timers cleanly on shutdown.
 func (c *CloudSync) Stop() {
 	c.mu.Lock()

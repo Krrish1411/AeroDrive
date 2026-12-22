@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { FolderPlus, Grid3X3, List, RefreshCw, Search, WifiOff } from 'lucide-react';
+import { apiRequest } from '../lib/api';
+import { isDesktopPlatform } from '../lib/platform';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useTransferStore } from '../stores/useTransferStore';
 import { useUiStore } from '../stores/useUiStore';
@@ -32,7 +34,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   }, []);
 
   return (
-    <header className="sticky top-0 z-20 flex flex-wrap items-center gap-2.5 px-3 md:px-5 py-2.5 bg-surface/90 border-b border-[var(--border-subtle)]">
+    <header className="sticky top-0 z-20 flex flex-wrap items-center gap-2.5 px-3 md:px-5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] pb-2.5 bg-surface/90 border-b border-[var(--border-subtle)]">
       <div className="relative flex-1 min-w-[160px]">
         <Search className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
@@ -43,7 +45,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
             setSearchQuery(e.target.value);
             void fetchNodes();
           }}
-          placeholder="Search files... (Ctrl+K)"
+          placeholder={isDesktopPlatform() ? 'Search files... (Ctrl+K)' : 'Search files...'}
           className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-drive"
         />
       </div>
@@ -59,8 +61,11 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
       ) : (
         <button
           type="button"
-          onClick={() => void fetchNodes()}
-          className="inline-flex items-center gap-1.5 px-2.5 min-h-[34px] rounded-full bg-[var(--accent-vault-soft)] text-[11px] font-medium text-vault shrink-0"
+          onClick={() => {
+            void apiRequest('/api/v1/sync/push', { method: 'POST' }).catch(() => undefined);
+            void fetchNodes();
+          }}
+          className="inline-flex items-center gap-1.5 px-2.5 min-h-[34px] rounded-full bg-[var(--accent-vault-soft)] text-[11px] font-medium text-vault shrink-0 aero-press"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-vault" />
           {syncState === 'synced' ? 'Synced' : syncState}

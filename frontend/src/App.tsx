@@ -1,5 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Upload } from 'lucide-react';
 import { apiRequest } from './lib/api';
+import { useKeyboardInset } from './hooks/useKeyboardInset';
+import { useDesktopShortcuts } from './hooks/useDesktopShortcuts';
 import { connectAndroidEngine } from './lib/androidBridge';
 import { extractVideoThumbWebP } from './lib/clientThumb';
 import { connectWebSocket, disconnectWebSocket } from './lib/ws';
@@ -11,6 +14,7 @@ import { runBootNoticeAndUpdateCheck, skipUpdateVersion } from './lib/bootChecks
 import type { AppConfigDTO, AuthStatusDTO, ConflictDTO } from './lib/types';
 import { Sidebar } from './layout/Sidebar';
 import { TopCommandBar } from './layout/TopCommandBar';
+import { MobileCategoryBar } from './layout/MobileCategoryBar';
 import { MobileBottomNav } from './layout/MobileBottomNav';
 import { VirtualFileGrid } from './features/drive/VirtualFileGrid';
 import { NewFolderModal } from './features/drive/NewFolderModal';
@@ -31,6 +35,7 @@ const AppNoticeModal = lazy(() => import('./features/system/AppNoticeModal').the
 const StorageChannelModal = lazy(() => import('./features/storage/StorageChannelModal').then((m) => ({ default: m.StorageChannelModal })));
 
 export default function App() {
+  useKeyboardInset();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>('checking');
   const [newFolderOpen, setNewFolderOpen] = useState(false);
@@ -126,11 +131,16 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const triggerUploadPicker = () => {
+  const triggerUploadPicker = useCallback(() => {
     markFilePickerOpened();
     window.addEventListener('focus', () => markFilePickerClosed(), { once: true });
     fileInputRef.current?.click();
-  };
+  }, [markFilePickerOpened, markFilePickerClosed]);
+
+  useDesktopShortcuts({
+    onUpload: triggerUploadPicker,
+    onNewFolder: () => setNewFolderOpen(true),
+  });
 
   const submitCreateFolder = async (name: string) => {
     await apiRequest('/api/v1/nodes/folder', {
@@ -200,11 +210,12 @@ export default function App() {
   const showVaultGate = activeView === 'vault' && !vaultUnlocked;
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex bg-canvas text-ink">
+    <div className="h-[100dvh] w-screen overflow-hidden flex bg-canvas text-ink safe-x">
       <input
         ref={fileInputRef}
         type="file"
         multiple
+        accept="*/*"
         className="hidden"
         onChange={(e) => {
           markFilePickerClosed();
@@ -218,6 +229,7 @@ export default function App() {
 
       <main className="flex-1 flex flex-col min-w-0 min-h-0">
         <TopCommandBar onCreateFolder={() => setNewFolderOpen(true)} />
+        {(activeView === 'drive' || activeView === 'vault') && <MobileCategoryBar />}
         {activeView === 'vault' && <VaultTopBanner />}
 
         <Suspense
@@ -242,6 +254,15 @@ export default function App() {
       </main>
 
       <TransferDrawer />
+      {(activeView === 'drive' || activeView === 'vault') && (
+        <button
+          type="button"
+          onClick={triggerUploadPicker}
+          className="md:hidden fixed right-4 bottom-[calc(68px+env(safe-area-inset-bottom,0px))] z-30 min-h-[48px] px-4 rounded-2xl bg-drive text-canvas font-semibold text-xs shadow-lg inline-flex items-center gap-2 aero-press"
+        >
+          <Upload className="w-4 h-4" /> Upload
+        </button>
+      )}
       <MobileBottomNav />
 
       {uploadModalOpen && (
@@ -254,11 +275,9 @@ export default function App() {
 
       {conflicts[0] && <ConflictDiffModal conflict={conflicts[0]} />}
 
-      <NewFolderModal
-        open={newFolderOpen}
-        onClose={() => setNewFolderOpen(false)}
-        onSubmit={submitCreateFolder}
-      />
+      {newFolderOpen && (
+        <NewFolderModal open onClose={() => setNewFolderOpen(false)} onSubmit={submitCreateFolder} />
+      )}
 
       <Suspense fallback={null}>
         {playerNode && (

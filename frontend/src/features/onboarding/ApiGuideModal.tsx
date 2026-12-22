@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ExternalLink, ShieldCheck, KeyRound, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 
@@ -14,6 +14,7 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
   const [apiHash, setApiHash] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const apiHashRef = useRef<HTMLInputElement | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,8 +41,8 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3">
-      <div className="aero-modal rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto aero-enter">
+    <div className="aero-modal-backdrop">
+      <div className="aero-modal aero-modal-pop rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto">
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2.5">
             <KeyRound className="w-5 h-5 text-drive" />
@@ -95,8 +96,15 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
               <input
                 type="text"
                 inputMode="numeric"
+                enterKeyHint="next"
                 value={apiId}
                 onChange={(e) => setApiId(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    apiHashRef.current?.focus();
+                  }
+                }}
                 onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                 placeholder="12345678"
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-ink font-mono text-sm focus:outline-none focus:border-drive"
@@ -111,7 +119,9 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
                 )}
               </div>
               <input
+                ref={apiHashRef}
                 type="password"
+                enterKeyHint="done"
                 value={apiHash}
                 onChange={(e) => setApiHash(e.target.value)}
                 onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
