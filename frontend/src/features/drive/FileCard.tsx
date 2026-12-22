@@ -10,6 +10,7 @@ import {
   Music,
 } from 'lucide-react';
 import { buildThumbUrl, formatBytes } from '../../lib/api';
+import { folderIconColorClass } from '../../lib/folderColors';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
 interface FileCardProps {
@@ -25,7 +26,9 @@ interface FileCardProps {
 }
 
 function NodeIcon({ node }: { node: NodeDTO }) {
-  if (node.node_type === 'folder') return <Folder className="w-6 h-6 text-drive" />;
+  if (node.node_type === 'folder') {
+    return <Folder className={`w-6 h-6 ${folderIconColorClass(node.color)}`} />;
+  }
   if (node.node_type === 'zip_folder') return <Archive className="w-6 h-6 text-drive" />;
   switch (node.category) {
     case 'photo':

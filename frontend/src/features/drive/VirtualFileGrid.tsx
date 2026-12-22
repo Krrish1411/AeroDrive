@@ -238,6 +238,17 @@ export function VirtualFileGrid() {
           onCut={handleCut}
           onCopy={handleCopy}
           onPaste={() => void handlePaste()}
+          onColorChange={(n, color) => {
+            void apiRequest(`/api/v1/nodes/${encodeURIComponent(n.id)}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ drive, color }),
+            })
+              .then(() => {
+                showToast('Folder color updated');
+                return fetchNodes();
+              })
+              .catch((err) => showToast(err instanceof Error ? err.message : 'Color update failed'));
+          }}
           onTrash={(ids) => void handleTrash(ids)}
         />
       )}

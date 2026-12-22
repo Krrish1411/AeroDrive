@@ -25,6 +25,7 @@ type Node struct {
 	PartIndex      int64   `json:"part_index"`
 	PartGroupID    *string `json:"part_group_id,omitempty"`
 	ThumbAvailable bool    `json:"thumb_available"`
+	Color          string  `json:"color,omitempty"`
 	PlaybackPosSec int64   `json:"playback_pos_sec"`
 	IsTrashed      bool    `json:"is_trashed"`
 	TrashedAt      *int64  `json:"trashed_at,omitempty"`
@@ -49,7 +50,7 @@ type ListOptions struct {
 const nodeSelectCols = `
 id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id,
 zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id,
-thumb_blob_id, thumb_size, playback_pos_sec, is_trashed, trashed_at, created_at, updated_at`
+thumb_blob_id, thumb_size, COALESCE(color, ''), playback_pos_sec, is_trashed, trashed_at, created_at, updated_at`
 
 // ListNodes returns a paginated slice of nodes and the total matching count.
 func ListNodes(ctx context.Context, db *sql.DB, opts ListOptions) ([]Node, int, error) {
@@ -213,7 +214,7 @@ func scanNode(s rowScanner) (Node, error) {
 	if err := s.Scan(
 		&n.ID, &parentID, &n.Name, &n.NodeType, &n.MimeType, &n.Category, &n.SizeBytes, &blobID,
 		&n.ZipOffset, &n.ZipCompSize, &n.ZipCompMethod, &n.PartIndex, &partGroup,
-		&thumbBlob, &thumbSize, &n.PlaybackPosSec, &isTrashed, &trashedAt, &n.CreatedAt, &n.UpdatedAt,
+		&thumbBlob, &thumbSize, &n.Color, &n.PlaybackPosSec, &isTrashed, &trashedAt, &n.CreatedAt, &n.UpdatedAt,
 	); err != nil {
 		return Node{}, err
 	}

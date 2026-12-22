@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS nodes (
     thumb_blob_id TEXT REFERENCES blobs(id),
     thumb_offset INTEGER NOT NULL DEFAULT 0,
     thumb_size INTEGER NOT NULL DEFAULT 0,
+    color TEXT NOT NULL DEFAULT '',
     playback_pos_sec INTEGER NOT NULL DEFAULT 0,
     is_trashed INTEGER NOT NULL DEFAULT 0,
     trashed_at INTEGER,
@@ -115,6 +116,8 @@ func ApplySchema(ctx context.Context, db *sql.DB) error {
 	if _, err := db.ExecContext(ctx, schemaDDL); err != nil {
 		return fmt.Errorf("vfs.applySchema: %w", err)
 	}
+	// Idempotent migration for existing DBs created before folder colors.
+	_, _ = db.ExecContext(ctx, `ALTER TABLE nodes ADD COLUMN color TEXT NOT NULL DEFAULT ''`)
 	return nil
 }
 

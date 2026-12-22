@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { buildStreamUrl } from '../../lib/api';
+import { FOLDER_COLORS } from '../../lib/folderColors';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
 interface FileActionMenuProps {
@@ -25,6 +26,7 @@ interface FileActionMenuProps {
   onCut: (nodeIds: string[]) => void;
   onCopy: (nodeIds: string[]) => void;
   onPaste: () => void;
+  onColorChange?: (node: NodeDTO, color: string) => void;
   onTrash: (nodeIds: string[]) => void;
 }
 
@@ -41,6 +43,7 @@ export function FileActionMenu({
   onCut,
   onCopy,
   onPaste,
+  onColorChange,
   onTrash,
 }: FileActionMenuProps) {
   const isFile = node.node_type !== 'folder';
@@ -125,6 +128,28 @@ export function FileActionMenu({
         >
           <ClipboardPaste className="w-4 h-4 text-drive" /> Paste Here
         </button>
+      )}
+      {node.node_type === 'folder' && onColorChange && (
+        <div className="px-4 py-2 border-t border-[var(--border-subtle)] space-y-1.5">
+          <p className="text-[11px] font-medium text-ink-2">Folder Color</p>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {FOLDER_COLORS.map((c) => (
+              <button
+                key={c.id || 'default'}
+                type="button"
+                aria-label={c.label}
+                title={c.label}
+                onClick={() => {
+                  onColorChange(node, c.id);
+                  onClose();
+                }}
+                className={`w-6 h-6 rounded-full ${c.swatch} transition-transform hover:scale-110 ${
+                  (node.color ?? '') === c.id ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface' : ''
+                }`}
+              />
+            ))}
+          </div>
+        </div>
       )}
       <div className="my-1 border-t border-[var(--border-subtle)]" />
       <button

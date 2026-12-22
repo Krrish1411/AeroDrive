@@ -199,6 +199,11 @@ func (s *Server) Hub() *WSHub {
 	return s.hub
 }
 
+// NormalDB returns the Normal Drive SQLite handle.
+func (s *Server) NormalDB() *vfs.NormalDB {
+	return s.normalDB
+}
+
 // Start binds strictly to 127.0.0.1:<port> and starts serving in a goroutine.
 func (s *Server) Start(port int) (net.Addr, error) {
 	addr := fmt.Sprintf("127.0.0.1:%d", port)

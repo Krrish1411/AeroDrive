@@ -117,6 +117,7 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 		Drive    string  `json:"drive"`
 		Name     *string `json:"name"`
 		ParentID *string `json:"parent_id"`
+		Color    *string `json:"color"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request body.")
@@ -126,7 +127,25 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	node, err := vfs.RenameOrMoveNode(r.Context(), db, id, body.Name, body.ParentID)
+	if body.Color != nil {
+		switch *body.Color {
+		case "", "cyan", "blue", "violet", "emerald", "amber", "rose", "slate":
+		default:
+			writeError(w, http.StatusBadRequest, "INVALID_COLOR", "Unsupported folder color preset.")
+			return
+		}
+		if _, err := db.ExecContext(r.Context(), `UPDATE nodes SET color = ?, updated_at = strftime('%s','now') WHERE id = ?`, *body.Color, id); err != nil {
+			writeError(w, http.StatusInternalServerError, "UPDATE_COLOR_FAILED", err.Error())
+			return
+		}
+	}
+	var node vfs.Node
+	var err error
+	if body.Name != nil || body.ParentID != nil {
+		node, err = vfs.RenameOrMoveNode(r.Context(), db, id, body.Name, body.ParentID)
+	} else {
+		node, err = vfs.GetNode(r.Context(), db, id)
+	}
 	if err != nil {
 		if errors.Is(err, vfs.ErrNodeNotFound) {
 			writeError(w, http.StatusNotFound, "NODE_NOT_FOUND", "Node not found.")

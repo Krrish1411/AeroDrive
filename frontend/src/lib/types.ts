@@ -18,6 +18,7 @@ export interface NodeDTO {
   part_index: number;
   part_group_id?: string | null;
   thumb_available: boolean;
+  color?: string;
   playback_pos_sec: number;
   is_trashed: boolean;
   trashed_at?: number | null;
