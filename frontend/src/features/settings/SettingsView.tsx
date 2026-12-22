@@ -8,6 +8,7 @@ import { useTransferStore } from '../../stores/useTransferStore';
 import { useVaultStore } from '../../stores/useVaultStore';
 import type { AppConfigDTO, ThemeMode } from '../../lib/types';
 import { BotPoolSection } from './BotPoolSection';
+import { LocalCacheResetSection } from './LocalCacheResetSection';
 import { SettingsAppearanceAndStorage } from './SettingsAppearanceAndStorage';
 import { SettingsDesktopAndShortcuts } from './SettingsDesktopAndShortcuts';
 import { SettingsEngineAndSecurity } from './SettingsEngineAndSecurity';
@@ -116,7 +117,12 @@ export default function SettingsView() {
         </div>
       </div>
 
-      {cfg && tab === 'general' && <SettingsAppearanceAndStorage cfg={cfg} update={update} />}
+      {cfg && tab === 'general' && (
+        <>
+          <SettingsAppearanceAndStorage cfg={cfg} update={update} />
+          <LocalCacheResetSection />
+        </>
+      )}
       {cfg && tab === 'engine' && <SettingsEngineAndSecurity cfg={cfg} update={update} />}
       {cfg && tab === 'desktop' && <SettingsDesktopAndShortcuts cfg={cfg} update={update} />}
       {tab === 'system' && (
