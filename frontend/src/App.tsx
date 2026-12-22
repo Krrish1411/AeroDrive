@@ -10,29 +10,21 @@ import { bindVaultBlurAutoLock, useVaultStore } from './stores/useVaultStore';
 import { useDriveStore } from './stores/useDriveStore';
 import { useTransferStore } from './stores/useTransferStore';
 import { useUiStore } from './stores/useUiStore';
-import { runBootNoticeAndUpdateCheck, skipUpdateVersion } from './lib/bootChecks';
+import { runBootNoticeAndUpdateCheck } from './lib/bootChecks';
 import type { AppConfigDTO, AuthStatusDTO, ConflictDTO } from './lib/types';
 import { Sidebar } from './layout/Sidebar';
 import { TopCommandBar } from './layout/TopCommandBar';
 import { MobileCategoryBar } from './layout/MobileCategoryBar';
 import { MobileBottomNav } from './layout/MobileBottomNav';
+import { AppModals } from './layout/AppModals';
 import { VirtualFileGrid } from './features/drive/VirtualFileGrid';
-import { NewFolderModal } from './features/drive/NewFolderModal';
-import { UploadDecisionModal } from './features/drive/UploadDecisionModal';
 import { TransferDrawer } from './features/transfers/TransferDrawer';
 import { VaultTopBanner } from './features/vault/VaultTopBanner';
 import { VaultUnlockGate } from './features/vault/VaultUnlockGate';
-import { ConflictDiffModal } from './features/sync/ConflictDiffModal';
 
 const LoginScreen = lazy(() => import('./features/onboarding/LoginScreen').then((m) => ({ default: m.LoginScreen })));
-const MediaPlayerModal = lazy(() => import('./features/player/MediaPlayerModal'));
 const SettingsView = lazy(() => import('./features/settings/SettingsView'));
 const TrashAndRepackView = lazy(() => import('./features/trash/TrashAndRepackView'));
-const VaultSetupWizard = lazy(() => import('./features/vault/VaultSetupWizard'));
-const QrConfigTransferModal = lazy(() => import('./features/settings/QrConfigTransferModal'));
-const UpdateAvailableModal = lazy(() => import('./features/system/UpdateAvailableModal').then((m) => ({ default: m.UpdateAvailableModal })));
-const AppNoticeModal = lazy(() => import('./features/system/AppNoticeModal').then((m) => ({ default: m.AppNoticeModal })));
-const StorageChannelModal = lazy(() => import('./features/storage/StorageChannelModal').then((m) => ({ default: m.StorageChannelModal })));
 
 export default function App() {
   useKeyboardInset();
@@ -41,23 +33,10 @@ export default function App() {
   const [newFolderOpen, setNewFolderOpen] = useState(false);
 
   const activeView = useUiStore((s) => s.activeView);
-  const playerNode = useUiStore((s) => s.playerNode);
-  const closePlayer = useUiStore((s) => s.closePlayer);
-  const uploadModalOpen = useUiStore((s) => s.uploadModalOpen);
   const pendingFiles = useUiStore((s) => s.pendingFiles);
   const openUploadModal = useUiStore((s) => s.openUploadModal);
   const closeUploadModal = useUiStore((s) => s.closeUploadModal);
-  const qrConfigOpen = useUiStore((s) => s.qrConfigOpen);
-  const setQrConfigOpen = useUiStore((s) => s.setQrConfigOpen);
-  const vaultWizardOpen = useUiStore((s) => s.vaultWizardOpen);
-  const setVaultWizardOpen = useUiStore((s) => s.setVaultWizardOpen);
-  const noticeOpen = useUiStore((s) => s.noticeOpen);
-  const setNoticeOpen = useUiStore((s) => s.setNoticeOpen);
-  const channelModalOpen = useUiStore((s) => s.channelModalOpen);
   const setChannelModalOpen = useUiStore((s) => s.setChannelModalOpen);
-  const updateModalInfo = useUiStore((s) => s.updateModalInfo);
-  const setUpdateModalInfo = useUiStore((s) => s.setUpdateModalInfo);
-  const conflicts = useUiStore((s) => s.conflicts);
   const toast = useUiStore((s) => s.toast);
   const showToast = useUiStore((s) => s.showToast);
 
@@ -265,43 +244,12 @@ export default function App() {
       )}
       <MobileBottomNav />
 
-      {uploadModalOpen && (
-        <UploadDecisionModal
-          files={pendingFiles}
-          onCancel={closeUploadModal}
-          onConfirm={(m) => void handleConfirmUpload(m)}
-        />
-      )}
-
-      {conflicts[0] && <ConflictDiffModal conflict={conflicts[0]} />}
-
-      {newFolderOpen && (
-        <NewFolderModal open onClose={() => setNewFolderOpen(false)} onSubmit={submitCreateFolder} />
-      )}
-
-      <Suspense fallback={null}>
-        {playerNode && (
-          <MediaPlayerModal node={playerNode} drive={drive} onClose={closePlayer} />
-        )}
-        {vaultWizardOpen && <VaultSetupWizard onClose={() => setVaultWizardOpen(false)} />}
-        {qrConfigOpen && <QrConfigTransferModal onClose={() => setQrConfigOpen(false)} />}
-        {noticeOpen && <AppNoticeModal open={noticeOpen} onClose={() => setNoticeOpen(false)} />}
-        {channelModalOpen && (
-          <StorageChannelModal
-            open={channelModalOpen}
-            onClose={() => setChannelModalOpen(false)}
-            onConnected={(title) => { setChannelModalOpen(false); void Promise.all([fetchNodes(), fetchStats()]); showToast(`Connected: ${title}`); }}
-          />
-        )}
-        {!noticeOpen && !channelModalOpen && updateModalInfo && (
-          <UpdateAvailableModal
-            open
-            info={updateModalInfo}
-            onClose={() => setUpdateModalInfo(null)}
-            onSkipVersion={skipUpdateVersion}
-          />
-        )}
-      </Suspense>
+      <AppModals
+        newFolderOpen={newFolderOpen}
+        onCloseNewFolder={() => setNewFolderOpen(false)}
+        onCreateFolder={submitCreateFolder}
+        onConfirmUpload={handleConfirmUpload}
+      />
 
       {toast && (
         <div className="fixed bottom-16 md:bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-elevated border border-[var(--border-strong)] text-xs font-medium text-ink shadow-xl aero-enter">

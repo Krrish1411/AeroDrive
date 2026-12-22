@@ -6,7 +6,9 @@ import { useTransferStore } from '../../stores/useTransferStore';
 import { useVaultStore } from '../../stores/useVaultStore';
 import type { AppConfigDTO, ThemeMode } from '../../lib/types';
 import { BotPoolSection } from './BotPoolSection';
-import { MountStatusSection } from './MountStatusSection';
+import { SettingsAppearanceAndStorage } from './SettingsAppearanceAndStorage';
+import { SettingsDesktopAndShortcuts } from './SettingsDesktopAndShortcuts';
+import { SettingsEngineAndSecurity } from './SettingsEngineAndSecurity';
 import { UpdateAndNoticeSection } from './UpdateAndNoticeSection';
 
 export default function SettingsView() {
@@ -18,6 +20,7 @@ export default function SettingsView() {
   const showToast = useUiStore((s) => s.showToast);
   const setRamCapMB = useTransferStore((s) => s.setRamCapMB);
   const setLockOnBlur = useVaultStore((s) => s.setLockOnBlur);
+  const setAutoLockSec = useVaultStore((s) => s.setAutoLockSec);
 
   useEffect(() => {
     apiRequest<AppConfigDTO>('/api/v1/config')
@@ -31,6 +34,7 @@ export default function SettingsView() {
     if (key === 'offline_mode') setOffline(Boolean(value));
     if (key === 'ram_cap_mb') setRamCapMB(Number(value));
     if (key === 'vault_lock_on_blur') setLockOnBlur(Boolean(value));
+    if (key === 'vault_auto_lock_minutes') setAutoLockSec(Math.max(0, Number(value) * 60));
   };
 
   const handleSave = async () => {
@@ -58,7 +62,7 @@ export default function SettingsView() {
           <button
             type="button"
             onClick={() => setQrConfigOpen(true)}
-            className="min-h-[38px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5"
+            className="min-h-[38px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
           >
             <QrCode className="w-3.5 h-3.5 text-drive" /> Transfer QR
           </button>
@@ -66,7 +70,7 @@ export default function SettingsView() {
             type="button"
             disabled={!cfg || saving}
             onClick={() => void handleSave()}
-            className="min-h-[38px] px-3.5 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-40"
+            className="min-h-[38px] px-3.5 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 aero-press"
           >
             <Save className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save'}
           </button>
@@ -75,116 +79,12 @@ export default function SettingsView() {
 
       {cfg && (
         <div className="space-y-4">
-          <div className="rounded-xl bg-surface border border-[var(--border-subtle)] p-4 space-y-3">
-            <div className="flex justify-between text-xs">
-              <span>RAM Budget Cap</span>
-              <span className="font-mono text-drive tabular-nums">{cfg.ram_cap_mb} MB</span>
-            </div>
-            <input
-              type="range"
-              min={64}
-              max={1024}
-              step={32}
-              value={cfg.ram_cap_mb}
-              onChange={(e) => update('ram_cap_mb', Number(e.target.value))}
-              className="w-full accent-[var(--accent-drive)]"
-            />
-
-            <div className="flex justify-between text-xs pt-2">
-              <span>Repack Dead-Space Threshold</span>
-              <span className="font-mono text-drive tabular-nums">{cfg.repack_dead_threshold_pct}%</span>
-            </div>
-            <input
-              type="range"
-              min={10}
-              max={70}
-              step={5}
-              value={cfg.repack_dead_threshold_pct}
-              onChange={(e) => update('repack_dead_threshold_pct', Number(e.target.value))}
-              className="w-full accent-[var(--accent-drive)]"
-            />
-
-            <div className="flex justify-between text-xs pt-2">
-              <span>Mount In-Place Edit Cap (Desktop)</span>
-              <span className="font-mono text-drive tabular-nums">{cfg.mount_in_place_cap_mb} MB</span>
-            </div>
-            <input
-              type="range"
-              min={10}
-              max={50}
-              step={5}
-              value={cfg.mount_in_place_cap_mb}
-              onChange={(e) => update('mount_in_place_cap_mb', Number(e.target.value))}
-              className="w-full accent-[var(--accent-drive)]"
-            />
-          </div>
-
-          <div className="rounded-xl bg-surface border border-[var(--border-subtle)] p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <label className="flex items-center justify-between gap-2">
-              <span>Theme</span>
-              <select
-                value={cfg.theme}
-                onChange={(e) => update('theme', e.target.value as ThemeMode)}
-                className="min-h-[36px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)]"
-              >
-                <option value="dark">Dark (Obsidian)</option>
-                <option value="light">Light</option>
-                <option value="high-contrast">High Contrast</option>
-              </select>
-            </label>
-
-            <label className="flex items-center justify-between gap-2">
-              <span>Vault Auto-Lock (min)</span>
-              <input
-                type="number"
-                min={0}
-                max={60}
-                value={cfg.vault_auto_lock_minutes}
-                onChange={(e) => update('vault_auto_lock_minutes', Number(e.target.value))}
-                className="w-20 min-h-[36px] px-2 rounded-lg bg-elevated border border-[var(--border-subtle)] font-mono tabular-nums"
-              />
-            </label>
-
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cfg.vault_lock_on_blur}
-                onChange={(e) => update('vault_lock_on_blur', e.target.checked)}
-              />
-              Lock Vault on tab switch / blur
-            </label>
-
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cfg.show_mount_edit_warning}
-                onChange={(e) => update('show_mount_edit_warning', e.target.checked)}
-              />
-              Show bandwidth warning on mount edits
-            </label>
-
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cfg.offline_mode}
-                onChange={(e) => update('offline_mode', e.target.checked)}
-              />
-              Offline Read-Only Mode
-            </label>
-
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cfg.safe_gpu_fallback}
-                onChange={(e) => update('safe_gpu_fallback', e.target.checked)}
-              />
-              Linux Safe GPU Fallback
-            </label>
-          </div>
+          <SettingsAppearanceAndStorage cfg={cfg} update={update} />
+          <SettingsEngineAndSecurity cfg={cfg} update={update} />
+          <SettingsDesktopAndShortcuts cfg={cfg} update={update} />
         </div>
       )}
 
-      <MountStatusSection />
       <UpdateAndNoticeSection />
       <BotPoolSection />
     </div>

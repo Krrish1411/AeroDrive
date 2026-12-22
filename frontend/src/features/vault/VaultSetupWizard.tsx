@@ -62,8 +62,8 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3">
-      <div className="aero-modal rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto aero-enter border-[var(--accent-vault-border)]">
+    <div className="aero-modal-backdrop">
+      <div className="aero-modal aero-modal-pop rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto border-[var(--accent-vault-border)]">
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-vault" />
@@ -84,8 +84,10 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
             <>
               <input
                 type="password"
+                enterKeyHint="done"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                 placeholder="Create strong Vault Master Password"
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
               />

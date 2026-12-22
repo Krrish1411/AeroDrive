@@ -100,7 +100,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3"
+      className="aero-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="storage-channel-title"
@@ -108,7 +108,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="aero-modal w-full max-w-lg max-h-[92%] overflow-y-auto rounded-2xl p-5 space-y-5 aero-enter"
+        className="aero-modal aero-modal-pop w-full max-w-lg max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -200,8 +200,10 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
           </label>
           <input
             type="text"
+            enterKeyHint="done"
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
+            onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
             disabled={busyId !== null}
             placeholder="AeroDrive — @username"
             className="w-full min-h-[42px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:outline-none focus:border-drive"

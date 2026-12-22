@@ -546,9 +546,9 @@
     "semantic_hash": ""
   },
   "backend/internal/tg/auth_flow.go": {
-    "mtime": 1797877730.9007943,
-    "seen": 1797908783.1936827,
-    "ast_hash": "334d4bd6040cd2e17f17ac4e2b795d59",
+    "mtime": 1797917124.9913251,
+    "seen": 1797917200.3726594,
+    "ast_hash": "0df543bc813b17e6eb4abe2defbadd4b",
     "semantic_hash": ""
   },
   "backend/internal/tg/auth_test.go": {
@@ -792,9 +792,9 @@
     "semantic_hash": ""
   },
   "frontend/src/App.tsx": {
-    "mtime": 1797908678.3794188,
-    "seen": 1797908783.1937761,
-    "ast_hash": "bc64d12d43a86dacf7fb5725244b25f7",
+    "mtime": 1797917125.0253258,
+    "seen": 1797917200.3727102,
+    "ast_hash": "89f604238235fa508dd3bd7bbc718978",
     "semantic_hash": ""
   },
   "frontend/src/components/HoldToConfirmButton.tsx": {
@@ -888,9 +888,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/settings/SettingsView.tsx": {
-    "mtime": 1797698144.4575286,
-    "seen": 1797867195.9864013,
-    "ast_hash": "c910ea0153591c9fee13060be05a619b",
+    "mtime": 1797917145.6336648,
+    "seen": 1797917200.372739,
+    "ast_hash": "29c373e06e8a04f2f55ec2b4f68b8531",
     "semantic_hash": ""
   },
   "frontend/src/features/settings/UpdateAndNoticeSection.tsx": {
@@ -900,9 +900,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/storage/StorageChannelModal.tsx": {
-    "mtime": 1797867061.5612316,
-    "seen": 1797867195.9864035,
-    "ast_hash": "11d99fb949fb5fcb4677e328dae76d4f",
+    "mtime": 1797917125.0603263,
+    "seen": 1797917200.3727417,
+    "ast_hash": "19b8808482a345c9558c08871200207a",
     "semantic_hash": ""
   },
   "frontend/src/features/sync/ConflictDiffModal.tsx": {
@@ -942,9 +942,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/vault/VaultSetupWizard.tsx": {
-    "mtime": 1797866285.10727,
-    "seen": 1797867195.9864116,
-    "ast_hash": "6617f2c070c4a121324426ec00d45427",
+    "mtime": 1797917125.0753264,
+    "seen": 1797917200.3727496,
+    "ast_hash": "3e8dfa86791bf8194bf931013b4d6a95",
     "semantic_hash": ""
   },
   "frontend/src/features/vault/VaultTopBanner.tsx": {
@@ -954,9 +954,9 @@
     "semantic_hash": ""
   },
   "frontend/src/features/vault/VaultUnlockGate.tsx": {
-    "mtime": 1797681540.95226,
-    "seen": 1797867195.9864135,
-    "ast_hash": "386d42227a02caf0ae3a8ff8946b3b7f",
+    "mtime": 1797917125.0913267,
+    "seen": 1797917200.372752,
+    "ast_hash": "a0f0a8dc052f576baee001f1b9944d04",
     "semantic_hash": ""
   },
   "frontend/src/hooks/useSlidingPill.ts": {
@@ -1362,9 +1362,9 @@
     "semantic_hash": ""
   },
   "backend/internal/tg/auth_helpers.go": {
-    "mtime": 1797877730.8797948,
-    "seen": 1797908783.1936853,
-    "ast_hash": "01338ac4881fa2f035f2accb1c90bd68",
+    "mtime": 1797917124.978325,
+    "seen": 1797917200.3726616,
+    "ast_hash": "d6df04221028546d42d1fc9ea25a4667",
     "semantic_hash": ""
   },
   "frontend/src/components/ui/AeroSelect.tsx": {
@@ -1413,6 +1413,30 @@
     "mtime": 1797908648.5058851,
     "seen": 1797908783.1938777,
     "ast_hash": "4acd372062cf0d1db7d5c4c53dd5ea7e",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/settings/SettingsAppearanceAndStorage.tsx": {
+    "mtime": 1797917145.588664,
+    "seen": 1797917200.372735,
+    "ast_hash": "818da149c1088f87aa977e83549900e5",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/settings/SettingsDesktopAndShortcuts.tsx": {
+    "mtime": 1797917145.6146643,
+    "seen": 1797917200.3727365,
+    "ast_hash": "99d203d94018595da197d4bf838d34ab",
+    "semantic_hash": ""
+  },
+  "frontend/src/features/settings/SettingsEngineAndSecurity.tsx": {
+    "mtime": 1797917145.5996642,
+    "seen": 1797917200.372738,
+    "ast_hash": "9d9338f762128d8d53c7be4bd1ebbab4",
+    "semantic_hash": ""
+  },
+  "frontend/src/layout/AppModals.tsx": {
+    "mtime": 1797917125.0073254,
+    "seen": 1797917200.372757,
+    "ast_hash": "be491759ebbf8336c2f21b4d2dd53f0b",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

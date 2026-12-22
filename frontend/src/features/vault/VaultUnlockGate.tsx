@@ -81,8 +81,10 @@ export function VaultUnlockGate() {
           {mode === 'password' ? (
             <input
               type="password"
+              enterKeyHint="done"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
               placeholder="Enter Vault Master Password"
               className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
             />

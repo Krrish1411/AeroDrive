@@ -71,3 +71,14 @@ func friendlyMTProtoAuthError(op string, err error) error {
 		return fmt.Errorf("tg.gotd.%s: %w", op, err)
 	}
 }
+
+func (m *AuthManager) setAuthVerified(verified bool) {
+	m.storeMu.Lock()
+	defer m.storeMu.Unlock()
+	payload, err := m.store.Unseal()
+	if err != nil {
+		return
+	}
+	payload.AuthVerified = verified
+	_ = m.store.Seal(payload)
+}
