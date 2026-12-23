@@ -97,6 +97,11 @@ function dispatchFrame(frame: WSFrame): void {
       useVaultStore.getState().markLocked();
       break;
     }
+    case 'auth.session_expired': {
+      useUiStore.getState().showToast('Telegram session expired — please sign in again.');
+      window.dispatchEvent(new CustomEvent('aerodrive:session-expired'));
+      break;
+    }
     case 'sync.status': {
       if (typeof p.state === 'string') {
         useUiStore.getState().setSyncState(p.state);

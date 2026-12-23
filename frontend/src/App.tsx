@@ -30,13 +30,11 @@ export default function App() {
   useKeyboardInset();
   useEffect(() => {
     registerEngineReconnect(reconnectAndroidEngine);
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        void reconnectAndroidEngine();
-      }
-    };
+    const onVisibility = () => { if (document.visibilityState === 'visible') void reconnectAndroidEngine(); };
+    const onSessionExpired = () => { useUiStore.getState().setChannelModalOpen(false); setAuthState('unauthenticated'); };
     document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
+    window.addEventListener('aerodrive:session-expired', onSessionExpired);
+    return () => { document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('aerodrive:session-expired', onSessionExpired); };
   }, []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>('checking');

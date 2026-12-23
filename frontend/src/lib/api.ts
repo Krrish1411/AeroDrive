@@ -123,6 +123,9 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     } catch {
       // Ignore non-JSON error responses.
     }
+    if (res.status === 401 && code === 'SESSION_EXPIRED' && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('aerodrive:session-expired'));
+    }
     throw new ApiError(res.status, code, message, retryAfter);
   }
 
