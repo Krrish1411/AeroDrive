@@ -4,6 +4,7 @@ import { apiRequest, registerEngineReconnect } from './lib/api';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { useDesktopShortcuts } from './hooks/useDesktopShortcuts';
 import { connectAndroidEngine, reconnectAndroidEngine } from './lib/androidBridge';
+import { bindAndroidBackNavigation } from './lib/androidBackNav';
 import { extractImageThumbWebP, extractVideoThumbWebP } from './lib/clientThumb';
 import { connectWebSocket, disconnectWebSocket } from './lib/ws';
 import { bindVaultBlurAutoLock, useVaultStore } from './stores/useVaultStore';
@@ -16,6 +17,7 @@ import { Sidebar } from './layout/Sidebar';
 import { TopCommandBar } from './layout/TopCommandBar';
 import { MobileCategoryBar } from './layout/MobileCategoryBar';
 import { MobileBottomNav } from './layout/MobileBottomNav';
+import { MobileUploadFab } from './layout/MobileUploadFab';
 import { AppModals } from './layout/AppModals';
 import { VirtualFileGrid } from './features/drive/VirtualFileGrid';
 import { TransferDrawer } from './features/transfers/TransferDrawer';
@@ -30,11 +32,12 @@ export default function App() {
   useKeyboardInset();
   useEffect(() => {
     registerEngineReconnect(reconnectAndroidEngine);
+    const unbindBack = bindAndroidBackNavigation();
     const onVisibility = () => { if (document.visibilityState === 'visible') void reconnectAndroidEngine(); };
     const onSessionExpired = () => { useUiStore.getState().setChannelModalOpen(false); setAuthState('unauthenticated'); };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('aerodrive:session-expired', onSessionExpired);
-    return () => { document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('aerodrive:session-expired', onSessionExpired); };
+    return () => { unbindBack(); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('aerodrive:session-expired', onSessionExpired); };
   }, []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
@@ -229,7 +232,7 @@ export default function App() {
 
   return (
     <div className="h-[100dvh] w-screen overflow-hidden flex bg-canvas text-ink safe-x">
-      <input ref={fileInputRef} type="file" multiple accept="*/*" className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length === 1) void handleConfirmUpload('individual', list); else if (list.length > 1) openUploadModal(list); e.target.value = ''; }} />
+      <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length === 1) void handleConfirmUpload('individual', list); else if (list.length > 1) openUploadModal(list); e.target.value = ''; }} />
       <input ref={folderInputRef} type="file" multiple {...({ webkitdirectory: '', directory: '' } as Record<string, string>)} className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length > 0) openUploadModal(list); e.target.value = ''; }} />
 
       <Sidebar onTriggerUpload={triggerUploadPicker} onTriggerFolderUpload={() => { markFilePickerOpened(); folderInputRef.current?.click(); }} />
@@ -271,6 +274,13 @@ export default function App() {
         </button>
       )}
       <MobileBottomNav />
+      {(activeView === 'drive' || activeView === 'vault') && (
+        <MobileUploadFab
+          onUploadFiles={triggerUploadPicker}
+          onUploadFolder={() => { markFilePickerOpened(); folderInputRef.current?.click(); }}
+          onNewFolder={() => setNewFolderOpen(true)}
+        />
+      )}
 
       <AppModals
         newFolderOpen={newFolderOpen}

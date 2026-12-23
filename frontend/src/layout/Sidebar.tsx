@@ -57,12 +57,13 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
 
   const switchDrive = (target: 'normal' | 'vault') => {
     setDrive(target);
+    setCategory('all');
     setActiveView(target === 'vault' ? 'vault' : 'drive');
     void fetchNodes();
   };
 
   const selectCategory = (cat: FileCategory | 'all') => {
-    setCategory(cat);
+    setCategory(category === cat ? 'all' : cat);
     setActiveView(drive === 'vault' ? 'vault' : 'drive');
     void fetchNodes();
   };

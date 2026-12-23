@@ -86,7 +86,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     try {
       const qs = new URLSearchParams({
         drive,
-        parent_id: searchQuery.trim() ? '' : parentId,
+        parent_id: searchQuery.trim() || category !== 'all' ? '' : parentId,
         category,
         q: searchQuery.trim(),
         limit: '500',

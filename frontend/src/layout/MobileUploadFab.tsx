@@ -1,0 +1,83 @@
+import { useState } from 'react';
+import { FileUp, FolderPlus, FolderUp, Plus } from 'lucide-react';
+
+interface MobileUploadFabProps {
+  onUploadFiles: () => void;
+  onUploadFolder: () => void;
+  onNewFolder: () => void;
+}
+
+export function MobileUploadFab({
+  onUploadFiles,
+  onUploadFolder,
+  onNewFolder,
+}: MobileUploadFabProps) {
+  const [open, setOpen] = useState(false);
+
+  const run = (fn: () => void) => {
+    setOpen(false);
+    fn();
+  };
+
+  return (
+    <>
+      {open && (
+        <div
+          className="md:hidden fixed inset-0 z-30 bg-black/25"
+          onClick={() => setOpen(false)}
+          role="presentation"
+        />
+      )}
+
+      <div className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 flex flex-col items-end gap-2.5">
+        <div
+          className={`origin-bottom-right rounded-2xl bg-surface border border-[var(--border-subtle)] shadow-2xl p-1.5 min-w-[180px] transition-all duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
+            open
+              ? 'scale-100 translate-y-0 opacity-100 pointer-events-auto'
+              : 'scale-90 translate-y-2 opacity-0 pointer-events-none duration-[120ms] ease-[cubic-bezier(0.4,0,1,1)]'
+          }`}
+          role="menu"
+          aria-hidden={!open}
+        >
+          <button
+            type="button"
+            onClick={() => run(onUploadFiles)}
+            className="w-full min-h-[44px] px-3 rounded-xl flex items-center gap-2.5 text-sm font-medium text-ink hover:bg-hover active:scale-[0.98]"
+          >
+            <FileUp className="w-4 h-4 text-drive" />
+            Upload Files
+          </button>
+          <button
+            type="button"
+            onClick={() => run(onUploadFolder)}
+            className="w-full min-h-[44px] px-3 rounded-xl flex items-center gap-2.5 text-sm font-medium text-ink hover:bg-hover active:scale-[0.98]"
+          >
+            <FolderUp className="w-4 h-4 text-drive" />
+            Upload Folder
+          </button>
+          <button
+            type="button"
+            onClick={() => run(onNewFolder)}
+            className="w-full min-h-[44px] px-3 rounded-xl flex items-center gap-2.5 text-sm font-medium text-ink hover:bg-hover active:scale-[0.98]"
+          >
+            <FolderPlus className="w-4 h-4 text-vault" />
+            New Folder
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-label={open ? 'Close upload menu' : 'Open upload menu'}
+          className="w-14 h-14 rounded-2xl bg-drive text-canvas shadow-xl flex items-center justify-center active:scale-[0.94] transition-transform"
+        >
+          <Plus
+            className={`w-6 h-6 transition-transform duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] ${
+              open ? 'rotate-45' : 'rotate-0'
+            }`}
+          />
+        </button>
+      </div>
+    </>
+  );
+}

@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+71. **2026-12-23 | `PHASE3-CATFILTER-FAB-BACKNAV`** — Fixed nested category VFS filtering (`useDriveStore.ts`, `Sidebar.tsx`), removed `accept="*/*"` for Linux GTK file picker (`App.tsx`), added origin-aware `MobileUploadFab.tsx` (`origin-bottom-right`), added `androidBackNav.ts` hierarchical back navigation, and bumped Android `versionCode` to `12`.
 70. **2026-12-23 | `PHASE2-AUTO-SYNC-WATCHER`** — Added `CheckLatestRemoteVFSMsgIDs` (`tg/vfs_watch.go`, 0 file bytes) and 20s `startAutoSyncWatcher` (`cmd/aerodrive/sync_watcher.go`, wired in `main.go`) for live Phone-to-PC sync.
 69. **2026-12-23 | `PHASE1-VFS-FK-SNIFFMIME`** — Fixed `vfs_pull.go` (`msgID DESC` sort + `PRAGMA foreign_keys = OFF/ON` safe restore), added `sniffThumbMIME` (JPEG/PNG/WebP) on cache hit/miss in `routes_thumbs.go`, and fixed hardcoded `'thumb_pack'` kind in `thumb_wire.go`.
 68. **2026-12-23 | `PHASE2-SEPARATE-UPLOAD-LIGHTBOX-RESYNC`** — Separated `Upload Files` (`fileInputRef`) and `Upload Folder` (`folderInputRef`) in `App.tsx`/`Sidebar.tsx`, added loading spinner + error/Retry card to `ImageLightbox.tsx`, and added auto-sync `POST /api/v1/sync/pull` inside `hydrateSession()` on re-login.
