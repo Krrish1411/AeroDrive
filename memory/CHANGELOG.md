@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+68. **2026-12-23 | `PHASE2-SEPARATE-UPLOAD-LIGHTBOX-RESYNC`** — Separated `Upload Files` (`fileInputRef`) and `Upload Folder` (`folderInputRef`) in `App.tsx`/`Sidebar.tsx`, added loading spinner + error/Retry card to `ImageLightbox.tsx`, and added auto-sync `POST /api/v1/sync/pull` inside `hydrateSession()` on re-login.
 67. **2026-12-23 | `PHASE1-DC-STREAM-PRUNE`** — Added `uploadGetFileWithMigrate` (`gotd_migrate.go`) for `FILE_MIGRATE_X` DC switching, first-chunk error guard in `routes_stream.go` (`502 STREAM_FETCH_FAILED` / `401 SESSION_EXPIRED`), and `PruneRemoteVFSSnapshots` (`vfs_prune.go`) wired into `sync_wire.go`.
 66. **2026-12-23 | `PHASE2-SESSION-EXPIRED-UI-VCODE11`** — Handled `auth.session_expired` WS event (`ws.ts`) and HTTP `401 SESSION_EXPIRED` (`api.ts`) by dispatching `aerodrive:session-expired`, auto-redirected to `LoginScreen` in `App.tsx`, and bumped Android `versionCode` to `11`.
 65. **2026-12-23 | `PHASE1-MTPROTO-USERCLIENT`** — Created `tg.UserClient` (`backend/internal/tg/user_client.go`: `ErrSessionExpired`, `IsSessionRevokedErr`, `AeroDriveDeviceConfig`, serialized `runMu`), attached to `GotdBlobStore`/`ChannelManager` in `main.go` with `auth.session_expired` broadcast, and mapped `ErrSessionExpired` → HTTP `401 SESSION_EXPIRED` in `routes_storage.go`.

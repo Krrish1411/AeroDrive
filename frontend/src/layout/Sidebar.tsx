@@ -2,14 +2,15 @@ import {
   Archive,
   Database,
   FileText,
+  FileUp,
   Film,
+  FolderUp,
   HardDrive,
   Image as ImageIcon,
   Layers,
   Lock,
   LockOpen,
   Music,
-  Plus,
   Settings,
   Trash2,
   Upload,
@@ -22,6 +23,7 @@ import type { FileCategory } from '../lib/types';
 
 interface SidebarProps {
   onTriggerUpload: () => void;
+  onTriggerFolderUpload?: () => void;
 }
 
 const CATEGORIES: { id: FileCategory | 'all'; label: string; icon: typeof ImageIcon }[] = [
@@ -38,7 +40,7 @@ const DRIVE_ACTIVE_BAR =
 const VAULT_ACTIVE_BAR =
   "aero-nav-active before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-vault";
 
-export function Sidebar({ onTriggerUpload }: SidebarProps) {
+export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps) {
   const drive = useDriveStore((s) => s.drive);
   const category = useDriveStore((s) => s.category);
   const stats = useDriveStore((s) => s.stats);
@@ -89,17 +91,30 @@ export function Sidebar({ onTriggerUpload }: SidebarProps) {
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={onTriggerUpload}
-        title="Upload File / Folder"
-        className={`${
-          sidebarCollapsed ? 'w-10 h-10 mx-auto rounded-xl' : 'w-full min-h-[44px] rounded-xl gap-2'
-        } bg-drive text-canvas font-semibold text-xs flex items-center justify-center hover:opacity-95 active:scale-[0.96] transition-all duration-150`}
-      >
-        <Plus className="w-4 h-4 shrink-0" />
-        {!sidebarCollapsed && 'Upload File / Folder'}
-      </button>
+      <div className={sidebarCollapsed ? 'flex flex-col gap-1.5 items-center' : 'grid grid-cols-2 gap-1.5 w-full'}>
+        <button
+          type="button"
+          onClick={onTriggerUpload}
+          title="Upload Files"
+          className={`${
+            sidebarCollapsed ? 'w-10 h-10 rounded-xl' : 'min-h-[40px] px-2 rounded-xl gap-1.5'
+          } bg-drive text-canvas font-semibold text-[11px] flex items-center justify-center hover:opacity-95 active:scale-[0.96] transition-all duration-150`}
+        >
+          <FileUp className="w-3.5 h-3.5 shrink-0" />
+          {!sidebarCollapsed && 'Upload Files'}
+        </button>
+        <button
+          type="button"
+          onClick={onTriggerFolderUpload ?? onTriggerUpload}
+          title="Upload Folder"
+          className={`${
+            sidebarCollapsed ? 'w-10 h-10 rounded-xl' : 'min-h-[40px] px-2 rounded-xl gap-1.5'
+          } bg-elevated border border-[var(--border-subtle)] text-ink font-medium text-[11px] flex items-center justify-center hover:bg-hover active:scale-[0.96] transition-all duration-150`}
+        >
+          <FolderUp className="w-3.5 h-3.5 shrink-0" />
+          {!sidebarCollapsed && 'Upload Folder'}
+        </button>
+      </div>
 
       <div className="space-y-1 w-full">
         {!sidebarCollapsed && (

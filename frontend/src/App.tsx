@@ -37,6 +37,7 @@ export default function App() {
     return () => { document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('aerodrive:session-expired', onSessionExpired); };
   }, []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
   const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>('checking');
   const [newFolderOpen, setNewFolderOpen] = useState(false);
 
@@ -77,7 +78,12 @@ export default function App() {
     }
     await Promise.all([fetchNodes(), fetchStats()]);
     apiRequest<{ active_channel_id: number }>('/api/v1/storage/channels?local=true')
-      .then((res) => { if (!res.active_channel_id) setChannelModalOpen(true); })
+      .then((res) => {
+        if (!res.active_channel_id) { setChannelModalOpen(true); return; }
+        void apiRequest('/api/v1/sync/pull', { method: 'POST' })
+          .then(() => Promise.all([fetchNodes(), fetchStats()]))
+          .catch(() => undefined);
+      })
       .catch(() => undefined);
     runBootNoticeAndUpdateCheck();
   }, [fetchNodes, fetchStats, setChannelModalOpen]);
@@ -223,22 +229,10 @@ export default function App() {
 
   return (
     <div className="h-[100dvh] w-screen overflow-hidden flex bg-canvas text-ink safe-x">
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        accept="*/*"
-        className="hidden"
-        onChange={(e) => {
-          markFilePickerClosed();
-          const list = Array.from(e.target.files ?? []);
-          if (list.length === 1) void handleConfirmUpload('individual', list);
-          else if (list.length > 1) openUploadModal(list);
-          e.target.value = '';
-        }}
-      />
+      <input ref={fileInputRef} type="file" multiple accept="*/*" className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length === 1) void handleConfirmUpload('individual', list); else if (list.length > 1) openUploadModal(list); e.target.value = ''; }} />
+      <input ref={folderInputRef} type="file" multiple {...({ webkitdirectory: '', directory: '' } as Record<string, string>)} className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length > 0) openUploadModal(list); e.target.value = ''; }} />
 
-      <Sidebar onTriggerUpload={triggerUploadPicker} />
+      <Sidebar onTriggerUpload={triggerUploadPicker} onTriggerFolderUpload={() => { markFilePickerOpened(); folderInputRef.current?.click(); }} />
 
       <main className="flex-1 flex flex-col min-w-0 min-h-0">
         <TopCommandBar onCreateFolder={() => setNewFolderOpen(true)} />
