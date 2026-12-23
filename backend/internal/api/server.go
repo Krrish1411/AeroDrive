@@ -213,6 +213,13 @@ func (s *Server) Start(port int) (net.Addr, error) {
 	if err != nil {
 		return nil, fmt.Errorf("api.server.start: listen %s: %w", addr, err)
 	}
+	if s.baseCtx != nil {
+		capMB := 256
+		if s.cfg != nil && s.cfg.RAMCapMB > 0 {
+			capMB = s.cfg.RAMCapMB
+		}
+		s.startRAMTelemetryTicker(s.baseCtx, capMB)
+	}
 	go func() {
 		_ = s.httpSrv.Serve(ln)
 	}()

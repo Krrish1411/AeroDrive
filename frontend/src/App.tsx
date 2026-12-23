@@ -143,6 +143,23 @@ export default function App() {
   const handleConfirmUpload = async (mode: 'individual' | 'zip_folder', overrideFiles?: File[]) => {
     const files = overrideFiles ? [...overrideFiles] : [...pendingFiles];
     if (!overrideFiles) closeUploadModal();
+    if (mode === 'zip_folder' && files.length > 1) {
+      const jobId = `zip-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const bundleName = `Bundle_${files.length}_files.zip`;
+      useTransferStore.getState().addJob({ id: jobId, name: bundleName, drive, direction: 'upload', bytes_done: 0, bytes_total: files.reduce((a, f) => a + f.size, 0), speed_bps: 0, parts_done: 0, parts_total: 1, status: 'running' });
+      try {
+        const form = new FormData();
+        files.forEach((f) => form.append('file', f, f.name));
+        await apiRequest(`/api/v1/transfers/upload-zip?${new URLSearchParams({ drive, parent_id: parentId, bundle_name: bundleName, client_job_id: jobId }).toString()}`, { method: 'POST', body: form });
+        useTransferStore.getState().updateJobStatus(jobId, 'completed');
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Bundle upload failed';
+        useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
+        showToast(msg);
+      }
+      await Promise.all([fetchNodes(), fetchStats()]);
+      return;
+    }
     const apiMode = mode === 'zip_folder' ? 'zip' : 'individual';
     for (const file of files) {
       const jobId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -166,7 +183,7 @@ export default function App() {
         }
         form.append('file', file, file.name);
         const qs = new URLSearchParams({
-          drive, parent_id: parentId, mode: apiMode, name: file.name, size_bytes: String(file.size), job_id: jobId,
+          drive, parent_id: parentId, mode: apiMode, name: file.name, size_bytes: String(file.size), job_id: jobId, client_job_id: jobId,
         });
         const res = await apiRequest<{ deduped?: boolean }>(`/api/v1/transfers/upload?${qs.toString()}`, {
           method: 'POST',
