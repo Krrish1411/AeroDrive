@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
+	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -64,9 +66,34 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	if mime == "" {
 		mime = "application/octet-stream"
 	}
+
+	var firstChunk []byte
+	if totalLen > 0 {
+		firstLen := int64(engine.ChunkSize)
+		if totalLen < firstLen {
+			firstLen = totalLen
+		}
+		var readErr error
+		firstChunk, readErr = engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, start, firstLen)
+		if readErr != nil || len(firstChunk) == 0 {
+			if errors.Is(readErr, tg.ErrSessionExpired) {
+				writeError(w, http.StatusUnauthorized, "SESSION_EXPIRED", "Telegram session expired. Please sign in again.")
+				return
+			}
+			msg := "empty response from Telegram"
+			if readErr != nil {
+				msg = readErr.Error()
+			}
+			log.Printf("aerodrive: stream %s/%s failed: %s", drive, nodeID, msg)
+			writeError(w, http.StatusBadGateway, "STREAM_FETCH_FAILED", msg)
+			return
+		}
+	}
+
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Length", strconv.FormatInt(totalLen, 10))
+	w.Header().Set("Cache-Control", "private, max-age=300")
 	if isPartial {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, node.SizeBytes))
 		w.WriteHeader(http.StatusPartialContent)
@@ -77,6 +104,19 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	flusher, _ := w.(http.Flusher)
 	offset := start
 	remaining := totalLen
+	if len(firstChunk) > 0 {
+		_, writeErr := w.Write(firstChunk)
+		n := int64(len(firstChunk))
+		clear(firstChunk)
+		if writeErr != nil {
+			return
+		}
+		if flusher != nil {
+			flusher.Flush()
+		}
+		offset += n
+		remaining -= n
+	}
 	for remaining > 0 {
 		if r.Context().Err() != nil {
 			return

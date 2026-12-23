@@ -134,12 +134,7 @@ func (b *GotdBlobStore) FetchBlobRange(ctx context.Context, blobID string, offse
 		end := offset + length
 		aligned := (offset / gotdChunkAlign) * gotdChunkAlign
 		for cur := aligned; cur < end; cur += gotdChunkAlign {
-			res, fErr := client.API().UploadGetFile(runCtx, &tg.UploadGetFileRequest{
-				Precise:  true,
-				Location: loc,
-				Offset:   cur,
-				Limit:    int(gotdChunkAlign),
-			})
+			res, fErr := uploadGetFileWithMigrate(runCtx, client, loc, cur, int(gotdChunkAlign))
 			if fErr != nil {
 				return fErr
 			}

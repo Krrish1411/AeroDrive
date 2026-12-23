@@ -88,7 +88,13 @@ func newCloudSyncWire(
 				var newMsgID int64
 				_, _, _, newMsgID, err = blobStore.CommitVolume(upCtx, "vfs_snapshot", bytes.NewReader(compressed))
 				if err == nil && newMsgID > 0 && srv != nil && srv.NormalDB() != nil {
-					pruneOldVFSSnapshots(syncCtx, srv.NormalDB().DB(), blobStore, drive, chID, newMsgID)
+					var vfsTopicRaw string
+					_ = srv.NormalDB().DB().QueryRowContext(syncCtx, `SELECT value FROM meta WHERE key = ?`, tg.MetaTopicVFSID).Scan(&vfsTopicRaw)
+					if vfsTopicID, pErr := strconv.Atoi(strings.TrimSpace(vfsTopicRaw)); pErr == nil && vfsTopicID > 0 {
+						_, _ = blobStore.PruneRemoteVFSSnapshots(syncCtx, chID, vfsTopicID, 3)
+					} else {
+						pruneOldVFSSnapshots(syncCtx, srv.NormalDB().DB(), blobStore, drive, chID, newMsgID)
+					}
 				}
 			}
 		}
