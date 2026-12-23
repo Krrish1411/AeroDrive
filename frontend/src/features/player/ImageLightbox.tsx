@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink, Loader2, RefreshCw, RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
 import { buildStreamUrl } from '../../lib/api';
+import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
 interface ImageLightboxProps {
@@ -14,7 +15,7 @@ export function ImageLightbox({ node, drive }: ImageLightboxProps) {
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
   const [retryKey, setRetryKey] = useState(0);
   const baseUrl = buildStreamUrl(drive, node.id);
-  const url = retryKey > 0 ? `${baseUrl}&r=${retryKey}` : baseUrl;
+  const { src: imgSrc, failed: fetchFailed } = useAuthedMediaUrl(baseUrl, retryKey);
 
   useEffect(() => {
     setStatus('loading');
@@ -55,13 +56,13 @@ export function ImageLightbox({ node, drive }: ImageLightboxProps) {
       </div>
 
       <div className="relative overflow-auto max-h-[70vh] min-h-[300px] flex items-center justify-center bg-black p-4">
-        {status === 'loading' && (
+        {status === 'loading' && !fetchFailed && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs text-slate-300 pointer-events-none">
             <Loader2 className="w-6 h-6 animate-spin text-drive" />
             <span>Loading preview from Telegram...</span>
           </div>
         )}
-        {status === 'error' ? (
+        {status === 'error' || fetchFailed ? (
           <div className="flex flex-col items-center gap-3 text-center p-6 rounded-xl bg-surface/90 border border-[var(--border-subtle)]">
             <p className="text-sm font-medium text-ink">Preview could not be loaded</p>
             <div className="flex items-center gap-2">
@@ -83,16 +84,18 @@ export function ImageLightbox({ node, drive }: ImageLightboxProps) {
             </div>
           </div>
         ) : (
-          <img
-            src={url}
-            alt={node.name}
-            onLoad={() => setStatus('loaded')}
-            onError={() => setStatus('error')}
-            style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }}
-            className={`max-w-full max-h-[64vh] object-contain transition-transform duration-150 ${
-              status === 'loaded' ? 'opacity-100' : 'opacity-0'
-            }`}
-          />
+          imgSrc ? (
+            <img
+              src={imgSrc}
+              alt={node.name}
+              onLoad={() => setStatus('loaded')}
+              onError={() => setStatus('error')}
+              style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }}
+              className={`max-w-full max-h-[64vh] object-contain transition-transform duration-150 ${
+                status === 'loaded' ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          ) : null
         )}
       </div>
     </div>

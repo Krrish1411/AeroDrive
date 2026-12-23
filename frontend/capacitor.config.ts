@@ -10,7 +10,7 @@ const config: CapacitorConfig = {
   },
   android: {
     path: '../android',
-    allowMixedContent: true,
+    allowMixedContent: false,
   },
   plugins: {
     SystemBars: {

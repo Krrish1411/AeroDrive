@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { buildThumbUrl, formatBytes } from '../../lib/api';
 import { folderIconColorClass } from '../../lib/folderColors';
+import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
 import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
@@ -146,10 +147,12 @@ export function FileCard({
   const isFolder = node.node_type === 'folder' || node.node_type === 'zip_folder';
   const isZipFolder = node.node_type === 'zip_folder';
   const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
-  const showThumb =
-    !thumbFailed &&
-    (node.thumb_available || isImage) &&
-    (isImage || node.category === 'video');
+  const wantsThumb = !thumbFailed && (node.thumb_available || isImage) && (isImage || node.category === 'video');
+  const { src: thumbSrc, failed: thumbFetchFailed } = useAuthedMediaUrl(
+    wantsThumb ? buildThumbUrl(drive, node.id) : null,
+    syncState === 'synced' ? 1 : 0,
+  );
+  const showThumb = wantsThumb && Boolean(thumbSrc) && !thumbFetchFailed;
 
   const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
     e.preventDefault();
@@ -251,9 +254,9 @@ export function FileCard({
       style={{ WebkitTouchCallout: 'none' }}
     >
       <div className="relative aspect-[16/10] w-full bg-elevated flex items-center justify-center overflow-hidden">
-        {showThumb ? (
+        {showThumb && thumbSrc ? (
           <img
-            src={buildThumbUrl(drive, node.id)}
+            src={thumbSrc}
             alt={node.name}
             loading="lazy"
             decoding="async"
