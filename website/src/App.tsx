@@ -1,5 +1,11 @@
-import { Navbar } from './components/Navbar';
+import { ArchitectureSection } from './components/ArchitectureSection';
+import { DownloadHub } from './components/DownloadHub';
+import { FeatureBento } from './components/FeatureBento';
+import { Footer } from './components/Footer';
 import { HeroSection } from './components/HeroSection';
+import { HighlightsStrip } from './components/HighlightsStrip';
+import { Navbar } from './components/Navbar';
+import { SetupAccordion } from './components/SetupAccordion';
 import { useGitHubRelease } from './hooks/useGitHubRelease';
 import { useTheme } from './hooks/useTheme';
 
@@ -12,7 +18,13 @@ export default function App() {
       <Navbar theme={theme} onToggleTheme={toggleTheme} />
       <main>
         <HeroSection release={release} />
+        <HighlightsStrip />
+        <ArchitectureSection />
+        <FeatureBento />
+        <DownloadHub release={release} />
+        <SetupAccordion />
       </main>
+      <Footer />
     </div>
   );
 }
