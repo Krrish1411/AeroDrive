@@ -20,7 +20,7 @@ interface FileCardProps {
   selected?: boolean;
   selectedCount?: number;
   onOpen: (node: NodeDTO) => void;
-  onToggleSelect?: (nodeId: string) => void;
+  onToggleSelect?: (nodeId: string, shiftKey?: boolean) => void;
   selectedIds?: string[];
   onLongPress?: (node: NodeDTO) => void;
   onOpenMenu?: (node: NodeDTO, e: React.MouseEvent<HTMLElement>) => void;
@@ -112,7 +112,7 @@ export function FileCard({
 
   const handleClick = (e: React.MouseEvent) => {
     if (didLongPressRef.current) { didLongPressRef.current = false; e.preventDefault(); e.stopPropagation(); return; }
-    if (((e.ctrlKey || e.metaKey) || selectedCount > 0) && onToggleSelect) { e.preventDefault(); onToggleSelect(node.id); return; }
+    if (((e.ctrlKey || e.metaKey || e.shiftKey) || selectedCount > 0) && onToggleSelect) { e.preventDefault(); onToggleSelect(node.id, e.shiftKey); return; }
     onOpen(node);
   };
 

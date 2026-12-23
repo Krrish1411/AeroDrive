@@ -28,6 +28,7 @@ export function VirtualFileGrid() {
   const [moveTargets, setMoveTargets] = useState<string[] | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [clipboard, setClipboard] = useState<{ mode: 'cut' | 'copy'; ids: string[]; drive: 'normal' | 'vault' } | null>(null);
+  const lastClickedIdxRef = useRef<number | null>(null);
 
   const drive = useDriveStore((s) => s.drive);
   const items = useDriveStore((s) => s.items);
@@ -43,7 +44,14 @@ export function VirtualFileGrid() {
   const openPlayer = useUiStore((s) => s.openPlayer);
   const showToast = useUiStore((s) => s.showToast);
 
-  const toggleSelect = (id: string) => setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const toggleSelect = (id: string, shiftKey?: boolean) => {
+    const idx = items.findIndex((n) => n.id === id);
+    if (shiftKey && lastClickedIdxRef.current !== null && idx >= 0) {
+      const [lo, hi] = [Math.min(lastClickedIdxRef.current, idx), Math.max(lastClickedIdxRef.current, idx)];
+      setSelectedIds((p) => Array.from(new Set([...p, ...items.slice(lo, hi + 1).map((n) => n.id)])));
+    } else setSelectedIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+    if (idx >= 0) lastClickedIdxRef.current = idx;
+  };
   const selectAll = () => setSelectedIds(items.map((n) => n.id));
   const clearSelection = () => setSelectedIds([]);
   const marquee = useMarqueeSelect(setSelectedIds);
@@ -214,7 +222,7 @@ export function VirtualFileGrid() {
                         selectedCount={selectedIds.length}
                         selectedIds={selectedIds}
                         onOpen={handleOpenNode}
-                        onToggleSelect={(id) => toggleSelect(id)}
+                        onToggleSelect={(id, shift) => toggleSelect(id, shift)}
                         onLongPress={(n) => {
                           try {
                             navigator.vibrate?.(15);
@@ -251,14 +259,8 @@ export function VirtualFileGrid() {
           onCopy={handleCopy}
           onPaste={() => void handlePaste()}
           onColorChange={(n, color) => {
-            void apiRequest(`/api/v1/nodes/${encodeURIComponent(n.id)}`, {
-              method: 'PATCH',
-              body: JSON.stringify({ drive, color }),
-            })
-              .then(() => {
-                showToast('Folder color updated');
-                return fetchNodes();
-              })
+            void apiRequest(`/api/v1/nodes/${encodeURIComponent(n.id)}`, { method: 'PATCH', body: JSON.stringify({ drive, color }) })
+              .then(() => { showToast('Folder color updated'); return fetchNodes(); })
               .catch((err) => showToast(err instanceof Error ? err.message : 'Color update failed'));
           }}
           onTrash={(ids) => void handleTrash(ids)}
