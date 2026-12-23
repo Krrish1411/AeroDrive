@@ -107,8 +107,8 @@ func (t *ThumbSyncer) SyncThumbnail(ctx context.Context, drive, nodeID string, t
 
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
-VALUES (?, 'thumb_pack', ?, ?, ?, ?, NULL, ?, 0, ?, ?)`,
-		newBlobID, chID, topicID, newMsgID, int64(len(packData)), int64(len(entries)), isEnc, now); err != nil {
+VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?)`,
+		newBlobID, kind, chID, topicID, newMsgID, int64(len(packData)), int64(len(entries)), isEnc, now); err != nil {
 		log.Printf("aerodrive: thumbs insert blob: %v", err)
 		return
 	}

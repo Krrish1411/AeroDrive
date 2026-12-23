@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -106,6 +107,9 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 				vaultCands = append(vaultCands, snapCandidate{msgID: int64(m.ID), doc: doc})
 			}
 		}
+
+		sort.Slice(normalCands, func(i, j int) bool { return normalCands[i].msgID > normalCands[j].msgID })
+		sort.Slice(vaultCands, func(i, j int) bool { return vaultCands[i].msgID > vaultCands[j].msgID })
 
 		dl := downloader.NewDownloader()
 		localCount := countUserNodes(runCtx, normalDB)
@@ -216,6 +220,8 @@ func writeTempSQLiteAndCount(ctx context.Context, raw []byte) (int, string, erro
 }
 
 func restoreNormalSnapshot(ctx context.Context, dst *sql.DB, srcPath string) (int, error) {
+	_, _ = dst.ExecContext(ctx, `PRAGMA foreign_keys = OFF`)
+	defer func() { _, _ = dst.ExecContext(context.Background(), `PRAGMA foreign_keys = ON`) }()
 	tx, err := dst.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err

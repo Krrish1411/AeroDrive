@@ -11,6 +11,16 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
+func sniffThumbMIME(data []byte) string {
+	if len(data) >= 2 && data[0] == 0xFF && data[1] == 0xD8 {
+		return "image/jpeg"
+	}
+	if len(data) >= 4 && data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47 {
+		return "image/png"
+	}
+	return "image/webp"
+}
+
 func (s *Server) handleGetThumb(w http.ResponseWriter, r *http.Request) {
 	drive := r.PathValue("drive")
 	nodeID := r.PathValue("nodeId")
@@ -37,11 +47,7 @@ func (s *Server) handleGetThumb(w http.ResponseWriter, r *http.Request) {
 
 	if s.thumbCache != nil {
 		if cached, hit := s.thumbCache.Get(drive, nodeID); hit {
-			ct := "image/webp"
-			if len(cached) >= 2 && cached[0] == 0xFF && cached[1] == 0xD8 {
-				ct = "image/jpeg"
-			}
-			w.Header().Set("Content-Type", ct)
+			w.Header().Set("Content-Type", sniffThumbMIME(cached))
 			w.Header().Set("Cache-Control", "private, max-age=86400")
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write(cached)
@@ -130,7 +136,7 @@ SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID)
 		s.thumbCache.Put(drive, nodeID, data)
 	}
 
-	w.Header().Set("Content-Type", "image/webp")
+	w.Header().Set("Content-Type", sniffThumbMIME(data))
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
