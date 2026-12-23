@@ -142,3 +142,21 @@ func (m *ActivePackManager) CurrentBlobID(drive string) string {
 	}
 	return st.BlobID
 }
+
+// Hydrate seeds the active rolling pack from an existing <1MB Telegram pack
+// after app restart or on a second device so thumbnails keep appending to one pack.
+func (m *ActivePackManager) Hydrate(drive, blobID string, msgID int64, data []byte, entries []ActivePackEntry) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := os.MkdirAll(m.dir, 0o700); err != nil {
+		return fmt.Errorf("thumbs.activePack: mkdir: %w", err)
+	}
+	if err := os.WriteFile(m.packPath(drive), data, 0o600); err != nil {
+		return fmt.Errorf("thumbs.activePack: hydrate pack: %w", err)
+	}
+	raw, err := json.Marshal(ActivePackState{MsgID: msgID, BlobID: blobID, Entries: entries})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(m.statePath(drive), raw, 0o600)
+}

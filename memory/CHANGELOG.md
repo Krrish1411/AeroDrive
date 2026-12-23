@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+78. **2026-12-23 | `PHASE1-SRC-DETACH-1MB-PACK`** — Fixed SQLite `database src is already in use (1)` via `pullMu`, pre-`DETACH`, and post-rollback `DETACH` order (`vfs_pull.go`); added `ActivePackManager.Hydrate` (`active_pack.go`) and `tryHydrateActivePack` + `cleanupOrphanThumbPacks` (`thumb_wire.go`) for single rolling 1 MB `.atp` packs.
 77. **2026-12-23 | `CI-MIXED-CONTENT-BLOB-THUMBS`** — Restored `allowMixedContent: false` (`capacitor.config.ts` & local `capacitor.config.json`), added bounded 150-entry LRU `useAuthedMediaUrl` hook (`blob:` URLs via authed `fetch()` on native Android), and wired it into `FileCard.tsx` and `ImageLightbox.tsx`.
 76. **2026-12-23 | `AUDIT-GAP-FIX-SYNC-CAPACITOR`** — Synced `allowMixedContent: true` into `android/app/src/main/assets/capacitor.config.json`, added `s.cloudSync.MarkDirty(drive)` to `routes_transfers_dir.go`, and added `last_sync_at`/`vfs_msg_id`/`error` to `sync.status` broadcasts in `sync_wire.go`.
 75. **2026-12-23 | `PHASE3-SYNC-DIAGNOSTICS-VCODE14`** — Added structured `sync.status` telemetry (`syncError`, `lastSyncAt`, `lastVfsMsgId`, `setSyncMeta` in `useUiStore.ts`/`ws.ts`), silenced canceled/deadline ticks in `sync_watcher.go`, added origin-aware Sync Diagnostics Popover (`Pull Now` & `Push VFS`) in `TopCommandBar.tsx`, and bumped Android `versionCode` to `14`.

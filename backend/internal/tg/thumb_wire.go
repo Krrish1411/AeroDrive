@@ -3,6 +3,7 @@ package tg
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"log"
 	"sync"
 	"time"
@@ -76,6 +77,10 @@ func (t *ThumbSyncer) SyncThumbnail(ctx context.Context, drive, nodeID string, t
 	}
 
 	prevBlobID := t.packMgr.CurrentBlobID(drive)
+	if prevBlobID == "" {
+		t.tryHydrateActivePack(ctx, db, drive, kind)
+		prevBlobID = t.packMgr.CurrentBlobID(drive)
+	}
 	packData, prevMsgID, frozen, _, err := t.packMgr.Append(drive, nodeID, thumb)
 	if err != nil {
 		log.Printf("aerodrive: thumbs append (%s/%s): %v", drive, nodeID, err)
@@ -132,7 +137,68 @@ UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ? WHERE id = 
 			_, _ = db.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)
 		}
 	}
+	t.cleanupOrphanThumbPacks(upCtx, db, kind, chID)
 	if t.cloudSync != nil {
 		t.cloudSync.MarkDirty(drive)
+	}
+}
+
+func (t *ThumbSyncer) tryHydrateActivePack(ctx context.Context, db *sql.DB, drive, kind string) {
+	var blobID string
+	var chID, msgID, sizeBytes int64
+	err := db.QueryRowContext(ctx, `
+SELECT id, channel_id, message_id, size_bytes FROM blobs
+WHERE kind = ? AND size_bytes > 0 AND size_bytes < ?
+ORDER BY created_at DESC LIMIT 1`, kind, thumbs.ActivePackMaxBytes).Scan(&blobID, &chID, &msgID, &sizeBytes)
+	if err != nil || blobID == "" || chID <= 0 || msgID <= 0 {
+		return
+	}
+	packBytes, rErr := t.blobStore.FetchBlobRange(ctx, blobID, 0, sizeBytes)
+	if rErr != nil || len(packBytes) == 0 {
+		return
+	}
+	rows, qErr := db.QueryContext(ctx, `
+SELECT id, thumb_offset, thumb_size FROM nodes
+WHERE thumb_blob_id = ? AND thumb_size > 0
+ORDER BY thumb_offset ASC`, blobID)
+	if qErr != nil {
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	var entries []thumbs.ActivePackEntry
+	for rows.Next() {
+		var e thumbs.ActivePackEntry
+		if rows.Scan(&e.NodeID, &e.Offset, &e.Size) == nil {
+			entries = append(entries, e)
+		}
+	}
+	_ = t.packMgr.Hydrate(drive, blobID, msgID, packBytes, entries)
+}
+
+func (t *ThumbSyncer) cleanupOrphanThumbPacks(ctx context.Context, db *sql.DB, kind string, chID int64) {
+	rows, err := db.QueryContext(ctx, `
+SELECT id, message_id FROM blobs b
+WHERE b.kind = ? AND NOT EXISTS (SELECT 1 FROM nodes n WHERE n.thumb_blob_id = b.id)`, kind)
+	if err != nil {
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	var delIDs []string
+	var delMsgs []int
+	for rows.Next() {
+		var id string
+		var msgID int64
+		if rows.Scan(&id, &msgID) == nil {
+			delIDs = append(delIDs, id)
+			if msgID > 0 {
+				delMsgs = append(delMsgs, int(msgID))
+			}
+		}
+	}
+	if len(delMsgs) > 0 {
+		_ = t.blobStore.DeleteMessages(ctx, chID, delMsgs)
+	}
+	for _, id := range delIDs {
+		_, _ = db.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, id)
 	}
 }

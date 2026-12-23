@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gotd/td/telegram/downloader"
 	"github.com/gotd/td/tg"
@@ -28,19 +29,10 @@ type VFSPullResult struct {
 }
 
 func isChannelDeletedErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	if tgerr.Is(err, "CHANNEL_INVALID") ||
-		tgerr.Is(err, "CHANNEL_PRIVATE") ||
-		tgerr.Is(err, "CHANNEL_PUBLIC_GROUP_NA") ||
-		tgerr.Is(err, "PEER_ID_INVALID") {
-		return true
-	}
+	if err == nil { return false }
+	if tgerr.Is(err, "CHANNEL_INVALID") || tgerr.Is(err, "CHANNEL_PRIVATE") || tgerr.Is(err, "CHANNEL_PUBLIC_GROUP_NA") || tgerr.Is(err, "PEER_ID_INVALID") { return true }
 	msg := err.Error()
-	return strings.Contains(msg, "not found in dialogs") ||
-		strings.Contains(msg, "CHANNEL_INVALID") ||
-		strings.Contains(msg, "CHANNEL_PRIVATE")
+	return strings.Contains(msg, "not found in dialogs") || strings.Contains(msg, "CHANNEL_INVALID") || strings.Contains(msg, "CHANNEL_PRIVATE")
 }
 
 type snapCandidate struct {
@@ -50,6 +42,8 @@ type snapCandidate struct {
 
 const maxVFSSnapshotBytes = 64 * 1024 * 1024
 
+var pullMu sync.Mutex
+
 // PullLatestVFSSnapshots downloads the newest non-empty normal_vfs.db.zst and vault_vfs.vdb
 // from #VFS-Index-Backups and restores them while preserving local channel/topic metadata.
 func (b *GotdBlobStore) PullLatestVFSSnapshots(
@@ -58,6 +52,8 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 	vaultDBPath string,
 	vaultUnlocked bool,
 ) (VFSPullResult, error) {
+	pullMu.Lock()
+	defer pullMu.Unlock()
 	if normalDB == nil {
 		return VFSPullResult{SkippedReason: "no_db"}, nil
 	}
@@ -71,10 +67,7 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 		return VFSPullResult{SkippedReason: "no_session"}, err
 	}
 
-	var (
-		normalCands []snapCandidate
-		vaultCands  []snapCandidate
-	)
+	var normalCands, vaultCands []snapCandidate
 	var res VFSPullResult
 	client := b.newClient(apiID, apiHash)
 	runErr := client.Run(ctx, func(runCtx context.Context) error {
@@ -248,18 +241,26 @@ func writeTempSQLiteAndCount(ctx context.Context, raw []byte) (int, string, erro
 }
 
 func restoreNormalSnapshot(ctx context.Context, dst *sql.DB, srcPath string) (int, error) {
-	_, _ = dst.ExecContext(ctx, `PRAGMA foreign_keys = OFF`)
-	defer func() { _, _ = dst.ExecContext(context.Background(), `PRAGMA foreign_keys = ON`) }()
-	tx, err := dst.BeginTx(ctx, nil)
+	_, _ = dst.ExecContext(ctx, `DETACH DATABASE src;`)
+	_, _ = dst.ExecContext(ctx, `PRAGMA foreign_keys = OFF;`)
+	if _, err := dst.ExecContext(ctx, `ATTACH DATABASE ? AS src;`, srcPath); err != nil {
+		_, _ = dst.ExecContext(context.Background(), `PRAGMA foreign_keys = ON;`)
+		return 0, err
+	}
+	var tx *sql.Tx
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback()
+		}
+		_, _ = dst.ExecContext(context.Background(), `DETACH DATABASE src;`)
+		_, _ = dst.ExecContext(context.Background(), `PRAGMA foreign_keys = ON;`)
+	}()
+
+	var err error
+	tx, err = dst.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `ATTACH DATABASE ? AS src`, srcPath); err != nil {
-		return 0, err
-	}
-	defer func() { _, _ = tx.ExecContext(ctx, `DETACH DATABASE src`) }()
-
 	for _, q := range []string{
 		`DELETE FROM nodes WHERE id != 'root'`,
 		`DELETE FROM blobs`,
@@ -267,13 +268,14 @@ func restoreNormalSnapshot(ctx context.Context, dst *sql.DB, srcPath string) (in
 		`INSERT OR REPLACE INTO nodes SELECT * FROM src.nodes`,
 		`INSERT OR REPLACE INTO meta SELECT key, value FROM src.meta WHERE key LIKE 'folder_color_%' OR key LIKE 'vault_%'`,
 	} {
-		if _, err := tx.ExecContext(ctx, q); err != nil {
+		if _, err = tx.ExecContext(ctx, q); err != nil {
 			return 0, err
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err = tx.Commit(); err != nil {
 		return 0, err
 	}
+	tx = nil
 	return countUserNodes(ctx, dst), nil
 }
 
