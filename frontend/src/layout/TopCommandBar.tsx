@@ -62,14 +62,23 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
         <button
           type="button"
           onClick={() => {
-            void apiRequest('/api/v1/sync/push', { method: 'POST' }).catch(() => undefined);
-            void fetchNodes();
+            useUiStore.getState().setSyncState('syncing');
+            void apiRequest<{ restored_nodes?: number }>('/api/v1/sync/pull', { method: 'POST' })
+              .then(async (res) => {
+                await Promise.all([fetchNodes(), useDriveStore.getState().fetchStats()]);
+                useUiStore.getState().setSyncState('synced');
+                const n = res.restored_nodes ?? 0;
+                useUiStore.getState().showToast(n > 0 ? `Synced ${n} items from Telegram` : 'Drive is up to date');
+              })
+              .catch(() => {
+                useUiStore.getState().setSyncState('synced');
+              });
           }}
           className="inline-flex items-center gap-1.5 px-2.5 min-h-[34px] rounded-full bg-[var(--accent-vault-soft)] text-[11px] font-medium text-vault shrink-0 aero-press"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-vault" />
           {syncState === 'synced' ? 'Synced' : syncState}
-          <RefreshCw className="w-3 h-3" />
+          <RefreshCw className={`w-3 h-3 ${syncState === 'syncing' || syncState === 'pulling' ? 'animate-spin' : ''}`} />
         </button>
       )}
 

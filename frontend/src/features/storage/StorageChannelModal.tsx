@@ -28,6 +28,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
   const [busyId, setBusyId] = useState<number | 'create' | null>(null);
   const [channels, setChannels] = useState<StorageChannelSummary[]>([]);
   const [newTitle, setNewTitle] = useState('AeroDrive Storage');
+  const [showCreateForm, setShowCreateForm] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
@@ -35,7 +36,13 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
     setError(null);
     try {
       const res = await apiRequest<StorageChannelsResponse>('/api/v1/storage/channels');
-      setChannels(res.channels ?? []);
+      const sorted = [...(res.channels ?? [])].sort((a, b) => {
+        if (a.is_aerodrive !== b.is_aerodrive) return a.is_aerodrive ? -1 : 1;
+        if (a.is_active !== b.is_active) return a.is_active ? -1 : 1;
+        return 0;
+      });
+      setChannels(sorted);
+      setShowCreateForm(!sorted.some((c) => c.is_aerodrive));
       if (res.suggested_title) setNewTitle(res.suggested_title);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to fetch Telegram channels.');
@@ -64,11 +71,12 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
     setBusyId(ch.id);
     setError(null);
     try {
-      const res = await apiRequest<{ title: string }>('/api/v1/storage/select', {
+      const res = await apiRequest<{ title: string; restored_nodes?: number }>('/api/v1/storage/select', {
         method: 'POST',
         body: JSON.stringify({ channel_id: ch.id }),
       });
-      onConnected(res.title || ch.title);
+      const label = res.title || ch.title;
+      onConnected(res.restored_nodes && res.restored_nodes > 0 ? `${label} (${res.restored_nodes} items restored)` : label);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to link channel.');
     } finally {
@@ -135,6 +143,28 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
           </button>
         </div>
 
+        {!loading && channels.some((c) => c.is_aerodrive) && (
+          <div className="rounded-xl border border-[var(--accent-drive-border)] bg-[var(--accent-drive-soft)] p-3.5 space-y-2.5">
+            <div>
+              <p className="text-xs font-semibold text-drive">Existing AeroDrive Found</p>
+              <p className="text-[11px] text-ink-2">
+                Link your existing Telegram Drive to restore your files &amp; folders automatically.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={busyId !== null}
+              onClick={() => {
+                const top = channels.find((c) => c.is_aerodrive);
+                if (top) void selectChannel(top);
+              }}
+              className="w-full min-h-[42px] rounded-xl bg-drive text-canvas text-xs font-semibold disabled:opacity-50"
+            >
+              {busyId === channels.find((c) => c.is_aerodrive)?.id ? 'Linking & Restoring VFS...' : 'Link & Restore Drive'}
+            </button>
+          </div>
+        )}
+
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
@@ -194,29 +224,39 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
           )}
         </div>
 
-        <form onSubmit={(e) => void createChannel(e)} className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
-          <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-            Create New Drive Channel
-          </label>
-          <input
-            type="text"
-            enterKeyHint="done"
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-            onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-            disabled={busyId !== null}
-            placeholder="AeroDrive — @username"
-            className="w-full min-h-[42px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:outline-none focus:border-drive"
-          />
+        {showCreateForm ? (
+          <form onSubmit={(e) => void createChannel(e)} className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
+            <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+              Create New Drive Channel
+            </label>
+            <input
+              type="text"
+              enterKeyHint="done"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+              disabled={busyId !== null}
+              placeholder="AeroDrive — @username"
+              className="w-full min-h-[42px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:outline-none focus:border-drive"
+            />
+            <button
+              type="submit"
+              disabled={busyId !== null}
+              className="w-full min-h-[44px] rounded-xl bg-drive text-canvas font-semibold text-xs flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <Plus className="w-4 h-4" />
+              {busyId === 'create' ? 'Creating & Provisioning Topics...' : 'Create Private Forum Drive'}
+            </button>
+          </form>
+        ) : (
           <button
-            type="submit"
-            disabled={busyId !== null}
-            className="w-full min-h-[44px] rounded-xl bg-drive text-canvas font-semibold text-xs flex items-center justify-center gap-2 disabled:opacity-50"
+            type="button"
+            onClick={() => setShowCreateForm(true)}
+            className="w-full min-h-[38px] rounded-xl border border-[var(--border-subtle)] bg-elevated text-xs font-medium text-ink-2 hover:text-ink"
           >
-            <Plus className="w-4 h-4" />
-            {busyId === 'create' ? 'Creating & Provisioning Topics...' : 'Create Private Forum Drive'}
+            + Or create a brand new channel
           </button>
-        </form>
+        )}
 
         {error && <p className="text-xs text-[var(--status-danger)] text-center">{error}</p>}
       </div>

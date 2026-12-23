@@ -1,4 +1,5 @@
 import { getApiBaseUrl, getLaunchToken } from './api';
+import { useDriveStore } from '../stores/useDriveStore';
 import { useTransferStore } from '../stores/useTransferStore';
 import { useVaultStore } from '../stores/useVaultStore';
 import { useUiStore } from '../stores/useUiStore';
@@ -99,6 +100,10 @@ function dispatchFrame(frame: WSFrame): void {
     case 'sync.status': {
       if (typeof p.state === 'string') {
         useUiStore.getState().setSyncState(p.state);
+        if (p.state === 'synced' && typeof p.restored_nodes === 'number' && p.restored_nodes > 0) {
+          void useDriveStore.getState().fetchNodes();
+          void useDriveStore.getState().fetchStats();
+        }
       }
       break;
     }
