@@ -215,7 +215,7 @@ func (s *Server) Start(port int) (net.Addr, error) {
 	}
 	if s.baseCtx != nil {
 		capMB := 256
-		if s.cfg != nil && s.cfg.RAMCapMB > 0 {
+		if s.cfg.RAMCapMB > 0 {
 			capMB = s.cfg.RAMCapMB
 		}
 		s.startRAMTelemetryTicker(s.baseCtx, capMB)
