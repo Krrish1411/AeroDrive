@@ -21,11 +21,13 @@ interface UiState {
   sidebarCollapsed: boolean;
   transferWidgetOpen: boolean;
   transferWidgetMinimized: boolean;
+  cloudMismatch: boolean;
   toast: string | null;
   setActiveView: (view: ActiveView) => void;
   toggleSidebarCollapsed: () => void;
   setTransferWidgetOpen: (open: boolean) => void;
   setTransferWidgetMinimized: (min: boolean) => void;
+  setCloudMismatch: (v: boolean) => void;
   setTheme: (theme: ThemeMode) => void;
   setOffline: (offline: boolean) => void;
   setSyncState: (state: string) => void;
@@ -62,6 +64,7 @@ export const useUiStore = create<UiState>((set) => ({
   sidebarCollapsed: typeof window !== 'undefined' && window.localStorage.getItem('aerodrive-sidebar-collapsed') === 'true',
   transferWidgetOpen: false,
   transferWidgetMinimized: false,
+  cloudMismatch: false,
   toast: null,
 
   setActiveView: (activeView) => set({ activeView }),
@@ -73,6 +76,7 @@ export const useUiStore = create<UiState>((set) => ({
     }),
   setTransferWidgetOpen: (transferWidgetOpen) => set({ transferWidgetOpen }),
   setTransferWidgetMinimized: (transferWidgetMinimized) => set({ transferWidgetMinimized }),
+  setCloudMismatch: (cloudMismatch) => set({ cloudMismatch }),
   setTheme: (theme) => {
     document.documentElement.setAttribute('data-theme', theme);
     set({ theme });

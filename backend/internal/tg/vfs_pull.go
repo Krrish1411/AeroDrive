@@ -12,16 +12,35 @@ import (
 
 	"github.com/gotd/td/telegram/downloader"
 	"github.com/gotd/td/tg"
+	"github.com/gotd/td/tgerr"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 // VFSPullResult reports the outcome of pulling the latest remote VFS snapshots from #VFS-Index-Backups.
 type VFSPullResult struct {
-	RestoredNodes int    `json:"restored_nodes"`
-	VaultRestored bool   `json:"vault_restored"`
-	NormalMsgID   int64  `json:"normal_msg_id"`
-	VaultMsgID    int64  `json:"vault_msg_id"`
-	SkippedReason string `json:"skipped_reason,omitempty"`
+	RestoredNodes       int    `json:"restored_nodes"`
+	VaultRestored       bool   `json:"vault_restored"`
+	NormalMsgID         int64  `json:"normal_msg_id"`
+	VaultMsgID          int64  `json:"vault_msg_id"`
+	ChannelMissing      bool   `json:"channel_missing,omitempty"`
+	RemoteEmptyMismatch bool   `json:"remote_empty_mismatch,omitempty"`
+	SkippedReason       string `json:"skipped_reason,omitempty"`
+}
+
+func isChannelDeletedErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	if tgerr.Is(err, "CHANNEL_INVALID") ||
+		tgerr.Is(err, "CHANNEL_PRIVATE") ||
+		tgerr.Is(err, "CHANNEL_PUBLIC_GROUP_NA") ||
+		tgerr.Is(err, "PEER_ID_INVALID") {
+		return true
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "not found in dialogs") ||
+		strings.Contains(msg, "CHANNEL_INVALID") ||
+		strings.Contains(msg, "CHANNEL_PRIVATE")
 }
 
 type snapCandidate struct {
@@ -61,6 +80,11 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 	runErr := client.Run(ctx, func(runCtx context.Context) error {
 		peer, pErr := resolveChannelInputPeer(runCtx, client.API(), chID)
 		if pErr != nil {
+			if isChannelDeletedErr(pErr) {
+				res.ChannelMissing = true
+				res.SkippedReason = "channel_missing"
+				return nil
+			}
 			return pErr
 		}
 		replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
@@ -114,6 +138,10 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 		dl := downloader.NewDownloader()
 		localCount := countUserNodes(runCtx, normalDB)
 		lastPulledNormal := b.metaInt(runCtx, "last_pulled_normal_msg_id")
+
+		if len(normalCands) == 0 && localCount > 0 && b.metaInt(runCtx, "has_ever_synced_non_empty") == 1 {
+			res.RemoteEmptyMismatch = true
+		}
 
 		for idx, cand := range normalCands {
 			if localCount > 0 && cand.msgID <= lastPulledNormal {

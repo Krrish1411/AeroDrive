@@ -102,6 +102,14 @@ function dispatchFrame(frame: WSFrame): void {
       window.dispatchEvent(new CustomEvent('aerodrive:session-expired'));
       break;
     }
+    case 'storage.channel_missing': {
+      void useDriveStore.getState().fetchNodes();
+      void useDriveStore.getState().fetchStats();
+      useUiStore.getState().setCloudMismatch(false);
+      useUiStore.getState().showToast('Telegram storage channel not found. Local cache cleared — please link or create a channel.');
+      useUiStore.getState().setChannelModalOpen(true);
+      break;
+    }
     case 'sync.status': {
       if (typeof p.state === 'string') {
         useUiStore.getState().setSyncState(p.state);
