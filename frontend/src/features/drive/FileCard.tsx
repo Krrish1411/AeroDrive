@@ -28,6 +28,11 @@ interface FileCardProps {
   onOpenMenu?: (node: NodeDTO, e: React.MouseEvent<HTMLElement>) => void;
   onDropSelectedHere?: (targetFolder: NodeDTO) => void;
   onDropIdsOnFolder?: (targetFolder: NodeDTO, ids: string[]) => void;
+  isDropTarget?: boolean;
+  onCardTouchStart?: (e: React.TouchEvent) => void;
+  onCardTouchMove?: (e: React.TouchEvent) => void;
+  onCardTouchEnd?: () => void;
+  onCardTouchCancel?: () => void;
 }
 
 function NodeIcon({ node }: { node: NodeDTO }) {
@@ -63,6 +68,11 @@ export function FileCard({
   onLongPress,
   onOpenMenu,
   onDropIdsOnFolder,
+  isDropTarget = false,
+  onCardTouchStart,
+  onCardTouchMove,
+  onCardTouchEnd,
+  onCardTouchCancel,
 }: FileCardProps) {
   const [thumbFailed, setThumbFailed] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -99,22 +109,12 @@ export function FileCard({
     clearPressTimer();
     startPosRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     didLongPressRef.current = false;
-    pressTimerRef.current = window.setTimeout(() => {
-      didLongPressRef.current = true;
-      pressTimerRef.current = null;
-      onLongPress?.(node);
-    }, 450);
+    pressTimerRef.current = window.setTimeout(() => { didLongPressRef.current = true; pressTimerRef.current = null; onLongPress?.(node); }, 450);
   };
-
   const handleTouchMove = (e: React.TouchEvent) => {
     if (!startPosRef.current || e.touches.length !== 1) return;
-    const dx = Math.abs(e.touches[0].clientX - startPosRef.current.x);
-    const dy = Math.abs(e.touches[0].clientY - startPosRef.current.y);
-    if (dx > 10 || dy > 10) {
-      clearPressTimer();
-    }
+    if (Math.abs(e.touches[0].clientX - startPosRef.current.x) > 10 || Math.abs(e.touches[0].clientY - startPosRef.current.y) > 10) clearPressTimer();
   };
-
   const handleClick = (e: React.MouseEvent) => {
     if (didLongPressRef.current) { didLongPressRef.current = false; e.preventDefault(); e.stopPropagation(); return; }
     if (((e.ctrlKey || e.metaKey || e.shiftKey) || selectedCount > 0) && onToggleSelect) { e.preventDefault(); onToggleSelect(node.id, e.shiftKey); return; }
@@ -180,13 +180,13 @@ export function FileCard({
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(node); }
         }}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={clearPressTimer}
-        onTouchCancel={clearPressTimer}
+        onTouchStart={(e) => { handleTouchStart(e); onCardTouchStart?.(e); }}
+        onTouchMove={(e) => { handleTouchMove(e); onCardTouchMove?.(e); }}
+        onTouchEnd={() => { clearPressTimer(); onCardTouchEnd?.(); }}
+        onTouchCancel={() => { clearPressTimer(); onCardTouchCancel?.(); }}
         onContextMenu={handleContextMenu}
-        className={`w-full min-h-[52px] px-3 rounded-xl bg-surface border flex items-center gap-2.5 text-left aero-hover-lift select-none cursor-pointer ${
-          dragOver ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] border-drive' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
+        className={`w-full min-h-[52px] px-3 rounded-xl bg-surface border flex items-center gap-2.5 text-left aero-hover-lift select-none cursor-pointer transition-transform duration-150 motion-reduce:transition-none ${
+          dragOver || isDropTarget ? 'ring-2 ring-drive bg-drive/10 border-drive scale-[1.02]' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
         }`}
         style={{ WebkitTouchCallout: 'none' }}
       >
@@ -202,6 +202,11 @@ export function FileCard({
         {listMode && (
           <span className="text-xs font-mono tabular-nums text-ink-2 shrink-0">
             {node.node_type === 'folder' ? 'Folder' : formatBytes(node.size_bytes)}
+          </span>
+        )}
+        {node.node_type === 'folder' && (dragOver || isDropTarget) && (
+          <span className="shrink-0 px-2 py-0.5 rounded-full bg-drive/20 border border-drive/50 text-[10px] font-semibold text-drive">
+            Drop here
           </span>
         )}
         <button
@@ -270,6 +275,11 @@ export function FileCard({
             {node.node_type === 'folder' ? 'Folder' : formatBytes(node.size_bytes)}
           </p>
         </div>
+        {node.node_type === 'folder' && (dragOver || isDropTarget) && (
+          <span className="shrink-0 px-2 py-0.5 rounded-full bg-drive/20 border border-drive/50 text-[10px] font-semibold text-drive">
+            Drop here
+          </span>
+        )}
         <button
           type="button"
           aria-label="Actions"

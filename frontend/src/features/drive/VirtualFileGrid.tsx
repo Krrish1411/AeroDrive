@@ -3,11 +3,13 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronRight, FolderOpen } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useMarqueeSelect } from '../../hooks/useMarqueeSelect';
+import { useTouchDrag } from '../../hooks/useTouchDrag';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { NodeDTO } from '../../lib/types';
 import { FileActionMenu } from './FileActionMenu';
 import { FileCard } from './FileCard';
+import { TouchDragGhost } from './TouchDragGhost';
 import { MoveFolderModal } from './MoveFolderModal';
 import { RenameModal } from './RenameModal';
 import { SelectionActionBar } from './SelectionActionBar';
@@ -139,6 +141,21 @@ export function VirtualFileGrid() {
     } catch (err) { showToast(err instanceof Error ? err.message : 'Move failed'); }
   };
 
+  const touchDrag = useTouchDrag((folderId, ids) => {
+    const target = items.find((n) => n.id === folderId);
+    if (target) void handleDropSelectedHere(target, ids);
+  });
+  const cardTouch = (node: NodeDTO) => ({
+    onCardTouchStart: (e: React.TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const ids = selectedIds.includes(node.id) ? selectedIds : [node.id];
+      touchDrag.startPending(e.touches[0].clientX, e.touches[0].clientY, ids, node.name);
+    },
+    onCardTouchMove: (e: React.TouchEvent) => { if (e.touches.length === 1) touchDrag.move(e.touches[0].clientX, e.touches[0].clientY); },
+    onCardTouchEnd: touchDrag.end,
+    onCardTouchCancel: touchDrag.cancel,
+  });
+
   const gridStyle = useMemo<React.CSSProperties>(
     () => ({ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }),
     [cols]
@@ -183,7 +200,7 @@ export function VirtualFileGrid() {
         onClear={clearSelection}
       />
 
-      <div ref={scrollRef} onMouseDown={marquee.onMouseDown} className="flex-1 overflow-y-auto px-3 md:px-5 pb-20 md:pb-6">
+      <div ref={scrollRef} onMouseDown={marquee.onMouseDown} className={`flex-1 overflow-y-auto px-3 md:px-5 pb-20 md:pb-6 ${touchDrag.drag.active ? 'touch-none select-none' : ''}`}>
         {marquee.rect && (
           <div
             style={marquee.rect}
@@ -208,7 +225,7 @@ export function VirtualFileGrid() {
                 <h2 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-2">Folders</h2>
                 <div className={listMode ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3'}>
                   {folders.map((node) => (
-                    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} selectedCount={selectedIds.length} selectedIds={selectedIds} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } if (!selectedIds.includes(n.id)) toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
+                    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} selectedCount={selectedIds.length} selectedIds={selectedIds} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } if (!selectedIds.includes(n.id)) toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
                   ))}
                 </div>
               </section>
@@ -224,7 +241,7 @@ export function VirtualFileGrid() {
                       <div key={vRow.key} data-index={vRow.index} ref={virtualizer.measureElement} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translate3d(0, ${vRow.start}px, 0)` }} className="pb-3">
                         <div style={gridStyle} className="grid gap-3">
                           {slice.map((node) => (
-                            <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} selectedCount={selectedIds.length} selectedIds={selectedIds} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } if (!selectedIds.includes(n.id)) toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
+                            <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} selectedCount={selectedIds.length} selectedIds={selectedIds} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } if (!selectedIds.includes(n.id)) toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
                           ))}
                         </div>
                       </div>
@@ -261,31 +278,12 @@ export function VirtualFileGrid() {
       )}
 
       {renameTarget && (
-        <RenameModal
-          node={renameTarget}
-          drive={drive}
-          onClose={() => setRenameTarget(null)}
-          onRenamed={() => {
-            showToast('Renamed successfully');
-            void fetchNodes();
-          }}
-          onError={(msg) => showToast(msg)}
-        />
+        <RenameModal node={renameTarget} drive={drive} onClose={() => setRenameTarget(null)} onRenamed={() => { showToast('Renamed successfully'); void fetchNodes(); }} onError={(msg) => showToast(msg)} />
       )}
-
       {moveTargets && (
-        <MoveFolderModal
-          drive={drive}
-          nodeIds={moveTargets}
-          onClose={() => setMoveTargets(null)}
-          onMoved={() => {
-            clearSelection();
-            showToast('Moved successfully');
-            void Promise.all([fetchNodes(), fetchStats()]);
-          }}
-          onError={(msg) => showToast(msg)}
-        />
+        <MoveFolderModal drive={drive} nodeIds={moveTargets} onClose={() => setMoveTargets(null)} onMoved={() => { clearSelection(); showToast('Moved successfully'); void Promise.all([fetchNodes(), fetchStats()]); }} onError={(msg) => showToast(msg)} />
       )}
+      <TouchDragGhost active={touchDrag.drag.active} x={touchDrag.drag.x} y={touchDrag.drag.y} label={touchDrag.drag.label} count={touchDrag.drag.ids.length} isFolder={items.find((n) => n.id === touchDrag.drag.ids[0])?.node_type === 'folder'} />
     </div>
   );
 }

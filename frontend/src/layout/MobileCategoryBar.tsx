@@ -40,8 +40,8 @@ export function MobileCategoryBar() {
 
   return (
     <>
-      <div className="md:hidden flex items-center gap-2 px-3 py-2 bg-surface/85 border-b border-[var(--border-subtle)]">
-        <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      <div className="md:hidden flex items-center gap-2 min-w-0 px-3 py-2 bg-surface/85 border-b border-[var(--border-subtle)]">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
           {MOBILE_CATS.map(({ id, label, icon: Icon }) => {
             const active = category === id;
             return (
@@ -49,7 +49,7 @@ export function MobileCategoryBar() {
                 key={id}
                 type="button"
                 onClick={() => pick(id)}
-                className={`shrink-0 min-h-[32px] px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border aero-press ${
+                className={`shrink-0 whitespace-nowrap min-h-[32px] px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 border aero-press ${
                   active
                     ? 'bg-[var(--accent-drive-soft)] text-drive border-[var(--accent-drive-border)]'
                     : 'bg-elevated text-ink-2 border-[var(--border-subtle)]'
@@ -65,7 +65,7 @@ export function MobileCategoryBar() {
         <button
           type="button"
           onClick={() => setSheetOpen(true)}
-          className="shrink-0 min-h-[32px] px-2.5 rounded-full bg-elevated border border-[var(--border-subtle)] text-[11px] font-mono text-vault inline-flex items-center gap-1 aero-press"
+          className="shrink-0 whitespace-nowrap min-h-[32px] px-2.5 rounded-full bg-elevated border border-[var(--border-subtle)] text-[11px] font-mono text-vault inline-flex items-center gap-1 aero-press"
         >
           <HardDrive className="w-3 h-3" />
           {formatBytes(stats?.total_bytes ?? 0)}
