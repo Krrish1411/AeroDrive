@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { FolderPlus, Grid3X3, List, RefreshCw, Search, WifiOff } from 'lucide-react';
+import { FolderPlus, Grid3X3, List, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, WifiOff } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { isDesktopPlatform } from '../lib/platform';
 import { useDriveStore } from '../stores/useDriveStore';
@@ -21,6 +21,8 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   const ramCapMB = useTransferStore((s) => s.ramCapMB);
   const offline = useUiStore((s) => s.offline);
   const syncState = useUiStore((s) => s.syncState);
+  const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
+  const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -35,6 +37,15 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
 
   return (
     <header className="sticky top-0 z-20 flex flex-wrap items-center gap-2.5 px-3 md:px-5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] pb-2.5 bg-surface/90 border-b border-[var(--border-subtle)]">
+      <button
+        type="button"
+        onClick={toggleSidebarCollapsed}
+        title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        className="hidden md:inline-flex min-h-[38px] min-w-[38px] rounded-xl bg-elevated border border-[var(--border-subtle)] items-center justify-center hover:bg-hover active:scale-[0.95] text-ink-2 shrink-0"
+      >
+        {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+      </button>
       <div className="relative flex-1 min-w-[160px]">
         <Search className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input

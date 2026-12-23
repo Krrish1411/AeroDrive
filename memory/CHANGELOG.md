@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+64. **2026-12-23 | `PHASE3-SIDEBAR-TRANSFERS-VCODE10`** — Added `sidebarCollapsed`/`transferWidget*` state (`useUiStore.ts`), `aero-icon-pop` + `.aero-transfer-collapse` CSS (`motion.css`), desktop sidebar toggle (`TopCommandBar.tsx`), Google-Drive-style floating bottom-left collapsible `TransferDrawer.tsx`, and bumped Android `versionCode` to `10`.
 63. **2026-12-23 | `PHASE2-EXISTING-CHANNEL-SYNC-UI`** — Upgraded `StorageChannelModal.tsx` (existing AeroDrive channels first + `"Existing AeroDrive Found"` banner + collapsed create form), wired `POST /api/v1/sync/pull` on `TopCommandBar.tsx` `"Synced"` pill, and auto-refreshed drive grid/stats on `sync.status` (`restored_nodes > 0`) in `ws.ts`.
 62. **2026-12-23 | `PHASE1-VFS-PULL-SYNC`** — Created `tg/vfs_pull.go` (`PullLatestVFSSnapshots` with empty-snapshot skip & local channel metadata preservation), added `has_ever_synced_non_empty` empty-DB upload guard & separate keep-3 keys in `sync_wire.go`, wired `POST /api/v1/sync/pull` (`routes_sync.go`, `server.go`), auto-pull on channel link (`routes_storage.go`), and boot pull (`main.go`).
 61. **2026-12-23 | `PHASE2-ICONS-VCODE9`** — Regenerated all 15 Android `mipmap-*` icons + `desktop/build/appicon.png` + `frontend/public/{icon-512,icon-192,favicon}.png` from `assets/aerodrive-logo.jpg` via `ffmpeg` (`lanczos` + 68% white adaptive padding), linked `favicon.png` in `frontend/index.html`, and bumped Android `versionCode` to `9`.

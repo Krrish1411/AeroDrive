@@ -18,8 +18,14 @@ interface UiState {
   noticeOpen: boolean;
   channelModalOpen: boolean;
   updateModalInfo: UpdateCheckDTO | null;
+  sidebarCollapsed: boolean;
+  transferWidgetOpen: boolean;
+  transferWidgetMinimized: boolean;
   toast: string | null;
   setActiveView: (view: ActiveView) => void;
+  toggleSidebarCollapsed: () => void;
+  setTransferWidgetOpen: (open: boolean) => void;
+  setTransferWidgetMinimized: (min: boolean) => void;
   setTheme: (theme: ThemeMode) => void;
   setOffline: (offline: boolean) => void;
   setSyncState: (state: string) => void;
@@ -53,9 +59,20 @@ export const useUiStore = create<UiState>((set) => ({
   noticeOpen: false,
   channelModalOpen: false,
   updateModalInfo: null,
+  sidebarCollapsed: typeof window !== 'undefined' && window.localStorage.getItem('aerodrive-sidebar-collapsed') === 'true',
+  transferWidgetOpen: false,
+  transferWidgetMinimized: false,
   toast: null,
 
   setActiveView: (activeView) => set({ activeView }),
+  toggleSidebarCollapsed: () =>
+    set((s) => {
+      const next = !s.sidebarCollapsed;
+      try { window.localStorage.setItem('aerodrive-sidebar-collapsed', String(next)); } catch { /* ignore */ }
+      return { sidebarCollapsed: next };
+    }),
+  setTransferWidgetOpen: (transferWidgetOpen) => set({ transferWidgetOpen }),
+  setTransferWidgetMinimized: (transferWidgetMinimized) => set({ transferWidgetMinimized }),
   setTheme: (theme) => {
     document.documentElement.setAttribute('data-theme', theme);
     set({ theme });
