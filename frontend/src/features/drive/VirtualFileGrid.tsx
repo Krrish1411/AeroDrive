@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronRight, FolderOpen } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useMarqueeSelect } from '../../hooks/useMarqueeSelect';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { NodeDTO } from '../../lib/types';
@@ -42,11 +43,16 @@ export function VirtualFileGrid() {
   const openPlayer = useUiStore((s) => s.openPlayer);
   const showToast = useUiStore((s) => s.showToast);
 
-  const toggleSelect = (id: string) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
+  const toggleSelect = (id: string) => setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   const selectAll = () => setSelectedIds(items.map((n) => n.id));
   const clearSelection = () => setSelectedIds([]);
+  const marquee = useMarqueeSelect(setSelectedIds);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedIds([]); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -81,55 +87,34 @@ export function VirtualFileGrid() {
 
   const handleTrash = async (ids: string[]) => {
     try {
-      await apiRequest('/api/v1/nodes/trash', {
-        method: 'POST',
-        body: JSON.stringify({ drive, node_ids: ids }),
-      });
+      await apiRequest('/api/v1/nodes/trash', { method: 'POST', body: JSON.stringify({ drive, node_ids: ids }) });
       clearSelection();
       showToast(`Moved ${ids.length} item${ids.length === 1 ? '' : 's'} to Trash`);
       await Promise.all([fetchNodes(), fetchStats()]);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to trash item');
-    }
+    } catch (err) { showToast(err instanceof Error ? err.message : 'Failed to trash item'); }
   };
 
-  const handleCut = (ids: string[]) => {
-    setClipboard({ mode: 'cut', ids, drive });
-    showToast(`Cut ${ids.length} item${ids.length === 1 ? '' : 's'} — open target folder to Paste`);
-  };
-
-  const handleCopy = (ids: string[]) => {
-    setClipboard({ mode: 'copy', ids, drive });
-    showToast(`Copied ${ids.length} item${ids.length === 1 ? '' : 's'} — open target folder to Paste`);
-  };
+  const handleCut = (ids: string[]) => { setClipboard({ mode: 'cut', ids, drive }); showToast(`Cut ${ids.length} item${ids.length === 1 ? '' : 's'} — open target folder to Paste`); };
+  const handleCopy = (ids: string[]) => { setClipboard({ mode: 'copy', ids, drive }); showToast(`Copied ${ids.length} item${ids.length === 1 ? '' : 's'} — open target folder to Paste`); };
 
   const handlePaste = async () => {
     if (!clipboard || clipboard.ids.length === 0) return;
     try {
       if (clipboard.mode === 'copy') {
-        await apiRequest('/api/v1/nodes/copy', {
-          method: 'POST',
-          body: JSON.stringify({ drive: clipboard.drive, node_ids: clipboard.ids, target_parent_id: currentParentId }),
-        });
+        await apiRequest('/api/v1/nodes/copy', { method: 'POST', body: JSON.stringify({ drive: clipboard.drive, node_ids: clipboard.ids, target_parent_id: currentParentId }) });
       } else {
-        for (const id of clipboard.ids) {
-          await apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ drive: clipboard.drive, parent_id: currentParentId }),
-          });
-        }
+        for (const id of clipboard.ids) await apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ drive: clipboard.drive, parent_id: currentParentId }) });
         setClipboard(null);
       }
       clearSelection();
       showToast('Pasted successfully');
       await Promise.all([fetchNodes(), fetchStats()]);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Paste failed');
-    }
+    } catch (err) { showToast(err instanceof Error ? err.message : 'Paste failed'); }
   };
 
-  const handleDropSelectedHere = async (target: NodeDTO) => {
-    const ids = selectedIds.filter((id) => id !== target.id);
+  const handleDropSelectedHere = async (target: NodeDTO, overrideIds?: string[]) => {
+    const raw = overrideIds ?? selectedIds;
+    const ids = raw.filter((id) => id !== target.id);
     if (!ids.length) return;
     try {
       await Promise.all(ids.map((id) => apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ drive, parent_id: target.id }) })));
@@ -152,13 +137,16 @@ export function VirtualFileGrid() {
             {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-ink-muted" />}
             <button
               type="button"
-              onClick={() => {
-                navigateBreadcrumb(idx);
-                void fetchNodes();
+              onClick={() => { navigateBreadcrumb(idx); void fetchNodes(); }}
+              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+              onDrop={(e) => {
+                e.preventDefault();
+                try {
+                  const ids = JSON.parse(e.dataTransfer.getData('application/x-aerodrive-nodes')) as string[];
+                  if (Array.isArray(ids) && ids.length) void handleDropSelectedHere({ id: bc.id, name: bc.name } as NodeDTO, ids);
+                } catch { /* ignore */ }
               }}
-              className={`px-2 py-1 rounded-md hover:bg-hover ${
-                idx === breadcrumbs.length - 1 ? 'text-ink font-medium' : 'text-ink-2'
-              }`}
+              className={`px-2 py-1 rounded-md hover:bg-hover ${idx === breadcrumbs.length - 1 ? 'text-ink font-medium' : 'text-ink-2'}`}
             >
               {bc.name}
             </button>
@@ -180,7 +168,13 @@ export function VirtualFileGrid() {
         onClear={clearSelection}
       />
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 md:px-5 pb-20 md:pb-6">
+      <div ref={scrollRef} onMouseDown={marquee.onMouseDown} className="flex-1 overflow-y-auto px-3 md:px-5 pb-20 md:pb-6">
+        {marquee.rect && (
+          <div
+            style={marquee.rect}
+            className="pointer-events-none fixed z-30 border border-drive bg-drive/15 rounded-sm"
+          />
+        )}
         {error ? (
           <div className="rounded-xl p-6 bg-[var(--status-danger-soft)] text-danger text-sm text-center">
             {error}
@@ -218,6 +212,7 @@ export function VirtualFileGrid() {
                         listMode={listMode}
                         selected={selectedIds.includes(node.id)}
                         selectedCount={selectedIds.length}
+                        selectedIds={selectedIds}
                         onOpen={handleOpenNode}
                         onToggleSelect={(id) => toggleSelect(id)}
                         onLongPress={(n) => {
@@ -229,6 +224,7 @@ export function VirtualFileGrid() {
                           if (!selectedIds.includes(n.id)) toggleSelect(n.id);
                         }}
                         onDropSelectedHere={(targetFolder) => void handleDropSelectedHere(targetFolder)}
+                        onDropIdsOnFolder={(targetFolder, ids) => void handleDropSelectedHere(targetFolder, ids.length ? ids : (selectedIds.length ? selectedIds : []))}
                         onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })}
                       />
                     ))}

@@ -21,9 +21,11 @@ interface FileCardProps {
   selectedCount?: number;
   onOpen: (node: NodeDTO) => void;
   onToggleSelect?: (nodeId: string) => void;
+  selectedIds?: string[];
   onLongPress?: (node: NodeDTO) => void;
   onOpenMenu?: (node: NodeDTO, e: React.MouseEvent<HTMLElement>) => void;
   onDropSelectedHere?: (targetFolder: NodeDTO) => void;
+  onDropIdsOnFolder?: (targetFolder: NodeDTO, ids: string[]) => void;
 }
 
 function NodeIcon({ node }: { node: NodeDTO }) {
@@ -53,13 +55,16 @@ export function FileCard({
   listMode,
   selected = false,
   selectedCount = 0,
+  selectedIds,
   onOpen,
   onToggleSelect,
   onLongPress,
   onOpenMenu,
   onDropSelectedHere,
+  onDropIdsOnFolder,
 }: FileCardProps) {
   const [thumbFailed, setThumbFailed] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const pressTimerRef = useRef<number | null>(null);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
   const didLongPressRef = useRef(false);
@@ -106,17 +111,31 @@ export function FileCard({
   };
 
   const handleClick = (e: React.MouseEvent) => {
-    if (didLongPressRef.current) {
-      didLongPressRef.current = false;
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-    if (selectedCount > 0 && onToggleSelect) {
-      onToggleSelect(node.id);
-      return;
-    }
+    if (didLongPressRef.current) { didLongPressRef.current = false; e.preventDefault(); e.stopPropagation(); return; }
+    if (((e.ctrlKey || e.metaKey) || selectedCount > 0) && onToggleSelect) { e.preventDefault(); onToggleSelect(node.id); return; }
     onOpen(node);
+  };
+
+  const handleDragStart = (e: React.DragEvent) => {
+    e.dataTransfer.effectAllowed = 'move';
+    const ids = selected && selectedIds && selectedIds.length > 0 ? selectedIds : [node.id];
+    e.dataTransfer.setData('application/x-aerodrive-nodes', JSON.stringify(ids));
+  };
+  const handleDragOver = (e: React.DragEvent) => {
+    if (node.node_type !== 'folder') return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDragOver(true);
+  };
+  const handleDrop = (e: React.DragEvent) => {
+    if (node.node_type !== 'folder') return;
+    e.preventDefault();
+    setDragOver(false);
+    try {
+      const raw = e.dataTransfer.getData('application/x-aerodrive-nodes');
+      const ids = JSON.parse(raw) as string[];
+      if (Array.isArray(ids) && ids.length > 0) onDropIdsOnFolder?.(node, ids);
+    } catch { /* ignore invalid drag data */ }
   };
 
   const isZipFolder = node.node_type === 'zip_folder';
@@ -131,6 +150,13 @@ export function FileCard({
       <div
         role="button"
         tabIndex={0}
+        draggable
+        data-file-card="true"
+        data-node-id={node.id}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={handleDrop}
         onClick={handleClick}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -152,7 +178,7 @@ export function FileCard({
           onOpenMenu?.(node, e);
         }}
         className={`w-full min-h-[52px] px-3 rounded-xl bg-surface border flex items-center gap-3 text-left aero-hover-lift select-none cursor-pointer ${
-          selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
+          dragOver ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] border-drive' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
         }`}
         style={{ WebkitTouchCallout: 'none' }}
       >
@@ -199,6 +225,13 @@ export function FileCard({
     <div
       role="button"
       tabIndex={0}
+      draggable
+      data-file-card="true"
+      data-node-id={node.id}
+      onDragStart={handleDragStart}
+      onDragOver={handleDragOver}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={handleDrop}
       onClick={handleClick}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -215,7 +248,7 @@ export function FileCard({
         onOpenMenu?.(node, e);
       }}
       className={`w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift flex flex-col select-none cursor-pointer ${
-        selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
+        dragOver ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] border-drive' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
       }`}
       style={{ WebkitTouchCallout: 'none' }}
     >
