@@ -41,6 +41,7 @@ type Deps struct {
 	CloudSync   *syncer.CloudSync
 	PCSync      *pcsync.FolderWatcher
 	ThumbCache  *thumbs.ThumbCache
+	ThumbSync   func(ctx context.Context, drive, nodeID string, thumb []byte)
 	MountMgr    *mount.Manager
 	ChannelMgr  *tg.ChannelManager
 }
@@ -65,6 +66,7 @@ type Server struct {
 	cloudSync   *syncer.CloudSync
 	pcSync      *pcsync.FolderWatcher
 	thumbCache  *thumbs.ThumbCache
+	thumbSync   func(ctx context.Context, drive, nodeID string, thumb []byte)
 	mountMgr    *mount.Manager
 	channelMgr  *tg.ChannelManager
 	hub         *WSHub
@@ -102,6 +104,7 @@ func NewServer(deps Deps) (*Server, error) {
 		cloudSync:   deps.CloudSync,
 		pcSync:      deps.PCSync,
 		thumbCache:  deps.ThumbCache,
+		thumbSync:   deps.ThumbSync,
 		mountMgr:    deps.MountMgr,
 		channelMgr:  deps.ChannelMgr,
 		hub:         NewWSHub(),

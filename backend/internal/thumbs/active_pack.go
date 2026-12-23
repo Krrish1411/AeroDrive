@@ -130,3 +130,15 @@ func (m *ActivePackManager) CurrentEntries(drive string) []ActivePackEntry {
 	copy(out, st.Entries)
 	return out
 }
+
+// CurrentBlobID returns the blob ID of the active un-frozen pack for drive, if any.
+func (m *ActivePackManager) CurrentBlobID(drive string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	var st ActivePackState
+	if raw, err := os.ReadFile(m.statePath(drive)); err == nil {
+		_ = json.Unmarshal(raw, &st)
+	}
+	return st.BlobID
+}

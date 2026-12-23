@@ -136,6 +136,9 @@ func run() error {
 	cloudSync := newCloudSyncWire(ctx, paths, &cfg, channelMgr, blobStore, vaultDB, func() *api.Server { return srv })
 	defer cloudSync.Stop()
 
+	packMgr := thumbs.NewActivePackManager(paths.ThumbCacheDir())
+	thumbSyncer := tg.NewThumbSyncer(blobStore, normalDB, vaultDB, packMgr, cloudSync)
+
 	pcSync, pcErr := pcsync.NewFolderWatcher(normalDB.DB(), 0, func(folder pcsync.SyncFolder, filePath string) {
 		if srv != nil {
 			srv.Hub().Broadcast("pcsync.file_ready", map[string]any{"folder_id": folder.ID, "path": filePath})
@@ -160,6 +163,7 @@ func run() error {
 		VaultKeyFn:  vaultHolder.CopyKey,
 		Secrets:     secretStore,
 		ThumbCache:  thumbCache,
+		ThumbSync:   thumbSyncer.SyncThumbnail,
 		AuthMgr:     authMgr,
 		QRMgr:       qrMgr,
 		BotMgr:      botMgr,

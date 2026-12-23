@@ -249,8 +249,14 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 0, ?, ?)`,
 		writeError(w, http.StatusInternalServerError, "DB_COMMIT_FAILED", err.Error())
 		return
 	}
-	if len(thumbWebP) > 0 && s.thumbCache != nil {
-		s.thumbCache.Put(drive, nodeID, thumbWebP)
+	if len(thumbWebP) > 0 {
+		if s.thumbCache != nil {
+			s.thumbCache.Put(drive, nodeID, thumbWebP)
+		}
+		if s.thumbSync != nil {
+			cp := append([]byte(nil), thumbWebP...)
+			go s.thumbSync(s.baseCtx, drive, nodeID, cp)
+		}
 	}
 	if drive == "vault" {
 		s.persistVaultIfUnlocked(r.Context())
