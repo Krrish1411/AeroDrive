@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+61. **2026-12-23 | `PHASE2-ICONS-VCODE9`** — Regenerated all 15 Android `mipmap-*` icons + `desktop/build/appicon.png` + `frontend/public/{icon-512,icon-192,favicon}.png` from `assets/aerodrive-logo.jpg` via `ffmpeg` (`lanczos` + 68% white adaptive padding), linked `favicon.png` in `frontend/index.html`, and bumped Android `versionCode` to `9`.
 60. **2026-12-23 | `PHASE1-THUMB-WIRE`** — Created `tg.ThumbSyncer` (`backend/internal/tg/thumb_wire.go`), added `ActivePackManager.CurrentBlobID()`, wired `ThumbSync` into `server.go`, `main.go`, and `routes_transfers.go`. Verified `go vet ./...`, `go test -race ./...` (all 11 packages green), and `go build ./cmd/aerodrive`.
 59. **2026-12-23 | `BACKEND-ZIP-TELEMETRY-JOBID-PACK`** — Added `CurrentEntries()` to `thumbs.ActivePackManager`, added `client_job_id` fallback in `routes_transfers.go`, created `telemetry_ticker.go` (1s RAM broadcast), created `routes_transfers_zip.go` (`POST /api/v1/transfers/upload-zip` zero-SSD atomic tx ZIP bundle upload), and registered it in `server.go`.
 58. **2026-12-23 | `FIX-MULTISELECT-DROP-RAM-EXT-LOGO`** — Fixed `handleTouchStart` scroll-cancel order & touch `contextmenu` suppression in `FileCard.tsx`, added mobile 1-tap `Drop here` pill in `FileCard.tsx`/`VirtualFileGrid.tsx`, hid mobile RAM pill in `TopCommandBar.tsx`, added image/video file extension fallback in `App.tsx`, saved new logo to `assets/aerodrive-logo.jpg`, and bumped Android `versionCode` to `8`.
