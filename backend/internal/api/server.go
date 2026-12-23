@@ -135,6 +135,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/repack/candidates", s.handleRepackCandidates)
 	mux.HandleFunc("POST /api/v1/repack/{blobId}", s.handleRepackVolume)
 	mux.HandleFunc("POST /api/v1/transfers/upload", s.handleStreamUpload)
+	mux.HandleFunc("POST /api/v1/transfers/upload-zip", s.handleZipBundleUpload)
 
 	mux.HandleFunc("GET /api/v1/vault/status", s.handleVaultStatus)
 	mux.HandleFunc("POST /api/v1/vault/setup", s.handleVaultSetup)

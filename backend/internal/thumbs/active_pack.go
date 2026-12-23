@@ -116,3 +116,17 @@ func (m *ActivePackManager) MarkUploaded(drive, blobID string, msgID int64, froz
 	}
 	return os.WriteFile(m.statePath(drive), rawState, 0o600)
 }
+
+// CurrentEntries returns a snapshot of all thumbnail entries in the active rolling pack.
+func (m *ActivePackManager) CurrentEntries(drive string) []ActivePackEntry {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	var st ActivePackState
+	if raw, err := os.ReadFile(m.statePath(drive)); err == nil {
+		_ = json.Unmarshal(raw, &st)
+	}
+	out := make([]ActivePackEntry, len(st.Entries))
+	copy(out, st.Entries)
+	return out
+}

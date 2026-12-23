@@ -62,9 +62,12 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	jobID := q.Get("client_job_id")
+	if jobID == "" {
+		jobID = q.Get("job_id")
+	}
 	var (
 		fileName  = q.Get("name")
-		jobID     = q.Get("job_id")
 		hintTotal, _ = strconv.ParseInt(q.Get("size_bytes"), 10, 64)
 		thumbWebP []byte
 		hashHex   string
