@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+76. **2026-12-23 | `AUDIT-GAP-FIX-SYNC-CAPACITOR`** — Synced `allowMixedContent: true` into `android/app/src/main/assets/capacitor.config.json`, added `s.cloudSync.MarkDirty(drive)` to `routes_transfers_dir.go`, and added `last_sync_at`/`vfs_msg_id`/`error` to `sync.status` broadcasts in `sync_wire.go`.
 75. **2026-12-23 | `PHASE3-SYNC-DIAGNOSTICS-VCODE14`** — Added structured `sync.status` telemetry (`syncError`, `lastSyncAt`, `lastVfsMsgId`, `setSyncMeta` in `useUiStore.ts`/`ws.ts`), silenced canceled/deadline ticks in `sync_watcher.go`, added origin-aware Sync Diagnostics Popover (`Pull Now` & `Push VFS`) in `TopCommandBar.tsx`, and bumped Android `versionCode` to `14`.
 74. **2026-12-23 | `PHASE2-ANDROID-THUMBS-DESKTOP-FOLDER`** — Enabled `allowMixedContent: true` (`capacitor.config.ts`), auto-retried failed thumbs on `syncState === 'synced'` (`FileCard.tsx`), added Wails `DesktopBridge.PickFolder()` (`desktop/main.go`), created `POST /api/v1/transfers/upload-local-dir` (`routes_transfers_dir.go`, `server.go`), and wired `triggerFolderPicker` (`App.tsx`).
 73. **2026-12-23 | `PHASE1-COMPACT-FOLDERS-DYNAMIC-GRID`** — Converted folders to Google-Drive horizontal pills (`min-h-[52px]`), split `Folders` (CSS grid) & `Files` (virtualized `measureElement` + dynamic `estimateSize` + `virtualizer.measure()`), and enforced strict `⋮`-only menu on touch in `FileCard.tsx`/`VirtualFileGrid.tsx`.

@@ -48,6 +48,7 @@ func newCloudSyncWire(
 		}
 
 		var err error
+		var lastMsgID int64
 		if drive == "vault" {
 			if vaultDB == nil || !vaultDB.IsUnlocked() {
 				return
@@ -87,6 +88,7 @@ func newCloudSyncWire(
 				upCtx := tg.WithUploadMeta(syncCtx, "normal_vfs.db.zst", "application/zstd")
 				var newMsgID int64
 				_, _, _, newMsgID, err = blobStore.CommitVolume(upCtx, "vfs_snapshot", bytes.NewReader(compressed))
+				lastMsgID = newMsgID
 				if err == nil && newMsgID > 0 && srv != nil && srv.NormalDB() != nil {
 					var vfsTopicRaw string
 					_ = srv.NormalDB().DB().QueryRowContext(syncCtx, `SELECT value FROM meta WHERE key = ?`, tg.MetaTopicVFSID).Scan(&vfsTopicRaw)
@@ -102,12 +104,12 @@ func newCloudSyncWire(
 		if err != nil {
 			log.Printf("aerodrive: vfs snapshot sync (%s) failed: %v", drive, err)
 			if srv != nil {
-				srv.Hub().Broadcast("sync.status", map[string]any{"state": "error", "drive": drive, "error": err.Error()})
+				srv.Hub().Broadcast("sync.status", map[string]any{"state": "error", "drive": drive, "error": err.Error(), "last_sync_at": time.Now().Unix(), "vfs_msg_id": lastMsgID})
 			}
 			return
 		}
 		if srv != nil {
-			srv.Hub().Broadcast("sync.status", map[string]any{"state": "synced", "drive": drive})
+			srv.Hub().Broadcast("sync.status", map[string]any{"state": "synced", "drive": drive, "error": "", "last_sync_at": time.Now().Unix(), "vfs_msg_id": lastMsgID})
 		}
 	}, func(eventType string, payload any) {
 		if srv := getSrv(); srv != nil {

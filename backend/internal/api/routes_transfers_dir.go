@@ -132,6 +132,9 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 				uuid.NewString(), pID, name, mime, inferCategory(mime), fi.Size(), blobID, ts, ts)
 			_ = tx.Commit()
 		}
+		if s.cloudSync != nil {
+			s.cloudSync.MarkDirty(drive)
+		}
 	}()
 
 	writeJSON(w, http.StatusAccepted, map[string]any{
