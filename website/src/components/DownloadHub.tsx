@@ -29,34 +29,46 @@ export function DownloadHub({ release }: DownloadHubProps) {
     }
   };
 
-  const linuxCards: { key: string; title: string; subtitle: string; asset: ReleaseAsset | null; cmd: (url: string) => string }[] = [
+  const ver = release.tag.replace(/^v/, '');
+  const linuxCards: {
+    key: string;
+    title: string;
+    subtitle: string;
+    caption: string;
+    asset: ReleaseAsset | null;
+    command: string;
+  }[] = [
     {
       key: 'arch',
       title: 'Arch / CachyOS',
       subtitle: '.pkg.tar.zst package',
+      caption: 'After downloading, install locally:',
       asset: release.linux.arch,
-      cmd: (u) => `curl -fL "${u}" -o /tmp/aerodrive.pkg.tar.zst && sudo pacman -U --noconfirm /tmp/aerodrive.pkg.tar.zst && rm -f /tmp/aerodrive.pkg.tar.zst`,
+      command: `sudo pacman -U ~/Downloads/${release.linux.arch?.name || `AeroDrive-${ver}-linux-x86_64.pkg.tar.zst`}`,
     },
     {
       key: 'deb',
       title: 'Debian / Ubuntu',
       subtitle: '.deb package',
+      caption: 'After downloading, install locally:',
       asset: release.linux.deb,
-      cmd: (u) => `curl -fL "${u}" -o /tmp/aerodrive.deb && sudo apt install -y /tmp/aerodrive.deb && rm -f /tmp/aerodrive.deb`,
+      command: `sudo apt install ~/Downloads/${release.linux.deb?.name || `AeroDrive-${ver}-linux-amd64.deb`}`,
     },
     {
       key: 'rpm',
       title: 'Fedora / RHEL',
       subtitle: '.rpm package',
+      caption: 'After downloading, install locally:',
       asset: release.linux.rpm,
-      cmd: (u) => `curl -fL "${u}" -o /tmp/aerodrive.rpm && sudo dnf install -y /tmp/aerodrive.rpm && rm -f /tmp/aerodrive.rpm`,
+      command: `sudo dnf install ~/Downloads/${release.linux.rpm?.name || `AeroDrive-${ver}-linux-x86_64.rpm`}`,
     },
     {
       key: 'appimage',
       title: 'Universal AppImage',
       subtitle: 'Portable fallback',
+      caption: 'After downloading, make executable:',
       asset: release.linux.appImage,
-      cmd: (u) => `curl -fL "${u}" -o ~/AeroDrive.AppImage && chmod +x ~/AeroDrive.AppImage`,
+      command: `chmod +x ~/Downloads/${release.linux.appImage?.name || `AeroDrive-${ver}-linux-x86_64.AppImage`}`,
     },
   ];
 
@@ -132,8 +144,6 @@ export function DownloadHub({ release }: DownloadHubProps) {
       {os === 'linux' && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {linuxCards.map((c) => {
-            const url = c.asset?.url ?? '';
-            const command = url ? c.cmd(url) : '';
             const copied = copiedKey === c.key;
             return (
               <div
@@ -150,14 +160,15 @@ export function DownloadHub({ release }: DownloadHubProps) {
                   </div>
                   {renderAssetLink(c.asset, 'Download')}
                 </div>
-                {command && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{c.caption}</p>
                   <div className="rounded-xl bg-slate-100 dark:bg-[#070B14] border border-slate-200 dark:border-slate-800 p-2.5 flex items-center gap-2">
-                    <code className="flex-1 text-[11px] font-mono text-slate-700 dark:text-slate-300 overflow-x-auto whitespace-nowrap">
-                      {command}
+                    <code className="flex-1 text-[11px] font-mono text-slate-700 dark:text-slate-300 overflow-x-auto whitespace-nowrap select-all">
+                      {c.command}
                     </code>
                     <button
                       type="button"
-                      onClick={() => void copyCmd(c.key, command)}
+                      onClick={() => void copyCmd(c.key, c.command)}
                       className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 shrink-0 cursor-pointer"
                     >
                       {copied ? (
@@ -168,7 +179,7 @@ export function DownloadHub({ release }: DownloadHubProps) {
                       {copied ? 'Copied' : 'Copy'}
                     </button>
                   </div>
-                )}
+                </div>
               </div>
             );
           })}
