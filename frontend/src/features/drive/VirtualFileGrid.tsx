@@ -128,6 +128,17 @@ export function VirtualFileGrid() {
     }
   };
 
+  const handleDropSelectedHere = async (target: NodeDTO) => {
+    const ids = selectedIds.filter((id) => id !== target.id);
+    if (!ids.length) return;
+    try {
+      await Promise.all(ids.map((id) => apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ drive, parent_id: target.id }) })));
+      clearSelection();
+      showToast(`Moved ${ids.length} item(s) to "${target.name}"`);
+      await Promise.all([fetchNodes(), fetchStats()]);
+    } catch (err) { showToast(err instanceof Error ? err.message : 'Move failed'); }
+  };
+
   const gridStyle = useMemo<React.CSSProperties>(
     () => ({ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }),
     [cols]
@@ -217,6 +228,7 @@ export function VirtualFileGrid() {
                           }
                           if (!selectedIds.includes(n.id)) toggleSelect(n.id);
                         }}
+                        onDropSelectedHere={(targetFolder) => void handleDropSelectedHere(targetFolder)}
                         onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })}
                       />
                     ))}

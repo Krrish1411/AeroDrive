@@ -23,6 +23,7 @@ interface FileCardProps {
   onToggleSelect?: (nodeId: string) => void;
   onLongPress?: (node: NodeDTO) => void;
   onOpenMenu?: (node: NodeDTO, e: React.MouseEvent<HTMLElement>) => void;
+  onDropSelectedHere?: (targetFolder: NodeDTO) => void;
 }
 
 function NodeIcon({ node }: { node: NodeDTO }) {
@@ -56,6 +57,7 @@ export function FileCard({
   onToggleSelect,
   onLongPress,
   onOpenMenu,
+  onDropSelectedHere,
 }: FileCardProps) {
   const [thumbFailed, setThumbFailed] = useState(false);
   const pressTimerRef = useRef<number | null>(null);
@@ -84,9 +86,9 @@ export function FileCard({
 
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length !== 1) return;
+    clearPressTimer();
     startPosRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     didLongPressRef.current = false;
-    clearPressTimer();
     pressTimerRef.current = window.setTimeout(() => {
       didLongPressRef.current = true;
       pressTimerRef.current = null;
@@ -142,6 +144,11 @@ export function FileCard({
         onTouchCancel={clearPressTimer}
         onContextMenu={(e) => {
           e.preventDefault();
+          const isCoarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+          if (isCoarse || didLongPressRef.current || selectedCount > 0) {
+            e.stopPropagation();
+            return;
+          }
           onOpenMenu?.(node, e);
         }}
         className={`w-full min-h-[52px] px-3 rounded-xl bg-surface border flex items-center gap-3 text-left aero-hover-lift select-none cursor-pointer ${
@@ -161,6 +168,18 @@ export function FileCard({
         <span className="text-xs font-mono tabular-nums text-ink-2 shrink-0">
           {node.node_type === 'folder' ? 'Folder' : formatBytes(node.size_bytes)}
         </span>
+        {selectedCount > 0 && node.node_type === 'folder' && !selected && onDropSelectedHere && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDropSelectedHere(node);
+            }}
+            className="min-h-[28px] px-2 rounded-full bg-[var(--accent-drive-soft)] border border-[var(--accent-drive-border)] text-[10px] font-semibold text-drive shrink-0"
+          >
+            Drop here
+          </button>
+        )}
         <button
           type="button"
           aria-label="Actions"

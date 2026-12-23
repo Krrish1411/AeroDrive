@@ -153,10 +153,14 @@ export default function App() {
       });
       try {
         const form = new FormData();
-        if (file.type.startsWith('video/')) {
+        const isVideo =
+          file.type.startsWith('video/') || /\.(mp4|mkv|mov|webm|avi)$/i.test(file.name);
+        const isImage =
+          file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name);
+        if (isVideo) {
           const thumb = await extractVideoThumbWebP(file).catch(() => null);
           if (thumb) form.append('thumb_webp', thumb, 'thumb.webp');
-        } else if (file.type.startsWith('image/')) {
+        } else if (isImage) {
           const thumb = await extractImageThumbWebP(file).catch(() => null);
           if (thumb) form.append('thumb_webp', thumb, 'thumb.webp');
         }
