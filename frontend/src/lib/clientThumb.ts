@@ -54,22 +54,31 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
 }
 
 /**
- * Generates a 320px WebP thumbnail from a local image File purely in browser RAM.
+ * Generates a razor-sharp short-edge 480px (max long edge 960px) WebP thumbnail in browser RAM.
  */
 export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
   if (!file.type.startsWith('image/')) return null;
   try {
     const bmp = await createImageBitmap(file);
     try {
-      const scale = Math.min(1, 320 / Math.max(bmp.width, bmp.height));
+      const minEdge = Math.min(bmp.width, bmp.height);
+      const maxEdge = Math.max(bmp.width, bmp.height);
+      let scale = minEdge > 480 ? 480 / minEdge : 1;
+      if (maxEdge * scale > 960) scale = 960 / maxEdge;
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(bmp.width * scale));
       canvas.height = Math.max(1, Math.round(bmp.height * scale));
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      const webp = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((blob) => resolve(blob), 'image/webp', 0.85)
+      );
+      if (webp) return webp;
       return await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob((blob) => resolve(blob), 'image/webp', 0.74)
+        canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.85)
       );
     } finally {
       bmp.close();

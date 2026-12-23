@@ -62,7 +62,6 @@ export function FileCard({
   onToggleSelect,
   onLongPress,
   onOpenMenu,
-  onDropSelectedHere,
   onDropIdsOnFolder,
 }: FileCardProps) {
   const [thumbFailed, setThumbFailed] = useState(false);
@@ -172,6 +171,7 @@ export function FileCard({
         draggable
         data-file-card="true"
         data-node-id={node.id}
+        data-drop-folder-id={node.node_type === 'folder' ? node.id : undefined}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
         onDragLeave={() => setDragOver(false)}
@@ -203,15 +203,6 @@ export function FileCard({
           <span className="text-xs font-mono tabular-nums text-ink-2 shrink-0">
             {node.node_type === 'folder' ? 'Folder' : formatBytes(node.size_bytes)}
           </span>
-        )}
-        {selectedCount > 0 && node.node_type === 'folder' && !selected && onDropSelectedHere && (
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); onDropSelectedHere(node); }}
-            className="min-h-[28px] px-2 rounded-full bg-[var(--accent-drive-soft)] border border-[var(--accent-drive-border)] text-[10px] font-semibold text-drive shrink-0"
-          >
-            Drop here
-          </button>
         )}
         <button
           type="button"

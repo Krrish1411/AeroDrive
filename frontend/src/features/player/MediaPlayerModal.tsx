@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
-import { Check, Copy, Download, ExternalLink, X } from 'lucide-react';
-import { buildStreamUrl } from '../../lib/api';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, RotateCw, Trash2 } from 'lucide-react';
+import { apiRequest, buildStreamUrl, formatBytes } from '../../lib/api';
+import { useDriveStore } from '../../stores/useDriveStore';
+import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { VideoPlayer } from './VideoPlayer';
 import { PdfViewer } from './PdfViewer';
@@ -12,95 +14,126 @@ interface MediaPlayerModalProps {
   onClose: () => void;
 }
 
-export default function MediaPlayerModal({ node, drive, onClose }: MediaPlayerModalProps) {
+export default function MediaPlayerModal({ node: initialNode, drive, onClose }: MediaPlayerModalProps) {
+  const items = useDriveStore((s) => s.items);
+  const fetchNodes = useDriveStore((s) => s.fetchNodes);
+  const fetchStats = useDriveStore((s) => s.fetchStats);
+  const showToast = useUiStore((s) => s.showToast);
+
+  const gallery = useMemo(
+    () => items.filter((n) => n.category === 'photo' || n.category === 'video' || n.mime_type === 'application/pdf' || n.name.toLowerCase().endsWith('.pdf')),
+    [items],
+  );
+  const [currentId, setCurrentId] = useState(initialNode.id);
+  const [hudVisible, setHudVisible] = useState(true);
+  const [rotation, setRotation] = useState(0);
   const [copied, setCopied] = useState(false);
-  const streamUrl = buildStreamUrl(drive, node.id);
+
+  const idx = gallery.findIndex((n) => n.id === currentId);
+  const node = idx >= 0 ? gallery[idx] : initialNode;
+  const hasPrev = idx > 0;
+  const hasNext = idx >= 0 && idx < gallery.length - 1;
+  const goPrev = () => { if (hasPrev) { setRotation(0); setCurrentId(gallery[idx - 1].id); } };
+  const goNext = () => { if (hasNext) { setRotation(0); setCurrentId(gallery[idx + 1].id); } };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowLeft') goPrev();
+      else if (e.key === 'ArrowRight') goNext();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  });
+
+  const streamUrl = buildStreamUrl(drive, node.id);
+  const isPdf = node.mime_type === 'application/pdf' || node.name.toLowerCase().endsWith('.pdf');
+  const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
+  const isVideo = node.category === 'video' || node.mime_type.startsWith('video/');
+  const isAudio = node.category === 'audio' || node.mime_type.startsWith('audio/');
 
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(streamUrl);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Clipboard may be blocked in insecure contexts.
-    }
+    } catch { /* ignore */ }
   };
 
-  const isPdf = node.mime_type === 'application/pdf' || node.name.toLowerCase().endsWith('.pdf');
-  const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
-  const isVideo = node.category === 'video' || node.mime_type.startsWith('video/');
-  const isAudio = node.category === 'audio' || node.mime_type.startsWith('audio/');
+  const handleTrash = async () => {
+    try {
+      await apiRequest('/api/v1/nodes/trash', { method: 'POST', body: JSON.stringify({ drive, node_ids: [node.id] }) });
+      showToast('Moved to Trash');
+      await Promise.all([fetchNodes(), fetchStats()]);
+      onClose();
+    } catch (err) { showToast(err instanceof Error ? err.message : 'Delete failed'); }
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 md:p-4">
-      <div className="aero-glass rounded-2xl w-full max-w-4xl max-h-[96%] overflow-hidden flex flex-col aero-enter">
-        <div className="aero-modal-header flex items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border-subtle)]">
-          <p className="text-sm font-medium text-ink truncate flex-1">{node.name}</p>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={copyLink}
-              className="min-h-[36px] px-2.5 rounded-lg bg-elevated text-xs text-ink-2 inline-flex items-center gap-1.5 hover:bg-hover"
-            >
-              {copied ? <Check className="w-3.5 h-3.5 text-vault" /> : <Copy className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy Link'}</span>
-            </button>
-            {isVideo || isAudio ? (
-              <a
-                href={`vlc://${streamUrl}`}
-                className="min-h-[36px] px-3 rounded-lg bg-drive text-canvas font-semibold text-xs inline-flex items-center gap-1.5"
-              >
-                <ExternalLink className="w-3.5 h-3.5" /> Play in VLC
-              </a>
-            ) : (
-              <a
-                href={streamUrl}
-                download={node.name}
-                className="min-h-[36px] px-3 rounded-lg bg-drive text-canvas font-semibold text-xs inline-flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" /> Download
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close"
-              className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+    <div className="fixed inset-0 z-50 bg-black flex flex-col select-none">
+      <div className={`absolute top-0 inset-x-0 z-20 flex items-center gap-2 px-3 pt-[calc(0.65rem+env(safe-area-inset-top,0px))] pb-6 bg-gradient-to-b from-black/80 to-transparent transition-opacity duration-200 ${hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+        <button type="button" onClick={onClose} aria-label="Back" className="min-h-[40px] min-w-[40px] rounded-full hover:bg-white/10 inline-flex items-center justify-center text-white shrink-0">
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-white truncate">{node.name}</p>
+          <p className="text-[11px] font-mono text-white/70">{formatBytes(node.size_bytes)}</p>
         </div>
+        {idx >= 0 && gallery.length > 1 && (
+          <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-white/15 text-white shrink-0">
+            {idx + 1} / {gallery.length}
+          </span>
+        )}
+      </div>
 
-        <div className="overflow-y-auto flex-1">
-          {isVideo ? (
-            <VideoPlayer node={node} drive={drive} />
-          ) : isPdf ? (
-            <PdfViewer node={node} drive={drive} />
-          ) : isImage ? (
-            <ImageLightbox node={node} drive={drive} />
-          ) : (
-            <div className="p-8 text-center space-y-3">
-              <p className="text-sm text-ink-2">Preview is not available for this file type.</p>
-              <a
-                href={streamUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 min-h-[42px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold"
-              >
-                <ExternalLink className="w-4 h-4" /> Open Stream URL
-              </a>
-            </div>
-          )}
-        </div>
+      <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
+        {isVideo ? (
+          <VideoPlayer node={node} drive={drive} />
+        ) : isPdf ? (
+          <div className="w-full h-full overflow-y-auto pt-14 pb-20"><PdfViewer node={node} drive={drive} /></div>
+        ) : isImage ? (
+          <ImageLightbox node={node} drive={drive} rotation={rotation} onPrev={hasPrev ? goPrev : undefined} onNext={hasNext ? goNext : undefined} onClose={onClose} onToggleHud={() => setHudVisible((v) => !v)} />
+        ) : (
+          <div className="p-8 text-center space-y-3 text-white">
+            <p className="text-sm text-white/70">Preview is not available for this file type.</p>
+            <a href={streamUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 min-h-[42px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold">
+              <ExternalLink className="w-4 h-4" /> Open Stream URL
+            </a>
+          </div>
+        )}
+      </div>
+
+      {hasPrev && hudVisible && (
+        <button type="button" onClick={goPrev} aria-label="Previous" className="hidden md:inline-flex fixed left-3 top-1/2 -translate-y-1/2 z-20 min-h-[44px] min-w-[44px] rounded-full bg-black/50 hover:bg-black/80 items-center justify-center text-white">
+          <ChevronLeft className="w-6 h-6" />
+        </button>
+      )}
+      {hasNext && hudVisible && (
+        <button type="button" onClick={goNext} aria-label="Next" className="hidden md:inline-flex fixed right-3 top-1/2 -translate-y-1/2 z-20 min-h-[44px] min-w-[44px] rounded-full bg-black/50 hover:bg-black/80 items-center justify-center text-white">
+          <ChevronRight className="w-6 h-6" />
+        </button>
+      )}
+
+      <div className={`absolute bottom-0 inset-x-0 z-20 flex items-center justify-center gap-2 sm:gap-4 px-4 pt-6 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-black/80 to-transparent transition-opacity duration-200 ${hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+        <a href={streamUrl} download={node.name} className="min-h-[40px] px-3 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5">
+          <Download className="w-4 h-4" /> <span className="hidden sm:inline">Download</span>
+        </a>
+        <button type="button" onClick={() => void copyLink()} className="min-h-[40px] px-3 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5">
+          {copied ? <Check className="w-4 h-4 text-vault" /> : <Copy className="w-4 h-4" />} <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy Link'}</span>
+        </button>
+        {isImage && (
+          <button type="button" onClick={() => setRotation((r) => (r + 90) % 360)} className="min-h-[40px] px-3 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5">
+            <RotateCw className="w-4 h-4" /> <span className="hidden sm:inline">Rotate</span>
+          </button>
+        )}
+        {(isVideo || isAudio) && (
+          <a href={`vlc://${streamUrl}`} className="min-h-[40px] px-3 rounded-full bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5">
+            <ExternalLink className="w-4 h-4" /> Play in VLC
+          </a>
+        )}
+        <button type="button" onClick={() => void handleTrash()} className="min-h-[40px] px-3 rounded-full bg-white/10 hover:bg-danger/80 text-white text-xs font-medium inline-flex items-center gap-1.5">
+          <Trash2 className="w-4 h-4" /> <span className="hidden sm:inline">Delete</span>
+        </button>
       </div>
     </div>
   );

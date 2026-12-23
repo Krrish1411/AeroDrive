@@ -268,7 +268,7 @@ export default function App() {
 
       <TransferDrawer />
       <MobileBottomNav />
-      {(activeView === 'drive' || activeView === 'vault') && (
+      {(activeView === 'drive' || (activeView === 'vault' && vaultUnlocked)) && (
         <MobileUploadFab
           onUploadFiles={triggerUploadPicker}
           onUploadFolder={triggerFolderPicker}
