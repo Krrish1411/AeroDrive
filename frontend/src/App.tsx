@@ -68,17 +68,11 @@ export default function App() {
       useTransferStore.getState().setRamCapMB(cfg.ram_cap_mb);
       useVaultStore.getState().setLockOnBlur(cfg.vault_lock_on_blur);
       useVaultStore.getState().setAutoLockSec(Math.max(0, cfg.vault_auto_lock_minutes * 60));
-    } catch {
-      // Config hydration is best-effort.
-    }
+    } catch { /* best-effort */ }
     try {
       const res = await apiRequest<{ conflicts: ConflictDTO[] }>('/api/v1/sync/conflicts');
-      for (const cf of res.conflicts ?? []) {
-        useUiStore.getState().addConflict(cf);
-      }
-    } catch {
-      // Ignore when offline or unconfigured.
-    }
+      for (const cf of res.conflicts ?? []) useUiStore.getState().addConflict(cf);
+    } catch { /* offline or unconfigured */ }
     await Promise.all([fetchNodes(), fetchStats()]);
     apiRequest<{ active_channel_id: number }>('/api/v1/storage/channels?local=true')
       .then((res) => {
@@ -107,16 +101,8 @@ export default function App() {
       try {
         const st = await apiRequest<AuthStatusDTO>('/api/v1/auth/status');
         if (cancelled) return;
-        if (st.logged_in) {
-          setAuthState('authenticated');
-          void hydrateSession();
-        } else {
-          setAuthState('unauthenticated');
-        }
-      } catch {
-        if (cancelled) return;
-        setAuthState('unauthenticated');
-      }
+        if (st.logged_in) { setAuthState('authenticated'); void hydrateSession(); } else { setAuthState('unauthenticated'); }
+      } catch { if (!cancelled) setAuthState('unauthenticated'); }
     })();
 
     return () => {
@@ -132,6 +118,22 @@ export default function App() {
     window.addEventListener('focus', () => markFilePickerClosed(), { once: true });
     fileInputRef.current?.click();
   }, [markFilePickerOpened, markFilePickerClosed]);
+
+  const triggerFolderPicker = useCallback(() => {
+    const wailsPick = (window as unknown as { go?: { main?: { DesktopBridge?: { PickFolder?: () => Promise<string> } } } }).go?.main?.DesktopBridge?.PickFolder;
+    if (typeof wailsPick === 'function') {
+      void wailsPick().then((dirPath) => {
+        if (!dirPath) return;
+        return apiRequest<{ queued_files?: number }>('/api/v1/transfers/upload-local-dir', {
+          method: 'POST',
+          body: JSON.stringify({ drive, parent_id: parentId, dir_path: dirPath }),
+        }).then((res) => { showToast(`Uploading ${res.queued_files ?? 0} files from folder`); void fetchNodes(); });
+      }).catch((err) => showToast(err instanceof Error ? err.message : 'Folder upload failed'));
+      return;
+    }
+    markFilePickerOpened();
+    folderInputRef.current?.click();
+  }, [drive, parentId, showToast, fetchNodes, markFilePickerOpened]);
 
   useDesktopShortcuts({
     onUpload: triggerUploadPicker,
@@ -235,7 +237,7 @@ export default function App() {
       <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length === 1) void handleConfirmUpload('individual', list); else if (list.length > 1) openUploadModal(list); e.target.value = ''; }} />
       <input ref={folderInputRef} type="file" multiple {...({ webkitdirectory: '', directory: '' } as Record<string, string>)} className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length > 0) openUploadModal(list); e.target.value = ''; }} />
 
-      <Sidebar onTriggerUpload={triggerUploadPicker} onTriggerFolderUpload={() => { markFilePickerOpened(); folderInputRef.current?.click(); }} />
+      <Sidebar onTriggerUpload={triggerUploadPicker} onTriggerFolderUpload={triggerFolderPicker} />
 
       <main className="flex-1 flex flex-col min-w-0 min-h-0">
         <TopCommandBar onCreateFolder={() => setNewFolderOpen(true)} />
@@ -269,7 +271,7 @@ export default function App() {
       {(activeView === 'drive' || activeView === 'vault') && (
         <MobileUploadFab
           onUploadFiles={triggerUploadPicker}
-          onUploadFolder={() => { markFilePickerOpened(); folderInputRef.current?.click(); }}
+          onUploadFolder={triggerFolderPicker}
           onNewFolder={() => setNewFolderOpen(true)}
         />
       )}

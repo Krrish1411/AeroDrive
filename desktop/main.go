@@ -15,7 +15,23 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
+
+// DesktopBridge exposes native OS dialogs to the embedded frontend via Wails bindings.
+type DesktopBridge struct {
+	ctx context.Context
+}
+
+// PickFolder opens a native OS directory picker and returns the selected absolute path.
+func (b *DesktopBridge) PickFolder() (string, error) {
+	if b.ctx == nil {
+		return "", fmt.Errorf("desktop.pickFolder: window context not ready")
+	}
+	return wailsruntime.OpenDirectoryDialog(b.ctx, wailsruntime.OpenDialogOptions{
+		Title: "Select Folder to Upload to AeroDrive",
+	})
+}
 
 //go:embed all:frontend/dist
 var embeddedAssets embed.FS
@@ -79,6 +95,7 @@ func run() error {
 		})
 	}
 
+	bridge := &DesktopBridge{}
 	return wails.Run(&options.App{
 		Title:            "AeroDrive",
 		Width:            1200,
@@ -90,6 +107,10 @@ func run() error {
 			Assets:     subFS,
 			Middleware: middleware,
 		},
+		OnStartup: func(ctx context.Context) {
+			bridge.ctx = ctx
+		},
+		Bind: []any{bridge},
 		OnShutdown: func(_ context.Context) {
 			engine.Stop()
 		},

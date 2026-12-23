@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { buildThumbUrl, formatBytes } from '../../lib/api';
 import { folderIconColorClass } from '../../lib/folderColors';
+import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
 interface FileCardProps {
@@ -69,9 +70,13 @@ export function FileCard({
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
   const didLongPressRef = useRef(false);
 
+  const syncState = useUiStore((s) => s.syncState);
   useEffect(() => {
     setThumbFailed(false);
   }, [node.id, drive]);
+  useEffect(() => {
+    if (syncState === 'synced') setThumbFailed(false);
+  }, [syncState]);
 
   useEffect(() => {
     return () => {
