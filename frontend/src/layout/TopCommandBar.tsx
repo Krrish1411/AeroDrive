@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FolderPlus, Grid3X3, List, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, WifiOff } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { isDesktopPlatform } from '../lib/platform';
@@ -21,6 +21,10 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   const ramCapMB = useTransferStore((s) => s.ramCapMB);
   const offline = useUiStore((s) => s.offline);
   const syncState = useUiStore((s) => s.syncState);
+  const syncError = useUiStore((s) => s.syncError);
+  const lastSyncAt = useUiStore((s) => s.lastSyncAt);
+  const lastVfsMsgId = useUiStore((s) => s.lastVfsMsgId);
+  const [syncOpen, setSyncOpen] = useState(false);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
 
@@ -70,27 +74,66 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
           <WifiOff className="w-3.5 h-3.5" /> Offline Read-Only
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={() => {
-            useUiStore.getState().setSyncState('syncing');
-            void apiRequest<{ restored_nodes?: number }>('/api/v1/sync/pull', { method: 'POST' })
-              .then(async (res) => {
-                await Promise.all([fetchNodes(), useDriveStore.getState().fetchStats()]);
-                useUiStore.getState().setSyncState('synced');
-                const n = res.restored_nodes ?? 0;
-                useUiStore.getState().showToast(n > 0 ? `Synced ${n} items from Telegram` : 'Drive is up to date');
-              })
-              .catch(() => {
-                useUiStore.getState().setSyncState('synced');
-              });
-          }}
-          className="inline-flex items-center gap-1.5 px-2.5 min-h-[34px] rounded-full bg-[var(--accent-vault-soft)] text-[11px] font-medium text-vault shrink-0 aero-press"
-        >
-          <span className="w-1.5 h-1.5 rounded-full bg-vault" />
-          {syncState === 'synced' ? 'Synced' : syncState}
-          <RefreshCw className={`w-3 h-3 ${syncState === 'syncing' || syncState === 'pulling' ? 'animate-spin' : ''}`} />
-        </button>
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setSyncOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-2.5 min-h-[34px] rounded-full bg-[var(--accent-vault-soft)] text-[11px] font-medium text-vault aero-press"
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${syncError ? 'bg-danger' : 'bg-vault'}`} />
+            {syncState === 'synced' ? 'Synced' : syncState}
+            <RefreshCw className={`w-3 h-3 ${syncState === 'syncing' || syncState === 'pulling' ? 'animate-spin' : ''}`} />
+          </button>
+          {syncOpen && (
+            <div className="absolute right-0 top-full mt-2 w-64 rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl p-3 space-y-2.5 z-40 origin-top-right aero-enter">
+              <div className="flex items-center justify-between text-xs font-semibold text-ink">
+                <span>Sync Diagnostics</span>
+                <span className="text-[10px] font-mono text-ink-muted">{syncState}</span>
+              </div>
+              <div className="text-[11px] font-mono text-ink-2 space-y-1">
+                <div>Last sync: {lastSyncAt ? new Date(lastSyncAt * 1000).toLocaleTimeString() : '—'}</div>
+                <div>VFS msg ID: {lastVfsMsgId ?? '—'}</div>
+                {syncError && <div className="text-danger break-words">Error: {syncError}</div>}
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSyncOpen(false);
+                    useUiStore.getState().setSyncState('syncing');
+                    void apiRequest<{ restored_nodes?: number }>('/api/v1/sync/pull', { method: 'POST' })
+                      .then(async (res) => {
+                        await Promise.all([fetchNodes(), useDriveStore.getState().fetchStats()]);
+                        useUiStore.getState().setSyncMeta({ state: 'synced', error: null, lastSyncAt: Math.floor(Date.now() / 1000) });
+                        const n = res.restored_nodes ?? 0;
+                        useUiStore.getState().showToast(n > 0 ? `Synced ${n} items from Telegram` : 'Drive is up to date');
+                      })
+                      .catch((err) => useUiStore.getState().setSyncMeta({ state: 'error', error: err instanceof Error ? err.message : 'Pull failed' }));
+                  }}
+                  className="flex-1 min-h-[32px] rounded-xl bg-drive text-canvas text-[11px] font-semibold hover:opacity-90"
+                >
+                  Pull Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSyncOpen(false);
+                    useUiStore.getState().setSyncState('syncing');
+                    void apiRequest('/api/v1/sync/push', { method: 'POST' })
+                      .then(() => {
+                        useUiStore.getState().setSyncMeta({ state: 'synced', error: null, lastSyncAt: Math.floor(Date.now() / 1000) });
+                        useUiStore.getState().showToast('Pushed VFS snapshot to Telegram');
+                      })
+                      .catch((err) => useUiStore.getState().setSyncMeta({ state: 'error', error: err instanceof Error ? err.message : 'Push failed' }));
+                  }}
+                  className="flex-1 min-h-[32px] rounded-xl bg-elevated border border-[var(--border-subtle)] text-[11px] font-semibold text-ink hover:bg-hover"
+                >
+                  Push VFS
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       <button

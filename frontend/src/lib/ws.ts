@@ -111,12 +111,16 @@ function dispatchFrame(frame: WSFrame): void {
       break;
     }
     case 'sync.status': {
-      if (typeof p.state === 'string') {
-        useUiStore.getState().setSyncState(p.state);
-        if (p.state === 'synced' && typeof p.restored_nodes === 'number' && p.restored_nodes > 0) {
-          void useDriveStore.getState().fetchNodes();
-          void useDriveStore.getState().fetchStats();
-        }
+      const ui = useUiStore.getState();
+      ui.setSyncMeta({
+        state: typeof p.state === 'string' ? p.state : undefined,
+        error: typeof p.error === 'string' ? p.error : (p.state === 'synced' ? null : undefined),
+        lastSyncAt: typeof p.last_sync_at === 'number' ? p.last_sync_at : undefined,
+        lastVfsMsgId: typeof p.vfs_msg_id === 'number' ? p.vfs_msg_id : undefined,
+      });
+      if (p.state === 'synced' && typeof p.restored_nodes === 'number' && p.restored_nodes > 0) {
+        void useDriveStore.getState().fetchNodes();
+        void useDriveStore.getState().fetchStats();
       }
       break;
     }

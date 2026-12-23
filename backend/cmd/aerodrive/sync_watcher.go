@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -48,6 +49,9 @@ func startAutoSyncWatcher(
 				latestN, latestV, err := blobStore.CheckLatestRemoteVFSMsgIDs(tickCtx)
 				cancel()
 				if err != nil {
+					if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+						continue
+					}
 					continue
 				}
 				lastN := readMetaInt64(ctx, db, "last_pulled_normal_msg_id")

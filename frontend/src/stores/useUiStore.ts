@@ -8,6 +8,9 @@ interface UiState {
   theme: ThemeMode;
   offline: boolean;
   syncState: string;
+  syncError: string | null;
+  lastSyncAt: number | null;
+  lastVfsMsgId: number | null;
   qrUri: string | null;
   playerNode: NodeDTO | null;
   conflicts: ConflictDTO[];
@@ -31,6 +34,7 @@ interface UiState {
   setTheme: (theme: ThemeMode) => void;
   setOffline: (offline: boolean) => void;
   setSyncState: (state: string) => void;
+  setSyncMeta: (meta: { state?: string; error?: string | null; lastSyncAt?: number | null; lastVfsMsgId?: number | null }) => void;
   setQrUri: (uri: string | null) => void;
   openPlayer: (node: NodeDTO) => void;
   closePlayer: () => void;
@@ -51,6 +55,9 @@ export const useUiStore = create<UiState>((set) => ({
   theme: 'dark',
   offline: false,
   syncState: 'synced',
+  syncError: null,
+  lastSyncAt: null,
+  lastVfsMsgId: null,
   qrUri: null,
   playerNode: null,
   conflicts: [],
@@ -83,6 +90,13 @@ export const useUiStore = create<UiState>((set) => ({
   },
   setOffline: (offline) => set({ offline }),
   setSyncState: (syncState) => set({ syncState }),
+  setSyncMeta: (meta) =>
+    set((s) => ({
+      syncState: meta.state ?? s.syncState,
+      syncError: meta.error !== undefined ? meta.error : s.syncError,
+      lastSyncAt: meta.lastSyncAt !== undefined ? meta.lastSyncAt : s.lastSyncAt,
+      lastVfsMsgId: meta.lastVfsMsgId !== undefined ? meta.lastVfsMsgId : s.lastVfsMsgId,
+    })),
   setQrUri: (qrUri) => set({ qrUri }),
   openPlayer: (playerNode) => set({ playerNode }),
   closePlayer: () => set({ playerNode: null }),

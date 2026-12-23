@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+75. **2026-12-23 | `PHASE3-SYNC-DIAGNOSTICS-VCODE14`** — Added structured `sync.status` telemetry (`syncError`, `lastSyncAt`, `lastVfsMsgId`, `setSyncMeta` in `useUiStore.ts`/`ws.ts`), silenced canceled/deadline ticks in `sync_watcher.go`, added origin-aware Sync Diagnostics Popover (`Pull Now` & `Push VFS`) in `TopCommandBar.tsx`, and bumped Android `versionCode` to `14`.
 74. **2026-12-23 | `PHASE2-ANDROID-THUMBS-DESKTOP-FOLDER`** — Enabled `allowMixedContent: true` (`capacitor.config.ts`), auto-retried failed thumbs on `syncState === 'synced'` (`FileCard.tsx`), added Wails `DesktopBridge.PickFolder()` (`desktop/main.go`), created `POST /api/v1/transfers/upload-local-dir` (`routes_transfers_dir.go`, `server.go`), and wired `triggerFolderPicker` (`App.tsx`).
 73. **2026-12-23 | `PHASE1-COMPACT-FOLDERS-DYNAMIC-GRID`** — Converted folders to Google-Drive horizontal pills (`min-h-[52px]`), split `Folders` (CSS grid) & `Files` (virtualized `measureElement` + dynamic `estimateSize` + `virtualizer.measure()`), and enforced strict `⋮`-only menu on touch in `FileCard.tsx`/`VirtualFileGrid.tsx`.
 72. **2026-12-23 | `CLOUD-TRUTH-ZERO-GHOST`** — Added `ChannelMissing` & `RemoteEmptyMismatch` detection (`tg/vfs_pull.go`), auto-wipe + `storage.channel_missing` WS broadcast (`main.go`), local cache reset on explicit logout (`routes_auth.go`), `cloudMismatch` state (`useUiStore.ts`), and `storage.channel_missing` UI recovery (`ws.ts`).
