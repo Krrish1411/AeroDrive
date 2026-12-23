@@ -61,7 +61,20 @@ func newCloudSyncWire(
 			}
 		} else {
 			if srv != nil && srv.NormalDB() != nil {
-				_, _ = srv.NormalDB().DB().ExecContext(syncCtx, "PRAGMA wal_checkpoint(TRUNCATE);")
+				ndb := srv.NormalDB().DB()
+				var nodeCount int
+				_ = ndb.QueryRowContext(syncCtx, `SELECT COUNT(*) FROM nodes WHERE id != 'root'`).Scan(&nodeCount)
+				var hasEverSynced string
+				_ = ndb.QueryRowContext(syncCtx, `SELECT value FROM meta WHERE key = 'has_ever_synced_non_empty'`).Scan(&hasEverSynced)
+				if nodeCount == 0 && hasEverSynced != "1" {
+					log.Printf("aerodrive: sync: skipping empty normal VFS upload on fresh device")
+					srv.Hub().Broadcast("sync.status", map[string]any{"state": "synced", "drive": drive})
+					return
+				}
+				if nodeCount > 0 {
+					_, _ = ndb.ExecContext(syncCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('has_ever_synced_non_empty', '1')`)
+				}
+				_, _ = ndb.ExecContext(syncCtx, "PRAGMA wal_checkpoint(TRUNCATE);")
 			}
 			raw, rErr := os.ReadFile(paths.NormalDBPath())
 			if rErr != nil {
@@ -75,7 +88,7 @@ func newCloudSyncWire(
 				var newMsgID int64
 				_, _, _, newMsgID, err = blobStore.CommitVolume(upCtx, "vfs_snapshot", bytes.NewReader(compressed))
 				if err == nil && newMsgID > 0 && srv != nil && srv.NormalDB() != nil {
-					pruneOldVFSSnapshots(syncCtx, srv.NormalDB().DB(), blobStore, chID, newMsgID)
+					pruneOldVFSSnapshots(syncCtx, srv.NormalDB().DB(), blobStore, drive, chID, newMsgID)
 				}
 			}
 		}
@@ -99,11 +112,14 @@ func newCloudSyncWire(
 	return cs
 }
 
-func pruneOldVFSSnapshots(ctx context.Context, db *sql.DB, blobStore *tg.GotdBlobStore, chID, newMsgID int64) {
+func pruneOldVFSSnapshots(ctx context.Context, db *sql.DB, blobStore *tg.GotdBlobStore, drive string, chID, newMsgID int64) {
 	if db == nil || blobStore == nil || newMsgID <= 0 {
 		return
 	}
-	const key = "vfs_snapshot_msg_ids"
+	key := "vfs_normal_snapshot_msg_ids"
+	if drive == "vault" {
+		key = "vfs_vault_snapshot_msg_ids"
+	}
 	var raw string
 	_ = db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&raw)
 	var ids []int

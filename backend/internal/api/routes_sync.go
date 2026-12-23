@@ -53,3 +53,16 @@ func (s *Server) handleSyncPush(w http.ResponseWriter, r *http.Request) {
 	go s.cloudSync.FlushNow(drive)
 	writeJSON(w, http.StatusAccepted, map[string]any{"status": "syncing", "drive": drive})
 }
+
+func (s *Server) handleSyncPull(w http.ResponseWriter, r *http.Request) {
+	if s.syncPullFn == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"restored_nodes": 0, "skipped_reason": "not_configured"})
+		return
+	}
+	res, err := s.syncPullFn(r.Context())
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "SYNC_PULL_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}

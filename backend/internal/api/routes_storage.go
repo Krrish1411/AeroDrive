@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -45,7 +47,17 @@ func (s *Server) handleSelectStorageChannel(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadGateway, "CHANNEL_SELECT_FAILED", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"topology": topo, "title": title})
+	resp := map[string]any{"topology": topo, "title": title}
+	if s.syncPullFn != nil {
+		pullCtx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		pullRes, pErr := s.syncPullFn(pullCtx)
+		cancel()
+		if pErr == nil {
+			resp["restored_nodes"] = pullRes.RestoredNodes
+			resp["vault_restored"] = pullRes.VaultRestored
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleCreateStorageChannel(w http.ResponseWriter, r *http.Request) {

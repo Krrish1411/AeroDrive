@@ -138,6 +138,20 @@ func run() error {
 
 	packMgr := thumbs.NewActivePackManager(paths.ThumbCacheDir())
 	thumbSyncer := tg.NewThumbSyncer(blobStore, normalDB, vaultDB, packMgr, cloudSync)
+	syncPullFn := func(pCtx context.Context) (tg.VFSPullResult, error) {
+		if srv != nil {
+			srv.Hub().Broadcast("sync.status", map[string]any{"state": "pulling"})
+		}
+		res, pErr := blobStore.PullLatestVFSSnapshots(pCtx, normalDB.DB(), paths.VaultDBPath(), vaultDB.IsUnlocked())
+		if srv != nil {
+			if pErr != nil {
+				srv.Hub().Broadcast("sync.status", map[string]any{"state": "error", "error": pErr.Error()})
+			} else {
+				srv.Hub().Broadcast("sync.status", map[string]any{"state": "synced", "restored_nodes": res.RestoredNodes, "vault_restored": res.VaultRestored})
+			}
+		}
+		return res, pErr
+	}
 
 	pcSync, pcErr := pcsync.NewFolderWatcher(normalDB.DB(), 0, func(folder pcsync.SyncFolder, filePath string) {
 		if srv != nil {
@@ -164,6 +178,7 @@ func run() error {
 		Secrets:     secretStore,
 		ThumbCache:  thumbCache,
 		ThumbSync:   thumbSyncer.SyncThumbnail,
+		SyncPullFn:  syncPullFn,
 		AuthMgr:     authMgr,
 		QRMgr:       qrMgr,
 		BotMgr:      botMgr,
@@ -181,6 +196,13 @@ func run() error {
 	addr, err := srv.Start(*port)
 	if err != nil {
 		return fmt.Errorf("main.run: start server: %w", err)
+	}
+	if activeChID, _ := channelMgr.ActiveChannel(ctx); activeChID > 0 && !cfg.OfflineMode {
+		go func() {
+			bootCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+			defer cancel()
+			_, _ = syncPullFn(bootCtx)
+		}()
 	}
 
 	tcpAddr, _ := addr.(*net.TCPAddr)

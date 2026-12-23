@@ -1,0 +1,256 @@
+package tg
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/gotd/td/telegram/downloader"
+	"github.com/gotd/td/tg"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+)
+
+// VFSPullResult reports the outcome of pulling the latest remote VFS snapshots from #VFS-Index-Backups.
+type VFSPullResult struct {
+	RestoredNodes int    `json:"restored_nodes"`
+	VaultRestored bool   `json:"vault_restored"`
+	NormalMsgID   int64  `json:"normal_msg_id"`
+	VaultMsgID    int64  `json:"vault_msg_id"`
+	SkippedReason string `json:"skipped_reason,omitempty"`
+}
+
+type snapCandidate struct {
+	msgID int64
+	doc   *tg.Document
+}
+
+const maxVFSSnapshotBytes = 64 * 1024 * 1024
+
+// PullLatestVFSSnapshots downloads the newest non-empty normal_vfs.db.zst and vault_vfs.vdb
+// from #VFS-Index-Backups and restores them while preserving local channel/topic metadata.
+func (b *GotdBlobStore) PullLatestVFSSnapshots(
+	ctx context.Context,
+	normalDB *sql.DB,
+	vaultDBPath string,
+	vaultUnlocked bool,
+) (VFSPullResult, error) {
+	if normalDB == nil {
+		return VFSPullResult{SkippedReason: "no_db"}, nil
+	}
+	chID := b.metaInt(ctx, MetaStorageChannelID)
+	topicVFSID := b.metaInt(ctx, MetaTopicVFSID)
+	if chID <= 0 || topicVFSID <= 0 {
+		return VFSPullResult{SkippedReason: "no_channel"}, nil
+	}
+	apiID, apiHash, err := b.sessionCreds()
+	if err != nil {
+		return VFSPullResult{SkippedReason: "no_session"}, err
+	}
+
+	var (
+		normalCands []snapCandidate
+		vaultCands  []snapCandidate
+	)
+	var res VFSPullResult
+	client := b.newClient(apiID, apiHash)
+	runErr := client.Run(ctx, func(runCtx context.Context) error {
+		peer, pErr := resolveChannelInputPeer(runCtx, client.API(), chID)
+		if pErr != nil {
+			return pErr
+		}
+		replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
+			Peer:  peer,
+			MsgID: int(topicVFSID),
+			Limit: 40,
+		})
+		if rErr != nil {
+			return rErr
+		}
+		var msgs []tg.MessageClass
+		switch rr := replies.(type) {
+		case *tg.MessagesChannelMessages:
+			msgs = rr.Messages
+		case *tg.MessagesMessages:
+			msgs = rr.Messages
+		case *tg.MessagesMessagesSlice:
+			msgs = rr.Messages
+		}
+		for _, mc := range msgs {
+			m, ok := mc.(*tg.Message)
+			if !ok || m.Media == nil {
+				continue
+			}
+			md, ok := m.Media.(*tg.MessageMediaDocument)
+			if !ok || md.Document == nil {
+				continue
+			}
+			doc, ok := md.Document.(*tg.Document)
+			if !ok {
+				continue
+			}
+			var fname string
+			for _, attr := range doc.Attributes {
+				if fa, ok := attr.(*tg.DocumentAttributeFilename); ok {
+					fname = fa.FileName
+					break
+				}
+			}
+			switch fname {
+			case "normal_vfs.db.zst":
+				normalCands = append(normalCands, snapCandidate{msgID: int64(m.ID), doc: doc})
+			case "vault_vfs.vdb":
+				vaultCands = append(vaultCands, snapCandidate{msgID: int64(m.ID), doc: doc})
+			}
+		}
+
+		dl := downloader.NewDownloader()
+		localCount := countUserNodes(runCtx, normalDB)
+		lastPulledNormal := b.metaInt(runCtx, "last_pulled_normal_msg_id")
+
+		for idx, cand := range normalCands {
+			if localCount > 0 && cand.msgID <= lastPulledNormal {
+				break
+			}
+			if cand.doc.Size > maxVFSSnapshotBytes {
+				continue
+			}
+			var buf bytes.Buffer
+			loc := &tg.InputDocumentFileLocation{
+				ID:            cand.doc.ID,
+				AccessHash:    cand.doc.AccessHash,
+				FileReference: cand.doc.FileReference,
+			}
+			if _, dErr := dl.Download(client.API(), loc).Stream(runCtx, &buf); dErr != nil {
+				continue
+			}
+			rawDB, zErr := vfs.DecompressSnapshot(buf.Bytes())
+			if zErr != nil {
+				continue
+			}
+			nCount, tmpPath, tErr := writeTempSQLiteAndCount(runCtx, rawDB)
+			if tErr != nil {
+				continue
+			}
+			if nCount == 0 && idx < len(normalCands)-1 {
+				_ = os.Remove(tmpPath)
+				continue
+			}
+			restored, rsErr := restoreNormalSnapshot(runCtx, normalDB, tmpPath)
+			_ = os.Remove(tmpPath)
+			if rsErr != nil {
+				return rsErr
+			}
+			res.RestoredNodes = restored
+			res.NormalMsgID = cand.msgID
+			_, _ = normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_normal_msg_id', ?)`, strconv.FormatInt(cand.msgID, 10))
+			if restored > 0 {
+				_, _ = normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('has_ever_synced_non_empty', '1')`)
+			}
+			break
+		}
+
+		lastPulledVault := b.metaInt(runCtx, "last_pulled_vault_msg_id")
+		_, statErr := os.Stat(vaultDBPath)
+		vaultMissing := os.IsNotExist(statErr)
+		if !vaultUnlocked && len(vaultCands) > 0 && vaultDBPath != "" {
+			vc := vaultCands[0]
+			if (vaultMissing || vc.msgID > lastPulledVault) && vc.doc.Size <= maxVFSSnapshotBytes {
+				var vbuf bytes.Buffer
+				loc := &tg.InputDocumentFileLocation{
+					ID:            vc.doc.ID,
+					AccessHash:    vc.doc.AccessHash,
+					FileReference: vc.doc.FileReference,
+				}
+				if _, dErr := dl.Download(client.API(), loc).Stream(runCtx, &vbuf); dErr == nil && vbuf.Len() > 0 {
+					tmp := vaultDBPath + ".tmp"
+					if wErr := os.WriteFile(tmp, vbuf.Bytes(), 0o600); wErr == nil {
+						if os.Rename(tmp, vaultDBPath) == nil {
+							res.VaultRestored = true
+							res.VaultMsgID = vc.msgID
+							_, _ = normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_vault_msg_id', ?)`, strconv.FormatInt(vc.msgID, 10))
+						}
+					}
+				}
+			}
+		}
+
+		seedKeep3Meta(runCtx, normalDB, "vfs_normal_snapshot_msg_ids", normalCands)
+		seedKeep3Meta(runCtx, normalDB, "vfs_vault_snapshot_msg_ids", vaultCands)
+		return nil
+	})
+	if runErr != nil {
+		return res, fmt.Errorf("tg.pullVFSSnapshots: %w", runErr)
+	}
+	return res, nil
+}
+
+func countUserNodes(ctx context.Context, db *sql.DB) int {
+	var n int
+	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE id != 'root'`).Scan(&n)
+	return n
+}
+
+func writeTempSQLiteAndCount(ctx context.Context, raw []byte) (int, string, error) {
+	f, err := os.CreateTemp("", "ad-pull-*.db")
+	if err != nil {
+		return 0, "", err
+	}
+	tmpPath := f.Name()
+	if _, err := f.Write(raw); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmpPath)
+		return 0, "", err
+	}
+	_ = f.Close()
+	src, err := sql.Open("sqlite", tmpPath)
+	if err != nil {
+		_ = os.Remove(tmpPath)
+		return 0, "", err
+	}
+	defer func() { _ = src.Close() }()
+	return countUserNodes(ctx, src), tmpPath, nil
+}
+
+func restoreNormalSnapshot(ctx context.Context, dst *sql.DB, srcPath string) (int, error) {
+	tx, err := dst.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `ATTACH DATABASE ? AS src`, srcPath); err != nil {
+		return 0, err
+	}
+	defer func() { _, _ = tx.ExecContext(ctx, `DETACH DATABASE src`) }()
+
+	for _, q := range []string{
+		`DELETE FROM nodes WHERE id != 'root'`,
+		`DELETE FROM blobs`,
+		`INSERT OR REPLACE INTO blobs SELECT * FROM src.blobs`,
+		`INSERT OR REPLACE INTO nodes SELECT * FROM src.nodes`,
+		`INSERT OR REPLACE INTO meta SELECT key, value FROM src.meta WHERE key LIKE 'folder_color_%' OR key LIKE 'vault_%'`,
+	} {
+		if _, err := tx.ExecContext(ctx, q); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return countUserNodes(ctx, dst), nil
+}
+
+func seedKeep3Meta(ctx context.Context, db *sql.DB, key string, cands []snapCandidate) {
+	if len(cands) == 0 {
+		return
+	}
+	limit := min(3, len(cands))
+	parts := make([]string, 0, limit)
+	for i := 0; i < limit; i++ {
+		parts = append(parts, strconv.FormatInt(cands[i].msgID, 10))
+	}
+	_, _ = db.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`, key, strings.Join(parts, ","))
+}

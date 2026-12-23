@@ -42,6 +42,7 @@ type Deps struct {
 	PCSync      *pcsync.FolderWatcher
 	ThumbCache  *thumbs.ThumbCache
 	ThumbSync   func(ctx context.Context, drive, nodeID string, thumb []byte)
+	SyncPullFn  func(ctx context.Context) (tg.VFSPullResult, error)
 	MountMgr    *mount.Manager
 	ChannelMgr  *tg.ChannelManager
 }
@@ -67,6 +68,7 @@ type Server struct {
 	pcSync      *pcsync.FolderWatcher
 	thumbCache  *thumbs.ThumbCache
 	thumbSync   func(ctx context.Context, drive, nodeID string, thumb []byte)
+	syncPullFn  func(ctx context.Context) (tg.VFSPullResult, error)
 	mountMgr    *mount.Manager
 	channelMgr  *tg.ChannelManager
 	hub         *WSHub
@@ -105,6 +107,7 @@ func NewServer(deps Deps) (*Server, error) {
 		pcSync:      deps.PCSync,
 		thumbCache:  deps.ThumbCache,
 		thumbSync:   deps.ThumbSync,
+		syncPullFn:  deps.SyncPullFn,
 		mountMgr:    deps.MountMgr,
 		channelMgr:  deps.ChannelMgr,
 		hub:         NewWSHub(),
@@ -158,6 +161,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/sync/conflicts", s.handleListConflicts)
 	mux.HandleFunc("POST /api/v1/sync/conflicts/{id}/resolve", s.handleResolveConflict)
 	mux.HandleFunc("POST /api/v1/sync/push", s.handleSyncPush)
+	mux.HandleFunc("POST /api/v1/sync/pull", s.handleSyncPull)
 
 	mux.HandleFunc("GET /api/v1/pcsync/folders", s.handleListPCSyncFolders)
 	mux.HandleFunc("POST /api/v1/pcsync/folders", s.handleAddPCSyncFolder)
