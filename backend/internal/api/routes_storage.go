@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
+	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -24,6 +26,10 @@ func (s *Server) handleListStorageChannels(w http.ResponseWriter, r *http.Reques
 	}
 	res, err := s.channelMgr.ListChannels(r.Context())
 	if err != nil {
+		if errors.Is(err, tg.ErrSessionExpired) {
+			writeError(w, http.StatusUnauthorized, "SESSION_EXPIRED", "Telegram session expired. Please sign in again.")
+			return
+		}
 		writeError(w, http.StatusBadGateway, "CHANNELS_LIST_FAILED", err.Error())
 		return
 	}
@@ -44,6 +50,10 @@ func (s *Server) handleSelectStorageChannel(w http.ResponseWriter, r *http.Reque
 	}
 	topo, title, err := s.channelMgr.SelectAndProvisionChannel(r.Context(), body.ChannelID)
 	if err != nil {
+		if errors.Is(err, tg.ErrSessionExpired) {
+			writeError(w, http.StatusUnauthorized, "SESSION_EXPIRED", "Telegram session expired. Please sign in again.")
+			return
+		}
 		writeError(w, http.StatusBadGateway, "CHANNEL_SELECT_FAILED", err.Error())
 		return
 	}
@@ -74,6 +84,10 @@ func (s *Server) handleCreateStorageChannel(w http.ResponseWriter, r *http.Reque
 	}
 	topo, title, err := s.channelMgr.CreateAndProvisionChannel(r.Context(), body.Title)
 	if err != nil {
+		if errors.Is(err, tg.ErrSessionExpired) {
+			writeError(w, http.StatusUnauthorized, "SESSION_EXPIRED", "Telegram session expired. Please sign in again.")
+			return
+		}
 		writeError(w, http.StatusBadGateway, "CHANNEL_CREATE_FAILED", err.Error())
 		return
 	}

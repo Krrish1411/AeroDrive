@@ -131,6 +131,14 @@ func run() error {
 	mountMgr := mount.NewManager(normalDB, vaultDB, vaultHolder, mountAdapter, mountCache)
 	blobStore := tg.NewGotdBlobStore(secretStore, storeMu, pool, normalDB.DB())
 	channelMgr := tg.NewChannelManager(secretStore, storeMu, normalDB.DB())
+	userClient := tg.NewUserClient(secretStore, storeMu, func() {
+		_ = authMgr.Logout(context.Background())
+		if srv != nil {
+			srv.Hub().Broadcast("auth.session_expired", map[string]any{"reason": "AUTH_KEY_UNREGISTERED"})
+		}
+	})
+	blobStore.SetUserClient(userClient)
+	channelMgr.SetUserClient(userClient)
 	mountMgr.SetBlobFetcher(blobStore)
 
 	cloudSync := newCloudSyncWire(ctx, paths, &cfg, channelMgr, blobStore, vaultDB, func() *api.Server { return srv })

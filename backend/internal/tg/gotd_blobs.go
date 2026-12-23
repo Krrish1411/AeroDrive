@@ -32,11 +32,15 @@ func WithUploadMeta(ctx context.Context, fileName, mimeType string) context.Cont
 
 // GotdBlobStore implements engine.BlobRangeFetcher and engine.VolumeCommitFunc over live gotd/td MTProto.
 type GotdBlobStore struct {
-	store   *secrets.Store
-	storeMu *sync.Mutex
-	pool    *WorkerPool
-	metaDB  *sql.DB
+	store      *secrets.Store
+	storeMu    *sync.Mutex
+	pool       *WorkerPool
+	metaDB     *sql.DB
+	userClient *UserClient
 }
+
+// SetUserClient attaches the shared serialized MTProto UserClient.
+func (b *GotdBlobStore) SetUserClient(uc *UserClient) { b.userClient = uc }
 
 // NewGotdBlobStore creates a live MTProto blob store backed by OS-encrypted credentials.
 func NewGotdBlobStore(store *secrets.Store, storeMu *sync.Mutex, pool *WorkerPool, metaDB *sql.DB) *GotdBlobStore {
@@ -97,6 +101,7 @@ func (b *GotdBlobStore) metaInt(ctx context.Context, key string) int64 {
 func (b *GotdBlobStore) newClient(apiID int, apiHash string) *telegram.Client {
 	return telegram.NewClient(apiID, apiHash, telegram.Options{
 		SessionStorage: NewEncryptedSessionStorage(b.store, b.storeMu, ""),
+		Device:         AeroDriveDeviceConfig(),
 	})
 }
 

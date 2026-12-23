@@ -34,11 +34,15 @@ type StorageChannelsResponse struct {
 
 // ChannelManager handles live Telegram channel discovery, creation, selection, and 4-topic provisioning.
 type ChannelManager struct {
-	store   *secrets.Store
-	storeMu *sync.Mutex
-	meta    *SQLMetaStore
-	db      *sql.DB
+	store      *secrets.Store
+	storeMu    *sync.Mutex
+	meta       *SQLMetaStore
+	db         *sql.DB
+	userClient *UserClient
 }
+
+// SetUserClient attaches the shared serialized MTProto UserClient.
+func (m *ChannelManager) SetUserClient(uc *UserClient) { m.userClient = uc }
 
 func NewChannelManager(store *secrets.Store, storeMu *sync.Mutex, db *sql.DB) *ChannelManager {
 	if storeMu == nil {
@@ -87,6 +91,7 @@ func (m *ChannelManager) sessionCreds() (int, string, error) {
 func (m *ChannelManager) newClient(apiID int, apiHash string) *telegram.Client {
 	return telegram.NewClient(apiID, apiHash, telegram.Options{
 		SessionStorage: NewEncryptedSessionStorage(m.store, m.storeMu, ""),
+		Device:         AeroDriveDeviceConfig(),
 	})
 }
 
