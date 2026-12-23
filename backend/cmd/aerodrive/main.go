@@ -212,6 +212,7 @@ func run() error {
 			_, _ = syncPullFn(bootCtx)
 		}()
 	}
+	startAutoSyncWatcher(ctx, &cfg, normalDB.DB(), channelMgr, blobStore, syncPullFn)
 
 	tcpAddr, _ := addr.(*net.TCPAddr)
 	boundPort := *port
