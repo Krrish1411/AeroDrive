@@ -74,15 +74,22 @@ export function VirtualFileGrid() {
   }, []);
 
   const listMode = viewMode === 'list';
+  const folders = useMemo(() => items.filter((n) => n.node_type === 'folder' || n.node_type === 'zip_folder'), [items]);
+  const files = useMemo(() => items.filter((n) => n.node_type !== 'folder' && n.node_type !== 'zip_folder'), [items]);
   const cols = computeColumns(containerWidth, listMode);
-  const rowCount = Math.ceil(items.length / cols);
+  const rowCount = Math.ceil(files.length / cols);
+  const estimatedRowH = listMode ? 60 : Math.ceil(((containerWidth - (cols - 1) * 12) / cols) * 0.625 + 60 + 12);
 
   const virtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => (listMode ? 60 : 196),
+    estimateSize: () => estimatedRowH,
     overscan: 4,
   });
+
+  useEffect(() => {
+    virtualizer.measure();
+  }, [cols, listMode, containerWidth, virtualizer]);
 
   const handleOpenNode = (node: NodeDTO) => {
     if (node.node_type === 'folder' || node.node_type === 'zip_folder') {
@@ -195,51 +202,37 @@ export function VirtualFileGrid() {
             <p className="text-sm">This folder is empty</p>
           </div>
         ) : (
-          <div style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }}>
-            {virtualizer.getVirtualItems().map((vRow) => {
-              const start = vRow.index * cols;
-              const slice = items.slice(start, start + cols);
-              return (
-                <div
-                  key={vRow.key}
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    width: '100%',
-                    transform: `translate3d(0, ${vRow.start}px, 0)`,
-                  }}
-                  className="pb-3"
-                >
-                  <div style={gridStyle} className="grid gap-3">
-                    {slice.map((node) => (
-                      <FileCard
-                        key={node.id}
-                        node={node}
-                        drive={drive}
-                        listMode={listMode}
-                        selected={selectedIds.includes(node.id)}
-                        selectedCount={selectedIds.length}
-                        selectedIds={selectedIds}
-                        onOpen={handleOpenNode}
-                        onToggleSelect={(id, shift) => toggleSelect(id, shift)}
-                        onLongPress={(n) => {
-                          try {
-                            navigator.vibrate?.(15);
-                          } catch {
-                            // Vibration API may be unavailable.
-                          }
-                          if (!selectedIds.includes(n.id)) toggleSelect(n.id);
-                        }}
-                        onDropSelectedHere={(targetFolder) => void handleDropSelectedHere(targetFolder)}
-                        onDropIdsOnFolder={(targetFolder, ids) => void handleDropSelectedHere(targetFolder, ids.length ? ids : (selectedIds.length ? selectedIds : []))}
-                        onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })}
-                      />
-                    ))}
-                  </div>
+          <div className="space-y-4">
+            {folders.length > 0 && (
+              <section>
+                <h2 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-2">Folders</h2>
+                <div className={listMode ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3'}>
+                  {folders.map((node) => (
+                    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} selectedCount={selectedIds.length} selectedIds={selectedIds} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } if (!selectedIds.includes(n.id)) toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
+                  ))}
                 </div>
-              );
-            })}
+              </section>
+            )}
+            {files.length > 0 && (
+              <section>
+                {folders.length > 0 && <h2 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-2">Files</h2>}
+                <div style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }}>
+                  {virtualizer.getVirtualItems().map((vRow) => {
+                    const start = vRow.index * cols;
+                    const slice = files.slice(start, start + cols);
+                    return (
+                      <div key={vRow.key} data-index={vRow.index} ref={virtualizer.measureElement} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translate3d(0, ${vRow.start}px, 0)` }} className="pb-3">
+                        <div style={gridStyle} className="grid gap-3">
+                          {slice.map((node) => (
+                            <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} selectedCount={selectedIds.length} selectedIds={selectedIds} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } if (!selectedIds.includes(n.id)) toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
           </div>
         )}
       </div>

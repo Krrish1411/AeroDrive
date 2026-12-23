@@ -138,6 +138,7 @@ export function FileCard({
     } catch { /* ignore invalid drag data */ }
   };
 
+  const isFolder = node.node_type === 'folder' || node.node_type === 'zip_folder';
   const isZipFolder = node.node_type === 'zip_folder';
   const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
   const showThumb =
@@ -145,7 +146,17 @@ export function FileCard({
     (node.thumb_available || isImage) &&
     (isImage || node.category === 'video');
 
-  if (listMode) {
+  const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
+    e.preventDefault();
+    const isCoarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+    if (isCoarse || didLongPressRef.current || selectedCount > 0) {
+      e.stopPropagation();
+      return;
+    }
+    onOpenMenu?.(node, e);
+  };
+
+  if (listMode || isFolder) {
     return (
       <div
         role="button"
@@ -159,25 +170,14 @@ export function FileCard({
         onDrop={handleDrop}
         onClick={handleClick}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onOpen(node);
-          }
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(node); }
         }}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={clearPressTimer}
         onTouchCancel={clearPressTimer}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          const isCoarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-          if (isCoarse || didLongPressRef.current || selectedCount > 0) {
-            e.stopPropagation();
-            return;
-          }
-          onOpenMenu?.(node, e);
-        }}
-        className={`w-full min-h-[52px] px-3 rounded-xl bg-surface border flex items-center gap-3 text-left aero-hover-lift select-none cursor-pointer ${
+        onContextMenu={handleContextMenu}
+        className={`w-full min-h-[52px] px-3 rounded-xl bg-surface border flex items-center gap-2.5 text-left aero-hover-lift select-none cursor-pointer ${
           dragOver ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] border-drive' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
         }`}
         style={{ WebkitTouchCallout: 'none' }}
@@ -191,16 +191,15 @@ export function FileCard({
             </span>
           )}
         </div>
-        <span className="text-xs font-mono tabular-nums text-ink-2 shrink-0">
-          {node.node_type === 'folder' ? 'Folder' : formatBytes(node.size_bytes)}
-        </span>
+        {listMode && (
+          <span className="text-xs font-mono tabular-nums text-ink-2 shrink-0">
+            {node.node_type === 'folder' ? 'Folder' : formatBytes(node.size_bytes)}
+          </span>
+        )}
         {selectedCount > 0 && node.node_type === 'folder' && !selected && onDropSelectedHere && (
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDropSelectedHere(node);
-            }}
+            onClick={(e) => { e.stopPropagation(); onDropSelectedHere(node); }}
             className="min-h-[28px] px-2 rounded-full bg-[var(--accent-drive-soft)] border border-[var(--accent-drive-border)] text-[10px] font-semibold text-drive shrink-0"
           >
             Drop here
@@ -209,10 +208,7 @@ export function FileCard({
         <button
           type="button"
           aria-label="Actions"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenMenu?.(node, e);
-          }}
+          onClick={(e) => { e.stopPropagation(); onOpenMenu?.(node, e); }}
           className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0"
         >
           <MoreVertical className="w-4 h-4" />
@@ -243,10 +239,7 @@ export function FileCard({
       onTouchMove={handleTouchMove}
       onTouchEnd={clearPressTimer}
       onTouchCancel={clearPressTimer}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        onOpenMenu?.(node, e);
-      }}
+      onContextMenu={handleContextMenu}
       className={`w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift flex flex-col select-none cursor-pointer ${
         dragOver ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] border-drive' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
       }`}

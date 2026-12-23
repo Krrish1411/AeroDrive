@@ -2,6 +2,7 @@
 
 > Prepend newest entries at the top (1–2 lines each). Automatically prune entries beyond #25.
 
+73. **2026-12-23 | `PHASE1-COMPACT-FOLDERS-DYNAMIC-GRID`** — Converted folders to Google-Drive horizontal pills (`min-h-[52px]`), split `Folders` (CSS grid) & `Files` (virtualized `measureElement` + dynamic `estimateSize` + `virtualizer.measure()`), and enforced strict `⋮`-only menu on touch in `FileCard.tsx`/`VirtualFileGrid.tsx`.
 72. **2026-12-23 | `CLOUD-TRUTH-ZERO-GHOST`** — Added `ChannelMissing` & `RemoteEmptyMismatch` detection (`tg/vfs_pull.go`), auto-wipe + `storage.channel_missing` WS broadcast (`main.go`), local cache reset on explicit logout (`routes_auth.go`), `cloudMismatch` state (`useUiStore.ts`), and `storage.channel_missing` UI recovery (`ws.ts`).
 71. **2026-12-23 | `PHASE3-CATFILTER-FAB-BACKNAV`** — Fixed nested category VFS filtering (`useDriveStore.ts`, `Sidebar.tsx`), removed `accept="*/*"` for Linux GTK file picker (`App.tsx`), added origin-aware `MobileUploadFab.tsx` (`origin-bottom-right`), added `androidBackNav.ts` hierarchical back navigation, and bumped Android `versionCode` to `12`.
 70. **2026-12-23 | `PHASE2-AUTO-SYNC-WATCHER`** — Added `CheckLatestRemoteVFSMsgIDs` (`tg/vfs_watch.go`, 0 file bytes) and 20s `startAutoSyncWatcher` (`cmd/aerodrive/sync_watcher.go`, wired in `main.go`) for live Phone-to-PC sync.
