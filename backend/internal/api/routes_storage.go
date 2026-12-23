@@ -48,6 +48,7 @@ func (s *Server) handleSelectStorageChannel(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Expected JSON with channel_id.")
 		return
 	}
+	prevID, _ := s.channelMgr.ActiveChannel(r.Context())
 	topo, title, err := s.channelMgr.SelectAndProvisionChannel(r.Context(), body.ChannelID)
 	if err != nil {
 		if errors.Is(err, tg.ErrSessionExpired) {
@@ -56,6 +57,10 @@ func (s *Server) handleSelectStorageChannel(w http.ResponseWriter, r *http.Reque
 		}
 		writeError(w, http.StatusBadGateway, "CHANNEL_SELECT_FAILED", err.Error())
 		return
+	}
+	if prevID != 0 && prevID != body.ChannelID && s.normalDB != nil {
+		_ = vfs.ResetNormalDriveData(r.Context(), s.normalDB.DB())
+		_, _ = s.normalDB.DB().ExecContext(r.Context(), `DELETE FROM meta WHERE key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty'`)
 	}
 	resp := map[string]any{"topology": topo, "title": title}
 	if s.syncPullFn != nil {

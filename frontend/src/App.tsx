@@ -1,5 +1,4 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { Upload } from 'lucide-react';
 import { apiRequest, registerEngineReconnect } from './lib/api';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { useDesktopShortcuts } from './hooks/useDesktopShortcuts';
@@ -18,6 +17,7 @@ import { TopCommandBar } from './layout/TopCommandBar';
 import { MobileCategoryBar } from './layout/MobileCategoryBar';
 import { MobileBottomNav } from './layout/MobileBottomNav';
 import { MobileUploadFab } from './layout/MobileUploadFab';
+import { CloudMismatchBanner } from './layout/CloudMismatchBanner';
 import { AppModals } from './layout/AppModals';
 import { VirtualFileGrid } from './features/drive/VirtualFileGrid';
 import { TransferDrawer } from './features/transfers/TransferDrawer';
@@ -239,6 +239,7 @@ export default function App() {
 
       <main className="flex-1 flex flex-col min-w-0 min-h-0">
         <TopCommandBar onCreateFolder={() => setNewFolderOpen(true)} />
+        <CloudMismatchBanner />
         {(activeView === 'drive' || activeView === 'vault') && <MobileCategoryBar />}
         {activeView === 'vault' && <VaultTopBanner />}
 
@@ -264,15 +265,6 @@ export default function App() {
       </main>
 
       <TransferDrawer />
-      {(activeView === 'drive' || activeView === 'vault') && (
-        <button
-          type="button"
-          onClick={triggerUploadPicker}
-          className="md:hidden fixed right-4 bottom-[calc(68px+env(safe-area-inset-bottom,0px))] z-30 min-h-[48px] px-4 rounded-2xl bg-drive text-canvas font-semibold text-xs shadow-lg inline-flex items-center gap-2 aero-press"
-        >
-          <Upload className="w-4 h-4" /> Upload
-        </button>
-      )}
       <MobileBottomNav />
       {(activeView === 'drive' || activeView === 'vault') && (
         <MobileUploadFab
