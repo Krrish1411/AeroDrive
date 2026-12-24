@@ -71,7 +71,7 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 	var res VFSPullResult
 	client := b.newClient(apiID, apiHash)
 	runErr := client.Run(ctx, func(runCtx context.Context) error {
-		peer, pErr := resolveChannelInputPeer(runCtx, client.API(), chID)
+		ch, pErr := resolveInputChannelWithMeta(runCtx, client.API(), normalDB, chID)
 		if pErr != nil {
 			if isChannelDeletedErr(pErr) {
 				res.ChannelMissing = true
@@ -80,6 +80,7 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 			}
 			return pErr
 		}
+		peer := &tg.InputPeerChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash}
 		replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
 			Peer:  peer,
 			MsgID: int(topicVFSID),
@@ -136,8 +137,9 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 			res.RemoteEmptyMismatch = true
 		}
 
+		force := isForcePull(ctx)
 		for idx, cand := range normalCands {
-			if localCount > 0 && cand.msgID <= lastPulledNormal {
+			if !force && localCount > 0 && cand.msgID <= lastPulledNormal {
 				break
 			}
 			if cand.doc.Size > maxVFSSnapshotBytes {

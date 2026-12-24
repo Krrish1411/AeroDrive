@@ -57,10 +57,9 @@ func (m *ChannelManager) provisionTopicsOnChannel(
 		_ = m.meta.SetMeta(ctx, req.key, strconv.Itoa(*req.dest))
 	}
 
-	if err := m.meta.SetMeta(ctx, MetaStorageChannelID, strconv.FormatInt(inputCh.ChannelID, 10)); err != nil {
-		return StorageTopology{}, err
-	}
+	_ = m.meta.SetMeta(ctx, MetaStorageChannelID, strconv.FormatInt(inputCh.ChannelID, 10))
 	_ = m.meta.SetMeta(ctx, "storage_channel_access_hash", strconv.FormatInt(inputCh.AccessHash, 10))
+	CacheChannelAccessHash(inputCh.ChannelID, inputCh.AccessHash)
 	_ = m.meta.SetMeta(ctx, MetaStorageChannelTitle, title)
 	return topo, nil
 }

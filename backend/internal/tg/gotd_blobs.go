@@ -208,10 +208,11 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 	}
 	client := b.newClient(apiID, apiHash)
 	runErr := client.Run(ctx, func(runCtx context.Context) error {
-		peer, pErr := resolveChannelInputPeer(runCtx, client.API(), chID)
+		ch, pErr := resolveInputChannelWithMeta(runCtx, client.API(), b.metaDB, chID)
 		if pErr != nil {
 			return fmt.Errorf("resolve storage channel %d failed (refusing Saved Messages fallback): %w", chID, pErr)
 		}
+		peer := &tg.InputPeerChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash}
 		inputFile, uErr := uploader.NewUploader(client.API()).FromReader(runCtx, fileName, r)
 		if uErr != nil {
 			return uErr
@@ -231,7 +232,12 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 		if topicID > 0 {
 			req.SetReplyTo(&tg.InputReplyToMessage{ReplyToMsgID: int(topicID)})
 		}
-		updates, sErr := client.API().MessagesSendMedia(runCtx, req)
+		var updates tg.UpdatesClass
+		sErr := withFloodWaitRetry(runCtx, func() error {
+			var e error
+			updates, e = client.API().MessagesSendMedia(runCtx, req)
+			return e
+		})
 		if sErr != nil {
 			return sErr
 		}

@@ -167,15 +167,24 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 				}
 				uploadSrc = encReader
 			}
+			s.hub.Broadcast("transfer.progress", map[string]any{
+				"job_id": jobID, "name": name, "drive": drive,
+				"direction": "upload", "bytes_done": 0, "bytes_total": fi.Size(),
+				"parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running",
+			})
 			upCtx := tg.WithUploadMeta(ctx, name, mime)
 			blobID, chatID, topicID, msgID, upErr := s.commitVol(upCtx, blobKind, uploadSrc)
 			_ = f.Close()
 			if upErr != nil || blobID == "" {
+				errMsg := "Upload failed"
+				if upErr != nil {
+					errMsg = upErr.Error()
+				}
 				log.Printf("aerodrive: uploadLocalDir upload %s: %v", fp, upErr)
 				s.hub.Broadcast("transfer.progress", map[string]any{
 					"job_id": jobID, "name": name, "drive": drive,
 					"direction": "upload", "bytes_done": 0, "bytes_total": fi.Size(),
-					"phase": "failed", "status": "failed",
+					"phase": "failed", "status": "failed", "error_msg": errMsg,
 				})
 				continue
 			}
@@ -239,6 +248,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 				s.persistVaultIfUnlocked(ctx)
 			}
 			s.markDriveDirty(drive)
+			s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})
 		}
 	}()
 

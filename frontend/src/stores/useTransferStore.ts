@@ -39,6 +39,7 @@ export const useTransferStore = create<TransferState>((set) => ({
       const bytesTotal = Number(payload.bytes_total ?? 0);
       const speedBps = Number(payload.speed_bps ?? 0);
       const status = (payload.status as TransferJobDTO['status']) ?? 'running';
+      const errorMsg = typeof payload.error_msg === 'string' ? payload.error_msg : undefined;
 
       const existingIdx = state.jobs.findIndex((j) => j.id === id);
       const partsDone = typeof payload.parts_done === 'number' ? payload.parts_done : undefined;
@@ -55,6 +56,7 @@ export const useTransferStore = create<TransferState>((set) => ({
                 parts_done: partsDone ?? j.parts_done,
                 parts_total: partsTotal ?? j.parts_total,
                 status,
+                error_msg: errorMsg ?? (status === 'failed' ? j.error_msg : undefined),
               }
             : j
         );
@@ -76,6 +78,7 @@ export const useTransferStore = create<TransferState>((set) => ({
             parts_done: Number(payload.parts_done ?? 0),
             parts_total: Number(payload.parts_total ?? 0),
             status,
+            error_msg: errorMsg,
           },
           ...state.jobs,
         ];

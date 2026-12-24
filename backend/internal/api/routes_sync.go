@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/krrish1411/aerodrive/backend/internal/syncer"
+	"github.com/krrish1411/aerodrive/backend/internal/tg"
 )
 
 func (s *Server) handleListConflicts(w http.ResponseWriter, _ *http.Request) {
@@ -59,7 +60,7 @@ func (s *Server) handleSyncPull(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"restored_nodes": 0, "skipped_reason": "not_configured"})
 		return
 	}
-	res, err := s.syncPullFn(r.Context())
+	res, err := s.syncPullFn(tg.WithForcePull(r.Context()))
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "SYNC_PULL_FAILED", err.Error())
 		return

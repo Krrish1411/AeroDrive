@@ -3,11 +3,24 @@ package tg
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/binary"
 	"fmt"
+	"strconv"
+	"strings"
+	"sync"
 
 	"github.com/gotd/td/tg"
 )
+
+var channelHashCache sync.Map // map[int64]int64 (channelID -> accessHash)
+
+// CacheChannelAccessHash stores a channel's access_hash in RAM for 0-RPC peer resolution.
+func CacheChannelAccessHash(channelID, accessHash int64) {
+	if channelID > 0 && accessHash != 0 {
+		channelHashCache.Store(channelID, accessHash)
+	}
+}
 
 func resolveMessageDocument(ctx context.Context, api *tg.Client, chatID int64, msgID int) (*tg.Document, error) {
 	idInput := []tg.InputMessageClass{&tg.InputMessageID{ID: msgID}}
@@ -48,27 +61,36 @@ func resolveMessageDocument(ctx context.Context, api *tg.Client, chatID int64, m
 	return nil, fmt.Errorf("document not found for %d:%d", chatID, msgID)
 }
 
-func resolveInputChannel(ctx context.Context, api *tg.Client, channelID int64) (*tg.InputChannel, error) {
-	dialogs, err := api.MessagesGetDialogs(ctx, &tg.MessagesGetDialogsRequest{
-		OffsetPeer: &tg.InputPeerEmpty{},
-		Limit:      100,
-	})
+func resolveInputChannelWithMeta(ctx context.Context, api *tg.Client, metaDB *sql.DB, channelID int64) (*tg.InputChannel, error) {
+	if v, ok := channelHashCache.Load(channelID); ok {
+		if h, ok2 := v.(int64); ok2 && h != 0 {
+			return &tg.InputChannel{ChannelID: channelID, AccessHash: h}, nil
+		}
+	}
+	if metaDB != nil {
+		var idRaw, hashRaw string
+		_ = metaDB.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, MetaStorageChannelID).Scan(&idRaw)
+		_ = metaDB.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'storage_channel_access_hash'`).Scan(&hashRaw)
+		storedID, _ := strconv.ParseInt(strings.TrimSpace(idRaw), 10, 64)
+		storedHash, _ := strconv.ParseInt(strings.TrimSpace(hashRaw), 10, 64)
+		if storedID == channelID && storedHash != 0 {
+			CacheChannelAccessHash(channelID, storedHash)
+			return &tg.InputChannel{ChannelID: channelID, AccessHash: storedHash}, nil
+		}
+	}
+	ch, err := findChannelByID(ctx, api, channelID)
 	if err != nil {
 		return nil, err
 	}
-	var chats []tg.ChatClass
-	switch d := dialogs.(type) {
-	case *tg.MessagesDialogs:
-		chats = d.Chats
-	case *tg.MessagesDialogsSlice:
-		chats = d.Chats
+	CacheChannelAccessHash(ch.ID, ch.AccessHash)
+	if metaDB != nil {
+		_, _ = metaDB.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('storage_channel_access_hash', ?)`, strconv.FormatInt(ch.AccessHash, 10))
 	}
-	for _, c := range chats {
-		if ch, ok := c.(*tg.Channel); ok && ch.ID == channelID {
-			return &tg.InputChannel{ChannelID: ch.ID, AccessHash: ch.AccessHash}, nil
-		}
-	}
-	return nil, fmt.Errorf("channel %d not found in dialogs", channelID)
+	return &tg.InputChannel{ChannelID: ch.ID, AccessHash: ch.AccessHash}, nil
+}
+
+func resolveInputChannel(ctx context.Context, api *tg.Client, channelID int64) (*tg.InputChannel, error) {
+	return resolveInputChannelWithMeta(ctx, api, nil, channelID)
 }
 
 func resolveChannelInputPeer(ctx context.Context, api *tg.Client, channelID int64) (*tg.InputPeerChannel, error) {

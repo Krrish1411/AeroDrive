@@ -85,6 +85,14 @@ function dispatchFrame(frame: WSFrame): void {
     }
     case 'transfer.progress': {
       useTransferStore.getState().upsertProgress(p);
+      if (p.status === 'running') {
+        useUiStore.getState().setTransferWidgetOpen(true);
+      }
+      break;
+    }
+    case 'drive.refresh': {
+      void useDriveStore.getState().fetchNodes();
+      void useDriveStore.getState().fetchStats();
       break;
     }
     case 'flood.wait': {

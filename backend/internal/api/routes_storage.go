@@ -58,13 +58,15 @@ func (s *Server) handleSelectStorageChannel(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadGateway, "CHANNEL_SELECT_FAILED", err.Error())
 		return
 	}
-	if prevID != 0 && prevID != body.ChannelID && s.normalDB != nil {
-		_ = vfs.ResetNormalDriveData(r.Context(), s.normalDB.DB())
+	if s.normalDB != nil {
+		if prevID != 0 && prevID != body.ChannelID {
+			_ = vfs.ResetNormalDriveData(r.Context(), s.normalDB.DB())
+		}
 		_, _ = s.normalDB.DB().ExecContext(r.Context(), `DELETE FROM meta WHERE key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty'`)
 	}
 	resp := map[string]any{"topology": topo, "title": title}
 	if s.syncPullFn != nil {
-		pullCtx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		pullCtx, cancel := context.WithTimeout(tg.WithForcePull(r.Context()), 25*time.Second)
 		pullRes, pErr := s.syncPullFn(pullCtx)
 		cancel()
 		if pErr == nil {
@@ -106,6 +108,7 @@ func (s *Server) handleCreateStorageChannel(w http.ResponseWriter, r *http.Reque
 		})
 	}
 	if s.normalDB != nil {
+		_, _ = s.normalDB.DB().ExecContext(r.Context(), `DELETE FROM meta WHERE key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty'`)
 		var nodeCount int
 		_ = s.normalDB.DB().QueryRowContext(r.Context(), `SELECT COUNT(*) FROM nodes WHERE id != 'root'`).Scan(&nodeCount)
 		if nodeCount > 0 {

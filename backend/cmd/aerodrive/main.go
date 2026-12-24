@@ -167,7 +167,7 @@ func run() error {
 				srv.Hub().Broadcast("sync.status", map[string]any{
 					"state":          "synced",
 					"error":          "",
-					"last_sync_at":   time.Now().UTC().Format(time.RFC3339),
+					"last_sync_at":   time.Now().Unix(),
 					"vfs_msg_id":     res.NormalMsgID,
 					"restored_nodes": res.RestoredNodes,
 					"vault_restored": res.VaultRestored,

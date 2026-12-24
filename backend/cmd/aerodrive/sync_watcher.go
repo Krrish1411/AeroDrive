@@ -32,7 +32,7 @@ func startAutoSyncWatcher(
 	pullFn func(context.Context) (tg.VFSPullResult, error),
 ) {
 	go func() {
-		ticker := time.NewTicker(20 * time.Second)
+		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
 		for {
 			select {
@@ -56,7 +56,7 @@ func startAutoSyncWatcher(
 				}
 				lastN := readMetaInt64(ctx, db, "last_pulled_normal_msg_id")
 				lastV := readMetaInt64(ctx, db, "last_pulled_vault_msg_id")
-				if latestN > lastN || latestV > lastV {
+				if (latestN > 0 && latestN != lastN) || (latestV > 0 && latestV != lastV) {
 					pullCtx, pCancel := context.WithTimeout(ctx, 30*time.Second)
 					_, _ = pullFn(pullCtx)
 					pCancel()
