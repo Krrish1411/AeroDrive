@@ -14,9 +14,9 @@ import (
 )
 
 const (
-	MaxThumbEdge        = 320
-	MaxClientThumbBytes = 40 * 1024 // 40 KB cap for client-supplied WebP
-	TargetJPEGQuality   = 78
+	MaxThumbEdge        = 640
+	MaxClientThumbBytes = 140 * 1024 // 140 KB cap for client-supplied WebP
+	TargetJPEGQuality   = 88
 )
 
 var (
@@ -24,7 +24,7 @@ var (
 	ErrThumbTooLarge    = errors.New("ERR_THUMB_TOO_LARGE")
 )
 
-// ValidateClientWebP checks RIFF....WEBP magic bytes and the 40 KB size cap.
+// ValidateClientWebP checks RIFF....WEBP magic bytes and the 140 KB size cap.
 func ValidateClientWebP(data []byte) error {
 	if len(data) == 0 || len(data) > MaxClientThumbBytes {
 		return fmt.Errorf("thumbs.validateWebP: size %d: %w", len(data), ErrThumbTooLarge)
@@ -51,7 +51,7 @@ func GenerateThumbnailRAM(r io.Reader) ([]byte, error) {
 
 	dstW, dstH := fitWithinMaxEdge(w, h, MaxThumbEdge)
 	dst := image.NewRGBA(image.Rect(0, 0, dstW, dstH))
-	draw.BiLinear.Scale(dst, dst.Bounds(), src, bounds, draw.Over, nil)
+	draw.CatmullRom.Scale(dst, dst.Bounds(), src, bounds, draw.Over, nil)
 
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: TargetJPEGQuality}); err != nil {

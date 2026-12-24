@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"log"
 	"net/http"
 	"strings"
 
@@ -68,79 +69,72 @@ func (s *Server) handleGetThumb(w http.ResponseWriter, r *http.Request) {
 	err = db.QueryRowContext(r.Context(), `
 SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID).
 		Scan(&blobID, &offset, &size)
-	if err != nil || !blobID.Valid || blobID.String == "" || size <= 0 {
-		// Fallback for previously uploaded / uncached photos (<= 10 MiB):
-		// stream the image blob directly so thumbnails still appear after restart.
-		if s.blobFetcher == nil {
-			writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
-			return
+	if err == nil && blobID.Valid && blobID.String != "" && size > 0 && s.blobFetcher != nil {
+		var data []byte
+		if drive == "vault" {
+			data, err = crypto.DecryptRange(r.Context(), func(cCtx context.Context, cOff, cLen int64) ([]byte, error) {
+				return s.blobFetcher.FetchBlobRange(cCtx, blobID.String, cOff, cLen)
+			}, masterKey, offset, size)
+		} else {
+			data, err = s.blobFetcher.FetchBlobRange(r.Context(), blobID.String, offset, size)
 		}
-		node, nErr := vfs.GetNode(r.Context(), db, nodeID)
-		isImg := nErr == nil && (node.Category == "photo" || strings.HasPrefix(node.MimeType, "image/"))
-		if !isImg || node.BlobID == nil || node.SizeBytes <= 0 || node.SizeBytes > 10*1024*1024 {
-			writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
-			return
-		}
-		mime := node.MimeType
-		if mime == "" {
-			mime = "image/jpeg"
-		}
-		w.Header().Set("Content-Type", mime)
-		w.Header().Set("Cache-Control", "private, max-age=86400")
-		w.WriteHeader(http.StatusOK)
-		remaining := node.SizeBytes
-		var off int64
-		for remaining > 0 {
-			if r.Context().Err() != nil {
-				return
+		if err == nil && len(data) > 0 {
+			if s.thumbCache != nil {
+				s.thumbCache.Put(drive, nodeID, data)
 			}
-			chunkLen := int64(engine.ChunkSize)
-			if remaining < chunkLen {
-				chunkLen = remaining
-			}
-			chunk, readErr := engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, off, chunkLen)
-			if readErr != nil || len(chunk) == 0 {
-				return
-			}
-			_, writeErr := w.Write(chunk)
+			w.Header().Set("Content-Type", sniffThumbMIME(data))
+			w.Header().Set("Cache-Control", "private, max-age=86400")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(data)
 			if drive == "vault" {
-				clear(chunk)
+				clear(data)
 			}
-			if writeErr != nil {
-				return
-			}
-			off += int64(len(chunk))
-			remaining -= int64(len(chunk))
+			return
 		}
-		return
+		log.Printf("aerodrive: thumb fetch failed (%s/%s blob=%s): %v — falling back to original image", drive, nodeID, blobID.String, err)
 	}
+
+	// Fallback for uncached, legacy, or stale-pack photos (<= 10 MiB):
+	// stream the image blob directly so thumbnails still appear.
 	if s.blobFetcher == nil {
 		writeError(w, http.StatusNotFound, "THUMB_FETCHER_UNAVAILABLE", "Blob fetcher not configured.")
 		return
 	}
-
-	var data []byte
-	if drive == "vault" {
-		data, err = crypto.DecryptRange(r.Context(), func(cCtx context.Context, cOff, cLen int64) ([]byte, error) {
-			return s.blobFetcher.FetchBlobRange(cCtx, blobID.String, cOff, cLen)
-		}, masterKey, offset, size)
-	} else {
-		data, err = s.blobFetcher.FetchBlobRange(r.Context(), blobID.String, offset, size)
-	}
-	if err != nil || len(data) == 0 {
-		writeError(w, http.StatusNotFound, "THUMB_FETCH_FAILED", "Thumbnail could not be loaded.")
+	node, nErr := vfs.GetNode(r.Context(), db, nodeID)
+	isImg := nErr == nil && (node.Category == "photo" || strings.HasPrefix(node.MimeType, "image/"))
+	if !isImg || node.BlobID == nil || node.SizeBytes <= 0 || node.SizeBytes > 10*1024*1024 {
+		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
 		return
 	}
-
-	if s.thumbCache != nil {
-		s.thumbCache.Put(drive, nodeID, data)
+	mime := node.MimeType
+	if mime == "" {
+		mime = "image/jpeg"
 	}
-
-	w.Header().Set("Content-Type", sniffThumbMIME(data))
+	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
-	if drive == "vault" {
-		clear(data)
+	remaining := node.SizeBytes
+	var off int64
+	for remaining > 0 {
+		if r.Context().Err() != nil {
+			return
+		}
+		chunkLen := int64(engine.ChunkSize)
+		if remaining < chunkLen {
+			chunkLen = remaining
+		}
+		chunk, readErr := engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, off, chunkLen)
+		if readErr != nil || len(chunk) == 0 {
+			return
+		}
+		_, writeErr := w.Write(chunk)
+		if drive == "vault" {
+			clear(chunk)
+		}
+		if writeErr != nil {
+			return
+		}
+		off += int64(len(chunk))
+		remaining -= int64(len(chunk))
 	}
 }

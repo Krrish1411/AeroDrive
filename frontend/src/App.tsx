@@ -14,7 +14,6 @@ import { runBootNoticeAndUpdateCheck } from './lib/bootChecks';
 import type { AppConfigDTO, AuthStatusDTO, ConflictDTO } from './lib/types';
 import { Sidebar } from './layout/Sidebar';
 import { TopCommandBar } from './layout/TopCommandBar';
-import { MobileCategoryBar } from './layout/MobileCategoryBar';
 import { MobileBottomNav } from './layout/MobileBottomNav';
 import { MobileUploadFab } from './layout/MobileUploadFab';
 import { CloudMismatchBanner } from './layout/CloudMismatchBanner';
@@ -30,9 +29,18 @@ const TrashAndRepackView = lazy(() => import('./features/trash/TrashAndRepackVie
 
 export default function App() {
   useKeyboardInset();
+  const newFolderOpenRef = useRef(false);
   useEffect(() => {
     registerEngineReconnect(reconnectAndroidEngine);
-    const unbindBack = bindAndroidBackNavigation();
+    const unbindBack = bindAndroidBackNavigation({
+      closeLocalModals: () => {
+        if (newFolderOpenRef.current) {
+          setNewFolderOpen(false);
+          return true;
+        }
+        return false;
+      },
+    });
     const onVisibility = () => { if (document.visibilityState === 'visible') void reconnectAndroidEngine(); };
     const onSessionExpired = () => { useUiStore.getState().setChannelModalOpen(false); setAuthState('unauthenticated'); };
     document.addEventListener('visibilitychange', onVisibility);
@@ -43,6 +51,7 @@ export default function App() {
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>('checking');
   const [newFolderOpen, setNewFolderOpen] = useState(false);
+  newFolderOpenRef.current = newFolderOpen;
 
   const activeView = useUiStore((s) => s.activeView);
   const pendingFiles = useUiStore((s) => s.pendingFiles);
@@ -242,7 +251,6 @@ export default function App() {
       <main className="flex-1 flex flex-col min-w-0 min-h-0">
         <TopCommandBar onCreateFolder={() => setNewFolderOpen(true)} />
         <CloudMismatchBanner />
-        {(activeView === 'drive' || activeView === 'vault') && <MobileCategoryBar />}
         {activeView === 'vault' && <VaultTopBanner />}
 
         <Suspense

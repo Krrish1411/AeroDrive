@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, RotateCw, Trash2 } from 'lucide-react';
-import { apiRequest, buildStreamUrl, formatBytes } from '../../lib/api';
+import { apiRequest, buildStreamUrl, formatBytes, getLaunchToken } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
@@ -69,18 +69,43 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
     } catch (err) { showToast(err instanceof Error ? err.message : 'Delete failed'); }
   };
 
+  const handleDownload = async () => {
+    try {
+      const res = await fetch(streamUrl, {
+        headers: { Authorization: `Bearer ${getLaunchToken()}` },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl;
+      a.download = node.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objUrl), 10000);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Download failed');
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black flex flex-col select-none">
-      <div className={`absolute top-0 inset-x-0 z-20 flex items-center gap-2 px-3 pt-[calc(0.65rem+env(safe-area-inset-top,0px))] pb-6 bg-gradient-to-b from-black/80 to-transparent transition-opacity duration-200 ${hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
-        <button type="button" onClick={onClose} aria-label="Back" className="min-h-[40px] min-w-[40px] rounded-full hover:bg-white/10 inline-flex items-center justify-center text-white shrink-0">
+      <div className="absolute top-0 inset-x-0 z-20 flex items-center gap-2 px-3 pt-[max(2rem,calc(0.65rem+env(safe-area-inset-top,0px)))] pb-6 bg-gradient-to-b from-black/80 to-transparent pointer-events-none">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Back"
+          className={`pointer-events-auto h-10 w-10 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 backdrop-blur-md inline-flex items-center justify-center text-white shrink-0 transition-opacity duration-200 ${hudVisible ? 'opacity-100' : 'opacity-85'}`}
+        >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <div className="min-w-0 flex-1">
+        <div className={`min-w-0 flex-1 transition-opacity duration-200 ${hudVisible ? 'opacity-100' : 'opacity-0'}`}>
           <p className="text-sm font-medium text-white truncate">{node.name}</p>
           <p className="text-[11px] font-mono text-white/70">{formatBytes(node.size_bytes)}</p>
         </div>
         {idx >= 0 && gallery.length > 1 && (
-          <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-white/15 text-white shrink-0">
+          <span className={`text-[11px] font-mono px-2.5 py-1 rounded-full bg-white/15 text-white shrink-0 transition-opacity duration-200 ${hudVisible ? 'opacity-100' : 'opacity-0'}`}>
             {idx + 1} / {gallery.length}
           </span>
         )}
@@ -90,7 +115,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
         {isVideo ? (
           <VideoPlayer node={node} drive={drive} />
         ) : isPdf ? (
-          <div className="w-full h-full overflow-y-auto pt-14 pb-20"><PdfViewer node={node} drive={drive} /></div>
+          <div className="w-full h-full overflow-y-auto pt-[max(4rem,calc(3rem+env(safe-area-inset-top,0px)))] pb-20"><PdfViewer node={node} drive={drive} /></div>
         ) : isImage ? (
           <ImageLightbox node={node} drive={drive} rotation={rotation} onPrev={hasPrev ? goPrev : undefined} onNext={hasNext ? goNext : undefined} onClose={onClose} onToggleHud={() => setHudVisible((v) => !v)} />
         ) : (
@@ -115,9 +140,9 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
       )}
 
       <div className={`absolute bottom-0 inset-x-0 z-20 flex items-center justify-center gap-2 sm:gap-4 px-4 pt-6 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-black/80 to-transparent transition-opacity duration-200 ${hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
-        <a href={streamUrl} download={node.name} className="min-h-[40px] px-3 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5">
+        <button type="button" onClick={() => void handleDownload()} className="min-h-[40px] px-3 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5">
           <Download className="w-4 h-4" /> <span className="hidden sm:inline">Download</span>
-        </a>
+        </button>
         <button type="button" onClick={() => void copyLink()} className="min-h-[40px] px-3 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5">
           {copied ? <Check className="w-4 h-4 text-vault" /> : <Copy className="w-4 h-4" />} <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy Link'}</span>
         </button>

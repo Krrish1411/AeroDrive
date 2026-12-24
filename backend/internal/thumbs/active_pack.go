@@ -143,6 +143,70 @@ func (m *ActivePackManager) CurrentBlobID(drive string) string {
 	return st.BlobID
 }
 
+// Reset clears in-memory/on-disk active rolling pack state for drive so the next
+// upload cleanly re-hydrates from the latest cloud pack in SQLite.
+func (m *ActivePackManager) Reset(drive string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_ = os.Remove(m.packPath(drive))
+	_ = os.Remove(m.statePath(drive))
+}
+
+// StageAppend builds the candidate pack buffer in memory without mutating disk state.
+// Call CommitUploaded after Telegram upload succeeds to persist atomically.
+func (m *ActivePackManager) StageAppend(drive, nodeID string, thumb []byte) (packData []byte, prevMsgID int64, frozen bool, entries []ActivePackEntry, err error) {
+	if len(thumb) == 0 {
+		return nil, 0, false, nil, fmt.Errorf("thumbs.activePack: empty thumbnail")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	var st ActivePackState
+	if raw, rErr := os.ReadFile(m.statePath(drive)); rErr == nil {
+		_ = json.Unmarshal(raw, &st)
+	}
+	existing, _ := os.ReadFile(m.packPath(drive))
+	prevMsgID = st.MsgID
+
+	entry := ActivePackEntry{
+		NodeID: nodeID,
+		Offset: int64(len(existing)),
+		Size:   int64(len(thumb)),
+	}
+	var buf bytes.Buffer
+	buf.Write(existing)
+	buf.Write(thumb)
+	packData = buf.Bytes()
+
+	entries = append(append([]ActivePackEntry(nil), st.Entries...), entry)
+	frozen = len(entries) >= ActivePackMaxItems || len(packData) >= ActivePackMaxBytes
+	return packData, prevMsgID, frozen, entries, nil
+}
+
+// CommitUploaded atomically persists the staged pack and state after upload succeeds.
+// If frozen is true, the active pack files are cleared so the next upload starts fresh.
+func (m *ActivePackManager) CommitUploaded(drive, blobID string, msgID int64, packData []byte, entries []ActivePackEntry, frozen bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if frozen {
+		_ = os.Remove(m.packPath(drive))
+		_ = os.Remove(m.statePath(drive))
+		return nil
+	}
+	if err := os.MkdirAll(m.dir, 0o700); err != nil {
+		return fmt.Errorf("thumbs.activePack: mkdir: %w", err)
+	}
+	if err := os.WriteFile(m.packPath(drive), packData, 0o600); err != nil {
+		return fmt.Errorf("thumbs.activePack: write pack: %w", err)
+	}
+	rawState, err := json.Marshal(ActivePackState{MsgID: msgID, BlobID: blobID, Entries: entries})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(m.statePath(drive), rawState, 0o600)
+}
+
 // Hydrate seeds the active rolling pack from an existing <1MB Telegram pack
 // after app restart or on a second device so thumbnails keep appending to one pack.
 func (m *ActivePackManager) Hydrate(drive, blobID string, msgID int64, data []byte, entries []ActivePackEntry) error {

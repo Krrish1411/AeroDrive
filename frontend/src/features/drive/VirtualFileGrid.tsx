@@ -8,6 +8,7 @@ import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { NodeDTO } from '../../lib/types';
 import { FileActionMenu } from './FileActionMenu';
+import { CategoryFilterDropdown } from './CategoryFilterDropdown';
 import { FileCard } from './FileCard';
 import { TouchDragGhost } from './TouchDragGhost';
 import { MoveFolderModal } from './MoveFolderModal';
@@ -163,27 +164,30 @@ export function VirtualFileGrid() {
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      <div className="flex items-center gap-1 px-3 md:px-5 py-2.5 text-xs text-ink-2 overflow-x-auto">
-        {breadcrumbs.map((bc, idx) => (
-          <div key={bc.id} className="inline-flex items-center gap-1 shrink-0">
-            {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-ink-muted" />}
-            <button
-              type="button"
-              onClick={() => { navigateBreadcrumb(idx); void fetchNodes(); }}
-              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
-              onDrop={(e) => {
-                e.preventDefault();
-                try {
-                  const ids = JSON.parse(e.dataTransfer.getData('application/x-aerodrive-nodes')) as string[];
-                  if (Array.isArray(ids) && ids.length) void handleDropSelectedHere({ id: bc.id, name: bc.name } as NodeDTO, ids);
-                } catch { /* ignore */ }
-              }}
-              className={`px-2 py-1 rounded-md hover:bg-hover ${idx === breadcrumbs.length - 1 ? 'text-ink font-medium' : 'text-ink-2'}`}
-            >
-              {bc.name}
-            </button>
-          </div>
-        ))}
+      <div className="flex items-center justify-between gap-2 px-3 md:px-5 py-2.5 text-xs text-ink-2">
+        <div className="flex items-center gap-1 min-w-0 overflow-x-auto">
+          {breadcrumbs.map((bc, idx) => (
+            <div key={bc.id} className="inline-flex items-center gap-1 shrink-0">
+              {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-ink-muted" />}
+              <button
+                type="button"
+                onClick={() => { navigateBreadcrumb(idx); void fetchNodes(); }}
+                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  try {
+                    const ids = JSON.parse(e.dataTransfer.getData('application/x-aerodrive-nodes')) as string[];
+                    if (Array.isArray(ids) && ids.length) void handleDropSelectedHere({ id: bc.id, name: bc.name } as NodeDTO, ids);
+                  } catch { /* ignore */ }
+                }}
+                className={`px-2 py-1 rounded-md hover:bg-hover ${idx === breadcrumbs.length - 1 ? 'text-ink font-medium' : 'text-ink-2'}`}
+              >
+                {bc.name}
+              </button>
+            </div>
+          ))}
+        </div>
+        <CategoryFilterDropdown />
       </div>
 
       <SelectionActionBar

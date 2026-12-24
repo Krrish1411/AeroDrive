@@ -4,21 +4,33 @@ import { getLaunchToken } from '../lib/api';
 
 const MAX_CACHE = 150;
 const blobCache = new Map<string, string>();
+const blobRefCounts = new Map<string, number>();
+
+function retainKey(key: string) {
+  blobRefCounts.set(key, (blobRefCounts.get(key) ?? 0) + 1);
+}
+
+function releaseKey(key: string) {
+  const next = (blobRefCounts.get(key) ?? 1) - 1;
+  if (next <= 0) blobRefCounts.delete(key);
+  else blobRefCounts.set(key, next);
+}
 
 function putCache(key: string, objUrl: string) {
   if (blobCache.has(key)) blobCache.delete(key);
   blobCache.set(key, objUrl);
   if (blobCache.size > MAX_CACHE) {
-    const oldestKey = blobCache.keys().next().value;
-    if (oldestKey) {
-      const oldVal = blobCache.get(oldestKey);
-      if (oldVal) URL.revokeObjectURL(oldVal);
-      blobCache.delete(oldestKey);
+    for (const [candidate, val] of blobCache) {
+      if ((blobRefCounts.get(candidate) ?? 0) === 0 && candidate !== key) {
+        URL.revokeObjectURL(val);
+        blobCache.delete(candidate);
+        if (blobCache.size <= MAX_CACHE) break;
+      }
     }
   }
 }
 
-export function useAuthedMediaUrl(rawUrl: string | null, retryKey = 0): { src: string | null; failed: boolean } {
+export function useAuthedMediaUrl(rawUrl: string | null, retryKey: string | number = 0): { src: string | null; failed: boolean } {
   const isNative = Capacitor.isNativePlatform();
   const [state, setState] = useState<{ src: string | null; failed: boolean }>({ src: null, failed: false });
 
@@ -28,11 +40,12 @@ export function useAuthedMediaUrl(rawUrl: string | null, retryKey = 0): { src: s
       return;
     }
     const cacheKey = `${rawUrl}#${retryKey}`;
+    retainKey(cacheKey);
     const cached = blobCache.get(cacheKey);
     if (cached) {
       putCache(cacheKey, cached);
       setState({ src: cached, failed: false });
-      return;
+      return () => releaseKey(cacheKey);
     }
 
     const ctrl = new AbortController();
@@ -54,7 +67,10 @@ export function useAuthedMediaUrl(rawUrl: string | null, retryKey = 0): { src: s
         if (!ctrl.signal.aborted) setState({ src: null, failed: true });
       });
 
-    return () => ctrl.abort();
+    return () => {
+      ctrl.abort();
+      releaseKey(cacheKey);
+    };
   }, [rawUrl, retryKey, isNative]);
 
   if (!rawUrl) return { src: null, failed: false };

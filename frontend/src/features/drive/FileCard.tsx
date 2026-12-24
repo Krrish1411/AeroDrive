@@ -149,7 +149,7 @@ export function FileCard({
   const wantsThumb = !thumbFailed && (node.thumb_available || isImage) && (isImage || node.category === 'video');
   const { src: thumbSrc, failed: thumbFetchFailed } = useAuthedMediaUrl(
     wantsThumb ? buildThumbUrl(drive, node.id) : null,
-    syncState === 'synced' ? 1 : 0,
+    node.updated_at || node.id,
   );
   const showThumb = wantsThumb && Boolean(thumbSrc) && !thumbFetchFailed;
 

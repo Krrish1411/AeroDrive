@@ -54,7 +54,7 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
 }
 
 /**
- * Generates a razor-sharp short-edge 480px (max long edge 960px) WebP thumbnail in browser RAM.
+ * Generates a razor-sharp short-edge 560px (max long edge 1200px) WebP thumbnail in browser RAM.
  */
 export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
   if (!file.type.startsWith('image/')) return null;
@@ -63,8 +63,8 @@ export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
     try {
       const minEdge = Math.min(bmp.width, bmp.height);
       const maxEdge = Math.max(bmp.width, bmp.height);
-      let scale = minEdge > 480 ? 480 / minEdge : 1;
-      if (maxEdge * scale > 960) scale = 960 / maxEdge;
+      let scale = minEdge > 560 ? 560 / minEdge : 1;
+      if (maxEdge * scale > 1200) scale = 1200 / maxEdge;
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(bmp.width * scale));
       canvas.height = Math.max(1, Math.round(bmp.height * scale));
@@ -74,11 +74,11 @@ export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
       const webp = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob((blob) => resolve(blob), 'image/webp', 0.85)
+        canvas.toBlob((blob) => resolve(blob), 'image/webp', 0.88)
       );
       if (webp) return webp;
       return await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.85)
+        canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.88)
       );
     } finally {
       bmp.close();

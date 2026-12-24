@@ -2,20 +2,24 @@ package api
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
+	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+	"github.com/zeebo/blake3"
 )
 
 type uploadLocalDirReq struct {
@@ -44,6 +48,19 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 	if drive != "vault" {
 		drive = "normal"
 	}
+	var vaultMK []byte
+	if drive == "vault" {
+		if s.vaultKeyFn == nil {
+			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
+			return
+		}
+		mk, mkErr := s.vaultKeyFn()
+		if mkErr != nil {
+			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
+			return
+		}
+		vaultMK = mk
+	}
 	parentID := req.ParentID
 	if parentID == "" {
 		if drive == "vault" {
@@ -54,15 +71,18 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 	}
 	db, ok := s.resolveDriveDB(w, drive)
 	if !ok {
+		clear(vaultMK)
 		return
 	}
 	if s.commitVol == nil {
+		clear(vaultMK)
 		writeError(w, http.StatusServiceUnavailable, "STORAGE_NOT_CONFIGURED", "Telegram storage channel not configured")
 		return
 	}
 
 	rootNode, err := vfs.CreateFolder(r.Context(), db, parentID, filepath.Base(dirPath), "")
 	if err != nil {
+		clear(vaultMK)
 		writeError(w, http.StatusInternalServerError, "DB_ERROR", err.Error())
 		return
 	}
@@ -70,8 +90,8 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 
 	folderIDs := map[string]string{dirPath: rootID}
 	var filePaths []string
-	_ = filepath.WalkDir(dirPath, func(p string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil || p == dirPath {
+	if walkErr := filepath.WalkDir(dirPath, func(p string, d fs.DirEntry, wErr error) error {
+		if wErr != nil || p == dirPath {
 			return nil
 		}
 		if d.IsDir() {
@@ -80,18 +100,26 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 				pID = rootID
 			}
 			fNode, cErr := vfs.CreateFolder(r.Context(), db, pID, d.Name(), "")
-			if cErr == nil && fNode.ID != "" {
+			if cErr != nil {
+				log.Printf("aerodrive: uploadLocalDir create folder %s: %v", p, cErr)
+				return nil
+			}
+			if fNode.ID != "" {
 				folderIDs[p] = fNode.ID
 			}
 			return nil
 		}
 		filePaths = append(filePaths, p)
 		return nil
-	})
+	}); walkErr != nil {
+		log.Printf("aerodrive: uploadLocalDir walk %s: %v", dirPath, walkErr)
+	}
 
 	go func() {
+		defer clear(vaultMK)
 		ctx, cancel := context.WithTimeout(s.baseCtx, 30*time.Minute)
 		defer cancel()
+		uploadedAny := false
 		for _, fp := range filePaths {
 			select {
 			case <-ctx.Done():
@@ -104,36 +132,113 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			}
 			f, openErr := os.Open(fp)
 			if openErr != nil {
+				log.Printf("aerodrive: uploadLocalDir open %s: %v", fp, openErr)
 				continue
 			}
 			name := filepath.Base(fp)
 			mime := inferMimeType(name)
-			h := sha256.New()
-			tr := io.TeeReader(f, h)
+			cat := inferCategory(name)
+			jobID := uuid.NewString()
+			h := blake3.New()
+			counter := &countingReader{
+				r: io.TeeReader(f, h),
+				onTick: func(done int64, speedBps int64) {
+					var ms runtime.MemStats
+					runtime.ReadMemStats(&ms)
+					s.hub.Broadcast("transfer.progress", map[string]any{
+						"job_id": jobID, "name": name, "drive": drive,
+						"direction": "upload", "bytes_done": done, "bytes_total": fi.Size(),
+						"speed_bps": speedBps, "ram_used_bytes": ms.HeapAlloc,
+						"parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running",
+					})
+				},
+			}
+			var uploadSrc io.Reader = counter
+			blobKind := "individual"
+			isEnc := 0
+			if drive == "vault" {
+				blobKind = "vault_volume"
+				isEnc = 1
+				encReader, encErr := crypto.NewADVCEncryptReader(counter, vaultMK)
+				if encErr != nil {
+					_ = f.Close()
+					log.Printf("aerodrive: uploadLocalDir encrypt %s: %v", fp, encErr)
+					continue
+				}
+				uploadSrc = encReader
+			}
 			upCtx := tg.WithUploadMeta(ctx, name, mime)
-			blobID, chatID, topicID, msgID, upErr := s.commitVol(upCtx, "single_file", tr)
+			blobID, chatID, topicID, msgID, upErr := s.commitVol(upCtx, blobKind, uploadSrc)
 			_ = f.Close()
 			if upErr != nil || blobID == "" {
+				log.Printf("aerodrive: uploadLocalDir upload %s: %v", fp, upErr)
+				s.hub.Broadcast("transfer.progress", map[string]any{
+					"job_id": jobID, "name": name, "drive": drive,
+					"direction": "upload", "bytes_done": 0, "bytes_total": fi.Size(),
+					"phase": "failed", "status": "failed",
+				})
 				continue
 			}
-			hashHex := hex.EncodeToString(h.Sum(nil))
+			var hashVal any = hex.EncodeToString(h.Sum(nil))
+			if drive == "vault" {
+				hashVal = nil
+			}
 			pID := folderIDs[filepath.Dir(fp)]
 			if pID == "" {
 				pID = rootID
 			}
+			nodeID := uuid.NewString()
 			ts := time.Now().Unix()
 			tx, txErr := db.BeginTx(ctx, nil)
 			if txErr != nil {
+				log.Printf("aerodrive: uploadLocalDir begin tx %s: %v", fp, txErr)
 				continue
 			}
-			_, _ = tx.ExecContext(ctx, `INSERT OR IGNORE INTO blobs (id, sha256, kind, chat_id, topic_id, msg_id, total_size, created_at) VALUES (?, ?, 'single_file', ?, ?, ?, ?, ?)`,
-				blobID, hashHex, chatID, topicID, msgID, fi.Size(), ts)
-			_, _ = tx.ExecContext(ctx, `INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, created_at, updated_at) VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, ?)`,
-				uuid.NewString(), pID, name, mime, inferCategory(mime), fi.Size(), blobID, ts, ts)
-			_ = tx.Commit()
+			if _, bErr := tx.ExecContext(ctx, `
+INSERT OR IGNORE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
+				blobID, blobKind, chatID, topicID, msgID, fi.Size(), hashVal, isEnc, ts); bErr != nil {
+				_ = tx.Rollback()
+				log.Printf("aerodrive: uploadLocalDir insert blob %s: %v", fp, bErr)
+				continue
+			}
+			if _, nErr := tx.ExecContext(ctx, `
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
+VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
+				nodeID, pID, name, mime, cat, fi.Size(), blobID, ts, ts); nErr != nil {
+				_ = tx.Rollback()
+				log.Printf("aerodrive: uploadLocalDir insert node %s: %v", fp, nErr)
+				continue
+			}
+			if cErr := tx.Commit(); cErr != nil {
+				log.Printf("aerodrive: uploadLocalDir commit %s: %v", fp, cErr)
+				continue
+			}
+			uploadedAny = true
+			if cat == "photo" || strings.HasPrefix(mime, "image/") {
+				if tf, tErr := os.Open(fp); tErr == nil {
+					if thumb, gErr := thumbs.GenerateThumbnailRAM(tf); gErr == nil && len(thumb) > 0 {
+						if s.thumbCache != nil {
+							s.thumbCache.Put(drive, nodeID, thumb)
+						}
+						if s.thumbSync != nil {
+							go s.thumbSync(s.baseCtx, drive, nodeID, thumb)
+						}
+					}
+					_ = tf.Close()
+				}
+			}
+			s.hub.Broadcast("transfer.progress", map[string]any{
+				"job_id": jobID, "name": name, "drive": drive,
+				"direction": "upload", "bytes_done": fi.Size(), "bytes_total": fi.Size(),
+				"parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed",
+			})
 		}
-		if s.cloudSync != nil {
-			s.cloudSync.MarkDirty(drive)
+		if uploadedAny {
+			if drive == "vault" {
+				s.persistVaultIfUnlocked(ctx)
+			}
+			s.markDriveDirty(drive)
 		}
 	}()
 

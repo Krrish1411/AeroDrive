@@ -81,7 +81,7 @@ func (t *ThumbSyncer) SyncThumbnail(ctx context.Context, drive, nodeID string, t
 		t.tryHydrateActivePack(ctx, db, drive, kind)
 		prevBlobID = t.packMgr.CurrentBlobID(drive)
 	}
-	packData, prevMsgID, frozen, _, err := t.packMgr.Append(drive, nodeID, thumb)
+	packData, prevMsgID, frozen, entries, err := t.packMgr.StageAppend(drive, nodeID, thumb)
 	if err != nil {
 		log.Printf("aerodrive: thumbs append (%s/%s): %v", drive, nodeID, err)
 		return
@@ -99,7 +99,6 @@ func (t *ThumbSyncer) SyncThumbnail(ctx context.Context, drive, nodeID string, t
 		topicID = thumbsTopicID
 	}
 
-	entries := t.packMgr.CurrentEntries(drive)
 	newBlobID := uuid.NewString()
 	now := time.Now().Unix()
 
@@ -130,7 +129,7 @@ UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ? WHERE id = 
 		return
 	}
 
-	_ = t.packMgr.MarkUploaded(drive, newBlobID, newMsgID, frozen)
+	_ = t.packMgr.CommitUploaded(drive, newBlobID, newMsgID, packData, entries, frozen)
 	if prevMsgID > 0 {
 		_ = t.blobStore.DeleteMessages(upCtx, chID, []int{int(prevMsgID)})
 		if prevBlobID != "" && prevBlobID != newBlobID {

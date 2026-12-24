@@ -1,4 +1,5 @@
 import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useUiStore } from '../stores/useUiStore';
 
@@ -14,12 +15,32 @@ interface CapAppPlugin {
   exitApp?: () => void;
 }
 
+// Track LIFO view navigation history (e.g. Home -> Settings -> Trash -> Settings -> Home).
+const viewStack: string[] = ['drive'];
+let unsubViewTracker: (() => void) | null = null;
+
 export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void {
   if (!Capacitor.isNativePlatform()) {
     return () => undefined;
   }
-  const cap = Capacitor as unknown as { Plugins?: { App?: CapAppPlugin } };
-  const appPlugin = cap.Plugins?.App;
+
+  if (!unsubViewTracker) {
+    let prevView = useUiStore.getState().activeView;
+    unsubViewTracker = useUiStore.subscribe((state) => {
+      const next = state.activeView;
+      if (next === prevView) return;
+      prevView = next;
+      if (next === 'drive') {
+        viewStack.length = 0;
+        viewStack.push('drive');
+      } else if (viewStack[viewStack.length - 1] !== next) {
+        viewStack.push(next);
+      }
+    });
+  }
+
+  const fallbackPlugin = (Capacitor as unknown as { Plugins?: { App?: CapAppPlugin } }).Plugins?.App;
+  const appPlugin: CapAppPlugin = CapApp ?? fallbackPlugin ?? {};
   if (!appPlugin?.addListener) {
     return () => undefined;
   }
@@ -30,6 +51,7 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
 
   void appPlugin
     .addListener('backButton', () => {
+      // Tier 1: Local overlays, modals, and active viewer
       if (opts.closeLocalModals?.()) return;
 
       const ui = useUiStore.getState();
@@ -40,6 +62,7 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
       if (ui.qrConfigOpen) { ui.setQrConfigOpen(false); return; }
       if (ui.noticeOpen) { ui.setNoticeOpen(false); return; }
 
+      // Tier 2: Active filters, search, or subfolders
       const drive = useDriveStore.getState();
       if (drive.category !== 'all') {
         drive.setCategory('all');
@@ -56,6 +79,18 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
         void drive.fetchNodes();
         return;
       }
+
+      // Tier 3: LIFO view history stack
+      if (viewStack.length > 1) {
+        viewStack.pop();
+        const prev = viewStack[viewStack.length - 1] as typeof ui.activeView;
+        if (prev === 'drive') {
+          drive.setDrive('normal');
+        }
+        ui.setActiveView(prev);
+        void drive.fetchNodes();
+        return;
+      }
       if (ui.activeView !== 'drive') {
         drive.setDrive('normal');
         ui.setActiveView('drive');
@@ -63,6 +98,7 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
         return;
       }
 
+      // Tier 4: Exit only on root Home view
       const now = Date.now();
       if (now - lastBackAt < 2000) {
         appPlugin.exitApp?.();
