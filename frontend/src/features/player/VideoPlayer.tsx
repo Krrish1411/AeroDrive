@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   ExternalLink,
+  Loader2,
   Maximize2,
   Pause,
   Play,
@@ -9,11 +11,13 @@ import {
   Subtitles,
 } from 'lucide-react';
 import { apiRequest, buildStreamUrl, formatDuration } from '../../lib/api';
+import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
 import { createVttBlobUrl } from '../../lib/srtToVtt';
 import { useVaultStore } from '../../stores/useVaultStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+const MAX_NATIVE_BLOB_VIDEO_BYTES = 80 * 1024 * 1024;
 
 interface VideoPlayerProps {
   node: NodeDTO;
@@ -31,6 +35,17 @@ export function VideoPlayer({ node, drive }: VideoPlayerProps) {
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
 
   const streamUrl = buildStreamUrl(drive, node.id);
+  const isNative = Capacitor.isNativePlatform();
+  const isTooLargeNative = isNative && node.size_bytes > MAX_NATIVE_BLOB_VIDEO_BYTES;
+  const { src: blobSrc, failed: blobFailed } = useAuthedMediaUrl(
+    isNative && !isTooLargeNative ? streamUrl : null,
+    node.id,
+  );
+  const videoSrc = isNative ? blobSrc : streamUrl;
+
+  useEffect(() => {
+    setUnsupported(false);
+  }, [node.id]);
 
   useEffect(() => {
     return () => {
@@ -83,7 +98,23 @@ export function VideoPlayer({ node, drive }: VideoPlayerProps) {
     setSubUrl(createVttBlobUrl(text));
   };
 
-  if (unsupported) {
+  if (isTooLargeNative) {
+    return (
+      <div className="p-8 text-center space-y-4">
+        <p className="text-sm font-medium text-ink">
+          Large video ({`> 80 MB`}) — stream directly in VLC / External Player.
+        </p>
+        <a
+          href={`vlc://${streamUrl}`}
+          className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm"
+        >
+          <ExternalLink className="w-4 h-4" /> Open in VLC / External Player
+        </a>
+      </div>
+    );
+  }
+
+  if (unsupported || (isNative && blobFailed)) {
     return (
       <div className="p-8 text-center space-y-4">
         <p className="text-sm font-medium text-ink">
@@ -102,9 +133,15 @@ export function VideoPlayer({ node, drive }: VideoPlayerProps) {
   return (
     <div className="flex flex-col bg-black">
       <div className="relative w-full aspect-video bg-black flex items-center justify-center">
+        {isNative && !videoSrc && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 text-xs text-slate-300">
+            <Loader2 className="w-6 h-6 animate-spin text-drive" />
+            <span>Buffering video...</span>
+          </div>
+        )}
         <video
           ref={videoRef}
-          src={streamUrl}
+          src={videoSrc ?? undefined}
           playsInline
           onLoadedMetadata={() => {
             if (videoRef.current && node.playback_pos_sec > 5) {
@@ -113,7 +150,7 @@ export function VideoPlayer({ node, drive }: VideoPlayerProps) {
           }}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
-          onError={() => setUnsupported(true)}
+          onError={() => { if (videoSrc) setUnsupported(true); }}
           className="w-full h-full object-contain"
         >
           {subUrl && <track kind="subtitles" src={subUrl} srcLang="en" label="Loaded SRT" default />}

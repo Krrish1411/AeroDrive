@@ -15,6 +15,7 @@ import type { AppConfigDTO, AuthStatusDTO, ConflictDTO } from './lib/types';
 import { Sidebar } from './layout/Sidebar';
 import { TopCommandBar } from './layout/TopCommandBar';
 import { MobileBottomNav } from './layout/MobileBottomNav';
+import { MobileTransferBanner } from './layout/MobileTransferBanner';
 import { MobileUploadFab } from './layout/MobileUploadFab';
 import { CloudMismatchBanner } from './layout/CloudMismatchBanner';
 import { AppModals } from './layout/AppModals';
@@ -269,6 +270,7 @@ export default function App() {
       </main>
 
       <TransferDrawer />
+      <MobileTransferBanner />
       <MobileBottomNav />
       {(activeView === 'drive' || (activeView === 'vault' && vaultUnlocked)) && (
         <MobileUploadFab

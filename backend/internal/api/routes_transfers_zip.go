@@ -8,9 +8,11 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -19,6 +21,7 @@ type zipEntryMeta struct {
 	name   string
 	size   int64
 	offset int64
+	method uint16
 }
 
 // handleZipBundleUpload streams multiple multipart "file" parts into an in-memory
@@ -45,6 +48,21 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	jobID := q.Get("client_job_id")
 	if jobID == "" {
 		jobID = q.Get("job_id")
+	}
+
+	var vaultMK []byte
+	if drive == "vault" {
+		if s.vaultKeyFn == nil {
+			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
+			return
+		}
+		mk, mkErr := s.vaultKeyFn()
+		if mkErr != nil {
+			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
+			return
+		}
+		vaultMK = mk
+		defer clear(vaultMK)
 	}
 
 	db, ok := s.resolveDriveDB(w, drive)
@@ -108,16 +126,68 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Recompute exact raw DataOffset for every entry from the finalized ZIP directory.
+	zr, zErr := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if zErr != nil {
+		writeError(w, http.StatusInternalServerError, "ZIP_READ_FAILED", zErr.Error())
+		return
+	}
+	entries = entries[:0]
+	for _, zf := range zr.File {
+		off, oErr := zf.DataOffset()
+		if oErr != nil {
+			writeError(w, http.StatusInternalServerError, "ZIP_OFFSET_FAILED", oErr.Error())
+			return
+		}
+		entries = append(entries, zipEntryMeta{
+			name:   zf.Name,
+			size:   int64(zf.CompressedSize64),
+			offset: off,
+			method: zf.Method,
+		})
+	}
+
 	var (
 		blobID  string
 		chatID  int64
 		topicID int64
 		msgID   int64
 	)
+	zipBytes := int64(buf.Len())
+	blobKind := "zip_volume"
+	isEnc := 0
 	if s.commitVol != nil {
+		emitID := jobID
+		counter := &countingReader{
+			r: bytes.NewReader(buf.Bytes()),
+			onTick: func(done int64, speedBps int64) {
+				if emitID == "" {
+					return
+				}
+				var ms runtime.MemStats
+				runtime.ReadMemStats(&ms)
+				s.hub.Broadcast("transfer.progress", map[string]any{
+					"job_id": emitID, "name": bundleName, "drive": drive,
+					"direction": "upload", "bytes_done": done, "bytes_total": zipBytes,
+					"speed_bps": speedBps, "ram_used_bytes": ms.HeapAlloc,
+					"parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running",
+				})
+			},
+		}
+		var uploadSrc io.Reader = counter
+		if drive == "vault" {
+			blobKind = "vault_volume"
+			isEnc = 1
+			encReader, encErr := crypto.NewADVCEncryptReader(counter, vaultMK)
+			if encErr != nil {
+				writeError(w, http.StatusInternalServerError, "VAULT_ENCRYPT_FAILED", encErr.Error())
+				return
+			}
+			uploadSrc = encReader
+		}
 		upCtx := tg.WithUploadMeta(r.Context(), bundleName, "application/zip")
 		var cErr error
-		blobID, chatID, topicID, msgID, cErr = s.commitVol(upCtx, "zip_volume", bytes.NewReader(buf.Bytes()))
+		blobID, chatID, topicID, msgID, cErr = s.commitVol(upCtx, blobKind, uploadSrc)
 		if cErr != nil {
 			writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", cErr.Error())
 			return
@@ -136,8 +206,8 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	if blobID != "" {
 		if _, err := tx.ExecContext(r.Context(), `
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
-VALUES (?, 'zip_volume', ?, ?, ?, ?, NULL, 1, 0, 0, ?)`,
-			blobID, chatID, topicID, msgID, int64(buf.Len()), now); err != nil {
+VALUES (?, ?, ?, ?, ?, ?, NULL, 1, 0, ?, ?)`,
+			blobID, blobKind, chatID, topicID, msgID, zipBytes, isEnc, now); err != nil {
 			writeError(w, http.StatusInternalServerError, "BLOB_INSERT_FAILED", err.Error())
 			return
 		}
@@ -157,8 +227,8 @@ VALUES (?, ?, ?, 'zip_folder', 'application/zip', 'archive', ?, ?, 0, ?, ?)`,
 		entryID := uuid.NewString()
 		if _, err := tx.ExecContext(r.Context(), `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'zip_entry', ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
-			entryID, zipFolderID, e.name, inferMimeType(e.name), inferCategory(e.name), e.size, nullableBlob, e.offset, e.size, now, now); err != nil {
+VALUES (?, ?, ?, 'zip_entry', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+			entryID, zipFolderID, e.name, inferMimeType(e.name), inferCategory(e.name), e.size, nullableBlob, e.offset, e.size, int(e.method), now, now); err != nil {
 			writeError(w, http.StatusInternalServerError, "ZIP_ENTRY_INSERT_FAILED", err.Error())
 			return
 		}
@@ -167,6 +237,9 @@ VALUES (?, ?, ?, 'zip_entry', ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
 	if err := tx.Commit(); err != nil {
 		writeError(w, http.StatusInternalServerError, "TX_COMMIT_FAILED", err.Error())
 		return
+	}
+	if drive == "vault" {
+		s.persistVaultIfUnlocked(r.Context())
 	}
 	s.markDriveDirty(drive)
 

@@ -13,7 +13,7 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
       video.playsInline = true;
       video.preload = 'metadata';
 
-      const timer = window.setTimeout(() => resolve(null), 2500);
+      const timer = window.setTimeout(() => resolve(null), 5000);
 
       video.onloadedmetadata = () => {
         const targetTime = Math.min(2, Math.max(0, (video.duration || 0) * 0.1));
@@ -28,7 +28,10 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
           resolve(null);
           return;
         }
-        const scale = Math.min(1, 320 / Math.max(w, h));
+        const minEdge = Math.min(w, h);
+        const maxEdge = Math.max(w, h);
+        let scale = minEdge > 560 ? 560 / minEdge : 1;
+        if (maxEdge * scale > 1200) scale = 1200 / maxEdge;
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(w * scale));
         canvas.height = Math.max(1, Math.round(h * scale));
@@ -37,8 +40,13 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
           resolve(null);
           return;
         }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob((blob) => resolve(blob), 'image/webp', 0.78);
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob);
+          else canvas.toBlob((jb) => resolve(jb), 'image/jpeg', 0.88);
+        }, 'image/webp', 0.88);
       };
 
       video.onerror = () => {

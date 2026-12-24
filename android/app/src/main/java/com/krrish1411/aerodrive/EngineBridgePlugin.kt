@@ -70,6 +70,12 @@ class EngineBridgePlugin : Plugin() {
     }
 
     @PluginMethod
+    fun exitApp(call: PluginCall) {
+        activity?.runOnUiThread { activity?.finish() }
+        call.resolve()
+    }
+
+    @PluginMethod
     fun openNotificationChannelSettings(call: PluginCall) {
         val channelId = call.getString("channelId") ?: AeroDriveService.CHANNEL_TRANSFERS
         try {

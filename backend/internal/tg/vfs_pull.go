@@ -269,14 +269,14 @@ func restoreNormalSnapshot(ctx context.Context, dst *sql.DB, srcPath string) (in
 	for _, q := range []string{
 		`DELETE FROM nodes WHERE id != 'root'`,
 		`DELETE FROM blobs`,
-		`INSERT OR REPLACE INTO blobs SELECT * FROM src.blobs`,
-		`INSERT OR REPLACE INTO nodes SELECT * FROM src.nodes`,
-		`INSERT OR REPLACE INTO meta SELECT key, value FROM src.meta WHERE key LIKE 'folder_color_%' OR key LIKE 'vault_%'`,
 	} {
 		if _, err = tx.ExecContext(ctx, q); err != nil {
 			return 0, err
 		}
 	}
+	if err = copyTableByCommonColumns(ctx, tx, "blobs"); err != nil { return 0, err }
+	if err = copyTableByCommonColumns(ctx, tx, "nodes"); err != nil { return 0, err }
+	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta SELECT key, value FROM src.meta WHERE key LIKE 'folder_color_%' OR key LIKE 'vault_%'`); err != nil { return 0, err }
 	if err = tx.Commit(); err != nil {
 		return 0, err
 	}

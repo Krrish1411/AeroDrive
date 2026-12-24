@@ -38,84 +38,86 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
     });
   }
 
-  const appPlugin = (Capacitor as unknown as { Plugins?: { App?: CapAppPlugin } }).Plugins?.App;
-  if (!appPlugin?.addListener) {
-    return () => undefined;
-  }
+  const appPlugin = (Capacitor as unknown as { Plugins?: { App?: CapAppPlugin; EngineBridge?: { exitApp?: () => void } } }).Plugins?.App;
+  const engineBridge = (Capacitor as unknown as { Plugins?: { EngineBridge?: { exitApp?: () => void } } }).Plugins?.EngineBridge;
 
   let lastBackAt = 0;
   let removed = false;
   let handle: { remove: () => Promise<void> } | null = null;
 
-  void appPlugin
-    .addListener('backButton', () => {
-      // Tier 1: Local overlays, modals, and active viewer
-      if (opts.closeLocalModals?.()) return;
+  const handleBack = () => {
+    // Tier 1: Local overlays, modals, and active viewer
+    if (opts.closeLocalModals?.()) return;
 
-      const ui = useUiStore.getState();
-      if (ui.playerNode) { ui.closePlayer(); return; }
-      if (ui.uploadModalOpen) { ui.closeUploadModal(); return; }
-      if (ui.channelModalOpen) { ui.setChannelModalOpen(false); return; }
-      if (ui.vaultWizardOpen) { ui.setVaultWizardOpen(false); return; }
-      if (ui.qrConfigOpen) { ui.setQrConfigOpen(false); return; }
-      if (ui.noticeOpen) { ui.setNoticeOpen(false); return; }
+    const ui = useUiStore.getState();
+    if (ui.playerNode) { ui.closePlayer(); return; }
+    if (ui.uploadModalOpen) { ui.closeUploadModal(); return; }
+    if (ui.channelModalOpen) { ui.setChannelModalOpen(false); return; }
+    if (ui.vaultWizardOpen) { ui.setVaultWizardOpen(false); return; }
+    if (ui.qrConfigOpen) { ui.setQrConfigOpen(false); return; }
+    if (ui.noticeOpen) { ui.setNoticeOpen(false); return; }
 
-      // Tier 2: Active filters, search, or subfolders
-      const drive = useDriveStore.getState();
-      if (drive.category !== 'all') {
-        drive.setCategory('all');
-        void drive.fetchNodes();
-        return;
-      }
-      if (drive.searchQuery.trim() !== '') {
-        drive.setSearchQuery('');
-        void drive.fetchNodes();
-        return;
-      }
-      if ((ui.activeView === 'drive' || ui.activeView === 'vault') && drive.breadcrumbs.length > 1) {
-        drive.navigateBreadcrumb(drive.breadcrumbs.length - 2);
-        void drive.fetchNodes();
-        return;
-      }
+    // Tier 2: Active filters, search, or subfolders
+    const drive = useDriveStore.getState();
+    if (drive.category !== 'all') {
+      drive.setCategory('all');
+      void drive.fetchNodes();
+      return;
+    }
+    if (drive.searchQuery.trim() !== '') {
+      drive.setSearchQuery('');
+      void drive.fetchNodes();
+      return;
+    }
+    if ((ui.activeView === 'drive' || ui.activeView === 'vault') && drive.breadcrumbs.length > 1) {
+      drive.navigateBreadcrumb(drive.breadcrumbs.length - 2);
+      void drive.fetchNodes();
+      return;
+    }
 
-      // Tier 3: LIFO view history stack
-      if (viewStack.length > 1) {
-        viewStack.pop();
-        const prev = viewStack[viewStack.length - 1] as typeof ui.activeView;
-        if (prev === 'drive') {
-          drive.setDrive('normal');
-        }
-        ui.setActiveView(prev);
-        void drive.fetchNodes();
-        return;
-      }
-      if (ui.activeView !== 'drive') {
+    // Tier 3: LIFO view history stack
+    if (viewStack.length > 1) {
+      viewStack.pop();
+      const prev = viewStack[viewStack.length - 1] as typeof ui.activeView;
+      if (prev === 'drive') {
         drive.setDrive('normal');
-        ui.setActiveView('drive');
-        void drive.fetchNodes();
-        return;
       }
+      ui.setActiveView(prev);
+      void drive.fetchNodes();
+      return;
+    }
+    if (ui.activeView !== 'drive') {
+      drive.setDrive('normal');
+      ui.setActiveView('drive');
+      void drive.fetchNodes();
+      return;
+    }
 
-      // Tier 4: Exit only on root Home view
-      const now = Date.now();
-      if (now - lastBackAt < 2000) {
-        appPlugin.exitApp?.();
-        return;
-      }
-      lastBackAt = now;
-      ui.showToast('Press back again to exit');
-    })
-    .then((h) => {
-      if (removed) {
-        void h.remove();
-      } else {
-        handle = h;
-      }
-    })
-    .catch(() => undefined);
+    // Tier 4: Exit only on root Home view
+    const now = Date.now();
+    if (now - lastBackAt < 2000) {
+      if (engineBridge?.exitApp) engineBridge.exitApp();
+      else appPlugin?.exitApp?.();
+      return;
+    }
+    lastBackAt = now;
+    ui.showToast('Press back again to exit');
+  };
+
+  window.addEventListener('aerodriveBackButton', handleBack);
+  if (appPlugin?.addListener) {
+    void appPlugin
+      .addListener('backButton', handleBack)
+      .then((h) => {
+        if (removed) void h.remove();
+        else handle = h;
+      })
+      .catch(() => undefined);
+  }
 
   return () => {
     removed = true;
+    window.removeEventListener('aerodriveBackButton', handleBack);
     if (handle) {
       void handle.remove();
     }

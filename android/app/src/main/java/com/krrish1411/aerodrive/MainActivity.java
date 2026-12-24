@@ -1,6 +1,7 @@
 package com.krrish1411.aerodrive;
 
 import android.os.Bundle;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -10,5 +11,15 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VaultBiometricPlugin.class);
         registerPlugin(SafTransferPlugin.class);
         super.onCreate(savedInstanceState);
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (getBridge() != null) {
+                    getBridge().triggerWindowJSEvent("aerodriveBackButton");
+                } else {
+                    finish();
+                }
+            }
+        });
     }
 }

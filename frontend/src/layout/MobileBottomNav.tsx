@@ -1,5 +1,6 @@
 import { ArrowLeftRight, HardDrive, Lock, Settings } from 'lucide-react';
 import { useDriveStore } from '../stores/useDriveStore';
+import { useTransferStore } from '../stores/useTransferStore';
 import { useUiStore, type ActiveView } from '../stores/useUiStore';
 
 const TABS: { id: ActiveView; label: string; icon: typeof HardDrive }[] = [
@@ -14,6 +15,7 @@ export function MobileBottomNav() {
   const setActiveView = useUiStore((s) => s.setActiveView);
   const setDrive = useDriveStore((s) => s.setDrive);
   const fetchNodes = useDriveStore((s) => s.fetchNodes);
+  const activeTransfers = useTransferStore((s) => s.jobs.filter((j) => j.status === 'running').length);
 
   const onTap = (id: ActiveView) => {
     if (id === 'drive' || id === 'vault') {
@@ -33,11 +35,18 @@ export function MobileBottomNav() {
             key={id}
             type="button"
             onClick={() => onTap(id)}
-            className={`min-h-[52px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+            className={`relative min-h-[52px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
               active ? accent : 'text-ink-muted'
             }`}
           >
-            <Icon className="w-5 h-5" />
+            <div className="relative">
+              <Icon className="w-5 h-5" />
+              {id === 'transfers' && activeTransfers > 0 && (
+                <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-drive text-canvas text-[9px] font-bold inline-flex items-center justify-center tabular-nums">
+                  {activeTransfers}
+                </span>
+              )}
+            </div>
             <span>{label}</span>
           </button>
         );
