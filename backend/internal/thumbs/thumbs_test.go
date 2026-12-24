@@ -35,8 +35,8 @@ func TestGenerateThumbnailRAMAndWebPValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeConfig failed: %v", err)
 	}
-	if cfg.Width != 320 || cfg.Height != 240 {
-		t.Fatalf("expected 320x240 thumb, got %dx%d", cfg.Width, cfg.Height)
+	if cfg.Width != 640 || cfg.Height != 480 {
+		t.Fatalf("expected 640x480 thumb, got %dx%d", cfg.Width, cfg.Height)
 	}
 
 	validWebP := append([]byte("RIFF\x00\x00\x00\x00WEBP"), make([]byte, 32)...)

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, FileText, Film, Image, Layers, SlidersHorizontal } from 'lucide-react';
 import { useDriveStore } from '../../stores/useDriveStore';
-import type { CategoryFilter } from '../../lib/types';
+
+type CategoryFilter = 'all' | 'photo' | 'video' | 'doc';
 
 const FILTER_OPTIONS: { id: CategoryFilter; label: string; shortLabel: string; Icon: typeof Layers }[] = [
   { id: 'all', label: 'All Files', shortLabel: 'All', Icon: Layers },

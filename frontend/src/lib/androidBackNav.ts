@@ -1,5 +1,4 @@
 import { Capacitor } from '@capacitor/core';
-import { App as CapApp } from '@capacitor/app';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useUiStore } from '../stores/useUiStore';
 
@@ -39,8 +38,7 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
     });
   }
 
-  const fallbackPlugin = (Capacitor as unknown as { Plugins?: { App?: CapAppPlugin } }).Plugins?.App;
-  const appPlugin: CapAppPlugin = CapApp ?? fallbackPlugin ?? {};
+  const appPlugin = (Capacitor as unknown as { Plugins?: { App?: CapAppPlugin } }).Plugins?.App;
   if (!appPlugin?.addListener) {
     return () => undefined;
   }
