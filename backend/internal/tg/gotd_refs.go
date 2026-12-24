@@ -9,11 +9,20 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gotd/td/tg"
 )
 
-var channelHashCache sync.Map // map[int64]int64 (channelID -> accessHash)
+type cachedDoc struct {
+	doc       *tg.Document
+	expiresAt time.Time
+}
+
+var (
+	channelHashCache sync.Map // map[int64]int64 (channelID -> accessHash)
+	docCache         sync.Map // map[string]cachedDoc ("chatID:msgID" -> doc)
+)
 
 // CacheChannelAccessHash stores a channel's access_hash in RAM for 0-RPC peer resolution.
 func CacheChannelAccessHash(channelID, accessHash int64) {
@@ -22,14 +31,20 @@ func CacheChannelAccessHash(channelID, accessHash int64) {
 	}
 }
 
-func resolveMessageDocument(ctx context.Context, api *tg.Client, chatID int64, msgID int) (*tg.Document, error) {
+func resolveMessageDocumentWithMeta(ctx context.Context, api *tg.Client, metaDB *sql.DB, chatID int64, msgID int) (*tg.Document, error) {
+	cacheKey := fmt.Sprintf("%d:%d", chatID, msgID)
+	if v, ok := docCache.Load(cacheKey); ok {
+		if cd, ok2 := v.(cachedDoc); ok2 && cd.doc != nil && time.Now().Before(cd.expiresAt) {
+			return cd.doc, nil
+		}
+	}
 	idInput := []tg.InputMessageClass{&tg.InputMessageID{ID: msgID}}
 	var res tg.MessagesMessagesClass
 	var err error
 	if chatID == 0 {
 		res, err = api.MessagesGetMessages(ctx, idInput)
 	} else {
-		ch, cErr := resolveInputChannel(ctx, api, chatID)
+		ch, cErr := resolveInputChannelWithMeta(ctx, api, metaDB, chatID)
 		if cErr != nil {
 			return nil, cErr
 		}
@@ -54,11 +69,16 @@ func resolveMessageDocument(ctx context.Context, api *tg.Client, chatID int64, m
 		}
 		if md, ok := m.Media.(*tg.MessageMediaDocument); ok {
 			if doc, ok := md.Document.(*tg.Document); ok {
+				docCache.Store(cacheKey, cachedDoc{doc: doc, expiresAt: time.Now().Add(5 * time.Minute)})
 				return doc, nil
 			}
 		}
 	}
 	return nil, fmt.Errorf("document not found for %d:%d", chatID, msgID)
+}
+
+func resolveMessageDocument(ctx context.Context, api *tg.Client, chatID int64, msgID int) (*tg.Document, error) {
+	return resolveMessageDocumentWithMeta(ctx, api, nil, chatID, msgID)
 }
 
 func resolveInputChannelWithMeta(ctx context.Context, api *tg.Client, metaDB *sql.DB, channelID int64) (*tg.InputChannel, error) {
@@ -93,12 +113,16 @@ func resolveInputChannel(ctx context.Context, api *tg.Client, channelID int64) (
 	return resolveInputChannelWithMeta(ctx, api, nil, channelID)
 }
 
-func resolveChannelInputPeer(ctx context.Context, api *tg.Client, channelID int64) (*tg.InputPeerChannel, error) {
-	ch, err := resolveInputChannel(ctx, api, channelID)
+func resolveChannelInputPeerWithMeta(ctx context.Context, api *tg.Client, metaDB *sql.DB, channelID int64) (*tg.InputPeerChannel, error) {
+	ch, err := resolveInputChannelWithMeta(ctx, api, metaDB, channelID)
 	if err != nil {
 		return nil, err
 	}
 	return &tg.InputPeerChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash}, nil
+}
+
+func resolveChannelInputPeer(ctx context.Context, api *tg.Client, channelID int64) (*tg.InputPeerChannel, error) {
+	return resolveChannelInputPeerWithMeta(ctx, api, nil, channelID)
 }
 
 func extractSentMsgID(updates tg.UpdatesClass) int64 {

@@ -20,7 +20,7 @@ func (b *GotdBlobStore) CheckLatestRemoteVFSMsgIDs(ctx context.Context) (latestN
 		return 0, 0, err
 	}
 	runFn := func(runCtx context.Context, client *telegram.Client) error {
-		peer, pErr := resolveChannelInputPeer(runCtx, client.API(), chID)
+		peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, chID)
 		if pErr != nil {
 			return pErr
 		}

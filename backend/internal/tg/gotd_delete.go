@@ -19,7 +19,7 @@ func (b *GotdBlobStore) DeleteMessages(ctx context.Context, channelID int64, msg
 	client := b.newClient(apiID, apiHash)
 	runErr := client.Run(ctx, func(runCtx context.Context) error {
 		if channelID != 0 {
-			peer, pErr := resolveChannelInputPeer(runCtx, client.API(), channelID)
+			peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, channelID)
 			if pErr != nil {
 				return pErr
 			}

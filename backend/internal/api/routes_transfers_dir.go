@@ -80,7 +80,11 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rootNode, err := vfs.CreateFolder(r.Context(), db, parentID, filepath.Base(dirPath), "")
+	folderName := strings.TrimSpace(filepath.Base(filepath.Clean(dirPath)))
+	if folderName == "" || folderName == "." || folderName == string(filepath.Separator) {
+		folderName = "Uploaded Folder"
+	}
+	rootNode, err := vfs.CreateFolder(r.Context(), db, uuid.NewString(), parentID, folderName)
 	if err != nil {
 		clear(vaultMK)
 		writeError(w, http.StatusInternalServerError, "DB_ERROR", err.Error())
@@ -99,7 +103,7 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			if pID == "" {
 				pID = rootID
 			}
-			fNode, cErr := vfs.CreateFolder(r.Context(), db, pID, d.Name(), "")
+			fNode, cErr := vfs.CreateFolder(r.Context(), db, uuid.NewString(), pID, d.Name())
 			if cErr != nil {
 				log.Printf("aerodrive: uploadLocalDir create folder %s: %v", p, cErr)
 				return nil

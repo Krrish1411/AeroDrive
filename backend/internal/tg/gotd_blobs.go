@@ -15,7 +15,7 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 )
 
-const gotdChunkAlign = int64(64 * 1024)
+const gotdChunkAlign = int64(512 * 1024)
 
 type uploadMetaKey struct{}
 
@@ -122,7 +122,7 @@ func (b *GotdBlobStore) FetchBlobRange(ctx context.Context, blobID string, offse
 	out := make([]byte, 0, length)
 	client := b.newClient(apiID, apiHash)
 	runErr := client.Run(ctx, func(runCtx context.Context) error {
-		doc, dErr := resolveMessageDocument(runCtx, client.API(), chatID, int(msgID))
+		doc, dErr := resolveMessageDocumentWithMeta(runCtx, client.API(), b.metaDB, chatID, int(msgID))
 		if dErr != nil {
 			return dErr
 		}
@@ -273,7 +273,7 @@ func (b *GotdBlobStore) UploadSnapshot(ctx context.Context, topicKey, fileName, 
 		if uErr != nil {
 			return uErr
 		}
-		peer, pErr := resolveChannelInputPeer(runCtx, client.API(), chID)
+		peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, chID)
 		if pErr != nil {
 			return pErr
 		}

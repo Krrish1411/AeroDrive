@@ -22,7 +22,7 @@ func (b *GotdBlobStore) PruneRemoteVFSSnapshots(ctx context.Context, channelID i
 	}
 	var deleted int
 	runFn := func(runCtx context.Context, client *telegram.Client) error {
-		peer, pErr := resolveChannelInputPeer(runCtx, client.API(), channelID)
+		peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, channelID)
 		if pErr != nil {
 			return pErr
 		}

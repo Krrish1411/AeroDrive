@@ -30,6 +30,7 @@ export function VideoPlayer({ node, drive }: VideoPlayerProps) {
   const [speed, setSpeed] = useState(1);
   const [subUrl, setSubUrl] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState(false);
+  const [buffering, setBuffering] = useState(true);
   const [resumedBanner, setResumedBanner] = useState(node.playback_pos_sec > 5);
   const markFilePickerOpened = useVaultStore((s) => s.markFilePickerOpened);
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
@@ -45,6 +46,7 @@ export function VideoPlayer({ node, drive }: VideoPlayerProps) {
 
   useEffect(() => {
     setUnsupported(false);
+    setBuffering(true);
   }, [node.id]);
 
   useEffect(() => {
@@ -133,8 +135,8 @@ export function VideoPlayer({ node, drive }: VideoPlayerProps) {
   return (
     <div className="flex flex-col bg-black">
       <div className="relative w-full aspect-video bg-black flex items-center justify-center">
-        {isNative && !videoSrc && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 text-xs text-slate-300">
+        {((isNative && !videoSrc) || buffering) && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 text-xs text-slate-300 pointer-events-none">
             <Loader2 className="w-6 h-6 animate-spin text-drive" />
             <span>Buffering video...</span>
           </div>
@@ -142,7 +144,12 @@ export function VideoPlayer({ node, drive }: VideoPlayerProps) {
         <video
           ref={videoRef}
           src={videoSrc ?? undefined}
+          preload="metadata"
           playsInline
+          onLoadStart={() => setBuffering(true)}
+          onWaiting={() => setBuffering(true)}
+          onCanPlay={() => setBuffering(false)}
+          onPlaying={() => setBuffering(false)}
           onLoadedMetadata={() => {
             if (videoRef.current && node.playback_pos_sec > 5) {
               videoRef.current.currentTime = node.playback_pos_sec;
@@ -150,7 +157,10 @@ export function VideoPlayer({ node, drive }: VideoPlayerProps) {
           }}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
-          onError={() => { if (videoSrc) setUnsupported(true); }}
+          onError={() => {
+            setBuffering(false);
+            if (videoSrc) setUnsupported(true);
+          }}
           className="w-full h-full object-contain"
         >
           {subUrl && <track kind="subtitles" src={subUrl} srcLang="en" label="Loaded SRT" default />}
