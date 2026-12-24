@@ -106,6 +106,7 @@ function dispatchFrame(frame: WSFrame): void {
       void useDriveStore.getState().fetchNodes();
       void useDriveStore.getState().fetchStats();
       useUiStore.getState().setCloudMismatch(false);
+      useUiStore.getState().setSyncMeta({ state: 'error', error: 'Storage channel not found' });
       useUiStore.getState().showToast('Telegram storage channel not found. Local cache cleared — please link or create a channel.');
       useUiStore.getState().setChannelModalOpen(true);
       break;

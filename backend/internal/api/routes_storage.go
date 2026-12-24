@@ -96,6 +96,22 @@ func (s *Server) handleCreateStorageChannel(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadGateway, "CHANNEL_CREATE_FAILED", err.Error())
 		return
 	}
+	if s.hub != nil {
+		s.hub.Broadcast("sync.status", map[string]any{
+			"state":        "synced",
+			"drive":        "normal",
+			"error":        "",
+			"last_sync_at": time.Now().UTC().Format(time.RFC3339),
+			"vfs_msg_id":   0,
+		})
+	}
+	if s.normalDB != nil {
+		var nodeCount int
+		_ = s.normalDB.DB().QueryRowContext(r.Context(), `SELECT COUNT(*) FROM nodes WHERE id != 'root'`).Scan(&nodeCount)
+		if nodeCount > 0 {
+			s.markDriveDirty("normal")
+		}
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"topology": topo, "title": title})
 }
 

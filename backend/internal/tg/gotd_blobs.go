@@ -203,20 +203,18 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 	topicID := b.metaInt(ctx, topicKey)
 
 	var msgID int64
+	if chID == 0 {
+		return "", 0, 0, 0, fmt.Errorf("tg.gotd.commitVolume: storage channel not bound (refusing Saved Messages fallback)")
+	}
 	client := b.newClient(apiID, apiHash)
 	runErr := client.Run(ctx, func(runCtx context.Context) error {
+		peer, pErr := resolveChannelInputPeer(runCtx, client.API(), chID)
+		if pErr != nil {
+			return fmt.Errorf("resolve storage channel %d failed (refusing Saved Messages fallback): %w", chID, pErr)
+		}
 		inputFile, uErr := uploader.NewUploader(client.API()).FromReader(runCtx, fileName, r)
 		if uErr != nil {
 			return uErr
-		}
-		var peer tg.InputPeerClass = &tg.InputPeerSelf{}
-		if chID != 0 {
-			if resolved, pErr := resolveChannelInputPeer(runCtx, client.API(), chID); pErr == nil {
-				peer = resolved
-			} else {
-				chID = 0
-				topicID = 0
-			}
 		}
 		req := &tg.MessagesSendMediaRequest{
 			Peer:     peer,
@@ -230,7 +228,7 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 			},
 			Message: "AeroDrive " + kind,
 		}
-		if topicID > 0 && chID != 0 {
+		if topicID > 0 {
 			req.SetReplyTo(&tg.InputReplyToMessage{ReplyToMsgID: int(topicID)})
 		}
 		updates, sErr := client.API().MessagesSendMedia(runCtx, req)

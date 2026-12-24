@@ -42,6 +42,9 @@ func newCloudSyncWire(
 		if chID == 0 {
 			return
 		}
+		if drive == "vault" && (vaultDB == nil || !vaultDB.IsUnlocked()) {
+			return
+		}
 		srv := getSrv()
 		if srv != nil {
 			srv.Hub().Broadcast("sync.status", map[string]any{"state": "syncing", "drive": drive})
@@ -50,9 +53,6 @@ func newCloudSyncWire(
 		var err error
 		var lastMsgID int64
 		if drive == "vault" {
-			if vaultDB == nil || !vaultDB.IsUnlocked() {
-				return
-			}
 			raw, rErr := os.ReadFile(paths.VaultDBPath())
 			if rErr != nil {
 				err = rErr

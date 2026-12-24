@@ -33,13 +33,7 @@ export default function App() {
   useEffect(() => {
     registerEngineReconnect(reconnectAndroidEngine);
     const unbindBack = bindAndroidBackNavigation({
-      closeLocalModals: () => {
-        if (newFolderOpenRef.current) {
-          setNewFolderOpen(false);
-          return true;
-        }
-        return false;
-      },
+      closeLocalModals: () => (newFolderOpenRef.current ? (setNewFolderOpen(false), true) : false),
     });
     const onVisibility = () => { if (document.visibilityState === 'visible') void reconnectAndroidEngine(); };
     const onSessionExpired = () => { useUiStore.getState().setChannelModalOpen(false); setAuthState('unauthenticated'); };

@@ -24,7 +24,13 @@ contents:
     dst: /usr/share/icons/hicolor/256x256/apps/aerodrive.png
     file_info:
       mode: 0644
+  - src: ./packaging/linux/aerodrive-512.png
+    dst: /usr/share/icons/hicolor/512x512/apps/aerodrive.png
+    file_info:
+      mode: 0644
   - src: ./packaging/linux/aerodrive.desktop
     dst: /usr/share/applications/aerodrive.desktop
     file_info:
       mode: 0644
+scripts:
+  postinstall: ./packaging/linux/postinstall.sh

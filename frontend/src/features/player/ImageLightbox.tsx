@@ -44,10 +44,12 @@ export function ImageLightbox({ node, drive, rotation = 0, onPrev, onNext, onClo
           className="absolute max-w-full max-h-full object-contain blur-md scale-105 opacity-70 pointer-events-none"
         />
       )}
-      {status === 'loading' && !fetchFailed && !thumbSrc && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs text-slate-300 pointer-events-none">
-          <Loader2 className="w-6 h-6 animate-spin text-drive" />
-          <span>Loading preview from Telegram...</span>
+      {status === 'loading' && !fetchFailed && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+          <div className="flex items-center gap-2 rounded-full bg-black/60 px-3.5 py-2 text-xs font-medium text-white shadow-lg backdrop-blur-md border border-white/15">
+            <Loader2 className="h-4 w-4 animate-spin text-drive" />
+            <span>{thumbSrc ? 'Loading full photo...' : 'Loading preview from Telegram...'}</span>
+          </div>
         </div>
       )}
       {status === 'error' || fetchFailed ? (

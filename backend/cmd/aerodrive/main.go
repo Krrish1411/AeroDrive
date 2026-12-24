@@ -156,6 +156,7 @@ func run() error {
 			_, _ = normalDB.DB().ExecContext(pCtx, `DELETE FROM meta WHERE key LIKE 'storage_channel_%' OR key LIKE 'topic_%' OR key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty'`)
 			if srv != nil {
 				srv.Hub().Broadcast("storage.channel_missing", map[string]any{"reason": "Telegram storage channel was deleted or is no longer accessible."})
+				srv.Hub().Broadcast("sync.status", map[string]any{"state": "error", "error": "Storage channel not found", "last_sync_at": ""})
 			}
 			return res, pErr
 		}
@@ -163,7 +164,14 @@ func run() error {
 			if pErr != nil {
 				srv.Hub().Broadcast("sync.status", map[string]any{"state": "error", "error": pErr.Error()})
 			} else {
-				srv.Hub().Broadcast("sync.status", map[string]any{"state": "synced", "restored_nodes": res.RestoredNodes, "vault_restored": res.VaultRestored})
+				srv.Hub().Broadcast("sync.status", map[string]any{
+					"state":          "synced",
+					"error":          "",
+					"last_sync_at":   time.Now().UTC().Format(time.RFC3339),
+					"vfs_msg_id":     res.NormalMsgID,
+					"restored_nodes": res.RestoredNodes,
+					"vault_restored": res.VaultRestored,
+				})
 			}
 		}
 		return res, pErr
