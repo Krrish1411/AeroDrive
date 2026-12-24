@@ -98,6 +98,9 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 		case *tg.MessagesMessagesSlice:
 			msgs = rr.Messages
 		}
+		if len(msgs) == 0 {
+			msgs = fetchChannelHistoryFallback(runCtx, client.API(), peer)
+		}
 		for _, mc := range msgs {
 			m, ok := mc.(*tg.Message)
 			if !ok || m.Media == nil {

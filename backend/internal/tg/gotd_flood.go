@@ -4,8 +4,25 @@ import (
 	"context"
 	"time"
 
+	"github.com/gotd/td/tg"
 	"github.com/gotd/td/tgerr"
 )
+
+func fetchChannelHistoryFallback(ctx context.Context, api *tg.Client, peer tg.InputPeerClass) []tg.MessageClass {
+	hist, err := api.MessagesGetHistory(ctx, &tg.MessagesGetHistoryRequest{Peer: peer, Limit: 40})
+	if err != nil {
+		return nil
+	}
+	switch hh := hist.(type) {
+	case *tg.MessagesChannelMessages:
+		return hh.Messages
+	case *tg.MessagesMessages:
+		return hh.Messages
+	case *tg.MessagesMessagesSlice:
+		return hh.Messages
+	}
+	return nil
+}
 
 type forcePullKey struct{}
 
