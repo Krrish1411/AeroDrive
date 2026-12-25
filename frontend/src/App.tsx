@@ -68,7 +68,9 @@ export default function App() {
 
   const activeView = useUiStore((s) => s.activeView);
   const pendingFiles = useUiStore((s) => s.pendingFiles);
+  const pendingLocalDir = useUiStore((s) => s.pendingLocalDir);
   const openUploadModal = useUiStore((s) => s.openUploadModal);
+  const openLocalDirUploadModal = useUiStore((s) => s.openLocalDirUploadModal);
   const closeUploadModal = useUiStore((s) => s.closeUploadModal);
   const setChannelModalOpen = useUiStore((s) => s.setChannelModalOpen);
   const toast = useUiStore((s) => s.toast);
@@ -165,18 +167,18 @@ export default function App() {
       markFilePickerOpened();
       void wailsPick().then((dirPath) => {
         if (!dirPath) return;
-        return apiRequest<{ queued_files?: number }>('/api/v1/transfers/upload-local-dir', {
+        return apiRequest<{ name: string; file_count: number; total_bytes: number }>('/api/v1/transfers/inspect-local-dir', {
           method: 'POST',
-          body: JSON.stringify({ drive, parent_id: parentId, dir_path: dirPath }),
-        }).then((res) => { showToast(`Uploading ${res.queued_files ?? 0} files from folder`); void fetchNodes(); });
-      }).catch((err) => showToast(err instanceof Error ? err.message : 'Folder upload failed'))
+          body: JSON.stringify({ dir_path: dirPath }),
+        }).then((res) => openLocalDirUploadModal({ path: dirPath, name: res.name, fileCount: res.file_count, totalBytes: res.total_bytes }));
+      }).catch((err) => showToast(err instanceof Error ? err.message : 'Folder inspect failed'))
         .finally(() => markFilePickerClosed());
       return;
     }
     markFilePickerOpened();
     window.addEventListener('focus', () => markFilePickerClosed(), { once: true });
     folderInputRef.current?.click();
-  }, [drive, parentId, showToast, fetchNodes, markFilePickerOpened, markFilePickerClosed]);
+  }, [openLocalDirUploadModal, showToast, markFilePickerOpened, markFilePickerClosed]);
 
   useDesktopShortcuts({
     onUpload: triggerUploadPicker,
@@ -193,6 +195,15 @@ export default function App() {
   };
 
   const handleConfirmUpload = async (mode: 'individual' | 'zip_folder', overrideFiles?: File[]) => {
+    if (!overrideFiles && pendingLocalDir) {
+      const dir = pendingLocalDir; closeUploadModal();
+      try {
+        await apiRequest('/api/v1/transfers/upload-local-dir', { method: 'POST', body: JSON.stringify({ drive, parent_id: parentId, dir_path: dir.path, mode }) });
+        showToast(mode === 'zip_folder' ? 'Bundling folder as Virtual ZIP...' : `Uploading ${dir.fileCount} files from folder`);
+        void fetchNodes();
+      } catch (err) { showToast(err instanceof Error ? err.message : 'Folder upload failed'); }
+      return;
+    }
     const files = overrideFiles ? [...overrideFiles] : [...pendingFiles];
     if (!overrideFiles) closeUploadModal();
     await runUploadBatch({
@@ -217,7 +228,7 @@ export default function App() {
   return (
     <div className="h-[100dvh] w-screen overflow-hidden flex bg-canvas text-ink safe-x">
       <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length === 1) void handleConfirmUpload('individual', list); else if (list.length > 1) openUploadModal(list); e.target.value = ''; }} />
-      <input ref={folderInputRef} type="file" multiple {...({ webkitdirectory: '', directory: '' } as Record<string, string>)} className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length > 0) openUploadModal(list); e.target.value = ''; }} />
+      <input ref={folderInputRef} type="file" multiple {...({ webkitdirectory: '', directory: '' } as Record<string, string>)} className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length > 0) openUploadModal(list, true); e.target.value = ''; }} />
 
       <Sidebar onTriggerUpload={triggerUploadPicker} onTriggerFolderUpload={triggerFolderPicker} />
 
@@ -237,25 +248,21 @@ export default function App() {
         <CloudMismatchBanner />
         {activeView === 'vault' && <VaultTopBanner />}
 
-        <Suspense
-          fallback={
-            <div className="flex-1 flex items-center justify-center text-xs text-ink-muted">
-              Loading view...
-            </div>
-          }
-        >
-          {activeView === 'settings' ? (
-            <SettingsView />
-          ) : activeView === 'trash' ? (
-            <TrashAndRepackView />
-          ) : activeView === 'transfers' ? (
-            <TransferDrawer compact />
-          ) : showVaultGate ? (
-            <VaultUnlockGate />
-          ) : (
-            <VirtualFileGrid />
-          )}
-        </Suspense>
+        <div key={activeView} className="flex-1 flex flex-col min-h-0 aero-view-enter">
+          <Suspense fallback={<div className="flex-1 flex items-center justify-center text-xs text-ink-muted">Loading view...</div>}>
+            {activeView === 'settings' ? (
+              <SettingsView />
+            ) : activeView === 'trash' ? (
+              <TrashAndRepackView />
+            ) : activeView === 'transfers' ? (
+              <TransferDrawer compact />
+            ) : showVaultGate ? (
+              <VaultUnlockGate />
+            ) : (
+              <VirtualFileGrid />
+            )}
+          </Suspense>
+        </div>
       </main>
 
       <TransferDrawer />

@@ -16,6 +16,7 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
   const floodWaitSec = useTransferStore((s) => s.floodWaitSec);
   const updateJobStatus = useTransferStore((s) => s.updateJobStatus);
   const clearCompleted = useTransferStore((s) => s.clearCompleted);
+  const activeView = useUiStore((s) => s.activeView);
   const transferWidgetOpen = useUiStore((s) => s.transferWidgetOpen);
   const transferWidgetMinimized = useUiStore((s) => s.transferWidgetMinimized);
   const setTransferWidgetOpen = useUiStore((s) => s.setTransferWidgetOpen);
@@ -43,6 +44,9 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
     }
   }, [activeCount, compact, hasFailed, jobs.length, transferWidgetOpen]);
 
+  if (!compact && activeView === 'transfers') {
+    return null;
+  }
   if (!compact && ((jobs.length === 0 && !transferWidgetOpen) || (autoHidden && !transferWidgetOpen))) {
     return null;
   }

@@ -16,6 +16,8 @@ interface UiState {
   conflicts: ConflictDTO[];
   uploadModalOpen: boolean;
   pendingFiles: File[];
+  pendingUploadIsFolder: boolean;
+  pendingLocalDir: { path: string; name: string; fileCount: number; totalBytes: number } | null;
   qrConfigOpen: boolean;
   vaultWizardOpen: boolean;
   noticeOpen: boolean;
@@ -40,7 +42,8 @@ interface UiState {
   closePlayer: () => void;
   addConflict: (conflict: ConflictDTO) => void;
   removeConflict: (id: string) => void;
-  openUploadModal: (files: File[]) => void;
+  openUploadModal: (files: File[], isFolder?: boolean) => void;
+  openLocalDirUploadModal: (dir: { path: string; name: string; fileCount: number; totalBytes: number }) => void;
   closeUploadModal: () => void;
   setQrConfigOpen: (open: boolean) => void;
   setVaultWizardOpen: (open: boolean) => void;
@@ -63,6 +66,8 @@ export const useUiStore = create<UiState>((set) => ({
   conflicts: [],
   uploadModalOpen: false,
   pendingFiles: [],
+  pendingUploadIsFolder: false,
+  pendingLocalDir: null,
   qrConfigOpen: false,
   vaultWizardOpen: false,
   noticeOpen: false,
@@ -103,8 +108,12 @@ export const useUiStore = create<UiState>((set) => ({
   addConflict: (conflict) =>
     set((s) => ({ conflicts: [...s.conflicts.filter((c) => c.id !== conflict.id), conflict] })),
   removeConflict: (id) => set((s) => ({ conflicts: s.conflicts.filter((c) => c.id !== id) })),
-  openUploadModal: (pendingFiles) => set({ pendingFiles, uploadModalOpen: true }),
-  closeUploadModal: () => set({ pendingFiles: [], uploadModalOpen: false }),
+  openUploadModal: (pendingFiles, isFolder = false) =>
+    set({ pendingFiles, pendingUploadIsFolder: isFolder, pendingLocalDir: null, uploadModalOpen: true }),
+  openLocalDirUploadModal: (pendingLocalDir) =>
+    set({ pendingFiles: [], pendingUploadIsFolder: true, pendingLocalDir, uploadModalOpen: true }),
+  closeUploadModal: () =>
+    set({ pendingFiles: [], pendingUploadIsFolder: false, pendingLocalDir: null, uploadModalOpen: false }),
   setQrConfigOpen: (qrConfigOpen) => set({ qrConfigOpen }),
   setVaultWizardOpen: (vaultWizardOpen) => set({ vaultWizardOpen }),
   setNoticeOpen: (noticeOpen) => set({ noticeOpen }),

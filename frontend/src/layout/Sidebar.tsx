@@ -52,9 +52,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
   const activeView = useUiStore((s) => s.activeView);
   const setActiveView = useUiStore((s) => s.setActiveView);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
-  const transferWidgetOpen = useUiStore((s) => s.transferWidgetOpen);
   const setTransferWidgetOpen = useUiStore((s) => s.setTransferWidgetOpen);
-  const setTransferWidgetMinimized = useUiStore((s) => s.setTransferWidgetMinimized);
 
   const switchDrive = (target: 'normal' | 'vault') => {
     setDrive(target);
@@ -207,11 +205,11 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
           type="button"
           title="Transfers"
           onClick={() => {
-            setTransferWidgetOpen(true);
-            setTransferWidgetMinimized(false);
+            setActiveView('transfers');
+            setTransferWidgetOpen(false);
           }}
           className={`${align} min-h-[36px] rounded-lg text-xs flex items-center gap-2.5 relative transition-all duration-150 active:scale-[0.96] ${
-            transferWidgetOpen ? `${DRIVE_ACTIVE_BAR} bg-elevated text-ink font-medium` : 'text-ink-2 hover:bg-hover'
+            activeView === 'transfers' ? `${DRIVE_ACTIVE_BAR} bg-elevated text-ink font-medium` : 'text-ink-2 hover:bg-hover'
           }`}
         >
           <Upload className="w-3.5 h-3.5 shrink-0" />

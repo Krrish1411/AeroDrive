@@ -30,6 +30,8 @@ export function AppModals({
   const closePlayer = useUiStore((s) => s.closePlayer);
   const uploadModalOpen = useUiStore((s) => s.uploadModalOpen);
   const pendingFiles = useUiStore((s) => s.pendingFiles);
+  const pendingUploadIsFolder = useUiStore((s) => s.pendingUploadIsFolder);
+  const pendingLocalDir = useUiStore((s) => s.pendingLocalDir);
   const closeUploadModal = useUiStore((s) => s.closeUploadModal);
   const qrConfigOpen = useUiStore((s) => s.qrConfigOpen);
   const setQrConfigOpen = useUiStore((s) => s.setQrConfigOpen);
@@ -53,6 +55,8 @@ export function AppModals({
       {uploadModalOpen && (
         <UploadDecisionModal
           files={pendingFiles}
+          isFolder={pendingUploadIsFolder}
+          localDir={pendingLocalDir}
           onCancel={closeUploadModal}
           onConfirm={(m) => void onConfirmUpload(m)}
         />
