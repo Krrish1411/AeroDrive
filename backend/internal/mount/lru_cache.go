@@ -50,7 +50,7 @@ func NewIdleFreeingLRUCache(maxMB int, idleTTL, sweepEvery time.Duration) *IdleF
 		index:    make(map[string]*list.Element),
 		stopCh:   make(chan struct{}),
 	}
-	go c.sweepLoop(sweepEvery)
+	go c.sweepLoop(c.stopCh, sweepEvery)
 	return c
 }
 
@@ -124,6 +124,24 @@ func (c *IdleFreeingLRUCache) EvictIdle() int {
 	return evicted
 }
 
+// Restart re-opens a closed cache and restarts its idle eviction goroutine.
+func (c *IdleFreeingLRUCache) Restart() {
+	c.mu.Lock()
+	if !c.closed {
+		c.mu.Unlock()
+		return
+	}
+	c.closed = false
+	stopCh := make(chan struct{})
+	c.stopCh = stopCh
+	interval := c.idleTTL / 2
+	if interval <= 0 {
+		interval = time.Second
+	}
+	c.mu.Unlock()
+	go c.sweepLoop(stopCh, interval)
+}
+
 // Close stops the background sweep goroutine and zeroes/frees all cached entries.
 func (c *IdleFreeingLRUCache) Close() {
 	c.mu.Lock()
@@ -139,12 +157,12 @@ func (c *IdleFreeingLRUCache) Close() {
 	close(c.stopCh)
 }
 
-func (c *IdleFreeingLRUCache) sweepLoop(interval time.Duration) {
+func (c *IdleFreeingLRUCache) sweepLoop(stopCh <-chan struct{}, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-c.stopCh:
+		case <-stopCh:
 			return
 		case <-ticker.C:
 			c.EvictIdle()

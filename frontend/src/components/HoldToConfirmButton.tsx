@@ -35,10 +35,24 @@ export function HoldToConfirmButton({
   return (
     <button
       type="button"
+      aria-label={label}
       onPointerDown={startHold}
       onPointerUp={cancelHold}
       onPointerLeave={cancelHold}
       onPointerCancel={cancelHold}
+      onBlur={cancelHold}
+      onKeyDown={(e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+          e.preventDefault();
+          startHold();
+        }
+      }}
+      onKeyUp={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          cancelHold();
+        }
+      }}
       className={`relative overflow-hidden min-h-[42px] px-4 rounded-xl bg-[var(--status-danger-soft)] border border-danger/40 text-xs font-semibold text-danger select-none ${className}`}
     >
       <span

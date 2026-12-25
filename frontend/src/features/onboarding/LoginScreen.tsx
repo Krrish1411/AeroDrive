@@ -33,6 +33,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const qrAutoTriedRef = useRef(false);
+  const twoFactorDismissedRef = useRef(false);
 
   const qrUri = useUiStore((s) => s.qrUri);
   const { containerRef, registerItem, indicatorStyle } = useSlidingPill(tab);
@@ -86,7 +87,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
         .then((st) => {
           if (!active) return;
           if (st.logged_in) onAuthenticated();
-          else if (st.status === 'awaiting_2fa') { setHint(st.hint ?? ''); setTwoFactorOpen(true); }
+          else if (st.status === 'awaiting_2fa' && !twoFactorDismissedRef.current) { setHint(st.hint ?? ''); setTwoFactorOpen(true); }
         })
         .catch(() => undefined);
     }, 3000);
@@ -290,7 +291,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
             setTwoFactorOpen(false);
             onAuthenticated();
           }}
-          onClose={() => setTwoFactorOpen(false)}
+          onClose={() => { twoFactorDismissedRef.current = true; setTwoFactorOpen(false); }}
         />
       )}
     </div>

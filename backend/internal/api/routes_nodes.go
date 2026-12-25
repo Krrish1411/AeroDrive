@@ -311,6 +311,16 @@ func (s *Server) handleCopyNodes(w http.ResponseWriter, r *http.Request) {
 			parentID = vfs.NormalRootID
 		}
 	}
+	for _, id := range body.NodeIDs {
+		node, err := vfs.GetNode(r.Context(), db, id)
+		if err != nil {
+			continue
+		}
+		if node.NodeType == "folder" || node.NodeType == "zip_folder" {
+			writeError(w, http.StatusBadRequest, "FOLDER_COPY_UNSUPPORTED", "Copying folders is not supported yet. Move folders or copy individual files instead.")
+			return
+		}
+	}
 	copied := 0
 	for _, id := range body.NodeIDs {
 		node, err := vfs.GetNode(r.Context(), db, id)
@@ -319,9 +329,10 @@ func (s *Server) handleCopyNodes(w http.ResponseWriter, r *http.Request) {
 		}
 		newID := uuid.NewString()
 		if _, err := db.ExecContext(r.Context(), `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, strftime('%s','now'), strftime('%s','now'))`,
-			newID, parentID, node.Name, node.NodeType, node.MimeType, node.Category, node.SizeBytes, node.BlobID); err == nil {
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, is_trashed, created_at, updated_at)
+SELECT ?, ?, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, 0, strftime('%s','now'), strftime('%s','now')
+FROM nodes WHERE id = ?`,
+			newID, parentID, node.ID); err == nil {
 			if node.BlobID != nil && *node.BlobID != "" {
 				_, _ = db.ExecContext(r.Context(), `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, *node.BlobID)
 			}

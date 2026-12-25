@@ -62,8 +62,9 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
           <div className="rounded-xl p-3.5 bg-[var(--accent-vault-soft)] border border-[var(--accent-vault-border)] flex gap-3">
             <ShieldCheck className="w-5 h-5 text-vault shrink-0 mt-0.5" />
             <p className="text-xs leading-relaxed text-ink">
-              Your API keys are encrypted locally on this device (OS KeyStore / DPAPI / machine-bound
-              AES-256-GCM) and never sent to any third-party server.
+              Your API keys are encrypted locally on this device (Android KeyStore, Windows DPAPI,
+              or Linux Secret Service with a local machine-key fallback if no keyring daemon is active)
+              and are never sent to any third-party server.
             </p>
           </div>
 

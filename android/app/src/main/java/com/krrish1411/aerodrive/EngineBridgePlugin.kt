@@ -1,6 +1,7 @@
 package com.krrish1411.aerodrive
 
 import android.content.Intent
+import android.view.WindowManager
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -67,6 +68,19 @@ class EngineBridgePlugin : Plugin() {
         }
         context.startService(intent)
         call.resolve(JSObject().apply { put("active", active) })
+    }
+
+    @PluginMethod
+    fun setSecureScreen(call: PluginCall) {
+        val enabled = call.getBoolean("enabled", false) ?: false
+        activity?.runOnUiThread {
+            if (enabled) {
+                activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            } else {
+                activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+        call.resolve(JSObject().apply { put("enabled", enabled) })
     }
 
     @PluginMethod

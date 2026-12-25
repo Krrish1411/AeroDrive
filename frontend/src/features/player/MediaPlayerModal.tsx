@@ -111,6 +111,11 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
       <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
         {isVideo ? (
           <VideoPlayer node={node} drive={drive} />
+        ) : isAudio ? (
+          <div className="w-full max-w-md rounded-2xl bg-surface border border-[var(--border-subtle)] p-6 space-y-4 text-center">
+            <p className="text-sm font-semibold text-ink truncate">{node.name}</p>
+            <audio controls autoPlay src={streamUrl} className="w-full" />
+          </div>
         ) : isPdf ? (
           <div className="w-full h-full overflow-y-auto pt-[max(4rem,calc(3rem+env(safe-area-inset-top,0px)))] pb-20"><PdfViewer node={node} drive={drive} /></div>
         ) : isImage ? (

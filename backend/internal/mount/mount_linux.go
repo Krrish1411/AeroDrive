@@ -112,6 +112,9 @@ func (m *Manager) Mount(mountPoint string) error {
 	if err != nil {
 		return fmt.Errorf("mount.linux: fuse mount: %w", err)
 	}
+	if m.cache != nil {
+		m.cache.Restart()
+	}
 	m.server = srv
 	m.mountPoint = mountPoint
 	return nil

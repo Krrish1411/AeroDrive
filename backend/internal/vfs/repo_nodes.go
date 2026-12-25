@@ -84,8 +84,9 @@ func ListNodes(ctx context.Context, db *sql.DB, opts ListOptions) ([]Node, int, 
 		args = append(args, opts.Category)
 	}
 	if q := strings.TrimSpace(opts.SearchQuery); q != "" {
-		conds = append(conds, "LOWER(name) LIKE ?")
-		args = append(args, "%"+strings.ToLower(q)+"%")
+		esc := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(strings.ToLower(q))
+		conds = append(conds, "LOWER(name) LIKE ? ESCAPE '!'")
+		args = append(args, "%"+esc+"%")
 	}
 
 	where := ""

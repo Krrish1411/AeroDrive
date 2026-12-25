@@ -155,6 +155,10 @@ func run() error {
 		}
 		res, pErr := blobStore.PullLatestVFSSnapshots(pCtx, normalDB.DB(), paths.VaultDBPath(), vaultDB.IsUnlocked())
 		if res.ChannelMissing {
+			if rawDB, bErr := os.ReadFile(paths.NormalDBPath()); bErr == nil && len(rawDB) > 0 {
+				bakPath := fmt.Sprintf("%s.bak.%d", paths.NormalDBPath(), time.Now().Unix())
+				_ = os.WriteFile(bakPath, rawDB, 0o600)
+			}
 			_ = vfs.ResetNormalDriveData(pCtx, normalDB.DB())
 			_, _ = normalDB.DB().ExecContext(pCtx, `DELETE FROM meta WHERE key LIKE 'storage_channel_%' OR key LIKE 'topic_%' OR key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty'`)
 			if srv != nil {

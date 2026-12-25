@@ -237,6 +237,8 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 		}
 
 		reused := false
+		dupMsgID := msgID
+		dupChatID := chatID
 		if blobKind == "individual" && hashHex != "" {
 			var existingID string
 			if qErr := tx.QueryRowContext(r.Context(),
@@ -260,6 +262,11 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 			}
 		}
 		nullableBlob = sql.NullString{String: blobID, Valid: true}
+		if reused && dupChatID != 0 && dupMsgID > 0 {
+			defer func(ch int64, mid int64) {
+				s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: ch, MessageID: mid}})
+			}(dupChatID, dupMsgID)
+		}
 	}
 
 	thumbSize := len(thumbWebP)

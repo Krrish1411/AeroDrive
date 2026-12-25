@@ -26,10 +26,11 @@ var vaultDBMagic = []byte("ADVD_V1\x00")
 // VaultDB keeps decrypted Vault metadata strictly inside SQLite :memory:.
 // On disk, only the AES-256-GCM + Zstd encrypted vault_vfs.vdb file ever exists.
 type VaultDB struct {
-	mu       sync.RWMutex
-	vdbPath  string
-	db       *sql.DB
-	unlocked bool
+	mu        sync.RWMutex
+	persistMu sync.Mutex
+	vdbPath   string
+	db        *sql.DB
+	unlocked  bool
 }
 
 // NewVaultDB returns a locked VaultDB handle bound to vdbPath.
@@ -117,6 +118,8 @@ func (v *VaultDB) Unlock(ctx context.Context, masterKey []byte) error {
 
 // Persist compresses and encrypts the :memory: Vault DB and atomically writes vault_vfs.vdb.
 func (v *VaultDB) Persist(ctx context.Context, masterKey []byte) error {
+	v.persistMu.Lock()
+	defer v.persistMu.Unlock()
 	if len(masterKey) != vaultKeySize {
 		return fmt.Errorf("vfs.vaultPersist: expected %d-byte key, got %d", vaultKeySize, len(masterKey))
 	}
@@ -206,11 +209,12 @@ func decryptVaultBlob(raw, key []byte) ([]byte, error) {
 }
 
 func atomicWriteVDB(target string, data []byte) error {
-	tmp := target + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, vaultFilePerm)
+	f, err := os.CreateTemp(filepath.Dir(target), ".vault_vdb_*.tmp")
 	if err != nil {
 		return fmt.Errorf("open tmp: %w", err)
 	}
+	tmp := f.Name()
+	_ = f.Chmod(vaultFilePerm)
 	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
 		_ = os.Remove(tmp)

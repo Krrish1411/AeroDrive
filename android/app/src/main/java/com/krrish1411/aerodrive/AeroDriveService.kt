@@ -132,7 +132,6 @@ class AeroDriveService : Service() {
                 val pb = ProcessBuilder(
                     binary.absolutePath,
                     "--data-dir=${filesDir.absolutePath}",
-                    "--ram-cap-mb=64",
                     "--port=0"
                 ).apply {
                     directory(filesDir)

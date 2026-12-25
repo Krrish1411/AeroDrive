@@ -3,21 +3,63 @@
 package secrets
 
 import (
+	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/crypto/hkdf"
 )
 
 const linuxSaltFileName = "secrets.salt"
 
+func trySecretServiceKey() ([]byte, bool) {
+	if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
+		return nil, false
+	}
+	if _, err := exec.LookPath("secret-tool"); err != nil {
+		return nil, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "secret-tool", "lookup", "application", "aerodrive", "purpose", "secrets-key").Output()
+	if err == nil {
+		if key, decErr := hex.DecodeString(strings.TrimSpace(string(out))); decErr == nil && len(key) == aesKeySize {
+			return key, true
+		}
+	}
+	// Do not overwrite an existing fallback install unless we can store cleanly.
+	key := make([]byte, aesKeySize)
+	if _, err := io.ReadFull(rand.Reader, key); err != nil {
+		return nil, false
+	}
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel2()
+	cmd := exec.CommandContext(ctx2, "secret-tool", "store", "--label=AeroDrive Local Secrets Key", "application", "aerodrive", "purpose", "secrets-key")
+	cmd.Stdin = bytes.NewBufferString(hex.EncodeToString(key))
+	if err := cmd.Run(); err != nil {
+		return nil, false
+	}
+	return key, true
+}
+
 func deriveMachineKey(dataDir string) ([]byte, error) {
+	// If no legacy salt file exists yet, prefer the desktop Secret Service keyring when available.
+	saltPath := filepath.Join(dataDir, linuxSaltFileName)
+	if _, statErr := os.Stat(saltPath); errors.Is(statErr, os.ErrNotExist) {
+		if key, ok := trySecretServiceKey(); ok {
+			return key, nil
+		}
+	}
 	machineID, err := readLinuxMachineID()
 	if err != nil {
 		return nil, fmt.Errorf("secrets.linuxKey: %w", err)

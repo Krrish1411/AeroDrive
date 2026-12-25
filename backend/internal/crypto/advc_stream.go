@@ -226,7 +226,8 @@ func DecryptRange(
 	for b := startBlock; b <= endBlock; b++ {
 		relStart := int64(b-startBlock) * ADVCCipherBlockSz
 		if relStart >= int64(len(cipherBytes)) {
-			break
+			clear(out)
+			return nil, fmt.Errorf("crypto.advc.decryptRange: truncated ciphertext at block %d: %w", b, ErrVaultTampered)
 		}
 		relEnd := relStart + ADVCCipherBlockSz
 		if relEnd > int64(len(cipherBytes)) {

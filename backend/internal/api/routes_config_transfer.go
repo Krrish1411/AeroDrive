@@ -85,17 +85,29 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.cfgMu.Lock()
 	current, err := s.secrets.Unseal()
 	if err != nil && !errors.Is(err, secrets.ErrNotFound) {
+		s.cfgMu.Unlock()
 		writeError(w, http.StatusInternalServerError, "SECRETS_READ_FAILED", err.Error())
 		return
 	}
+	apiChanged := current.APIID != 0 && imported.APIID != 0 && current.APIID != imported.APIID
 	current.APIID = imported.APIID
 	current.APIHash = imported.APIHash
 	current.BotTokens = imported.BotTokens
+	if apiChanged {
+		current.UserSessionBlob = nil
+		current.AuthVerified = false
+	}
 	if err := s.secrets.Seal(current); err != nil {
+		s.cfgMu.Unlock()
 		writeError(w, http.StatusInternalServerError, "SECRETS_SAVE_FAILED", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"imported": true})
+	s.cfgMu.Unlock()
+	if apiChanged && s.vaultHolder != nil {
+		s.vaultHolder.Lock("config_import")
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"imported": true, "session_reset": apiChanged})
 }

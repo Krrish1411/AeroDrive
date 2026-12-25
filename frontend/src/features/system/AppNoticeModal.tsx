@@ -20,8 +20,8 @@ const NOTICE_ITEMS = [
   },
   {
     icon: Lock,
-    title: 'Zero-Recovery Encrypted Vault',
-    body: 'Your Vault passphrase is never stored or recoverable. Keep a safe offline backup of your passphrase.',
+    title: 'Normal Drive vs. Encrypted Vault',
+    body: 'Normal Drive stores files in your private Telegram channel with a readable index. Use Encrypted Vault (AES-256-GCM + 24-word recovery phrase) for private files.',
   },
   {
     icon: RefreshCw,

@@ -11,6 +11,8 @@ interface PdfViewerProps {
 
 export function PdfViewer({ node, drive }: PdfViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const docRef = useRef<import('pdfjs-dist').PDFDocumentProxy | null>(null);
+  const [docReady, setDocReady] = useState(0);
   const [pageNum, setPageNum] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [invert, setInvert] = useState(false);
@@ -19,13 +21,39 @@ export function PdfViewer({ node, drive }: PdfViewerProps) {
 
   useEffect(() => {
     let cancelled = false;
-    const render = async () => {
+    setError(null);
+    setPageNum(1);
+    const loadDoc = async () => {
       try {
         const pdfjs = await import('pdfjs-dist');
         pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
         const doc = await pdfjs.getDocument({ url, rangeChunkSize: 65536 }).promise;
-        if (cancelled) return;
+        if (cancelled) {
+          void doc.destroy();
+          return;
+        }
+        docRef.current = doc;
         setTotalPages(doc.numPages);
+        setDocReady((v) => v + 1);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Unable to load PDF');
+      }
+    };
+    void loadDoc();
+    return () => {
+      cancelled = true;
+      const old = docRef.current;
+      docRef.current = null;
+      if (old) void old.destroy();
+    };
+  }, [url]);
+
+  useEffect(() => {
+    const doc = docRef.current;
+    if (!doc) return;
+    let cancelled = false;
+    const renderPage = async () => {
+      try {
         const safePage = Math.min(Math.max(1, pageNum), doc.numPages);
         const page = await doc.getPage(safePage);
         const viewport = page.getViewport({ scale: 1.35 });
@@ -37,14 +65,14 @@ export function PdfViewer({ node, drive }: PdfViewerProps) {
         canvas.height = viewport.height;
         await page.render({ canvas, canvasContext: ctx, viewport }).promise;
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Unable to render PDF');
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Unable to render PDF page');
       }
     };
-    void render();
+    void renderPage();
     return () => {
       cancelled = true;
     };
-  }, [url, pageNum]);
+  }, [docReady, pageNum]);
 
   return (
     <div className="flex flex-col">

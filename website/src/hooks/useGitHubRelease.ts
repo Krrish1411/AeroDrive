@@ -43,8 +43,8 @@ function detectOS(): VisitorOS {
 }
 
 function buildFallback(): ParsedRelease {
-  const tag = 'v0.9.0-rc1';
-  const ver = '0.9.0-rc1';
+  const tag = 'v0.9.0-rc2';
+  const ver = '0.9.0-rc2';
   const base = `https://github.com/${REPO}/releases/download/${tag}`;
   return {
     tag,
@@ -53,10 +53,10 @@ function buildFallback(): ParsedRelease {
     isPrerelease: true,
     htmlUrl: `https://github.com/${REPO}/releases/tag/${tag}`,
     linux: {
-      arch: { name: `AeroDrive-${ver}-linux-x86_64.pkg.tar.zst`, url: `${base}/AeroDrive-${ver}-linux-x86_64.pkg.tar.zst`, size: 0 },
+      arch: { name: `AeroDrive-${ver}-linux-amd64.pkg.tar.zst`, url: `${base}/AeroDrive-${ver}-linux-amd64.pkg.tar.zst`, size: 0 },
       deb: { name: `AeroDrive-${ver}-linux-amd64.deb`, url: `${base}/AeroDrive-${ver}-linux-amd64.deb`, size: 0 },
-      rpm: { name: `AeroDrive-${ver}-linux-x86_64.rpm`, url: `${base}/AeroDrive-${ver}-linux-x86_64.rpm`, size: 0 },
-      appImage: { name: `AeroDrive-${ver}-linux-x86_64.AppImage`, url: `${base}/AeroDrive-${ver}-linux-x86_64.AppImage`, size: 0 },
+      rpm: { name: `AeroDrive-${ver}-linux-amd64.rpm`, url: `${base}/AeroDrive-${ver}-linux-amd64.rpm`, size: 0 },
+      appImage: { name: `AeroDrive-${ver}-linux-amd64.AppImage`, url: `${base}/AeroDrive-${ver}-linux-amd64.AppImage`, size: 0 },
     },
     windows: {
       installer: { name: `AeroDrive-${ver}-windows-amd64-setup.exe`, url: `${base}/AeroDrive-${ver}-windows-amd64-setup.exe`, size: 0 },

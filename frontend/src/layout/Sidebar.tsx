@@ -16,6 +16,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { formatBytes } from '../lib/api';
+import { APP_VERSION } from '../lib/version';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useVaultStore } from '../stores/useVaultStore';
 import { useUiStore } from '../stores/useUiStore';
@@ -87,7 +88,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
         </div>
         {!sidebarCollapsed && (
           <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-elevated text-ink-2">
-            v2.0
+            v{APP_VERSION}
           </span>
         )}
       </div>

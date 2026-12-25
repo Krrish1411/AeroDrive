@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const qrRefreshInterval = 3 * time.Second
+const qrRefreshInterval = 15 * time.Second
 
 // QRState describes the active tg://login?token=... challenge.
 type QRState struct {

@@ -11,10 +11,12 @@ export default function TrashAndRepackView() {
   const [trashed, setTrashed] = useState<NodeDTO[]>([]);
   const [candidates, setCandidates] = useState<RepackCandidateDTO[]>([]);
   const [repackingId, setRepackingId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const drive = useDriveStore((s) => s.drive);
   const showToast = useUiStore((s) => s.showToast);
 
   const loadData = async () => {
+    setLoadError(null);
     try {
       const [tRes, rRes] = await Promise.all([
         apiRequest<{ items: NodeDTO[] }>(`/api/v1/nodes?drive=${drive}&trashed=true&limit=200`),
@@ -22,8 +24,23 @@ export default function TrashAndRepackView() {
       ]);
       setTrashed(tRes.items ?? []);
       setCandidates(rRes.candidates ?? []);
-    } catch {
-      // Ignored if vault is locked or offline.
+    } catch (err) {
+      setTrashed([]);
+      setCandidates([]);
+      setLoadError(err instanceof Error ? err.message : 'Unable to load Trash right now.');
+    }
+  };
+
+  const deleteSingle = async (id: string, name: string) => {
+    try {
+      await apiRequest('/api/v1/nodes/delete', {
+        method: 'POST',
+        body: JSON.stringify({ drive, node_ids: [id] }),
+      });
+      showToast(`Permanently deleted "${name}".`);
+      await loadData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Permanent delete failed');
     }
   };
 
@@ -98,7 +115,9 @@ export default function TrashAndRepackView() {
 
       {tab === 'trash' ? (
         <div className="space-y-2">
-          {trashed.length === 0 ? (
+          {loadError ? (
+            <p className="text-xs text-danger py-10 text-center">{loadError}</p>
+          ) : trashed.length === 0 ? (
             <p className="text-xs text-ink-muted py-12 text-center">Trash is empty.</p>
           ) : (
             trashed.map((n) => (
@@ -112,13 +131,23 @@ export default function TrashAndRepackView() {
                     {formatBytes(n.size_bytes)} • Soft-deleted
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void restore(n.id)}
-                  className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover text-xs text-drive inline-flex items-center gap-1.5 shrink-0"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" /> Restore
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void restore(n.id)}
+                    className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover text-xs text-drive inline-flex items-center gap-1.5"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Restore
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void deleteSingle(n.id, n.name)}
+                    className="min-h-[34px] px-2.5 rounded-lg bg-[var(--status-danger-soft)] hover:opacity-90 text-xs text-danger inline-flex items-center gap-1"
+                    title="Delete permanently"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Delete
+                  </button>
+                </div>
               </div>
             ))
           )}
@@ -130,13 +159,13 @@ export default function TrashAndRepackView() {
               All ZIP / Vault volumes are compact and healthy.
             </p>
           ) : (
-            candidates.map((c) => (
+            candidates.map((c, idx) => (
               <div
                 key={c.blob_id}
                 className="flex items-center justify-between gap-3 p-3 rounded-xl bg-surface border border-[var(--border-subtle)]"
               >
                 <div className="min-w-0">
-                  <p className="text-xs font-mono text-ink truncate">{c.blob_id}</p>
+                  <p className="text-xs font-medium text-ink truncate">Archive Bundle #{idx + 1}</p>
                   <p className="text-[11px] font-mono text-warn tabular-nums">
                     {formatBytes(c.dead_bytes)} dead / {formatBytes(c.size_bytes)} (
                     {c.dead_pct.toFixed(1)}%)

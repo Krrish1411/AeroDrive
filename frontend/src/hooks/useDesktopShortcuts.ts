@@ -32,6 +32,7 @@ export function useDesktopShortcuts({ onUpload, onNewFolder }: DesktopShortcutHa
         return;
       }
       if (inField || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
 
       const drive = useDriveStore.getState();
       const ui = useUiStore.getState();

@@ -26,6 +26,7 @@ interface StorageChannelModalProps {
 export function StorageChannelModal({ open, onClose, onConnected }: StorageChannelModalProps) {
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<number | 'create' | null>(null);
+  const [confirmChannel, setConfirmChannel] = useState<StorageChannelSummary | null>(null);
   const [channels, setChannels] = useState<StorageChannelSummary[]>([]);
   const [newTitle, setNewTitle] = useState('AeroDrive Storage');
   const [showCreateForm, setShowCreateForm] = useState(true);
@@ -213,13 +214,46 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
                   <button
                     type="button"
                     disabled={busyId !== null}
-                    onClick={() => void selectChannel(ch)}
+                    onClick={() => {
+                      if (!ch.is_aerodrive && !ch.is_active) {
+                        setConfirmChannel(ch);
+                      } else {
+                        void selectChannel(ch);
+                      }
+                    }}
                     className="min-h-[32px] px-3 rounded-lg border border-[var(--border-subtle)] bg-surface text-xs font-medium text-ink hover:bg-hover disabled:opacity-50"
                   >
                     {busyId === ch.id ? 'Linking...' : ch.is_active ? 'Re-Sync' : 'Link & Provision'}
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+          {confirmChannel && (
+            <div className="rounded-xl border border-warn/40 bg-elevated p-3 space-y-2 text-xs">
+              <p className="text-ink leading-relaxed">
+                Linking <span className="font-semibold">{confirmChannel.title}</span> will enable Telegram Forum Topics on it. Any other members in this group will be able to see files stored in Normal Drive.
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmChannel(null)}
+                  className="min-h-[32px] px-3 rounded-lg bg-surface text-ink-2"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = confirmChannel;
+                    setConfirmChannel(null);
+                    void selectChannel(target);
+                  }}
+                  className="min-h-[32px] px-3 rounded-lg bg-drive text-canvas font-semibold"
+                >
+                  Confirm &amp; Link
+                </button>
+              </div>
             </div>
           )}
         </div>

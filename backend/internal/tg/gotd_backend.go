@@ -36,6 +36,10 @@ func (b *GotdAuthBackend) newClient(apiID int, apiHash string) *telegram.Client 
 	storage := NewEncryptedSessionStorage(b.store, b.storeMu, "")
 	return telegram.NewClient(apiID, apiHash, telegram.Options{
 		SessionStorage: storage,
+		Device: telegram.DeviceConfig{
+			DeviceModel: "AeroDrive",
+			AppVersion:  "0.9.0-rc2",
+		},
 	})
 }
 

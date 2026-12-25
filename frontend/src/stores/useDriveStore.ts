@@ -29,6 +29,8 @@ interface DriveState {
   fetchStats: () => Promise<void>;
 }
 
+let latestFetchSeq = 0;
+
 const rootFor = (drive: DriveType): BreadcrumbItem =>
   drive === 'vault'
     ? { id: 'vault_root', name: 'Encrypted Vault' }
@@ -82,6 +84,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
   },
 
   fetchNodes: async () => {
+    const seq = ++latestFetchSeq;
     const { drive, parentId, category, searchQuery } = get();
     set({ loading: true, error: null });
     try {
@@ -90,13 +93,15 @@ export const useDriveStore = create<DriveState>((set, get) => ({
         parent_id: searchQuery.trim() || category !== 'all' ? '' : parentId,
         category,
         q: searchQuery.trim(),
-        limit: '500',
+        limit: '2000',
       });
       const res = await apiRequest<{ items: NodeDTO[]; total_count: number }>(
         `/api/v1/nodes?${qs.toString()}`
       );
+      if (seq !== latestFetchSeq) return;
       set({ items: res.items ?? [], totalCount: res.total_count ?? 0, loading: false });
     } catch (err) {
+      if (seq !== latestFetchSeq) return;
       set({
         loading: false,
         error: err instanceof Error ? err.message : 'Failed to load files',

@@ -189,18 +189,23 @@ func probePkgCmd(bin string, args ...string) bool {
 }
 
 func buildTailoredCommand(pkgFormat, assetName, downloadURL string) string {
+	sumsURL := ""
+	if idx := strings.LastIndex(downloadURL, "/"); idx > 0 {
+		sumsURL = downloadURL[:idx+1] + "SHA256SUMS.txt"
+	}
+	verifyPrefix := fmt.Sprintf(
+		`TMPD=$(mktemp -d) && trap 'rm -rf "$TMPD"' EXIT && curl -fsSL %q -o "$TMPD/%s" && curl -fsSL %q -o "$TMPD/SHA256SUMS.txt" && (cd "$TMPD" && sha256sum -c --ignore-missing SHA256SUMS.txt)`,
+		downloadURL, assetName, sumsURL,
+	)
 	switch pkgFormat {
 	case "arch":
-		tmpPath := "/tmp/" + assetName
-		return fmt.Sprintf("curl -fsSL %q -o %q && sudo pacman -U %q && rm -f %q", downloadURL, tmpPath, tmpPath, tmpPath)
+		return fmt.Sprintf(`%s && sudo pacman -U "$TMPD/%s"`, verifyPrefix, assetName)
 	case "deb":
-		tmpPath := "/tmp/" + assetName
-		return fmt.Sprintf("curl -fsSL %q -o %q && sudo apt install %q && rm -f %q", downloadURL, tmpPath, tmpPath, tmpPath)
+		return fmt.Sprintf(`%s && sudo apt install "$TMPD/%s"`, verifyPrefix, assetName)
 	case "rpm":
-		tmpPath := "/tmp/" + assetName
-		return fmt.Sprintf("curl -fsSL %q -o %q && sudo dnf install %q && rm -f %q", downloadURL, tmpPath, tmpPath, tmpPath)
+		return fmt.Sprintf(`%s && sudo dnf install "$TMPD/%s"`, verifyPrefix, assetName)
 	case "appimage":
-		return fmt.Sprintf("curl -fsSLO %q && chmod +x %q && %q", downloadURL, assetName, "./"+assetName)
+		return fmt.Sprintf(`%s && mv "$TMPD/%s" ./%q && chmod +x ./%q && ./%q`, verifyPrefix, assetName, assetName, assetName, assetName)
 	default:
 		return ""
 	}

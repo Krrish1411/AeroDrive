@@ -123,21 +123,42 @@ export default function App() {
     fileInputRef.current?.click();
   }, [markFilePickerOpened, markFilePickerClosed]);
 
+  const activeTransferCount = useTransferStore((s) =>
+    Object.values(s.jobs).filter((j) => j.status === 'running' || j.status === 'queued').length
+  );
+
+  useEffect(() => {
+    const cap = (window as unknown as { Capacitor?: { Plugins?: { EngineBridge?: { setTransferActive?: (opts: { active: boolean }) => Promise<void> } } } }).Capacitor?.Plugins?.EngineBridge;
+    if (cap?.setTransferActive) {
+      void cap.setTransferActive({ active: activeTransferCount > 0 }).catch(() => undefined);
+    }
+  }, [activeTransferCount]);
+
+  useEffect(() => {
+    const cap = (window as unknown as { Capacitor?: { Plugins?: { EngineBridge?: { setSecureScreen?: (opts: { enabled: boolean }) => Promise<void> } } } }).Capacitor?.Plugins?.EngineBridge;
+    if (cap?.setSecureScreen) {
+      void cap.setSecureScreen({ enabled: drive === 'vault' || activeView === 'vault' }).catch(() => undefined);
+    }
+  }, [drive, activeView]);
+
   const triggerFolderPicker = useCallback(() => {
     const wailsPick = (window as unknown as { go?: { main?: { DesktopBridge?: { PickFolder?: () => Promise<string> } } } }).go?.main?.DesktopBridge?.PickFolder;
     if (typeof wailsPick === 'function') {
+      markFilePickerOpened();
       void wailsPick().then((dirPath) => {
         if (!dirPath) return;
         return apiRequest<{ queued_files?: number }>('/api/v1/transfers/upload-local-dir', {
           method: 'POST',
           body: JSON.stringify({ drive, parent_id: parentId, dir_path: dirPath }),
         }).then((res) => { showToast(`Uploading ${res.queued_files ?? 0} files from folder`); void fetchNodes(); });
-      }).catch((err) => showToast(err instanceof Error ? err.message : 'Folder upload failed'));
+      }).catch((err) => showToast(err instanceof Error ? err.message : 'Folder upload failed'))
+        .finally(() => markFilePickerClosed());
       return;
     }
     markFilePickerOpened();
+    window.addEventListener('focus', () => markFilePickerClosed(), { once: true });
     folderInputRef.current?.click();
-  }, [drive, parentId, showToast, fetchNodes, markFilePickerOpened]);
+  }, [drive, parentId, showToast, fetchNodes, markFilePickerOpened, markFilePickerClosed]);
 
   useDesktopShortcuts({
     onUpload: triggerUploadPicker,
@@ -174,7 +195,37 @@ export default function App() {
       return;
     }
     const apiMode = mode === 'zip_folder' ? 'zip' : 'individual';
+    const folderCache = new Map<string, string>();
+    const ensureSubfolders = async (relPath: string): Promise<string> => {
+      const parts = relPath.split('/').filter(Boolean);
+      if (parts.length <= 1) return parentId;
+      let curParent = parentId;
+      let acc = '';
+      for (let i = 0; i < parts.length - 1; i++) {
+        acc = acc ? `${acc}/${parts[i]}` : parts[i];
+        const cached = folderCache.get(acc);
+        if (cached) {
+          curParent = cached;
+          continue;
+        }
+        try {
+          const created = await apiRequest<{ id: string }>('/api/v1/nodes/folder', {
+            method: 'POST',
+            body: JSON.stringify({ drive, parent_id: curParent, name: parts[i] }),
+          });
+          if (created?.id) {
+            folderCache.set(acc, created.id);
+            curParent = created.id;
+          }
+        } catch {
+          break;
+        }
+      }
+      return curParent;
+    };
     for (const file of files) {
+      const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? '';
+      const targetParentId = rel.includes('/') ? await ensureSubfolders(rel) : parentId;
       const jobId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       useTransferStore.getState().addJob({
         id: jobId, name: file.name, drive, direction: 'upload',
@@ -196,7 +247,7 @@ export default function App() {
         }
         form.append('file', file, file.name);
         const qs = new URLSearchParams({
-          drive, parent_id: parentId, mode: apiMode, name: file.name, size_bytes: String(file.size), job_id: jobId, client_job_id: jobId,
+          drive, parent_id: targetParentId, mode: apiMode, name: file.name, size_bytes: String(file.size), job_id: jobId, client_job_id: jobId,
         });
         const res = await apiRequest<{ deduped?: boolean }>(`/api/v1/transfers/upload?${qs.toString()}`, {
           method: 'POST',
