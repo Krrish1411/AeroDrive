@@ -64,8 +64,14 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
     if (ui.qrConfigOpen) { ui.setQrConfigOpen(false); return; }
     if (ui.noticeOpen) { ui.setNoticeOpen(false); return; }
 
-    // Tier 2: Active filters, search, or subfolders
     const drive = useDriveStore.getState();
+    // Tier 1.5: Clear active multi-selection before filters/navigation/exit
+    if (drive.selectedIds.length > 0) {
+      drive.clearSelection();
+      return;
+    }
+
+    // Tier 2: Active filters, search, or subfolders
     if (drive.category !== 'all') {
       drive.setCategory('all');
       void drive.fetchNodes();

@@ -105,6 +105,7 @@ export function FileCard({
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
+    if (selectedCount > 0) return;
     if (e.touches.length !== 1) return;
     clearPressTimer();
     startPosRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface TouchDragState {
   active: boolean;
@@ -44,12 +44,12 @@ export function useTouchDrag(onDropToFolder: (targetFolderId: string, ids: strin
       activeRef.current = true;
       try { navigator.vibrate?.(15); } catch { /* ignore */ }
       setDrag({ active: true, x, y, ids, label, hoveredFolderId: null });
-    }, 350);
+    }, 420);
   }, []);
 
   const move = useCallback((x: number, y: number) => {
     if (!activeRef.current && startPosRef.current) {
-      if (Math.hypot(x - startPosRef.current.x, y - startPosRef.current.y) > 10) {
+      if (Math.hypot(x - startPosRef.current.x, y - startPosRef.current.y) > 8) {
         cancel();
         return;
       }
@@ -74,6 +74,20 @@ export function useTouchDrag(onDropToFolder: (targetFolderId: string, ids: strin
     }
     cancel();
   }, [cancel, onDropToFolder]);
+
+  useEffect(() => {
+    if (!drag.active) return;
+    const onTouchEnd = () => end();
+    const onCancel = () => cancel();
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onCancel, { passive: true });
+    window.addEventListener('blur', onCancel);
+    return () => {
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onCancel);
+      window.removeEventListener('blur', onCancel);
+    };
+  }, [cancel, drag.active, end]);
 
   return { drag, startPending, move, end, cancel };
 }

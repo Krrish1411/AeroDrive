@@ -31,10 +31,12 @@ export function VirtualFileGrid() {
   const [menuState, setMenuState] = useState<{ node: NodeDTO; x: number; y: number } | null>(null);
   const [renameTarget, setRenameTarget] = useState<NodeDTO | null>(null);
   const [moveTargets, setMoveTargets] = useState<string[] | null>(null);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [clipboard, setClipboard] = useState<{ mode: 'cut' | 'copy'; ids: string[]; drive: 'normal' | 'vault' } | null>(null);
   const lastClickedIdxRef = useRef<number | null>(null);
 
+  const selectedIds = useDriveStore((s) => s.selectedIds);
+  const setSelectedIds = useDriveStore((s) => s.setSelectedIds);
+  const clearSelection = useDriveStore((s) => s.clearSelection);
   const drive = useDriveStore((s) => s.drive);
   const items = useDriveStore((s) => s.items);
   const totalCount = useDriveStore((s) => s.totalCount);
@@ -63,19 +65,18 @@ export function VirtualFileGrid() {
     if (idx >= 0) lastClickedIdxRef.current = idx;
   };
   const selectAll = () => setSelectedIds(items.map((n) => n.id));
-  const clearSelection = () => setSelectedIds([]);
   const marquee = useMarqueeSelect(setSelectedIds);
 
   useEffect(() => {
     setSelectedIds([]);
     lastClickedIdxRef.current = null;
-  }, [drive, currentParentId, searchQuery]);
+  }, [drive, currentParentId, searchQuery, setSelectedIds]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedIds([]); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [setSelectedIds]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -95,9 +96,10 @@ export function VirtualFileGrid() {
   const rowCount = Math.ceil(files.length / cols);
   const estimatedRowH = listMode ? 60 : Math.ceil(((containerWidth - (cols - 1) * 12) / cols) * 0.625 + 60 + 12);
 
+  const hasSelection = selectedIds.length > 0;
   useEffect(() => {
     setFilesOffsetTop(filesContainerRef.current?.offsetTop ?? 0);
-  }, [folders.length, cols, listMode, containerWidth]);
+  }, [folders.length, files.length, cols, listMode, containerWidth, hasSelection]);
 
   const virtualizer = useVirtualizer({
     count: rowCount,
@@ -109,7 +111,7 @@ export function VirtualFileGrid() {
 
   useEffect(() => {
     virtualizer.measure();
-  }, [cols, listMode, containerWidth, virtualizer]);
+  }, [cols, listMode, containerWidth, filesOffsetTop, virtualizer]);
 
   const handleOpenNode = (node: NodeDTO) => {
     if (node.node_type === 'folder' || node.node_type === 'zip_folder') {

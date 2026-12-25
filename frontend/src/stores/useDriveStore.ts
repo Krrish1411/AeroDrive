@@ -23,6 +23,9 @@ interface DriveState {
   loading: boolean;
   loadingMore: boolean;
   error: string | null;
+  selectedIds: string[];
+  setSelectedIds: (next: string[] | ((prev: string[]) => string[])) => void;
+  clearSelection: () => void;
   setDrive: (drive: DriveType) => void;
   setCategory: (category: FileCategory) => void;
   setSearchQuery: (q: string) => void;
@@ -55,6 +58,11 @@ export const useDriveStore = create<DriveState>((set, get) => ({
   loading: false,
   loadingMore: false,
   error: null,
+  selectedIds: [],
+
+  setSelectedIds: (next) =>
+    set((s) => ({ selectedIds: typeof next === 'function' ? next(s.selectedIds) : next })),
+  clearSelection: () => set({ selectedIds: [] }),
 
   setDrive: (drive) => {
     const root = rootFor(drive);
@@ -66,11 +74,12 @@ export const useDriveStore = create<DriveState>((set, get) => ({
       searchQuery: '',
       hasMore: false,
       error: null,
+      selectedIds: [],
     });
   },
 
   setCategory: (category) => set({ category }),
-  setSearchQuery: (searchQuery) => set({ searchQuery }),
+  setSearchQuery: (searchQuery) => set({ searchQuery, selectedIds: [] }),
   setViewMode: (viewMode) => set({ viewMode }),
 
   openFolder: (id, name) => {
@@ -81,6 +90,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
       category: 'all',
       searchQuery: '',
       hasMore: false,
+      selectedIds: [],
     });
   },
 
@@ -89,7 +99,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     const next = breadcrumbs.slice(0, index + 1);
     const tail = next[next.length - 1];
     if (!tail) return;
-    set({ parentId: tail.id, breadcrumbs: next, category: 'all', hasMore: false });
+    set({ parentId: tail.id, breadcrumbs: next, category: 'all', hasMore: false, selectedIds: [] });
   },
 
   fetchNodes: async () => {
