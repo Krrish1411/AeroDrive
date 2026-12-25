@@ -226,6 +226,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback() }()
 
 	var nullableBlob sql.NullString
+	deduped := false
 	if blobID != "" {
 		blobKind := "individual"
 		isEnc := 0
@@ -249,6 +250,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 				}
 				blobID = existingID
 				reused = true
+				deduped = true
 			}
 		}
 
@@ -310,5 +312,5 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 0, ?, ?)`,
 		"phase":       "completed",
 		"status":      "completed",
 	})
-	writeJSON(w, http.StatusCreated, map[string]any{"node_id": nodeID, "deduped": false})
+	writeJSON(w, http.StatusCreated, map[string]any{"node_id": nodeID, "deduped": deduped})
 }

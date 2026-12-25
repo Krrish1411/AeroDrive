@@ -256,13 +256,29 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                   {busy ? 'Verifying...' : phoneStep === 'phone' ? 'Send Login Code' : 'Verify Code'}
                 </button>
                 {phoneStep === 'otp' && (
-                  <button
-                    type="button"
-                    onClick={() => { setPhoneStep('phone'); setOtp(''); setError(null); }}
-                    className="w-full min-h-[36px] text-xs text-ink-2 hover:text-ink"
-                  >
-                    ← Change phone number
-                  </button>
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { setPhoneStep('phone'); setOtp(''); setError(null); }}
+                      className="min-h-[36px] text-xs text-ink-2 hover:text-ink"
+                    >
+                      ← Change phone number
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setBusy(true);
+                        setError(null);
+                        void apiRequest('/api/v1/auth/phone', { method: 'POST', body: JSON.stringify({ phone }) })
+                          .catch((err) => setError(err instanceof Error ? err.message : 'Failed to resend code'))
+                          .finally(() => setBusy(false));
+                      }}
+                      className="min-h-[36px] text-xs text-drive hover:underline disabled:opacity-50"
+                    >
+                      Send code again
+                    </button>
+                  </div>
                 )}
               </form>
             )}
