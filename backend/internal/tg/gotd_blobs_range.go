@@ -3,6 +3,7 @@ package tg
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
@@ -36,6 +37,13 @@ func (b *GotdBlobStore) FetchBlobRange(ctx context.Context, blobID string, offse
 		aligned := (offset / gotdChunkAlign) * gotdChunkAlign
 		for cur := aligned; cur < end; cur += gotdChunkAlign {
 			res, fErr := uploadGetFileWithMigrate(runCtx, client, loc, cur, int(gotdChunkAlign))
+			if fErr != nil && strings.Contains(fErr.Error(), "FILE_REFERENCE_EXPIRED") {
+				invalidateCachedDocument(chatID, int(msgID))
+				if freshDoc, rErr := resolveMessageDocumentWithMeta(runCtx, client.API(), b.metaDB, chatID, int(msgID)); rErr == nil {
+					loc.FileReference = freshDoc.FileReference
+					res, fErr = uploadGetFileWithMigrate(runCtx, client, loc, cur, int(gotdChunkAlign))
+				}
+			}
 			if fErr != nil {
 				return fErr
 			}

@@ -204,8 +204,6 @@ func (s *Server) handleUpdatePlayback(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"saved": true, "playback_pos_sec": body.PlaybackPosSec})
 }
 
-const maxOpenRangeBytes = int64(2 * 1024 * 1024)
-
 func parseHTTPRange(header string, size int64) (start, end int64, partial bool, err error) {
 	if header == "" || size == 0 {
 		return 0, max(0, size-1), false, nil
@@ -236,8 +234,7 @@ func parseHTTPRange(header string, size int64) (start, end int64, partial bool, 
 		return 0, 0, false, errors.New("range start out of bounds")
 	}
 	if parts[1] == "" {
-		end = min(size-1, start+maxOpenRangeBytes-1)
-		return start, end, true, nil
+		return start, size - 1, true, nil
 	}
 	end, err = strconv.ParseInt(parts[1], 10, 64)
 	if err != nil || end < start {

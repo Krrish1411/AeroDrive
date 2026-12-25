@@ -31,6 +31,10 @@ func CacheChannelAccessHash(channelID, accessHash int64) {
 	}
 }
 
+func invalidateCachedDocument(chatID int64, msgID int) {
+	docCache.Delete(fmt.Sprintf("%d:%d", chatID, msgID))
+}
+
 func resolveMessageDocumentWithMeta(ctx context.Context, api *tg.Client, metaDB *sql.DB, chatID int64, msgID int) (*tg.Document, error) {
 	cacheKey := fmt.Sprintf("%d:%d", chatID, msgID)
 	if v, ok := docCache.Load(cacheKey); ok {
