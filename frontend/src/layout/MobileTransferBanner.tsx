@@ -10,37 +10,34 @@ export function MobileTransferBanner() {
   const [visible, setVisible] = useState(false);
   const [dismissedSig, setDismissedSig] = useState('');
   const lastSigRef = useRef('');
-  const timerRef = useRef<number | null>(null);
 
-  const running = jobs.filter((j) => j.status === 'running');
+  const running = jobs.filter((j) => j.status === 'running' || j.status === 'queued');
   const latest = running[0] ?? jobs[0];
-  const sig = latest ? `${latest.id}:${latest.status}:${running.length}` : '';
-  const isDone = latest?.status === 'completed' || latest?.status === 'deduped';
-  const isFailed = latest?.status === 'failed';
+  const latestId = latest?.id ?? '';
+  const latestStatus = latest?.status ?? '';
+  const runningCount = running.length;
+  const sig = latestId ? `${latestId}:${latestStatus}:${runningCount}` : '';
+  const isDone = latestStatus === 'completed' || latestStatus === 'deduped';
+  const isFailed = latestStatus === 'failed';
 
+  // Effect 1: Show banner whenever a new transfer signature arrives.
   useEffect(() => {
-    if (!latest || !sig || sig === lastSigRef.current) return;
+    if (!sig || sig === lastSigRef.current) return;
     lastSigRef.current = sig;
     if (activeView === 'transfers' || sig === dismissedSig) return;
     setVisible(true);
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    if (running.length === 0) {
-      const delay = isFailed ? 5000 : 1800;
-      timerRef.current = window.setTimeout(() => {
-        setVisible(false);
-        timerRef.current = null;
-      }, delay);
-    }
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-    };
-  }, [activeView, dismissedSig, isFailed, latest, running.length, sig]);
+  }, [activeView, dismissedSig, sig]);
+
+  // Effect 2: Dedicated auto-hide timer keyed strictly on primitive status values.
+  useEffect(() => {
+    if (!visible || !sig || runningCount > 0) return;
+    const delay = isFailed ? 4500 : 1800;
+    const id = window.setTimeout(() => {
+      setVisible(false);
+      setDismissedSig(sig);
+    }, delay);
+    return () => window.clearTimeout(id);
+  }, [visible, sig, runningCount, isFailed]);
 
   if (!visible || !latest || activeView === 'transfers' || sig === dismissedSig) return null;
 
@@ -49,8 +46,8 @@ export function MobileTransferBanner() {
       ? Math.min(100, Math.round((latest.bytes_done / latest.bytes_total) * 100))
       : 0;
   const label =
-    running.length > 1
-      ? `${running.length} transfers active`
+    runningCount > 1
+      ? `${runningCount} transfers active`
       : latest.name;
 
   return (

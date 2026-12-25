@@ -75,11 +75,14 @@ export function VirtualFileGrid() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedIds([]); };
+    const onClose = (e: Event) => {
+      if (menuState) { e.preventDefault(); setMenuState(null); } else if (renameTarget) { e.preventDefault(); setRenameTarget(null); } else if (moveTargets) { e.preventDefault(); setMoveTargets(null); }
+    };
     const onTrash = () => { const ids = useDriveStore.getState().selectedIds; if (ids.length > 0) void handleTrash(ids); };
     const onRename = () => { const { selectedIds: ids, items: list } = useDriveStore.getState(); const t = ids.length === 1 ? list.find((n) => n.id === ids[0]) : undefined; if (t) setRenameTarget(t); };
-    window.addEventListener('keydown', onKey); window.addEventListener('aerodrive:shortcut-trash', onTrash); window.addEventListener('aerodrive:shortcut-rename', onRename);
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:shortcut-trash', onTrash); window.removeEventListener('aerodrive:shortcut-rename', onRename); };
-  }, [setSelectedIds]); // eslint-disable-line react-hooks/exhaustive-deps
+    window.addEventListener('aerodrive:close-local-overlays', onClose); window.addEventListener('keydown', onKey); window.addEventListener('aerodrive:shortcut-trash', onTrash); window.addEventListener('aerodrive:shortcut-rename', onRename);
+    return () => { window.removeEventListener('aerodrive:close-local-overlays', onClose); window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:shortcut-trash', onTrash); window.removeEventListener('aerodrive:shortcut-rename', onRename); };
+  }, [setSelectedIds, menuState, renameTarget, moveTargets]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = scrollRef.current; if (!el) return;

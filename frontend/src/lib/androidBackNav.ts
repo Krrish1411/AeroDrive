@@ -48,6 +48,7 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
   const handleBack = () => {
     // Tier 1: Local overlays, modals, and active viewer
     if (opts.closeLocalModals?.()) return;
+    if (!window.dispatchEvent(new CustomEvent('aerodrive:close-local-overlays', { cancelable: true }))) return;
 
     const ui = useUiStore.getState();
     if (ui.playerNode) {

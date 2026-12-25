@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react';
 import { apiRequest, formatBytes } from '../../lib/api';
 import { useTransferStore } from '../../stores/useTransferStore';
@@ -28,7 +29,21 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
   };
 
   const activeCount = jobs.filter((j) => j.status === 'running' || j.status === 'queued').length;
-  if (!compact && jobs.length === 0 && !transferWidgetOpen) {
+  const hasFailed = jobs.some((j) => j.status === 'failed');
+  const [autoHidden, setAutoHidden] = useState(false);
+
+  useEffect(() => {
+    if (activeCount > 0 || transferWidgetOpen) {
+      setAutoHidden(false);
+      return;
+    }
+    if (!compact && jobs.length > 0 && !hasFailed) {
+      const id = window.setTimeout(() => setAutoHidden(true), 2500);
+      return () => window.clearTimeout(id);
+    }
+  }, [activeCount, compact, hasFailed, jobs.length, transferWidgetOpen]);
+
+  if (!compact && ((jobs.length === 0 && !transferWidgetOpen) || (autoHidden && !transferWidgetOpen))) {
     return null;
   }
 
