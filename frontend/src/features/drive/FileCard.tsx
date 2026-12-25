@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   Archive,
+  Check,
   File,
   FileText,
   Film,
@@ -14,6 +16,7 @@ import { folderIconColorClass } from '../../lib/folderColors';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
 import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
+import { FileCardListRow } from './FileCardListRow';
 
 interface FileCardProps {
   node: NodeDTO;
@@ -35,24 +38,23 @@ interface FileCardProps {
   onCardTouchCancel?: () => void;
 }
 
+const isTouchDevice =
+  Capacitor.isNativePlatform() ||
+  (typeof window !== 'undefined' &&
+    (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window));
+
 function NodeIcon({ node }: { node: NodeDTO }) {
   if (node.node_type === 'folder') {
     return <Folder className={`w-6 h-6 ${folderIconColorClass(node.color)}`} />;
   }
   if (node.node_type === 'zip_folder') return <Archive className="w-6 h-6 text-drive" />;
   switch (node.category) {
-    case 'photo':
-      return <ImageIcon className="w-6 h-6 text-drive" />;
-    case 'video':
-      return <Film className="w-6 h-6 text-drive" />;
-    case 'doc':
-      return <FileText className="w-6 h-6 text-ink-2" />;
-    case 'audio':
-      return <Music className="w-6 h-6 text-vault" />;
-    case 'archive':
-      return <Archive className="w-6 h-6 text-warn" />;
-    default:
-      return <File className="w-6 h-6 text-ink-2" />;
+    case 'photo': return <ImageIcon className="w-6 h-6 text-drive" />;
+    case 'video': return <Film className="w-6 h-6 text-drive" />;
+    case 'doc': return <FileText className="w-6 h-6 text-ink-2" />;
+    case 'audio': return <Music className="w-6 h-6 text-vault" />;
+    case 'archive': return <Archive className="w-6 h-6 text-warn" />;
+    default: return <File className="w-6 h-6 text-ink-2" />;
   }
 }
 
@@ -81,20 +83,9 @@ export function FileCard({
   const didLongPressRef = useRef(false);
 
   const syncState = useUiStore((s) => s.syncState);
-  useEffect(() => {
-    setThumbFailed(false);
-  }, [node.id, drive]);
-  useEffect(() => {
-    if (syncState === 'synced') setThumbFailed(false);
-  }, [syncState]);
-
-  useEffect(() => {
-    return () => {
-      if (pressTimerRef.current !== null) {
-        window.clearTimeout(pressTimerRef.current);
-      }
-    };
-  }, []);
+  useEffect(() => { setThumbFailed(false); }, [node.id, drive]);
+  useEffect(() => { if (syncState === 'synced') setThumbFailed(false); }, [syncState]);
+  useEffect(() => () => { if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current); }, []);
 
   const clearPressTimer = () => {
     if (pressTimerRef.current !== null) {
@@ -105,23 +96,32 @@ export function FileCard({
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    if (selectedCount > 0) return;
     if (e.touches.length !== 1) return;
     clearPressTimer();
     startPosRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     didLongPressRef.current = false;
-    pressTimerRef.current = window.setTimeout(() => { didLongPressRef.current = true; pressTimerRef.current = null; onLongPress?.(node); }, 450);
+    pressTimerRef.current = window.setTimeout(() => {
+      didLongPressRef.current = true;
+      pressTimerRef.current = null;
+      if (selectedCount > 0 && onToggleSelect) onToggleSelect(node.id);
+      else onLongPress?.(node);
+    }, 420);
   };
   const handleTouchMove = (e: React.TouchEvent) => {
     if (!startPosRef.current || e.touches.length !== 1) return;
-    if (Math.abs(e.touches[0].clientX - startPosRef.current.x) > 10 || Math.abs(e.touches[0].clientY - startPosRef.current.y) > 10) clearPressTimer();
+    if (Math.hypot(e.touches[0].clientX - startPosRef.current.x, e.touches[0].clientY - startPosRef.current.y) > 8) {
+      clearPressTimer();
+    }
   };
   const handleClick = (e: React.MouseEvent) => {
     if (didLongPressRef.current) { didLongPressRef.current = false; e.preventDefault(); e.stopPropagation(); return; }
-    if (((e.ctrlKey || e.metaKey || e.shiftKey) || selectedCount > 0) && onToggleSelect) { e.preventDefault(); onToggleSelect(node.id, e.shiftKey); return; }
+    if (((e.ctrlKey || e.metaKey || e.shiftKey) || selectedCount > 0) && onToggleSelect) {
+      e.preventDefault();
+      onToggleSelect(node.id, e.shiftKey);
+      return;
+    }
     onOpen(node);
   };
-
   const handleDragStart = (e: React.DragEvent) => {
     e.dataTransfer.effectAllowed = 'move';
     const ids = selected && selectedIds && selectedIds.length > 0 ? selectedIds : [node.id];
@@ -138,11 +138,20 @@ export function FileCard({
     e.preventDefault();
     setDragOver(false);
     try {
-      const raw = e.dataTransfer.getData('application/x-aerodrive-nodes');
-      const ids = JSON.parse(raw) as string[];
+      const ids = JSON.parse(e.dataTransfer.getData('application/x-aerodrive-nodes')) as string[];
       if (Array.isArray(ids) && ids.length > 0) onDropIdsOnFolder?.(node, ids);
     } catch { /* ignore invalid drag data */ }
   };
+  const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
+    e.preventDefault();
+    if (isTouchDevice || didLongPressRef.current || selectedCount > 0) { e.stopPropagation(); return; }
+    onOpenMenu?.(node, e);
+  };
+
+  const onTouchS = (e: React.TouchEvent) => { handleTouchStart(e); if (!isTouchDevice && selected) onCardTouchStart?.(e); };
+  const onTouchM = (e: React.TouchEvent) => { handleTouchMove(e); if (!isTouchDevice && selected) onCardTouchMove?.(e); };
+  const onTouchE = () => { clearPressTimer(); onCardTouchEnd?.(); };
+  const onTouchC = () => { clearPressTimer(); onCardTouchCancel?.(); };
 
   const isFolder = node.node_type === 'folder' || node.node_type === 'zip_folder';
   const isZipFolder = node.node_type === 'zip_folder';
@@ -154,72 +163,31 @@ export function FileCard({
   );
   const showThumb = wantsThumb && Boolean(thumbSrc) && !thumbFetchFailed;
 
-  const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
-    e.preventDefault();
-    if (isCoarsePointer || didLongPressRef.current || selectedCount > 0) { e.stopPropagation(); return; }
-    onOpenMenu?.(node, e);
-  };
-  const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
-  const onTouchS = (e: React.TouchEvent) => { handleTouchStart(e); if (selected) onCardTouchStart?.(e); };
-  const onTouchM = (e: React.TouchEvent) => { handleTouchMove(e); if (selected) onCardTouchMove?.(e); };
-  const onTouchE = () => { clearPressTimer(); onCardTouchEnd?.(); };
-  const onTouchC = () => { clearPressTimer(); onCardTouchCancel?.(); };
-
   if (listMode || isFolder) {
     return (
-      <div
-        role="button"
-        tabIndex={0}
-        draggable={!isCoarsePointer}
-        data-file-card="true"
-        data-node-id={node.id}
-        data-drop-folder-id={node.node_type === 'folder' ? node.id : undefined}
+      <FileCardListRow
+        node={node}
+        icon={<NodeIcon node={node} />}
+        listMode={listMode}
+        isZipFolder={isZipFolder}
+        isTouchDevice={isTouchDevice}
+        selected={selected}
+        selectedCount={selectedCount}
+        dragOver={dragOver}
+        isDropTarget={isDropTarget}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
         onClick={handleClick}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(node); }
-        }}
+        onOpen={onOpen}
+        onOpenMenu={onOpenMenu}
         onTouchStart={onTouchS}
         onTouchMove={onTouchM}
         onTouchEnd={onTouchE}
         onTouchCancel={onTouchC}
         onContextMenu={handleContextMenu}
-        className={`w-full min-h-[52px] px-3 rounded-xl bg-surface border flex items-center gap-2.5 text-left aero-hover-lift select-none cursor-pointer transition-transform duration-150 motion-reduce:transition-none ${
-          dragOver || isDropTarget ? 'ring-2 ring-drive bg-drive/10 border-drive scale-[1.02]' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
-        }`}
-        style={{ WebkitTouchCallout: 'none' }}
-      >
-        <NodeIcon node={node} />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium truncate text-ink">{node.name}</p>
-          {isZipFolder && (
-            <span className="inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--accent-drive-soft)] text-drive">
-              Virtual ZIP Folder
-            </span>
-          )}
-        </div>
-        {listMode && (
-          <span className="text-xs font-mono tabular-nums text-ink-2 shrink-0">
-            {node.node_type === 'folder' ? 'Folder' : formatBytes(node.size_bytes)}
-          </span>
-        )}
-        {node.node_type === 'folder' && (dragOver || isDropTarget) && (
-          <span className="shrink-0 px-2 py-0.5 rounded-full bg-drive/20 border border-drive/50 text-[10px] font-semibold text-drive">
-            Drop here
-          </span>
-        )}
-        <button
-          type="button"
-          aria-label="Actions"
-          onClick={(e) => { e.stopPropagation(); onOpenMenu?.(node, e); }}
-          className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0"
-        >
-          <MoreVertical className="w-4 h-4" />
-        </button>
-      </div>
+      />
     );
   }
 
@@ -227,7 +195,7 @@ export function FileCard({
     <div
       role="button"
       tabIndex={0}
-      draggable={!isCoarsePointer}
+      draggable={!isTouchDevice}
       data-file-card="true"
       data-node-id={node.id}
       data-drop-folder-id={node.node_type === 'folder' ? node.id : undefined}
@@ -236,37 +204,42 @@ export function FileCard({
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
       onClick={handleClick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onOpen(node);
-        }
-      }}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(node); } }}
       onTouchStart={onTouchS}
       onTouchMove={onTouchM}
       onTouchEnd={onTouchE}
       onTouchCancel={onTouchC}
       onContextMenu={handleContextMenu}
-      className={`w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift flex flex-col select-none cursor-pointer ${
+      className={`w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift flex flex-col select-none cursor-pointer touch-pan-y ${
         dragOver ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] border-drive' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
       }`}
       style={{ WebkitTouchCallout: 'none' }}
     >
       <div className="relative aspect-[16/10] w-full bg-elevated flex items-center justify-center overflow-hidden">
+        {selectedCount > 0 && (
+          <span
+            className={`absolute top-2 left-2 z-10 w-[22px] h-[22px] rounded-full inline-flex items-center justify-center ${
+              selected ? 'bg-drive text-canvas border border-drive' : 'bg-black/45 border-2 border-white/80'
+            }`}
+          >
+            {selected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+          </span>
+        )}
         {showThumb && thumbSrc ? (
           <img
             src={thumbSrc}
             alt={node.name}
+            draggable={false}
             loading="lazy"
             decoding="async"
             onError={() => setThumbFailed(true)}
-            className="w-full h-full object-cover"
+            className="w-full h-full object-cover pointer-events-none select-none"
           />
         ) : (
           <NodeIcon node={node} />
         )}
         {isZipFolder && (
-          <span className="absolute top-2 left-2 text-[10px] font-mono px-2 py-0.5 rounded-md bg-canvas/90 text-drive border border-[var(--accent-drive-border)]">
+          <span className="absolute top-2 right-2 text-[10px] font-mono px-2 py-0.5 rounded-md bg-canvas/90 text-drive border border-[var(--accent-drive-border)]">
             Virtual ZIP Folder
           </span>
         )}
@@ -278,18 +251,10 @@ export function FileCard({
             {node.node_type === 'folder' ? 'Folder' : formatBytes(node.size_bytes)}
           </p>
         </div>
-        {node.node_type === 'folder' && (dragOver || isDropTarget) && (
-          <span className="shrink-0 px-2 py-0.5 rounded-full bg-drive/20 border border-drive/50 text-[10px] font-semibold text-drive">
-            Drop here
-          </span>
-        )}
         <button
           type="button"
           aria-label="Actions"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenMenu?.(node, e);
-          }}
+          onClick={(e) => { e.stopPropagation(); onOpenMenu?.(node, e); }}
           className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0"
         >
           <MoreVertical className="w-4 h-4" />

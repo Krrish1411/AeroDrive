@@ -1,0 +1,128 @@
+import { Check, MoreVertical } from 'lucide-react';
+import { formatBytes } from '../../lib/api';
+import type { NodeDTO } from '../../lib/types';
+
+interface FileCardListRowProps {
+  node: NodeDTO;
+  icon: React.ReactNode;
+  listMode?: boolean;
+  isZipFolder: boolean;
+  isTouchDevice: boolean;
+  selected: boolean;
+  selectedCount: number;
+  dragOver: boolean;
+  isDropTarget: boolean;
+  onDragStart: (e: React.DragEvent) => void;
+  onDragOver: (e: React.DragEvent) => void;
+  onDragLeave: () => void;
+  onDrop: (e: React.DragEvent) => void;
+  onClick: (e: React.MouseEvent) => void;
+  onOpen: (node: NodeDTO) => void;
+  onOpenMenu?: (node: NodeDTO, e: React.MouseEvent<HTMLElement>) => void;
+  onTouchStart: (e: React.TouchEvent) => void;
+  onTouchMove: (e: React.TouchEvent) => void;
+  onTouchEnd: () => void;
+  onTouchCancel: () => void;
+  onContextMenu: (e: React.MouseEvent<HTMLElement>) => void;
+}
+
+export function FileCardListRow({
+  node,
+  icon,
+  listMode,
+  isZipFolder,
+  isTouchDevice,
+  selected,
+  selectedCount,
+  dragOver,
+  isDropTarget,
+  onDragStart,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onClick,
+  onOpen,
+  onOpenMenu,
+  onTouchStart,
+  onTouchMove,
+  onTouchEnd,
+  onTouchCancel,
+  onContextMenu,
+}: FileCardListRowProps) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      draggable={!isTouchDevice}
+      data-file-card="true"
+      data-node-id={node.id}
+      data-drop-folder-id={node.node_type === 'folder' ? node.id : undefined}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpen(node);
+        }
+      }}
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
+      onTouchCancel={onTouchCancel}
+      onContextMenu={onContextMenu}
+      className={`w-full min-h-[52px] px-3 rounded-xl bg-surface border flex items-center gap-2.5 text-left aero-hover-lift select-none cursor-pointer touch-pan-y transition-transform duration-150 motion-reduce:transition-none ${
+        dragOver || isDropTarget
+          ? 'ring-2 ring-drive bg-drive/10 border-drive scale-[1.02]'
+          : selected
+            ? 'border-drive ring-1 ring-drive/40'
+            : 'border-[var(--border-subtle)]'
+      }`}
+      style={{ WebkitTouchCallout: 'none' }}
+    >
+      {selectedCount > 0 && (
+        <span
+          className={`shrink-0 w-[22px] h-[22px] rounded-full inline-flex items-center justify-center ${
+            selected
+              ? 'bg-drive text-canvas border border-drive'
+              : 'bg-black/45 border-2 border-white/80'
+          }`}
+        >
+          {selected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+        </span>
+      )}
+      {icon}
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium truncate text-ink">{node.name}</p>
+        {isZipFolder && (
+          <span className="inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--accent-drive-soft)] text-drive">
+            Virtual ZIP Folder
+          </span>
+        )}
+      </div>
+      {listMode && (
+        <span className="text-xs font-mono tabular-nums text-ink-2 shrink-0">
+          {node.node_type === 'folder' ? 'Folder' : formatBytes(node.size_bytes)}
+        </span>
+      )}
+      {node.node_type === 'folder' && (dragOver || isDropTarget) && (
+        <span className="shrink-0 px-2 py-0.5 rounded-full bg-drive/20 border border-drive/50 text-[10px] font-semibold text-drive">
+          Drop here
+        </span>
+      )}
+      <button
+        type="button"
+        aria-label="Actions"
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenMenu?.(node, e);
+        }}
+        className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0"
+      >
+        <MoreVertical className="w-4 h-4" />
+      </button>
+    </div>
+  );
+}

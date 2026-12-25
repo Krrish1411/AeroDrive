@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { FolderOpen } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
@@ -162,7 +163,8 @@ export function VirtualFileGrid() {
     const target = items.find((n) => n.id === folderId);
     if (target) void handleDropSelectedHere(target, ids);
   });
-  const cardTouch = (node: NodeDTO) => ({
+  const isTouchDevice = Capacitor.isNativePlatform() || (typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window));
+  const cardTouch = (node: NodeDTO) => (isTouchDevice ? {} : {
     onCardTouchStart: (e: React.TouchEvent) => { if (e.touches.length === 1) touchDrag.startPending(e.touches[0].clientX, e.touches[0].clientY, selectedIds.includes(node.id) ? selectedIds : [node.id], node.name); },
     onCardTouchMove: (e: React.TouchEvent) => { if (e.touches.length === 1) touchDrag.move(e.touches[0].clientX, e.touches[0].clientY); },
     onCardTouchEnd: touchDrag.end,
@@ -223,7 +225,7 @@ export function VirtualFileGrid() {
                 <h2 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-2">Folders</h2>
                 <div className={listMode ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3'}>
                   {folders.map((node) => (
-                    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} selectedCount={selectedIds.length} selectedIds={selectedIds} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } if (!selectedIds.includes(n.id)) toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
+                    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} selectedCount={selectedIds.length} selectedIds={selectedIds} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
                   ))}
                 </div>
               </section>
@@ -239,7 +241,7 @@ export function VirtualFileGrid() {
                       <div key={vRow.key} data-index={vRow.index} ref={virtualizer.measureElement} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translate3d(0, ${vRow.start - virtualizer.options.scrollMargin}px, 0)` }} className="pb-3">
                         <div style={gridStyle} className="grid gap-3">
                           {slice.map((node) => (
-                            <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} selectedCount={selectedIds.length} selectedIds={selectedIds} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } if (!selectedIds.includes(n.id)) toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
+                            <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} selectedCount={selectedIds.length} selectedIds={selectedIds} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
                           ))}
                         </div>
                       </div>
