@@ -241,3 +241,8 @@ CREATE TABLE local_transfer_jobs (
 - Write routes return `503 OFFLINE_READ_ONLY` while `offline_mode: true`.
 - `POST /api/v1/nodes/copy` — copies all node metadata (`zip_*`, `thumb_*`, `color`, `playback_pos_sec`) and returns `400 FOLDER_COPY_UNSUPPORTED` for folders.
 - `GET /api/v1/stream/{nodeId}` — sets `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, and `Content-Disposition: attachment` for HTML/SVG/JS/XML; sets `Cache-Control: no-store, private` for all Vault streams and thumbnails.
+
+## v0.9.0-rc3 Additions
+- `POST /api/v1/stream/ticket` — Issues short-lived (5m) HMAC node-scoped `?ticket=` for `/api/v1/stream/{drive}/{nodeId}` and `/api/v1/thumbs/{drive}/{nodeId}` (`#13`).
+- `POST /api/v1/vault/change-password` — Re-wraps Vault master key via `crypto.ChangePassword` using current password or 24-word mnemonic without re-uploading files (`#16`).
+- `POST /api/v1/nodes/copy` — Supports transaction-wrapped recursive folder copy (`copyNodeRecursive`, max depth 32) with cycle guard (`400 INVALID_COPY_TARGET`) and `blobs.ref_count` increments (`#27`).
