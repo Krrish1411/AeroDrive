@@ -1,13 +1,21 @@
 package api
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/google/uuid"
 
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
+
+const maxCopyDepth = 32
+
+var errInvalidCopyTarget = errors.New("cannot copy a folder into itself or its own subfolder")
 
 func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
@@ -70,37 +78,106 @@ func (s *Server) handleCopyNodes(w http.ResponseWriter, r *http.Request) {
 			parentID = vfs.NormalRootID
 		}
 	}
-	for _, id := range body.NodeIDs {
-		node, err := vfs.GetNode(r.Context(), db, id)
-		if err != nil {
-			continue
-		}
-		if node.NodeType == "folder" || node.NodeType == "zip_folder" {
-			writeError(w, http.StatusBadRequest, "FOLDER_COPY_UNSUPPORTED", "Copying folders is not supported yet. Move folders or copy individual files instead.")
-			return
-		}
+
+	tx, err := db.BeginTx(r.Context(), nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "DB_TX_FAILED", err.Error())
+		return
 	}
+	defer func() { _ = tx.Rollback() }()
+
 	copied := 0
 	for _, id := range body.NodeIDs {
-		node, err := vfs.GetNode(r.Context(), db, id)
-		if err != nil {
-			continue
+		if isDescendantOrSelf(r.Context(), tx, id, parentID) {
+			writeError(w, http.StatusBadRequest, "INVALID_COPY_TARGET", errInvalidCopyTarget.Error())
+			return
 		}
-		newID := uuid.NewString()
-		if _, err := db.ExecContext(r.Context(), `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, is_trashed, created_at, updated_at)
-SELECT ?, ?, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, 0, strftime('%s','now'), strftime('%s','now')
-FROM nodes WHERE id = ?`,
-			newID, parentID, node.ID); err == nil {
-			if node.BlobID != nil && *node.BlobID != "" {
-				_, _ = db.ExecContext(r.Context(), `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, *node.BlobID)
+		n, copyErr := copyNodeRecursive(r.Context(), tx, id, parentID, 0)
+		if copyErr != nil {
+			if errors.Is(copyErr, sql.ErrNoRows) {
+				continue
 			}
-			copied++
+			writeError(w, http.StatusInternalServerError, "COPY_FAILED", copyErr.Error())
+			return
 		}
+		copied += n
+	}
+	if err := tx.Commit(); err != nil {
+		writeError(w, http.StatusInternalServerError, "DB_COMMIT_FAILED", err.Error())
+		return
 	}
 	if body.Drive == "vault" {
 		s.persistVaultIfUnlocked(r.Context())
 	}
 	s.markDriveDirty(body.Drive)
 	writeJSON(w, http.StatusOK, map[string]any{"copied_count": copied})
+}
+
+func isDescendantOrSelf(ctx context.Context, tx *sql.Tx, srcID, targetID string) bool {
+	if srcID == targetID {
+		return true
+	}
+	cur := targetID
+	for depth := 0; depth <= maxCopyDepth && cur != "" && cur != vfs.NormalRootID && cur != vfs.VaultRootID; depth++ {
+		var parent sql.NullString
+		if err := tx.QueryRowContext(ctx, `SELECT parent_id FROM nodes WHERE id = ?`, cur).Scan(&parent); err != nil {
+			return false
+		}
+		if !parent.Valid || parent.String == "" {
+			return false
+		}
+		if parent.String == srcID {
+			return true
+		}
+		cur = parent.String
+	}
+	return false
+}
+
+func copyNodeRecursive(ctx context.Context, tx *sql.Tx, srcID, targetParentID string, depth int) (int, error) {
+	if depth > maxCopyDepth {
+		return 0, fmt.Errorf("folder copy exceeded max depth %d", maxCopyDepth)
+	}
+	var nodeType string
+	var blobID sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT node_type, blob_id FROM nodes WHERE id = ?`, srcID).Scan(&nodeType, &blobID); err != nil {
+		return 0, err
+	}
+	newID := uuid.NewString()
+	if _, err := tx.ExecContext(ctx, `
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, is_trashed, created_at, updated_at)
+SELECT ?, ?, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, 0, strftime('%s','now'), strftime('%s','now')
+FROM nodes WHERE id = ?`, newID, targetParentID, srcID); err != nil {
+		return 0, err
+	}
+	if blobID.Valid && blobID.String != "" {
+		if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, blobID.String); err != nil {
+			return 0, err
+		}
+	}
+	copied := 1
+	if nodeType == "folder" || nodeType == "zip_folder" {
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND is_trashed = 0`, srcID)
+		if err != nil {
+			return 0, err
+		}
+		var childIDs []string
+		for rows.Next() {
+			var cid string
+			if err := rows.Scan(&cid); err != nil {
+				_ = rows.Close()
+				return 0, err
+			}
+			childIDs = append(childIDs, cid)
+		}
+		_ = rows.Close()
+		for _, cid := range childIDs {
+			n, err := copyNodeRecursive(ctx, tx, cid, newID, depth+1)
+			if err != nil {
+				return 0, err
+			}
+			copied += n
+		}
+	}
+	return copied, nil
 }

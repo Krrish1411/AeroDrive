@@ -27,11 +27,11 @@ func TestWave3CopyPreservesMetadataAndRejectsFolder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFolder failed: %v", err)
 	}
-	// Copying a folder must return 400 FOLDER_COPY_UNSUPPORTED
+	// Copying a folder into itself must return 400 INVALID_COPY_TARGET
 	body, _ := json.Marshal(map[string]any{
 		"drive":            "normal",
 		"node_ids":         []string{folder.ID},
-		"target_parent_id": "root",
+		"target_parent_id": folder.ID,
 	})
 	req, _ := http.NewRequest(http.MethodPost, baseURL+"/api/v1/nodes/copy", bytes.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)

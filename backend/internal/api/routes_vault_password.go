@@ -1,0 +1,70 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
+)
+
+func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		return
+	}
+	var body struct {
+		CurrentPassword string `json:"current_password"`
+		Mnemonic        string `json:"mnemonic"`
+		NewPassword     string `json:"new_password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid password change payload.")
+		return
+	}
+	if len(body.NewPassword) < 8 {
+		writeError(w, http.StatusBadRequest, "WEAK_PASSWORD", "New password must be at least 8 characters.")
+		return
+	}
+	if body.CurrentPassword == "" && body.Mnemonic == "" {
+		writeError(w, http.StatusBadRequest, "MISSING_CREDENTIALS", "Provide current_password or 24-word mnemonic.")
+		return
+	}
+
+	raw, err := os.ReadFile(s.vaultHeaderPath())
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			writeError(w, http.StatusNotFound, "VAULT_NOT_INITIALIZED", "Vault has not been initialized yet.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_READ_FAILED", err.Error())
+		return
+	}
+
+	var hdr crypto.VaultHeader
+	if err := json.Unmarshal(raw, &hdr); err != nil {
+		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_CORRUPT", "Vault header is corrupted.")
+		return
+	}
+
+	updatedHdr, err := crypto.ChangePassword(hdr, body.CurrentPassword, body.Mnemonic, body.NewPassword)
+	if err != nil {
+		switch {
+		case errors.Is(err, crypto.ErrWeakPassword):
+			writeError(w, http.StatusBadRequest, "WEAK_PASSWORD", err.Error())
+		case errors.Is(err, crypto.ErrInvalidPassword), errors.Is(err, crypto.ErrInvalidMnemonic):
+			writeError(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Current password or recovery phrase is incorrect.")
+		default:
+			writeError(w, http.StatusInternalServerError, "VAULT_CHANGE_PASSWORD_FAILED", err.Error())
+		}
+		return
+	}
+
+	if err := writeVaultHeaderAtomic(s.vaultHeaderPath(), updatedHdr); err != nil {
+		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_WRITE_FAILED", err.Error())
+		return
+	}
+	s.markDriveDirty("vault")
+	writeJSON(w, http.StatusOK, map[string]any{"changed": true})
+}

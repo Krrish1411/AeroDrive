@@ -156,6 +156,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/vault/setup", s.handleVaultSetup)
 	mux.HandleFunc("POST /api/v1/vault/unlock", s.handleVaultUnlock)
 	mux.HandleFunc("POST /api/v1/vault/lock", s.handleVaultLock)
+	mux.HandleFunc("POST /api/v1/vault/change-password", s.handleVaultChangePassword)
 
 	mux.HandleFunc("POST /api/v1/config/export", s.handleConfigExport)
 	mux.HandleFunc("POST /api/v1/config/import", s.handleConfigImport)
