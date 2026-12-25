@@ -1,0 +1,138 @@
+package api
+
+import (
+	"context"
+	"log"
+	"time"
+
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+)
+
+// deleteTelegramBlobs deletes Telegram messages for permanently removed or repacked blobs.
+// Any failures (or offline state) are persisted into pending_tg_deletes for automatic retry.
+func (s *Server) deleteTelegramBlobs(ctx context.Context, refs []vfs.TelegramBlobRef) {
+	if len(refs) == 0 {
+		return
+	}
+	byChannel := make(map[int64][]int)
+	seen := make(map[[2]int64]bool)
+	for _, ref := range refs {
+		if ref.ChannelID <= 0 || ref.MessageID <= 0 {
+			continue
+		}
+		k := [2]int64{ref.ChannelID, ref.MessageID}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		byChannel[ref.ChannelID] = append(byChannel[ref.ChannelID], int(ref.MessageID))
+	}
+	if len(byChannel) == 0 {
+		return
+	}
+
+	s.cfgMu.RLock()
+	offline := s.cfg.OfflineMode
+	s.cfgMu.RUnlock()
+
+	for chID, msgIDs := range byChannel {
+		if offline || s.deleteMsgs == nil {
+			s.enqueuePendingTelegramDeletes(ctx, chID, msgIDs)
+			continue
+		}
+		delCtx, cancel := context.WithTimeout(s.baseCtx, 25*time.Second)
+		err := s.deleteMsgs(delCtx, chID, msgIDs)
+		cancel()
+		if err != nil {
+			log.Printf("aerodrive: delete telegram messages (ch=%d count=%d) failed, queuing retry: %v", chID, len(msgIDs), err)
+			s.enqueuePendingTelegramDeletes(ctx, chID, msgIDs)
+		}
+	}
+}
+
+func (s *Server) enqueuePendingTelegramDeletes(ctx context.Context, chID int64, msgIDs []int) {
+	if s.normalDB == nil || s.normalDB.DB() == nil {
+		return
+	}
+	now := time.Now().Unix()
+	db := s.normalDB.DB()
+	for _, id := range msgIDs {
+		if id <= 0 {
+			continue
+		}
+		_, _ = db.ExecContext(ctx, `
+INSERT OR IGNORE INTO pending_tg_deletes (channel_id, message_id, created_at)
+VALUES (?, ?, ?)`, chID, int64(id), now)
+	}
+}
+
+// DrainPendingTelegramDeletes retries queued Telegram message deletions in batches.
+func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
+	if s.normalDB == nil || s.normalDB.DB() == nil || s.deleteMsgs == nil {
+		return 0
+	}
+	s.cfgMu.RLock()
+	offline := s.cfg.OfflineMode
+	s.cfgMu.RUnlock()
+	if offline {
+		return 0
+	}
+	db := s.normalDB.DB()
+	rows, err := db.QueryContext(ctx, `SELECT channel_id, message_id FROM pending_tg_deletes ORDER BY id ASC LIMIT 200`)
+	if err != nil {
+		return 0
+	}
+	byChannel := make(map[int64][]int)
+	for rows.Next() {
+		var chID, msgID int64
+		if rows.Scan(&chID, &msgID) == nil && chID > 0 && msgID > 0 {
+			byChannel[chID] = append(byChannel[chID], int(msgID))
+		}
+	}
+	_ = rows.Close()
+
+	drained := 0
+	for chID, msgIDs := range byChannel {
+		delCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+		err := s.deleteMsgs(delCtx, chID, msgIDs)
+		cancel()
+		if err != nil {
+			log.Printf("aerodrive: drain pending telegram deletes (ch=%d) failed: %v", chID, err)
+			continue
+		}
+		for _, id := range msgIDs {
+			_, _ = db.ExecContext(ctx, `DELETE FROM pending_tg_deletes WHERE channel_id = ? AND message_id = ?`, chID, int64(id))
+			drained++
+		}
+	}
+	return drained
+}
+
+// PurgeExpiredTrashAll runs the 30-day trash auto-purge on Normal Drive (and Vault if unlocked)
+// and deletes any freed Telegram blobs.
+func (s *Server) PurgeExpiredTrashAll(ctx context.Context) {
+	s.cfgMu.RLock()
+	retention := 30
+	threshold := s.cfg.RepackDeadThresholdPct
+	s.cfgMu.RUnlock()
+	if retention <= 0 {
+		retention = 30
+	}
+	if s.normalDB != nil && s.normalDB.DB() != nil {
+		if res, err := vfs.PurgeExpiredTrash(ctx, s.normalDB.DB(), retention, threshold); err == nil && res.DeletedNodes > 0 {
+			s.deleteTelegramBlobs(ctx, res.TelegramBlobsToDelete)
+			s.markDriveDirty("normal")
+			s.hub.Broadcast("drive.refresh", map[string]any{"drive": "normal"})
+		}
+	}
+	if s.vaultDB != nil && s.vaultDB.IsUnlocked() {
+		if vdb, err := s.vaultDB.DB(); err == nil && vdb != nil {
+			if res, err := vfs.PurgeExpiredTrash(ctx, vdb, retention, threshold); err == nil && res.DeletedNodes > 0 {
+				s.persistVaultIfUnlocked(ctx)
+				s.deleteTelegramBlobs(ctx, res.TelegramBlobsToDelete)
+				s.markDriveDirty("vault")
+				s.hub.Broadcast("drive.refresh", map[string]any{"drive": "vault"})
+			}
+		}
+	}
+}

@@ -36,7 +36,8 @@ type Deps struct {
 	QRMgr       *tg.QRLoginManager
 	BotMgr      *tg.BotManager
 	BlobFetcher engine.BlobRangeFetcher
-	CommitVol   engine.VolumeCommitFunc
+	CommitVol      engine.VolumeCommitFunc
+	DeleteMessages func(ctx context.Context, channelID int64, msgIDs []int) error
 	VaultKeyFn  func() ([]byte, error)
 	CloudSync   *syncer.CloudSync
 	PCSync      *pcsync.FolderWatcher
@@ -63,6 +64,7 @@ type Server struct {
 	botMgr      *tg.BotManager
 	blobFetcher engine.BlobRangeFetcher
 	commitVol   engine.VolumeCommitFunc
+	deleteMsgs  func(ctx context.Context, channelID int64, msgIDs []int) error
 	vaultKeyFn  func() ([]byte, error)
 	cloudSync   *syncer.CloudSync
 	pcSync      *pcsync.FolderWatcher
@@ -102,6 +104,7 @@ func NewServer(deps Deps) (*Server, error) {
 		botMgr:      deps.BotMgr,
 		blobFetcher: deps.BlobFetcher,
 		commitVol:   deps.CommitVol,
+		deleteMsgs:  deps.DeleteMessages,
 		vaultKeyFn:  deps.VaultKeyFn,
 		cloudSync:   deps.CloudSync,
 		pcSync:      deps.PCSync,

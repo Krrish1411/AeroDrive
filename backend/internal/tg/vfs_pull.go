@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,6 +22,7 @@ import (
 type VFSPullResult struct {
 	RestoredNodes       int    `json:"restored_nodes"`
 	VaultRestored       bool   `json:"vault_restored"`
+	VaultHeaderRestored bool   `json:"vault_header_restored,omitempty"`
 	NormalMsgID         int64  `json:"normal_msg_id"`
 	VaultMsgID          int64  `json:"vault_msg_id"`
 	ChannelMissing      bool   `json:"channel_missing,omitempty"`
@@ -67,7 +69,7 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 		return VFSPullResult{SkippedReason: "no_session"}, err
 	}
 
-	var normalCands, vaultCands []snapCandidate
+	var normalCands, vaultCands, headerCands []snapCandidate
 	var res VFSPullResult
 	client := b.newClient(apiID, apiHash)
 	runErr := client.Run(ctx, func(runCtx context.Context) error {
@@ -126,11 +128,14 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 				normalCands = append(normalCands, snapCandidate{msgID: int64(m.ID), doc: doc})
 			case "vault_vfs.vdb":
 				vaultCands = append(vaultCands, snapCandidate{msgID: int64(m.ID), doc: doc})
+			case "vault_header.json":
+				headerCands = append(headerCands, snapCandidate{msgID: int64(m.ID), doc: doc})
 			}
 		}
 
 		sort.Slice(normalCands, func(i, j int) bool { return normalCands[i].msgID > normalCands[j].msgID })
 		sort.Slice(vaultCands, func(i, j int) bool { return vaultCands[i].msgID > vaultCands[j].msgID })
+		sort.Slice(headerCands, func(i, j int) bool { return headerCands[i].msgID > headerCands[j].msgID })
 
 		dl := downloader.NewDownloader()
 		localCount := countUserNodes(runCtx, normalDB)
@@ -183,10 +188,36 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 			break
 		}
 
+		dirtyVault := b.metaInt(runCtx, "dirty_vault") == 1
+		if vaultDBPath != "" && len(headerCands) > 0 {
+			vhPath := filepath.Join(filepath.Dir(vaultDBPath), "vault_header.json")
+			_, vhStatErr := os.Stat(vhPath)
+			vhMissing := os.IsNotExist(vhStatErr)
+			lastPulledHeader := b.metaInt(runCtx, "last_pulled_vault_header_msg_id")
+			hc := headerCands[0]
+			if (vhMissing || (!vaultUnlocked && !dirtyVault && hc.msgID > lastPulledHeader)) && hc.doc.Size <= 256*1024 {
+				var hbuf bytes.Buffer
+				hloc := &tg.InputDocumentFileLocation{
+					ID:            hc.doc.ID,
+					AccessHash:    hc.doc.AccessHash,
+					FileReference: hc.doc.FileReference,
+				}
+				if _, dErr := dl.Download(client.API(), hloc).Stream(runCtx, &hbuf); dErr == nil && hbuf.Len() > 0 {
+					tmpH := vhPath + ".tmp"
+					if wErr := os.WriteFile(tmpH, hbuf.Bytes(), 0o600); wErr == nil {
+						if os.Rename(tmpH, vhPath) == nil {
+							res.VaultHeaderRestored = true
+							_, _ = normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_vault_header_msg_id', ?)`, strconv.FormatInt(hc.msgID, 10))
+						}
+					}
+				}
+			}
+		}
+
 		lastPulledVault := b.metaInt(runCtx, "last_pulled_vault_msg_id")
 		_, statErr := os.Stat(vaultDBPath)
 		vaultMissing := os.IsNotExist(statErr)
-		if !vaultUnlocked && len(vaultCands) > 0 && vaultDBPath != "" {
+		if !vaultUnlocked && !dirtyVault && len(vaultCands) > 0 && vaultDBPath != "" {
 			vc := vaultCands[0]
 			if (vaultMissing || vc.msgID > lastPulledVault) && vc.doc.Size <= maxVFSSnapshotBytes {
 				var vbuf bytes.Buffer
@@ -266,16 +297,27 @@ func restoreNormalSnapshot(ctx context.Context, dst *sql.DB, srcPath string) (in
 	if err != nil {
 		return 0, err
 	}
-	for _, q := range []string{
-		`DELETE FROM nodes WHERE id != 'root'`,
-		`DELETE FROM blobs`,
-	} {
-		if _, err = tx.ExecContext(ctx, q); err != nil {
-			return 0, err
+	var localDirty string
+	_ = tx.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'dirty_normal'`).Scan(&localDirty)
+	var existingLocal int
+	_ = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE id != 'root'`).Scan(&existingLocal)
+
+	if localDirty == "1" || existingLocal > 0 {
+		// Finding #3: Safe LWW row-by-row merge by updated_at — never wipe unsent local edits.
+		if err = mergeTableBlobs(ctx, tx); err != nil { return 0, err }
+		if err = mergeTableNodes(ctx, tx); err != nil { return 0, err }
+	} else {
+		for _, q := range []string{
+			`DELETE FROM nodes WHERE id != 'root'`,
+			`DELETE FROM blobs`,
+		} {
+			if _, err = tx.ExecContext(ctx, q); err != nil {
+				return 0, err
+			}
 		}
+		if err = copyTableByCommonColumns(ctx, tx, "blobs"); err != nil { return 0, err }
+		if err = copyTableByCommonColumns(ctx, tx, "nodes"); err != nil { return 0, err }
 	}
-	if err = copyTableByCommonColumns(ctx, tx, "blobs"); err != nil { return 0, err }
-	if err = copyTableByCommonColumns(ctx, tx, "nodes"); err != nil { return 0, err }
 	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta SELECT key, value FROM src.meta WHERE key LIKE 'folder_color_%' OR key LIKE 'vault_%'`); err != nil { return 0, err }
 	if err = tx.Commit(); err != nil {
 		return 0, err

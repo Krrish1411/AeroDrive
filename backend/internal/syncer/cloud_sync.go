@@ -111,14 +111,25 @@ func (c *CloudSync) FlushNow(drive string) {
 	}
 }
 
-// Stop cancels all pending debounce timers cleanly on shutdown.
+// Stop flushes any pending dirty drives synchronously and cancels timers on shutdown.
 func (c *CloudSync) Stop() {
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	pending := make([]string, 0, len(c.dirtySince))
 	for drive, t := range c.idleTimers {
 		t.Stop()
 		delete(c.idleTimers, drive)
+	}
+	for drive := range c.dirtySince {
+		pending = append(pending, drive)
 		delete(c.dirtySince, drive)
+	}
+	fn := c.onFlush
+	c.mu.Unlock()
+
+	if fn != nil {
+		for _, drive := range pending {
+			fn(drive)
+		}
 	}
 }
 

@@ -39,6 +39,19 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "VAULT_ALREADY_INITIALIZED", "Vault is already initialized.")
 		return
 	}
+	// Finding #2: Check Telegram cloud before creating a brand-new Vault so a second device
+	// never overwrites or orphans an existing Vault in the same Telegram group.
+	if s.syncPullFn != nil {
+		_, _ = s.syncPullFn(r.Context())
+	}
+	if _, err := os.Stat(s.vaultHeaderPath()); err == nil {
+		writeError(w, http.StatusConflict, "VAULT_ALREADY_INITIALIZED", "A Vault already exists in this Telegram group. Unlock it with your password or 24 recovery words.")
+		return
+	}
+	if _, err := os.Stat(s.paths.VaultDBPath()); err == nil {
+		writeError(w, http.StatusConflict, "VAULT_ALREADY_INITIALIZED", "An encrypted Vault index already exists for this group. Restore vault_header.json or unlock it instead of creating a new Vault.")
+		return
+	}
 
 	var body struct {
 		Password string `json:"password"`
@@ -79,6 +92,7 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.markDriveDirty("vault")
 	writeJSON(w, http.StatusCreated, map[string]any{"mnemonic_24": mnemonic})
 }
 
@@ -157,6 +171,14 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 	_ = s.vaultDB.Lock()
 	if s.thumbCache != nil {
 		s.thumbCache.WipeVaultCache()
+	}
+	// Finding #4: If the Vault had unsent changes persisted right before locking,
+	// trigger an immediate background flush of the encrypted vault.vdb so changes are never lost.
+	if s.normalDB != nil && s.normalDB.DB() != nil && s.cloudSync != nil {
+		var dirty string
+		if s.normalDB.DB().QueryRow(`SELECT value FROM meta WHERE key = 'dirty_vault'`).Scan(&dirty) == nil && dirty == "1" {
+			go s.cloudSync.FlushNow("vault")
+		}
 	}
 	s.hub.Broadcast("vault.locked", map[string]any{"reason": "manual"})
 	writeJSON(w, http.StatusOK, map[string]any{"locked": true})

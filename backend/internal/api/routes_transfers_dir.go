@@ -124,6 +124,16 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(s.baseCtx, 30*time.Minute)
 		defer cancel()
 		uploadedAny := false
+		uploadedCount := 0
+		var failedFiles []string
+		reportFail := func(jobID, name string, size int64, reason string) {
+			failedFiles = append(failedFiles, name)
+			s.hub.Broadcast("transfer.progress", map[string]any{
+				"job_id": jobID, "name": name, "drive": drive,
+				"direction": "upload", "bytes_done": 0, "bytes_total": size,
+				"phase": "failed", "status": "failed", "error_msg": reason,
+			})
+		}
 		for _, fp := range filePaths {
 			select {
 			case <-ctx.Done():
@@ -134,15 +144,58 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			if statErr != nil || fi.IsDir() {
 				continue
 			}
-			f, openErr := os.Open(fp)
-			if openErr != nil {
-				log.Printf("aerodrive: uploadLocalDir open %s: %v", fp, openErr)
-				continue
-			}
 			name := filepath.Base(fp)
 			mime := inferMimeType(name)
 			cat := inferCategory(name)
 			jobID := uuid.NewString()
+			pID := folderIDs[filepath.Dir(fp)]
+			if pID == "" {
+				pID = rootID
+			}
+
+			// Finding #6: Pre-hash normal-drive files so identical content reuses the existing blob
+			// (incrementing ref_count) instead of failing the idx_blobs_dedup unique index.
+			if drive != "vault" {
+				if hf, hOpenErr := os.Open(fp); hOpenErr == nil {
+					preH := blake3.New()
+					_, hCopyErr := io.Copy(preH, hf)
+					_ = hf.Close()
+					if hCopyErr == nil {
+						preHex := hex.EncodeToString(preH.Sum(nil))
+						var existingBlobID string
+						if db.QueryRowContext(ctx, `SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? LIMIT 1`, preHex).Scan(&existingBlobID) == nil && existingBlobID != "" {
+							nodeID := uuid.NewString()
+							ts := time.Now().Unix()
+							tx, txErr := db.BeginTx(ctx, nil)
+							if txErr == nil {
+								_, rErr := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingBlobID)
+								_, nErr := tx.ExecContext(ctx, `
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
+VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
+									nodeID, pID, name, mime, cat, fi.Size(), existingBlobID, ts, ts)
+								if rErr == nil && nErr == nil && tx.Commit() == nil {
+									uploadedAny = true
+									uploadedCount++
+									s.hub.Broadcast("transfer.progress", map[string]any{
+										"job_id": jobID, "name": name, "drive": drive,
+										"direction": "upload", "bytes_done": fi.Size(), "bytes_total": fi.Size(),
+										"parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed",
+									})
+									continue
+								}
+								_ = tx.Rollback()
+							}
+						}
+					}
+				}
+			}
+
+			f, openErr := os.Open(fp)
+			if openErr != nil {
+				log.Printf("aerodrive: uploadLocalDir open %s: %v", fp, openErr)
+				reportFail(jobID, name, fi.Size(), openErr.Error())
+				continue
+			}
 			h := blake3.New()
 			counter := &countingReader{
 				r: io.TeeReader(f, h),
@@ -167,6 +220,7 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 				if encErr != nil {
 					_ = f.Close()
 					log.Printf("aerodrive: uploadLocalDir encrypt %s: %v", fp, encErr)
+					reportFail(jobID, name, fi.Size(), encErr.Error())
 					continue
 				}
 				uploadSrc = encReader
@@ -185,56 +239,62 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 					errMsg = upErr.Error()
 				}
 				log.Printf("aerodrive: uploadLocalDir upload %s: %v", fp, upErr)
-				s.hub.Broadcast("transfer.progress", map[string]any{
-					"job_id": jobID, "name": name, "drive": drive,
-					"direction": "upload", "bytes_done": 0, "bytes_total": fi.Size(),
-					"phase": "failed", "status": "failed", "error_msg": errMsg,
-				})
+				reportFail(jobID, name, fi.Size(), errMsg)
 				continue
 			}
 			var hashVal any = hex.EncodeToString(h.Sum(nil))
 			if drive == "vault" {
 				hashVal = nil
 			}
-			pID := folderIDs[filepath.Dir(fp)]
-			if pID == "" {
-				pID = rootID
-			}
 			nodeID := uuid.NewString()
 			ts := time.Now().Unix()
 			tx, txErr := db.BeginTx(ctx, nil)
 			if txErr != nil {
 				log.Printf("aerodrive: uploadLocalDir begin tx %s: %v", fp, txErr)
+				reportFail(jobID, name, fi.Size(), txErr.Error())
 				continue
 			}
-			if _, bErr := tx.ExecContext(ctx, `
+			resolvedBlobID := blobID
+			bRes, bErr := tx.ExecContext(ctx, `
 INSERT OR IGNORE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
-				blobID, blobKind, chatID, topicID, msgID, fi.Size(), hashVal, isEnc, ts); bErr != nil {
+				blobID, blobKind, chatID, topicID, msgID, fi.Size(), hashVal, isEnc, ts)
+			if bErr != nil {
 				_ = tx.Rollback()
 				log.Printf("aerodrive: uploadLocalDir insert blob %s: %v", fp, bErr)
+				reportFail(jobID, name, fi.Size(), bErr.Error())
 				continue
+			}
+			if rowsAff, _ := bRes.RowsAffected(); rowsAff == 0 && drive != "vault" && hashVal != nil {
+				var existingID string
+				if tx.QueryRowContext(ctx, `SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? LIMIT 1`, hashVal).Scan(&existingID) == nil && existingID != "" {
+					resolvedBlobID = existingID
+					_, _ = tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID)
+				}
 			}
 			if _, nErr := tx.ExecContext(ctx, `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
-				nodeID, pID, name, mime, cat, fi.Size(), blobID, ts, ts); nErr != nil {
+				nodeID, pID, name, mime, cat, fi.Size(), resolvedBlobID, ts, ts); nErr != nil {
 				_ = tx.Rollback()
 				log.Printf("aerodrive: uploadLocalDir insert node %s: %v", fp, nErr)
+				reportFail(jobID, name, fi.Size(), nErr.Error())
 				continue
 			}
 			if cErr := tx.Commit(); cErr != nil {
 				log.Printf("aerodrive: uploadLocalDir commit %s: %v", fp, cErr)
+				reportFail(jobID, name, fi.Size(), cErr.Error())
 				continue
 			}
 			uploadedAny = true
+			uploadedCount++
 			if cat == "photo" || strings.HasPrefix(mime, "image/") {
 				if tf, tErr := os.Open(fp); tErr == nil {
 					if thumb, gErr := thumbs.GenerateThumbnailRAM(tf); gErr == nil && len(thumb) > 0 {
 						if s.thumbCache != nil {
 							s.thumbCache.Put(drive, nodeID, thumb)
 						}
-						if s.thumbSync != nil {
+						if drive != "vault" && s.thumbSync != nil {
 							go s.thumbSync(s.baseCtx, drive, nodeID, thumb)
 						}
 					}
@@ -245,6 +305,14 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 				"job_id": jobID, "name": name, "drive": drive,
 				"direction": "upload", "bytes_done": fi.Size(), "bytes_total": fi.Size(),
 				"parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed",
+			})
+		}
+		if len(failedFiles) > 0 || uploadedCount > 0 {
+			s.hub.Broadcast("transfer.dir_summary", map[string]any{
+				"drive":          drive,
+				"uploaded_count": uploadedCount,
+				"failed_count":   len(failedFiles),
+				"failed_files":   failedFiles,
 			})
 		}
 		if uploadedAny {

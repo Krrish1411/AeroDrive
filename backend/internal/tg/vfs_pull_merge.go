@@ -57,3 +57,67 @@ func copyTableByCommonColumns(ctx context.Context, tx *sql.Tx, table string) err
 	}
 	return nil
 }
+
+
+// mergeTableBlobs merges blobs from src.blobs into main.blobs without wiping unsent local blobs.
+func mergeTableBlobs(ctx context.Context, tx *sql.Tx) error {
+	mainSet, mainCols, err := tableColumns(ctx, tx, "main", "blobs")
+	if err != nil {
+		return err
+	}
+	srcSet, _, err := tableColumns(ctx, tx, "src", "blobs")
+	if err != nil {
+		return err
+	}
+	var common []string
+	for _, c := range mainCols {
+		if mainSet[c] && srcSet[c] {
+			common = append(common, c)
+		}
+	}
+	if len(common) == 0 {
+		return fmt.Errorf("tg.mergeTableBlobs: no common columns")
+	}
+	colList := strings.Join(common, ", ")
+	q := fmt.Sprintf("INSERT OR IGNORE INTO blobs (%s) SELECT %s FROM src.blobs", colList, colList)
+	if _, err := tx.ExecContext(ctx, q); err != nil {
+		return fmt.Errorf("tg.mergeTableBlobs: %w", err)
+	}
+	return nil
+}
+
+// mergeTableNodes merges nodes row-by-row keeping whichever row has the newer updated_at
+// so unsent local edits or creations are never overwritten by an older remote snapshot.
+func mergeTableNodes(ctx context.Context, tx *sql.Tx) error {
+	mainSet, mainCols, err := tableColumns(ctx, tx, "main", "nodes")
+	if err != nil {
+		return err
+	}
+	srcSet, _, err := tableColumns(ctx, tx, "src", "nodes")
+	if err != nil {
+		return err
+	}
+	var common []string
+	var updates []string
+	for _, c := range mainCols {
+		if mainSet[c] && srcSet[c] {
+			common = append(common, c)
+			if c != "id" {
+				updates = append(updates, fmt.Sprintf("%s = excluded.%s", c, c))
+			}
+		}
+	}
+	if len(common) == 0 {
+		return fmt.Errorf("tg.mergeTableNodes: no common columns")
+	}
+	colList := strings.Join(common, ", ")
+	setClause := strings.Join(updates, ", ")
+	q := fmt.Sprintf(
+		"INSERT INTO nodes (%s) SELECT %s FROM src.nodes WHERE id != 'root' ON CONFLICT(id) DO UPDATE SET %s WHERE COALESCE(excluded.updated_at, 0) > COALESCE(nodes.updated_at, 0)",
+		colList, colList, setClause,
+	)
+	if _, err := tx.ExecContext(ctx, q); err != nil {
+		return fmt.Errorf("tg.mergeTableNodes: %w", err)
+	}
+	return nil
+}

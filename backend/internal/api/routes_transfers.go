@@ -253,7 +253,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 0, ?, ?)`,
 		if s.thumbCache != nil {
 			s.thumbCache.Put(drive, nodeID, thumbWebP)
 		}
-		if s.thumbSync != nil {
+		if drive != "vault" && s.thumbSync != nil {
 			cp := append([]byte(nil), thumbWebP...)
 			go s.thumbSync(s.baseCtx, drive, nodeID, cp)
 		}

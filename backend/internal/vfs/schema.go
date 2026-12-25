@@ -109,6 +109,14 @@ CREATE TABLE IF NOT EXISTS sync_folders (
     enabled INTEGER NOT NULL DEFAULT 1,
     last_scan_at INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS pending_tg_deletes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    channel_id INTEGER NOT NULL,
+    message_id INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE(channel_id, message_id)
+);
 `
 
 // ApplySchema runs idempotent DDL migrations on db.

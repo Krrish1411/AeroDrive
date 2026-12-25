@@ -207,7 +207,8 @@ func run() error {
 		QRMgr:       qrMgr,
 		BotMgr:      botMgr,
 		BlobFetcher: blobStore,
-		CommitVol:   blobStore.CommitVolume,
+		CommitVol:      blobStore.CommitVolume,
+		DeleteMessages: blobStore.DeleteMessages,
 		CloudSync:   cloudSync,
 		PCSync:      pcSync,
 		MountMgr:    mountMgr,
@@ -226,9 +227,38 @@ func run() error {
 			bootCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 			defer cancel()
 			_, _ = syncPullFn(bootCtx)
+			// Finding #3/#4: If local unsent changes were pending before previous exit, push them now.
+			if readMetaInt64(bootCtx, normalDB.DB(), "dirty_normal") == 1 {
+				cloudSync.FlushNow("normal")
+			}
+			if readMetaInt64(bootCtx, normalDB.DB(), "dirty_vault") == 1 {
+				cloudSync.FlushNow("vault")
+			}
+			// Finding #7: Run 30-day trash auto-purge and drain pending Telegram message deletes.
+			srv.PurgeExpiredTrashAll(bootCtx)
+			srv.DrainPendingTelegramDeletes(bootCtx)
 		}()
 	}
-	startAutoSyncWatcher(ctx, &cfg, normalDB.DB(), channelMgr, blobStore, syncPullFn)
+	// Periodic 6-hour 30-day trash auto-purge (Finding #7).
+	go func() {
+		purgeTicker := time.NewTicker(6 * time.Hour)
+		defer purgeTicker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-purgeTicker.C:
+				pCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+				srv.PurgeExpiredTrashAll(pCtx)
+				cancel()
+			}
+		}
+	}()
+	startAutoSyncWatcher(ctx, &cfg, normalDB.DB(), channelMgr, blobStore, syncPullFn, func(tCtx context.Context) {
+		dCtx, cancel := context.WithTimeout(tCtx, 15*time.Second)
+		defer cancel()
+		srv.DrainPendingTelegramDeletes(dCtx)
+	})
 
 	tcpAddr, _ := addr.(*net.TCPAddr)
 	boundPort := *port

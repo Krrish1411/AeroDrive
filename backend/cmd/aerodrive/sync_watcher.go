@@ -30,6 +30,7 @@ func startAutoSyncWatcher(
 	channelMgr *tg.ChannelManager,
 	blobStore *tg.GotdBlobStore,
 	pullFn func(context.Context) (tg.VFSPullResult, error),
+	onTickExtra func(context.Context),
 ) {
 	go func() {
 		ticker := time.NewTicker(30 * time.Second)
@@ -56,10 +57,13 @@ func startAutoSyncWatcher(
 				}
 				lastN := readMetaInt64(ctx, db, "last_pulled_normal_msg_id")
 				lastV := readMetaInt64(ctx, db, "last_pulled_vault_msg_id")
-				if (latestN > 0 && latestN != lastN) || (latestV > 0 && latestV != lastV) {
+				if (latestN > 0 && latestN > lastN) || (latestV > 0 && latestV > lastV) {
 					pullCtx, pCancel := context.WithTimeout(ctx, 30*time.Second)
 					_, _ = pullFn(pullCtx)
 					pCancel()
+				}
+				if onTickExtra != nil {
+					onTickExtra(ctx)
 				}
 			}
 		}

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 func (s *Server) handleRepackCandidates(w http.ResponseWriter, r *http.Request) {
@@ -71,5 +72,9 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 	if drive == "vault" {
 		s.persistVaultIfUnlocked(r.Context())
 	}
+	if res.OldTelegramRef.MessageID > 0 {
+		s.deleteTelegramBlobs(r.Context(), []vfs.TelegramBlobRef{res.OldTelegramRef})
+	}
+	s.markDriveDirty(drive)
 	writeJSON(w, http.StatusOK, res)
 }

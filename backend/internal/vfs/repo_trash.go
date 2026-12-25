@@ -74,7 +74,17 @@ func MoveToTrash(ctx context.Context, db *sql.DB, nodeIDs []string) (int, error)
 	return updated, nil
 }
 
+func resolveDriveRootID(ctx context.Context, tx *sql.Tx) string {
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE id = ? LIMIT 1`, VaultRootID).Scan(&exists); err == nil && exists == 1 {
+		return VaultRootID
+	}
+	return NormalRootID
+}
+
 // RestoreFromTrash clears is_trashed on nodeIDs and their descendants.
+// If a restored node's parent folder is missing or still in the trash (and not being restored),
+// the node is safely reparented to the drive root so it remains visible and survives Empty Trash.
 func RestoreFromTrash(ctx context.Context, db *sql.DB, nodeIDs []string) (int, error) {
 	if len(nodeIDs) == 0 {
 		return 0, nil
@@ -90,6 +100,36 @@ func RestoreFromTrash(ctx context.Context, db *sql.DB, nodeIDs []string) (int, e
 	if err != nil {
 		return 0, fmt.Errorf("vfs.restoreFromTrash: expand: %w", err)
 	}
+	restoringSet := make(map[string]bool, len(allIDs))
+	for _, id := range allIDs {
+		restoringSet[id] = true
+	}
+	rootID := resolveDriveRootID(ctx, tx)
+
+	// Reparent any explicitly restored root whose parent is still trashed or missing.
+	for _, id := range nodeIDs {
+		if id == NormalRootID || id == VaultRootID {
+			continue
+		}
+		var parentID sql.NullString
+		if err := tx.QueryRowContext(ctx, `SELECT parent_id FROM nodes WHERE id = ?`, id).Scan(&parentID); err != nil {
+			continue
+		}
+		needsReparent := !parentID.Valid || parentID.String == ""
+		if !needsReparent && !restoringSet[parentID.String] {
+			var parentTrashed int
+			err := tx.QueryRowContext(ctx, `SELECT is_trashed FROM nodes WHERE id = ?`, parentID.String).Scan(&parentTrashed)
+			if err != nil || parentTrashed == 1 {
+				needsReparent = true
+			}
+		}
+		if needsReparent {
+			if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE id = ?`, rootID, now, id); err != nil {
+				return 0, fmt.Errorf("vfs.restoreFromTrash: reparent %s: %w", id, err)
+			}
+		}
+	}
+
 	stmt, err := tx.PrepareContext(ctx, `UPDATE nodes SET is_trashed = 0, trashed_at = NULL, updated_at = ? WHERE id = ?`)
 	if err != nil {
 		return 0, fmt.Errorf("vfs.restoreFromTrash: prepare: %w", err)
@@ -127,7 +167,7 @@ func PermanentDelete(ctx context.Context, db *sql.DB, nodeIDs []string, repackTh
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	allIDs, err := expandDescendants(ctx, tx, nodeIDs)
+	allIDs, err := expandDeleteTargets(ctx, tx, nodeIDs)
 	if err != nil {
 		return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: expand: %w", err)
 	}
@@ -291,4 +331,55 @@ SELECT id FROM tree`
 		out = append(out, id)
 	}
 	return out, rows.Err()
+}
+
+
+// expandDeleteTargets expands nodeIDs to descendants while protecting any restored
+// (is_trashed = 0) children under a trashed folder by reparenting them to drive root.
+func expandDeleteTargets(ctx context.Context, tx *sql.Tx, roots []string) ([]string, error) {
+	rootID := resolveDriveRootID(ctx, tx)
+	now := time.Now().Unix()
+
+	rootTrashed := make(map[string]bool, len(roots))
+	for _, id := range roots {
+		var tr int
+		if err := tx.QueryRowContext(ctx, `SELECT is_trashed FROM nodes WHERE id = ?`, id).Scan(&tr); err == nil {
+			rootTrashed[id] = (tr == 1)
+		}
+	}
+
+	all, err := expandDescendants(ctx, tx, roots)
+	if err != nil {
+		return nil, err
+	}
+	rootSet := make(map[string]bool, len(roots))
+	anyTrashedRoot := false
+	for _, id := range roots {
+		rootSet[id] = true
+		if rootTrashed[id] {
+			anyTrashedRoot = true
+		}
+	}
+	if !anyTrashedRoot {
+		return all, nil
+	}
+
+	filtered := make([]string, 0, len(all))
+	for _, id := range all {
+		if rootSet[id] {
+			filtered = append(filtered, id)
+			continue
+		}
+		var tr int
+		if err := tx.QueryRowContext(ctx, `SELECT is_trashed FROM nodes WHERE id = ?`, id).Scan(&tr); err != nil {
+			continue
+		}
+		if tr == 0 {
+			// Protect restored active child from being deleted with its trashed ancestor.
+			_, _ = tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE id = ?`, rootID, now, id)
+			continue
+		}
+		filtered = append(filtered, id)
+	}
+	return filtered, nil
 }

@@ -52,23 +52,15 @@ func (t *ThumbSyncer) SyncThumbnail(ctx context.Context, drive, nodeID string, t
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
+	// Security rule (Finding #1): NEVER upload Vault thumbnails to Telegram.
+	// Vault previews remain strictly in volatile RAM cache and are wiped on lock.
+	if drive == "vault" {
+		return
+	}
 	db := t.normalDB.DB()
 	isEnc := 0
 	fileName := "thumb_pack_normal.atp"
 	kind := "thumb_pack"
-	if drive == "vault" {
-		if t.vaultDB == nil || !t.vaultDB.IsUnlocked() {
-			return
-		}
-		vDB, vErr := t.vaultDB.DB()
-		if vErr != nil || vDB == nil {
-			return
-		}
-		db = vDB
-		isEnc = 1
-		fileName = "thumb_pack_vault.vatp"
-		kind = "thumb_pack_vault"
-	}
 
 	channelID := t.blobStore.metaInt(ctx, MetaStorageChannelID)
 	thumbsTopicID := t.blobStore.metaInt(ctx, MetaTopicThumbsID)
