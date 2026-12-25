@@ -1,15 +1,18 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"log"
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
+	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -19,12 +22,24 @@ type thumbCall struct {
 	err  error
 }
 
+type cachedPack struct {
+	data      []byte
+	expiresAt time.Time
+}
+
+const (
+	packCacheTTL     = 45 * time.Second
+	maxPackCacheLen  = 4
+	maxThumbPackRead = int64(1024 * 1024)
+)
+
 var (
 	thumbFlightMu sync.Mutex
 	thumbFlights  = make(map[string]*thumbCall)
+	packCacheMu   sync.Mutex
+	packCache     = make(map[string]cachedPack)
+	packFlights   = make(map[string]*thumbCall)
 )
-
-const maxCachedFallbackThumbBytes = int64(2 * 1024 * 1024)
 
 func sniffThumbMIME(data []byte) string {
 	if len(data) >= 2 && data[0] == 0xFF && data[1] == 0xD8 {
@@ -46,6 +61,45 @@ func writeThumbResponse(w http.ResponseWriter, drive string, data []byte) {
 	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
+}
+
+func fetchNormalPackCached(ctx context.Context, fetcher engine.BlobRangeFetcher, blobID string, minEnd int64) ([]byte, error) {
+	now := time.Now()
+	packCacheMu.Lock()
+	if cp, ok := packCache[blobID]; ok && now.Before(cp.expiresAt) && int64(len(cp.data)) >= minEnd {
+		packCacheMu.Unlock()
+		return cp.data, nil
+	}
+	if existing, busy := packFlights[blobID]; busy {
+		packCacheMu.Unlock()
+		<-existing.done
+		return existing.data, existing.err
+	}
+	call := &thumbCall{done: make(chan struct{})}
+	packFlights[blobID] = call
+	packCacheMu.Unlock()
+
+	readLen := max(maxThumbPackRead, minEnd)
+	data, err := fetcher.FetchBlobRange(ctx, blobID, 0, readLen)
+	if err == nil && len(data) > 0 {
+		packCacheMu.Lock()
+		if len(packCache) >= maxPackCacheLen {
+			for k := range packCache {
+				delete(packCache, k)
+				break
+			}
+		}
+		packCache[blobID] = cachedPack{data: data, expiresAt: time.Now().Add(packCacheTTL)}
+		packCacheMu.Unlock()
+	}
+
+	call.data = data
+	call.err = err
+	close(call.done)
+	packCacheMu.Lock()
+	delete(packFlights, blobID)
+	packCacheMu.Unlock()
+	return data, err
 }
 
 func (s *Server) handleGetThumb(w http.ResponseWriter, r *http.Request) {
@@ -99,7 +153,13 @@ SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID)
 				return s.blobFetcher.FetchBlobRange(cCtx, blobID.String, cOff, cLen)
 			}, masterKey, offset, size)
 		} else {
-			data, err = s.blobFetcher.FetchBlobRange(r.Context(), blobID.String, offset, size)
+			packData, pErr := fetchNormalPackCached(r.Context(), s.blobFetcher, blobID.String, offset+size)
+			if pErr == nil && int64(len(packData)) >= offset+size {
+				data = make([]byte, size)
+				copy(data, packData[offset:offset+size])
+			} else {
+				err = pErr
+			}
 		}
 		if err == nil && len(data) > 0 {
 			if s.thumbCache != nil {
@@ -114,8 +174,6 @@ SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID)
 		log.Printf("aerodrive: thumb fetch failed (%s/%s blob=%s): %v — falling back to original image", drive, nodeID, blobID.String, err)
 	}
 
-	// Fallback for uncached, legacy, or stale-pack photos (<= 10 MiB):
-	// stream the image blob directly so thumbnails still appear.
 	if s.blobFetcher == nil {
 		writeError(w, http.StatusNotFound, "THUMB_FETCHER_UNAVAILABLE", "Blob fetcher not configured.")
 		return
@@ -126,88 +184,70 @@ SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID)
 		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
 		return
 	}
-	if drive == "normal" && node.SizeBytes <= maxCachedFallbackThumbBytes {
-		key := drive + ":" + nodeID
-		thumbFlightMu.Lock()
-		if existing, busy := thumbFlights[key]; busy {
-			thumbFlightMu.Unlock()
-			<-existing.done
-			if existing.err == nil && len(existing.data) > 0 {
-				writeThumbResponse(w, drive, existing.data)
-				return
-			}
-		} else {
-			call := &thumbCall{done: make(chan struct{})}
-			thumbFlights[key] = call
-			thumbFlightMu.Unlock()
-			var buf []byte
-			var off int64
-			rem := node.SizeBytes
-			for rem > 0 {
-				cl := int64(engine.ChunkSize)
-				if rem < cl {
-					cl = rem
-				}
-				chunk, rErr := engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, off, cl)
-				if rErr != nil || len(chunk) == 0 {
-					call.err = rErr
-					break
-				}
-				buf = append(buf, chunk...)
-				off += int64(len(chunk))
-				rem -= int64(len(chunk))
-			}
-			if call.err == nil && len(buf) > 0 {
-				call.data = buf
-				if s.thumbCache != nil {
-					s.thumbCache.Put(drive, nodeID, buf)
-				}
-			}
-			close(call.done)
-			thumbFlightMu.Lock()
-			delete(thumbFlights, key)
-			thumbFlightMu.Unlock()
-			if call.err == nil && len(call.data) > 0 {
-				writeThumbResponse(w, drive, call.data)
-				return
-			}
-		}
-	}
 
-	mime := node.MimeType
-	if mime == "" {
-		mime = "image/jpeg"
+	key := drive + ":" + nodeID
+	thumbFlightMu.Lock()
+	if existing, busy := thumbFlights[key]; busy {
+		thumbFlightMu.Unlock()
+		<-existing.done
+		if existing.err == nil && len(existing.data) > 0 {
+			writeThumbResponse(w, drive, existing.data)
+			return
+		}
+		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
+		return
 	}
-	w.Header().Set("Content-Type", mime)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if drive == "vault" {
-		w.Header().Set("Cache-Control", "no-store, private")
-	} else {
-		w.Header().Set("Cache-Control", "private, max-age=86400")
-	}
-	w.WriteHeader(http.StatusOK)
-	remaining := node.SizeBytes
+	call := &thumbCall{done: make(chan struct{})}
+	thumbFlights[key] = call
+	thumbFlightMu.Unlock()
+
+	var buf []byte
 	var off int64
-	for remaining > 0 {
+	rem := node.SizeBytes
+	for rem > 0 {
 		if r.Context().Err() != nil {
-			return
+			call.err = r.Context().Err()
+			break
 		}
-		chunkLen := int64(engine.ChunkSize)
-		if remaining < chunkLen {
-			chunkLen = remaining
+		cl := min(int64(engine.ChunkSize), rem)
+		chunk, rErr := engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, off, cl)
+		if rErr != nil || len(chunk) == 0 {
+			call.err = rErr
+			break
 		}
-		chunk, readErr := engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, off, chunkLen)
-		if readErr != nil || len(chunk) == 0 {
-			return
-		}
-		_, writeErr := w.Write(chunk)
+		buf = append(buf, chunk...)
 		if drive == "vault" {
 			clear(chunk)
 		}
-		if writeErr != nil {
-			return
-		}
 		off += int64(len(chunk))
-		remaining -= int64(len(chunk))
+		rem -= int64(len(chunk))
 	}
+
+	if call.err == nil && len(buf) > 0 {
+		thumbBytes, gErr := thumbs.GenerateThumbnailRAM(bytes.NewReader(buf))
+		if gErr == nil && len(thumbBytes) > 0 {
+			call.data = thumbBytes
+		} else {
+			call.data = buf
+		}
+		if drive == "normal" && s.thumbCache != nil {
+			s.thumbCache.Put(drive, nodeID, call.data)
+		}
+	}
+	if drive == "vault" {
+		clear(buf)
+	}
+	close(call.done)
+	thumbFlightMu.Lock()
+	delete(thumbFlights, key)
+	thumbFlightMu.Unlock()
+
+	if call.err == nil && len(call.data) > 0 {
+		writeThumbResponse(w, drive, call.data)
+		if drive == "vault" {
+			clear(call.data)
+		}
+		return
+	}
+	writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
 }

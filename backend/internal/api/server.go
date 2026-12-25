@@ -69,6 +69,7 @@ type Server struct {
 	cloudSync   *syncer.CloudSync
 	pcSync      *pcsync.FolderWatcher
 	thumbCache  *thumbs.ThumbCache
+	streamCache *engine.StreamChunkCache
 	thumbSync   func(ctx context.Context, drive, nodeID string, thumb []byte)
 	syncPullFn  func(ctx context.Context) (tg.VFSPullResult, error)
 	mountMgr    *mount.Manager
@@ -111,6 +112,7 @@ func NewServer(deps Deps) (*Server, error) {
 		cloudSync:   deps.CloudSync,
 		pcSync:      deps.PCSync,
 		thumbCache:  deps.ThumbCache,
+		streamCache: engine.NewStreamChunkCache(engine.DefaultStreamCacheBytes),
 		thumbSync:   deps.ThumbSync,
 		syncPullFn:  deps.SyncPullFn,
 		mountMgr:    deps.MountMgr,

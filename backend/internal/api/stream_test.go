@@ -113,8 +113,8 @@ VALUES ('n-big', 'root', 'movie.mp4', 'file', 'video/mp4', 'video', ?, 'B-BIG', 
 		t.Fatalf("expected >= 2 bounded chunk fetches, got %v", fetcher.lengths)
 	}
 	for _, ln := range fetcher.lengths {
-		if ln > streamReadChunk {
-			t.Fatalf("fetch exceeded 1 MiB streamReadChunk cap: %d", ln)
+		if ln > streamBlockSize {
+			t.Fatalf("fetch exceeded 512 KB streamBlockSize cap: %d", ln)
 		}
 	}
 

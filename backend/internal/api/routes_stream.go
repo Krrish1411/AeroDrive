@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,8 +16,8 @@ import (
 )
 
 const (
-	streamFirstChunk = int64(256 * 1024)
-	streamReadChunk  = int64(1024 * 1024)
+	streamBlockSize   = int64(512 * 1024)
+	maxOpenRangeBytes = int64(4 * 1024 * 1024)
 )
 
 func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
@@ -26,10 +27,11 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	}
 	drive := r.PathValue("drive")
 	nodeID := r.PathValue("nodeId")
+	isVault := drive == "vault"
 
 	var masterKey []byte
 	var err error
-	if drive == "vault" {
+	if isVault {
 		if s.vaultKeyFn == nil {
 			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
 			return
@@ -66,34 +68,48 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	if node.SizeBytes == 0 {
 		totalLen = 0
 	}
-
 	mime := node.MimeType
 	if mime == "" {
 		mime = "application/octet-stream"
 	}
 
 	if r.Method == http.MethodHead {
-		w.Header().Set("Content-Type", mime)
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Accept-Ranges", "bytes")
-		w.Header().Set("Content-Length", strconv.FormatInt(totalLen, 10))
-		if isPartial {
-			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, node.SizeBytes))
-			w.WriteHeader(http.StatusPartialContent)
-		} else {
-			w.WriteHeader(http.StatusOK)
-		}
+		writeStreamHeaders(w, node, mime, drive, totalLen, start, end, isPartial)
 		return
+	}
+
+	// Read first slice via 512 KB-aligned StreamChunkCache when possible.
+	useCache := s.streamCache != nil && node.BlobID != nil && *node.BlobID != "" && node.NodeType != "zip_entry" && !isVault
+	readAligned := func(ctx context.Context, logicalOff int64, maxLen int64) ([]byte, error) {
+		if !useCache {
+			return engine.ReadNodeRange(ctx, node, s.blobFetcher, masterKey, logicalOff, maxLen)
+		}
+		alignedOff := (logicalOff / streamBlockSize) * streamBlockSize
+		blockLen := min(streamBlockSize, max(int64(0), node.SizeBytes-alignedOff))
+		if blockLen <= 0 {
+			return nil, nil
+		}
+		block, fErr := s.streamCache.GetOrFetch(ctx, *node.BlobID, alignedOff, isVault, func(fCtx context.Context) ([]byte, error) {
+			return engine.ReadNodeRange(fCtx, node, s.blobFetcher, masterKey, alignedOff, blockLen)
+		})
+		if fErr != nil || len(block) == 0 {
+			return block, fErr
+		}
+		sStart := logicalOff - alignedOff
+		sEnd := min(int64(len(block)), sStart+maxLen)
+		if sStart >= sEnd {
+			return nil, nil
+		}
+		out := make([]byte, sEnd-sStart)
+		copy(out, block[sStart:sEnd])
+		return out, nil
 	}
 
 	var firstChunk []byte
 	if totalLen > 0 {
-		firstLen := streamFirstChunk
-		if totalLen < firstLen {
-			firstLen = totalLen
-		}
+		firstLen := min(totalLen, streamBlockSize)
 		var readErr error
-		firstChunk, readErr = engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, start, firstLen)
+		firstChunk, readErr = readAligned(r.Context(), start, firstLen)
 		if readErr != nil || len(firstChunk) == 0 {
 			if errors.Is(readErr, tg.ErrSessionExpired) {
 				writeError(w, http.StatusUnauthorized, "SESSION_EXPIRED", "Telegram session expired. Please sign in again.")
@@ -109,6 +125,55 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	writeStreamHeaders(w, node, mime, drive, totalLen, start, end, isPartial)
+	flusher, _ := w.(http.Flusher)
+	offset := start
+	remaining := totalLen
+	if len(firstChunk) > 0 {
+		_, writeErr := w.Write(firstChunk)
+		n := int64(len(firstChunk))
+		clear(firstChunk)
+		if writeErr != nil {
+			return
+		}
+		if flusher != nil {
+			flusher.Flush()
+		}
+		offset += n
+		remaining -= n
+		if useCache && offset < node.SizeBytes {
+			nextOff := (offset / streamBlockSize) * streamBlockSize
+			nextLen := min(streamBlockSize, node.SizeBytes-nextOff)
+			s.streamCache.PrefetchAsync(s.baseCtx, *node.BlobID, nextOff, isVault, func(fCtx context.Context) ([]byte, error) {
+				return engine.ReadNodeRange(fCtx, node, s.blobFetcher, masterKey, nextOff, nextLen)
+			})
+		}
+	}
+
+	for remaining > 0 {
+		if r.Context().Err() != nil {
+			return
+		}
+		chunkLen := min(remaining, streamBlockSize)
+		chunk, readErr := readAligned(r.Context(), offset, chunkLen)
+		if readErr != nil || len(chunk) == 0 {
+			return
+		}
+		_, writeErr := w.Write(chunk)
+		n := int64(len(chunk))
+		clear(chunk)
+		if writeErr != nil {
+			return
+		}
+		if flusher != nil {
+			flusher.Flush()
+		}
+		offset += n
+		remaining -= n
+	}
+}
+
+func writeStreamHeaders(w http.ResponseWriter, node vfs.Node, mime, drive string, totalLen, start, end int64, isPartial bool) {
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Accept-Ranges", "bytes")
@@ -132,46 +197,6 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusPartialContent)
 	} else {
 		w.WriteHeader(http.StatusOK)
-	}
-
-	flusher, _ := w.(http.Flusher)
-	offset := start
-	remaining := totalLen
-	if len(firstChunk) > 0 {
-		_, writeErr := w.Write(firstChunk)
-		n := int64(len(firstChunk))
-		clear(firstChunk)
-		if writeErr != nil {
-			return
-		}
-		if flusher != nil {
-			flusher.Flush()
-		}
-		offset += n
-		remaining -= n
-	}
-	for remaining > 0 {
-		if r.Context().Err() != nil {
-			return
-		}
-		chunkLen := streamReadChunk
-		if remaining < chunkLen {
-			chunkLen = remaining
-		}
-		chunk, readErr := engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, offset, chunkLen)
-		if readErr != nil || len(chunk) == 0 {
-			return
-		}
-		_, writeErr := w.Write(chunk)
-		clear(chunk)
-		if writeErr != nil {
-			return
-		}
-		if flusher != nil {
-			flusher.Flush()
-		}
-		offset += int64(len(chunk))
-		remaining -= int64(len(chunk))
 	}
 }
 
@@ -234,7 +259,8 @@ func parseHTTPRange(header string, size int64) (start, end int64, partial bool, 
 		return 0, 0, false, errors.New("range start out of bounds")
 	}
 	if parts[1] == "" {
-		return start, size - 1, true, nil
+		end = min(size-1, start+maxOpenRangeBytes-1)
+		return start, end, true, nil
 	}
 	end, err = strconv.ParseInt(parts[1], 10, 64)
 	if err != nil || end < start {
