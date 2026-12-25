@@ -43,8 +43,8 @@ function detectOS(): VisitorOS {
 }
 
 function buildFallback(): ParsedRelease {
-  const tag = 'v0.9.0-rc8';
-  const ver = '0.9.0-rc8';
+  const tag = 'v0.9.0-rc9';
+  const ver = '0.9.0-rc9';
   const base = `https://github.com/${REPO}/releases/download/${tag}`;
   return {
     tag,

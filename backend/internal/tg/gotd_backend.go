@@ -39,7 +39,7 @@ func (b *GotdAuthBackend) newClient(apiID int, apiHash string) *telegram.Client 
 		SessionStorage: storage,
 		Device: telegram.DeviceConfig{
 			DeviceModel: "AeroDrive",
-			AppVersion:  "0.9.0-rc8",
+			AppVersion:  "0.9.0-rc9",
 		},
 	})
 }
