@@ -25,6 +25,39 @@ type uploadLocalDirReq struct {
 	Mode     string `json:"mode"`
 }
 
+func (s *Server) handleInspectLocalDir(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		DirPath string `json:"dir_path"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON body")
+		return
+	}
+	dirPath := strings.TrimSpace(req.DirPath)
+	info, err := os.Stat(dirPath)
+	if dirPath == "" || err != nil || !info.IsDir() {
+		writeError(w, http.StatusBadRequest, "DIR_NOT_FOUND", "Directory does not exist")
+		return
+	}
+	var count int
+	var totalBytes int64
+	_ = filepath.WalkDir(dirPath, func(_ string, d fs.DirEntry, wErr error) error {
+		if wErr != nil || d.IsDir() {
+			return nil
+		}
+		if fi, sErr := d.Info(); sErr == nil && !fi.IsDir() {
+			count++
+			totalBytes += fi.Size()
+		}
+		return nil
+	})
+	name := strings.TrimSpace(filepath.Base(filepath.Clean(dirPath)))
+	if name == "" || name == "." || name == string(filepath.Separator) {
+		name = "Uploaded Folder"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"name": name, "file_count": count, "total_bytes": totalBytes})
+}
+
 func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 	var req uploadLocalDirReq
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -89,6 +122,11 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			}
 			return nil
 		})
+		if len(zipFiles) == 0 {
+			clear(vaultMK)
+			writeError(w, http.StatusBadRequest, "EMPTY_DIRECTORY", "Selected folder contains no files to zip.")
+			return
+		}
 		zipNodeID := s.startLocalDirZipUpload(drive, parentID, dirPath, folderName, db, vaultMK, zipFiles)
 		writeJSON(w, http.StatusAccepted, map[string]any{
 			"ok":             true,

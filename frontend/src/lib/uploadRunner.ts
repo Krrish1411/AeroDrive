@@ -19,9 +19,11 @@ export async function runUploadBatch({
   showToast,
   refreshAfter,
 }: UploadBatchParams): Promise<void> {
-  if (mode === 'zip_folder' && files.length > 1) {
+  if (mode === 'zip_folder' && files.length >= 1) {
     const jobId = `zip-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const bundleName = `Bundle_${files.length}_files.zip`;
+    const firstRel = (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath || '';
+    const relRoot = firstRel.includes('/') ? firstRel.split('/')[0].trim() : '';
+    const bundleName = relRoot ? `${relRoot}.zip` : `Bundle_${files.length}_files.zip`;
     useTransferStore.getState().addJob({
       id: jobId,
       name: bundleName,
