@@ -18,8 +18,14 @@ export function clearStreamTicketCache(): void {
   ticketCache.clear();
 }
 
-export async function fetchStreamTicket(drive: DriveType, nodeId: string): Promise<string> {
-  const key = `${drive}:${nodeId}`;
+export type StreamTicketPurpose = 'inline' | 'external';
+
+export async function fetchStreamTicket(
+  drive: DriveType,
+  nodeId: string,
+  purpose: StreamTicketPurpose = 'inline',
+): Promise<string> {
+  const key = `${drive}:${nodeId}:${purpose}`;
   const now = Date.now();
   const cached = ticketCache.get(key);
   if (cached && cached.expiresAtMs - now > REFRESH_MARGIN_MS) {
@@ -27,9 +33,10 @@ export async function fetchStreamTicket(drive: DriveType, nodeId: string): Promi
   }
   const res = await apiRequest<{ ticket: string; expires_at: number }>('/api/v1/stream/ticket', {
     method: 'POST',
-    body: JSON.stringify({ drive, node_id: nodeId }),
+    body: JSON.stringify({ drive, node_id: nodeId, purpose }),
   });
-  const expiresAtMs = (res.expires_at ?? Math.floor(now / 1000) + 300) * 1000;
+  const defaultTtlSec = purpose === 'external' ? 4 * 3600 : 300;
+  const expiresAtMs = (res.expires_at ?? Math.floor(now / 1000) + defaultTtlSec) * 1000;
   ticketCache.set(key, { ticket: res.ticket, expiresAtMs });
   return res.ticket;
 }

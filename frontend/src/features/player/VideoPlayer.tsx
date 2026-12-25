@@ -1,34 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
-import {
-  ExternalLink,
-  Loader2,
-  Maximize2,
-  Pause,
-  Play,
-  RotateCcw,
-  RotateCw,
-  Subtitles,
-} from 'lucide-react';
+import { ExternalLink, Loader2 } from 'lucide-react';
 import { apiRequest, buildStreamUrl, formatDuration } from '../../lib/api';
-import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
 import { createVttBlobUrl } from '../../lib/srtToVtt';
 import { useVaultStore } from '../../stores/useVaultStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
+import { VideoControlsBar } from './VideoControlsBar';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
-const MAX_NATIVE_BLOB_VIDEO_BYTES = 80 * 1024 * 1024;
 
 interface VideoPlayerProps {
   node: NodeDTO;
   drive: DriveType;
   streamUrl?: string;
+  onToggleHud?: () => void;
 }
 
-export function VideoPlayer({ node, drive, streamUrl: propStreamUrl }: VideoPlayerProps) {
+export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, onToggleHud }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [bufferedEnd, setBufferedEnd] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
   const [subUrl, setSubUrl] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState(false);
   const [buffering, setBuffering] = useState(true);
@@ -37,18 +32,15 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl }: VideoPlay
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
 
   const streamUrl = propStreamUrl || buildStreamUrl(drive, node.id);
-  const isNative = Capacitor.isNativePlatform();
-  const isTooLargeNative = isNative && node.size_bytes > MAX_NATIVE_BLOB_VIDEO_BYTES;
-  const { src: blobSrc, failed: blobFailed } = useAuthedMediaUrl(
-    isNative && !isTooLargeNative ? streamUrl : null,
-    node.id,
-  );
-  const videoSrc = isNative ? blobSrc : streamUrl;
 
   useEffect(() => {
     setUnsupported(false);
     setBuffering(true);
-  }, [node.id]);
+    setCurrentTime(0);
+    setDuration(0);
+    setBufferedEnd(0);
+    setResumedBanner(node.playback_pos_sec > 5);
+  }, [node.id, node.playback_pos_sec]);
 
   useEffect(() => {
     return () => {
@@ -83,7 +75,33 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl }: VideoPlay
   const seekBy = (delta: number) => {
     const v = videoRef.current;
     if (!v) return;
-    v.currentTime = Math.max(0, v.currentTime + delta);
+    const next = Math.max(0, Math.min(v.duration || Infinity, v.currentTime + delta));
+    v.currentTime = next;
+    setCurrentTime(next);
+  };
+
+  const seekTo = (time: number) => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.currentTime = time;
+    setCurrentTime(time);
+  };
+
+  const toggleMute = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    const next = !muted;
+    v.muted = next;
+    setMuted(next);
+  };
+
+  const handleVolumeChange = (val: number) => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.volume = val;
+    v.muted = val === 0;
+    setVolume(val);
+    setMuted(val === 0);
   };
 
   const cycleSpeed = () => {
@@ -101,23 +119,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl }: VideoPlay
     setSubUrl(createVttBlobUrl(text));
   };
 
-  if (isTooLargeNative) {
-    return (
-      <div className="p-8 text-center space-y-4">
-        <p className="text-sm font-medium text-ink">
-          Large video ({`> 80 MB`}) — stream directly in VLC / External Player.
-        </p>
-        <a
-          href={`vlc://${streamUrl}`}
-          className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm"
-        >
-          <ExternalLink className="w-4 h-4" /> Open in VLC / External Player
-        </a>
-      </div>
-    );
-  }
-
-  if (unsupported || (isNative && blobFailed)) {
+  if (unsupported) {
     return (
       <div className="p-8 text-center space-y-4">
         <p className="text-sm font-medium text-ink">
@@ -134,9 +136,9 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl }: VideoPlay
   }
 
   return (
-    <div className="flex flex-col bg-black">
-      <div className="relative w-full aspect-video bg-black flex items-center justify-center">
-        {((isNative && !videoSrc) || buffering) && (
+    <div className="w-full h-full flex flex-col justify-center bg-black min-h-0">
+      <div className="relative flex-1 min-h-0 w-full bg-black flex items-center justify-center">
+        {buffering && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 text-xs text-slate-300 pointer-events-none">
             <Loader2 className="w-6 h-6 animate-spin text-drive" />
             <span>Buffering video...</span>
@@ -144,25 +146,33 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl }: VideoPlay
         )}
         <video
           ref={videoRef}
-          src={videoSrc ?? undefined}
+          src={streamUrl}
           preload="metadata"
           playsInline
+          onClick={onToggleHud}
           onLoadStart={() => setBuffering(true)}
           onWaiting={() => setBuffering(true)}
           onCanPlay={() => setBuffering(false)}
           onPlaying={() => setBuffering(false)}
-          onLoadedMetadata={() => {
-            if (videoRef.current && node.playback_pos_sec > 5) {
-              videoRef.current.currentTime = node.playback_pos_sec;
+          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+          onProgress={(e) => {
+            const b = e.currentTarget.buffered;
+            if (b.length > 0) setBufferedEnd(b.end(b.length - 1));
+          }}
+          onLoadedMetadata={(e) => {
+            setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0);
+            if (node.playback_pos_sec > 5) {
+              e.currentTarget.currentTime = node.playback_pos_sec;
+              setCurrentTime(node.playback_pos_sec);
             }
           }}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onError={() => {
             setBuffering(false);
-            if (videoSrc) setUnsupported(true);
+            setUnsupported(true);
           }}
-          className="w-full h-full object-contain"
+          className="w-full h-full max-h-[calc(100dvh-11rem)] object-contain"
         >
           {subUrl && <track kind="subtitles" src={subUrl} srcLang="en" label="Loaded SRT" default />}
         </video>
@@ -178,59 +188,27 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl }: VideoPlay
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-surface border-t border-[var(--border-subtle)]">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={togglePlay}
-            className="min-h-[38px] min-w-[38px] rounded-lg bg-drive text-canvas inline-flex items-center justify-center"
-          >
-            {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => seekBy(-10)}
-            className="min-h-[38px] px-2 rounded-lg bg-elevated text-xs text-ink inline-flex items-center gap-1"
-          >
-            <RotateCcw className="w-3.5 h-3.5" /> 10s
-          </button>
-          <button
-            type="button"
-            onClick={() => seekBy(10)}
-            className="min-h-[38px] px-2 rounded-lg bg-elevated text-xs text-ink inline-flex items-center gap-1"
-          >
-            <RotateCw className="w-3.5 h-3.5" /> 10s
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={cycleSpeed}
-            className="min-h-[38px] px-2.5 rounded-lg bg-elevated text-xs font-mono text-drive tabular-nums"
-          >
-            {speed}x
-          </button>
-          <label
-            onClick={() => {
-              markFilePickerOpened();
-              window.addEventListener('focus', () => markFilePickerClosed(), { once: true });
-            }}
-            className="min-h-[38px] px-2.5 rounded-lg bg-elevated text-xs text-ink inline-flex items-center gap-1.5 cursor-pointer hover:bg-hover"
-          >
-            <Subtitles className="w-3.5 h-3.5" /> .SRT
-            <input type="file" accept=".srt,.vtt,*/*" className="hidden" onChange={loadSubtitle} />
-          </label>
-          <button
-            type="button"
-            onClick={() => void videoRef.current?.requestFullscreen?.()}
-            className="min-h-[38px] min-w-[38px] rounded-lg bg-elevated text-ink inline-flex items-center justify-center"
-            aria-label="Fullscreen"
-          >
-            <Maximize2 className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+      <VideoControlsBar
+        playing={playing}
+        currentTime={currentTime}
+        duration={duration}
+        bufferedEnd={bufferedEnd}
+        speed={speed}
+        muted={muted}
+        volume={volume}
+        onTogglePlay={togglePlay}
+        onSeekBy={seekBy}
+        onSeekTo={seekTo}
+        onToggleMute={toggleMute}
+        onVolumeChange={handleVolumeChange}
+        onCycleSpeed={cycleSpeed}
+        onOpenSubtitlePicker={() => {
+          markFilePickerOpened();
+          window.addEventListener('focus', () => markFilePickerClosed(), { once: true });
+        }}
+        onLoadSubtitle={loadSubtitle}
+        onFullscreen={() => void videoRef.current?.requestFullscreen?.()}
+      />
     </div>
   );
 }

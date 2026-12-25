@@ -50,7 +50,14 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
     if (opts.closeLocalModals?.()) return;
 
     const ui = useUiStore.getState();
-    if (ui.playerNode) { ui.closePlayer(); return; }
+    if (ui.playerNode) {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.();
+        return;
+      }
+      ui.closePlayer();
+      return;
+    }
     if (ui.uploadModalOpen) { ui.closeUploadModal(); return; }
     if (ui.channelModalOpen) { ui.setChannelModalOpen(false); return; }
     if (ui.vaultWizardOpen) { ui.setVaultWizardOpen(false); return; }

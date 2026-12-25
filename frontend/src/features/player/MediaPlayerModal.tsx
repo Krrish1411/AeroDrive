@@ -56,15 +56,21 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   });
 
   const [ticket, setTicket] = useState<string | null>(null);
+  const [externalTicket, setExternalTicket] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     setTicket(null);
-    void fetchStreamTicket(drive, node.id)
+    setExternalTicket(null);
+    void fetchStreamTicket(drive, node.id, 'inline')
       .then((t) => { if (active) setTicket(t); })
+      .catch(() => undefined);
+    void fetchStreamTicket(drive, node.id, 'external')
+      .then((t) => { if (active) setExternalTicket(t); })
       .catch(() => undefined);
     return () => { active = false; };
   }, [drive, node.id]);
   const streamUrl = ticket ? buildTicketedStreamUrl(drive, node.id, ticket) : buildStreamUrl(drive, node.id);
+  const externalStreamUrl = externalTicket ? buildTicketedStreamUrl(drive, node.id, externalTicket) : streamUrl;
   const isPdf = node.mime_type === 'application/pdf' || node.name.toLowerCase().endsWith('.pdf');
   const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
   const isVideo = node.category === 'video' || node.mime_type.startsWith('video/');
@@ -72,7 +78,9 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
 
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(streamUrl);
+      const t = externalTicket ?? await fetchStreamTicket(drive, node.id, 'external');
+      const url = buildTicketedStreamUrl(drive, node.id, t);
+      await navigator.clipboard.writeText(url);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch { /* ignore */ }
@@ -120,7 +128,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
 
       <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
         {isVideo ? (
-          <VideoPlayer node={node} drive={drive} streamUrl={streamUrl} />
+          <VideoPlayer node={node} drive={drive} streamUrl={streamUrl} onToggleHud={() => setHudVisible((v) => !v)} />
         ) : isAudio ? (
           <div className="w-full max-w-md rounded-2xl bg-surface border border-[var(--border-subtle)] p-6 space-y-4 text-center">
             <p className="text-sm font-semibold text-ink truncate">{node.name}</p>
@@ -151,7 +159,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
         </button>
       )}
 
-      <div className={`absolute bottom-0 inset-x-0 z-20 flex items-center justify-center gap-2 sm:gap-4 px-4 pt-6 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-black/80 to-transparent transition-opacity duration-200 ${hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+      <div className={`${isVideo ? 'shrink-0 bg-surface/95 border-t border-[var(--border-subtle)] pt-2 pb-[calc(0.65rem+env(safe-area-inset-bottom,0px))]' : `absolute bottom-0 inset-x-0 z-20 pt-6 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-black/80 to-transparent transition-opacity duration-200 ${hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} flex items-center justify-center gap-2 sm:gap-4 px-4`}>
         <button type="button" onClick={() => void handleDownload()} className="min-h-[40px] px-3 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5">
           <Download className="w-4 h-4" /> <span className="hidden sm:inline">Download</span>
         </button>
@@ -164,7 +172,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
           </button>
         )}
         {(isVideo || isAudio) && (
-          <a href={`vlc://${streamUrl}`} className="min-h-[40px] px-3 rounded-full bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5">
+          <a href={`vlc://${externalStreamUrl}`} className="min-h-[40px] px-3 rounded-full bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5">
             <ExternalLink className="w-4 h-4" /> Play in VLC
           </a>
         )}
