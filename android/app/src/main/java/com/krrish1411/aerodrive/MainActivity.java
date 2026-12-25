@@ -11,6 +11,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VaultBiometricPlugin.class);
         registerPlugin(SafTransferPlugin.class);
         super.onCreate(savedInstanceState);
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
+        }
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {

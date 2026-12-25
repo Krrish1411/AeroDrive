@@ -3,7 +3,8 @@
  * Returns null gracefully if the browser cannot decode the codec or times out.
  */
 export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
-  if (!file.type.startsWith('video/')) return null;
+  const isVideo = file.type.startsWith('video/') || /\.(mp4|mkv|mov|webm|avi|m4v)$/i.test(file.name);
+  if (!isVideo) return null;
 
   const objectUrl = URL.createObjectURL(file);
   try {
@@ -65,7 +66,8 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
  * Generates a razor-sharp short-edge 560px (max long edge 1200px) WebP thumbnail in browser RAM.
  */
 export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
-  if (!file.type.startsWith('image/')) return null;
+  const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name);
+  if (!isImage) return null;
   try {
     const bmp = await createImageBitmap(file);
     try {
