@@ -2,6 +2,8 @@ package tg
 
 import (
 	"context"
+
+	"github.com/gotd/td/telegram"
 )
 
 // VerifyActiveChannel checks whether the linked Telegram storage channel still exists
@@ -12,15 +14,10 @@ func (m *ChannelManager) VerifyActiveChannel(ctx context.Context) (exists bool, 
 	if activeID <= 0 {
 		return false, 0, "", "not_configured"
 	}
-	apiID, apiHash, err := m.sessionCreds()
-	if err != nil {
-		return true, activeID, activeTitle, "no_session"
-	}
 	found := false
 	left := false
 	resolvedTitle := activeTitle
-	client := m.newClient(apiID, apiHash)
-	runErr := client.Run(ctx, func(runCtx context.Context) error {
+	runErr := m.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		ch, cErr := findChannelByID(runCtx, client.API(), activeID)
 		if cErr != nil {
 			return cErr

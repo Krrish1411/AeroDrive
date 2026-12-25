@@ -95,6 +95,18 @@ func (m *ChannelManager) newClient(apiID int, apiHash string) *telegram.Client {
 	})
 }
 
+func (m *ChannelManager) runWithClient(ctx context.Context, fn func(context.Context, *telegram.Client) error) error {
+	if m.userClient != nil {
+		return m.userClient.Run(ctx, fn)
+	}
+	apiID, apiHash, err := m.sessionCreds()
+	if err != nil {
+		return err
+	}
+	c := m.newClient(apiID, apiHash)
+	return c.Run(ctx, func(runCtx context.Context) error { return fn(runCtx, c) })
+}
+
 func (m *ChannelManager) ActiveChannel(ctx context.Context) (int64, string) {
 	var id int64
 	var title string
@@ -117,13 +129,7 @@ func (m *ChannelManager) ListChannels(ctx context.Context) (StorageChannelsRespo
 		Channels:           []StorageChannelSummary{},
 	}
 
-	apiID, apiHash, err := m.sessionCreds()
-	if err != nil {
-		return out, err
-	}
-
-	client := m.newClient(apiID, apiHash)
-	runErr := client.Run(ctx, func(runCtx context.Context) error {
+	runErr := m.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		if self, sErr := client.Self(runCtx); sErr == nil && self != nil {
 			if self.Username != "" {
 				out.SuggestedTitle = "AeroDrive — @" + self.Username
@@ -180,14 +186,8 @@ func (m *ChannelManager) CreateAndProvisionChannel(ctx context.Context, title st
 	if cleanTitle == "" {
 		cleanTitle = StorageGroupTitle
 	}
-	apiID, apiHash, err := m.sessionCreds()
-	if err != nil {
-		return StorageTopology{}, "", err
-	}
-
 	var topo StorageTopology
-	client := m.newClient(apiID, apiHash)
-	runErr := client.Run(ctx, func(runCtx context.Context) error {
+	runErr := m.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		updates, cErr := client.API().ChannelsCreateChannel(runCtx, &tg.ChannelsCreateChannelRequest{
 			Megagroup: true,
 			Forum:     true,
@@ -223,15 +223,9 @@ func (m *ChannelManager) SelectAndProvisionChannel(ctx context.Context, channelI
 		return StorageTopology{}, "", fmt.Errorf("tg.channels.select: invalid channel_id")
 	}
 	prevID, _ := m.ActiveChannel(ctx)
-	apiID, apiHash, err := m.sessionCreds()
-	if err != nil {
-		return StorageTopology{}, "", err
-	}
-
 	var topo StorageTopology
 	var title string
-	client := m.newClient(apiID, apiHash)
-	runErr := client.Run(ctx, func(runCtx context.Context) error {
+	runErr := m.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		ch, cErr := findChannelByID(runCtx, client.API(), channelID)
 		if cErr != nil {
 			return cErr

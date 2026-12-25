@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/telegram/downloader"
 	"github.com/gotd/td/tg"
 	"github.com/gotd/td/tgerr"
@@ -64,15 +65,9 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 	if chID <= 0 || topicVFSID <= 0 {
 		return VFSPullResult{SkippedReason: "no_channel"}, nil
 	}
-	apiID, apiHash, err := b.sessionCreds()
-	if err != nil {
-		return VFSPullResult{SkippedReason: "no_session"}, err
-	}
-
 	var normalCands, vaultCands, headerCands []snapCandidate
 	var res VFSPullResult
-	client := b.newClient(apiID, apiHash)
-	runErr := client.Run(ctx, func(runCtx context.Context) error {
+	runErr := b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		ch, pErr := resolveInputChannelWithMeta(runCtx, client.API(), normalDB, chID)
 		if pErr != nil {
 			if isChannelDeletedErr(pErr) {

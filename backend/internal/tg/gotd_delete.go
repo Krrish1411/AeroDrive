@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
 )
 
@@ -12,12 +13,7 @@ func (b *GotdBlobStore) DeleteMessages(ctx context.Context, channelID int64, msg
 	if len(msgIDs) == 0 {
 		return nil
 	}
-	apiID, apiHash, err := b.sessionCreds()
-	if err != nil {
-		return fmt.Errorf("tg.gotd.deleteMessages: %w", err)
-	}
-	client := b.newClient(apiID, apiHash)
-	runErr := client.Run(ctx, func(runCtx context.Context) error {
+	runErr := b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		if channelID != 0 {
 			peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, channelID)
 			if pErr != nil {

@@ -105,13 +105,24 @@ func (b *GotdBlobStore) newClient(apiID int, apiHash string) *telegram.Client {
 	})
 }
 
+func (b *GotdBlobStore) runWithClient(ctx context.Context, fn func(context.Context, *telegram.Client) error) error {
+	if b.userClient != nil {
+		return b.userClient.Run(ctx, fn)
+	}
+	apiID, apiHash, err := b.sessionCreds()
+	if err != nil {
+		return err
+	}
+	c := b.newClient(apiID, apiHash)
+	return c.Run(ctx, func(runCtx context.Context) error { return fn(runCtx, c) })
+}
+
 // FetchBlobRange reads exact logical slice [offset, offset+length) strictly in RAM using upload.getFile.
 func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Reader) (string, int64, int64, int64, error) {
 	if r == nil {
 		return "", 0, 0, 0, fmt.Errorf("tg.gotd.commitVolume: nil reader")
 	}
-	apiID, apiHash, err := b.sessionCreds()
-	if err != nil {
+	if _, _, err := b.sessionCreds(); err != nil {
 		return "", 0, 0, 0, fmt.Errorf("tg.gotd.commitVolume: %w", err)
 	}
 
@@ -152,8 +163,7 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 	if chID == 0 {
 		return "", 0, 0, 0, fmt.Errorf("tg.gotd.commitVolume: storage channel not bound (refusing Saved Messages fallback)")
 	}
-	client := b.newClient(apiID, apiHash)
-	runErr := client.Run(ctx, func(runCtx context.Context) error {
+	runErr := b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		ch, pErr := resolveInputChannelWithMeta(runCtx, client.API(), b.metaDB, chID)
 		if pErr != nil {
 			return fmt.Errorf("resolve storage channel %d failed (refusing Saved Messages fallback): %w", chID, pErr)
@@ -204,17 +214,12 @@ func (b *GotdBlobStore) UploadSnapshot(ctx context.Context, topicKey, fileName, 
 	if r == nil {
 		return fmt.Errorf("tg.gotd.uploadSnapshot: nil reader")
 	}
-	apiID, apiHash, err := b.sessionCreds()
-	if err != nil {
-		return fmt.Errorf("tg.gotd.uploadSnapshot: %w", err)
-	}
 	chID := b.metaInt(ctx, MetaStorageChannelID)
 	topicID := b.metaInt(ctx, topicKey)
 	if chID == 0 {
 		return nil
 	}
-	client := b.newClient(apiID, apiHash)
-	return client.Run(ctx, func(runCtx context.Context) error {
+	return b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		inputFile, uErr := uploader.NewUploader(client.API()).FromReader(runCtx, fileName, r)
 		if uErr != nil {
 			return uErr
