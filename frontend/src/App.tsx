@@ -59,6 +59,8 @@ export default function App() {
   }, []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const dropDepthRef = useRef(0);
+  const [fileDropActive, setFileDropActive] = useState(false);
   const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>('checking');
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   newFolderOpenRef.current = newFolderOpen;
@@ -205,29 +207,12 @@ export default function App() {
     });
   };
 
-  if (authState === 'checking') {
-    return (
-      <div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">
-        Connecting to AeroDrive...
-      </div>
-    );
-  }
-
-  if (authState === 'unauthenticated') {
-    return (
-      <Suspense
-        fallback={
-          <div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">
-            Loading login...
-          </div>
-        }
-      >
-        <LoginScreen onAuthenticated={handleAuthenticated} />
-      </Suspense>
-    );
-  }
+  if (authState === 'checking') return <div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">Connecting to AeroDrive...</div>;
+  if (authState === 'unauthenticated') return <Suspense fallback={<div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">Loading login...</div>}><LoginScreen onAuthenticated={handleAuthenticated} /></Suspense>;
 
   const showVaultGate = activeView === 'vault' && !vaultUnlocked;
+  const canDrop = activeView === 'drive' || (activeView === 'vault' && vaultUnlocked);
+  const isExtDrag = (e: React.DragEvent) => { const t = Array.from(e.dataTransfer.types); return t.includes('Files') && !t.includes('application/x-aerodrive-nodes'); };
 
   return (
     <div className="h-[100dvh] w-screen overflow-hidden flex bg-canvas text-ink safe-x">
@@ -236,7 +221,18 @@ export default function App() {
 
       <Sidebar onTriggerUpload={triggerUploadPicker} onTriggerFolderUpload={triggerFolderPicker} />
 
-      <main className="flex-1 flex flex-col min-w-0 min-h-0">
+      <main
+        className="flex-1 flex flex-col min-w-0 min-h-0 relative"
+        onDragEnter={(e) => { if (!canDrop || !isExtDrag(e)) return; e.preventDefault(); dropDepthRef.current += 1; setFileDropActive(true); }}
+        onDragOver={(e) => { if (!canDrop || !isExtDrag(e)) return; e.preventDefault(); }}
+        onDragLeave={(e) => { if (!canDrop || !isExtDrag(e)) return; dropDepthRef.current = Math.max(0, dropDepthRef.current - 1); if (dropDepthRef.current === 0) setFileDropActive(false); }}
+        onDrop={(e) => { if (!canDrop || !isExtDrag(e)) return; e.preventDefault(); dropDepthRef.current = 0; setFileDropActive(false); const d = Array.from(e.dataTransfer.files ?? []); if (d.length === 1) void handleConfirmUpload('individual', d); else if (d.length > 1) openUploadModal(d); }}
+      >
+        {fileDropActive && (
+          <div className="fixed inset-0 z-40 pointer-events-none flex items-center justify-center bg-canvas/80 backdrop-blur-sm">
+            <div className="border-2 border-dashed border-drive rounded-2xl px-8 py-6 text-sm font-semibold text-drive">Drop files to upload to AeroDrive</div>
+          </div>
+        )}
         <TopCommandBar onCreateFolder={() => setNewFolderOpen(true)} />
         <CloudMismatchBanner />
         {activeView === 'vault' && <VaultTopBanner />}

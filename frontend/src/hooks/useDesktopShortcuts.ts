@@ -31,6 +31,15 @@ export function useDesktopShortcuts({ onUpload, onNewFolder }: DesktopShortcutHa
         onNewFolder();
         return;
       }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+        const ui = useUiStore.getState();
+        if (!inField && !document.querySelector('[role="dialog"][aria-modal="true"]') && (ui.activeView === 'drive' || ui.activeView === 'vault')) {
+          e.preventDefault();
+          const drive = useDriveStore.getState();
+          drive.setSelectedIds(drive.items.map((n) => n.id));
+          return;
+        }
+      }
       if (inField || e.metaKey || e.ctrlKey || e.altKey) return;
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
 
@@ -38,6 +47,12 @@ export function useDesktopShortcuts({ onUpload, onNewFolder }: DesktopShortcutHa
       const ui = useUiStore.getState();
 
       switch (e.key.toLowerCase()) {
+        case 'delete':
+          if (drive.selectedIds.length > 0) window.dispatchEvent(new CustomEvent('aerodrive:shortcut-trash'));
+          break;
+        case 'f2':
+          if (drive.selectedIds.length === 1) window.dispatchEvent(new CustomEvent('aerodrive:shortcut-rename'));
+          break;
         case '1':
           drive.setDrive('normal');
           ui.setActiveView('drive');
