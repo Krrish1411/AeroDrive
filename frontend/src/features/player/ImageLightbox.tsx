@@ -28,7 +28,7 @@ export function ImageLightbox({ node, drive, streamUrl, rotation = 0, onPrev, on
     setStatus('loading');
     g.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node.id, retryKey]);
+  }, [node.id, baseUrl, retryKey]);
 
   return (
     <div

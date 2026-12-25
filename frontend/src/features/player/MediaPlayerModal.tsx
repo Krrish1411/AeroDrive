@@ -74,26 +74,28 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose, goPrev, goNext, isVideo]);
 
-  const [ticket, setTicket] = useState<string | null>(null);
-  const [externalTicket, setExternalTicket] = useState<string | null>(null);
-  const [ticketSettled, setTicketSettled] = useState(false);
+  type ScopedTicket = { nodeId: string; token: string } | null;
+  const [ticket, setTicket] = useState<ScopedTicket>(null);
+  const [externalTicket, setExternalTicket] = useState<ScopedTicket>(null);
+  const [ticketSettledFor, setTicketSettledFor] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
-    setTicket(null);
-    setExternalTicket(null);
-    setTicketSettled(false);
-    const safetyTimer = window.setTimeout(() => { if (active) setTicketSettled(true); }, 2500);
-    void fetchStreamTicket(drive, node.id, 'inline')
-      .then((t) => { if (active) setTicket(t); })
+    const targetId = node.id;
+    const safetyTimer = window.setTimeout(() => { if (active) setTicketSettledFor(targetId); }, 2500);
+    void fetchStreamTicket(drive, targetId, 'inline')
+      .then((t) => { if (active) setTicket({ nodeId: targetId, token: t }); })
       .catch(() => undefined)
-      .finally(() => { window.clearTimeout(safetyTimer); if (active) setTicketSettled(true); });
-    void fetchStreamTicket(drive, node.id, 'external')
-      .then((t) => { if (active) setExternalTicket(t); })
+      .finally(() => { window.clearTimeout(safetyTimer); if (active) setTicketSettledFor(targetId); });
+    void fetchStreamTicket(drive, targetId, 'external')
+      .then((t) => { if (active) setExternalTicket({ nodeId: targetId, token: t }); })
       .catch(() => undefined);
     return () => { active = false; window.clearTimeout(safetyTimer); };
   }, [drive, node.id]);
-  const streamUrl = ticket ? buildTicketedStreamUrl(drive, node.id, ticket) : buildStreamUrl(drive, node.id);
-  const externalStreamUrl = externalTicket ? buildTicketedStreamUrl(drive, node.id, externalTicket) : streamUrl;
+  const activeTicket = ticket?.nodeId === node.id ? ticket.token : null;
+  const activeExternalTicket = externalTicket?.nodeId === node.id ? externalTicket.token : null;
+  const isTicketReady = ticketSettledFor === node.id;
+  const streamUrl = activeTicket ? buildTicketedStreamUrl(drive, node.id, activeTicket) : buildStreamUrl(drive, node.id);
+  const externalStreamUrl = activeExternalTicket ? buildTicketedStreamUrl(drive, node.id, activeExternalTicket) : streamUrl;
 
   const handleOpenExternal = async () => {
     const wailsOpen = (window as unknown as {
@@ -113,7 +115,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
 
   const copyLink = async () => {
     try {
-      const t = externalTicket ?? await fetchStreamTicket(drive, node.id, 'external');
+      const t = activeExternalTicket ?? await fetchStreamTicket(drive, node.id, 'external');
       const url = buildTicketedStreamUrl(drive, node.id, t);
       await navigator.clipboard.writeText(url);
       setCopied(true);
@@ -163,7 +165,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
 
       <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
         {isVideo ? (
-          ticketSettled ? (
+          isTicketReady ? (
             <VideoPlayer key={node.id} node={node} drive={drive} streamUrl={streamUrl} externalStreamUrl={externalStreamUrl} onOpenExternal={() => void handleOpenExternal()} onToggleHud={() => setHudVisible((v) => !v)} />
           ) : (
             <div className="text-xs text-white/70">Loading video stream...</div>
@@ -174,9 +176,9 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
             <audio controls autoPlay src={streamUrl} className="w-full" />
           </div>
         ) : isPdf ? (
-          <div className="w-full h-full overflow-y-auto pt-[max(4rem,calc(3rem+env(safe-area-inset-top,0px)))] pb-20"><PdfViewer node={node} drive={drive} streamUrl={streamUrl} /></div>
+          <div className="w-full h-full overflow-y-auto pt-[max(4rem,calc(3rem+env(safe-area-inset-top,0px)))] pb-20"><PdfViewer key={node.id} node={node} drive={drive} streamUrl={streamUrl} /></div>
         ) : isImage ? (
-          <ImageLightbox node={node} drive={drive} streamUrl={streamUrl} rotation={rotation} onPrev={hasPrev ? goPrev : undefined} onNext={hasNext ? goNext : undefined} onClose={onClose} onToggleHud={() => setHudVisible((v) => !v)} />
+          <ImageLightbox key={node.id} node={node} drive={drive} streamUrl={streamUrl} rotation={rotation} onPrev={hasPrev ? goPrev : undefined} onNext={hasNext ? goNext : undefined} onClose={onClose} onToggleHud={() => setHudVisible((v) => !v)} />
         ) : (
           <div className="p-8 text-center space-y-3 text-white">
             <p className="text-sm text-white/70">Preview is not available for this file type.</p>

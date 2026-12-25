@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
-import { apiRequest, buildStreamUrl, formatDuration } from '../../lib/api';
+import { apiRequest, buildStreamUrl, buildThumbUrl, formatDuration } from '../../lib/api';
 import { createVttBlobUrl } from '../../lib/srtToVtt';
 import { useVaultStore } from '../../stores/useVaultStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
@@ -17,25 +17,18 @@ interface MediaSupportInfo {
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 const EXT_PREF_KEY = 'aerodrive_desktop_external_video';
+const AUTO_EXT_KEY = 'aerodrive_desktop_auto_launch_video';
 let cachedMediaSupport: MediaSupportInfo | null = null;
+const hasDesktopBridge = () =>
+  typeof (window as unknown as {
+    go?: { main?: { DesktopBridge?: { ProbeMediaSupport?: () => Promise<MediaSupportInfo> } } };
+  }).go?.main?.DesktopBridge?.ProbeMediaSupport === 'function';
 
 interface VideoPlayerProps {
-  node: NodeDTO;
-  drive: DriveType;
-  streamUrl?: string;
-  externalStreamUrl?: string;
-  onOpenExternal?: () => void;
-  onToggleHud?: () => void;
+  node: NodeDTO; drive: DriveType; streamUrl?: string; externalStreamUrl?: string;
+  onOpenExternal?: () => void; onToggleHud?: () => void;
 }
-
-export function VideoPlayer({
-  node,
-  drive,
-  streamUrl: propStreamUrl,
-  externalStreamUrl,
-  onOpenExternal,
-  onToggleHud,
-}: VideoPlayerProps) {
+export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStreamUrl, onOpenExternal, onToggleHud }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -51,19 +44,30 @@ export function VideoPlayer({
   const [retryNonce, setRetryNonce] = useState(0);
   const [resumedBanner, setResumedBanner] = useState(node.playback_pos_sec > 5);
   const [mediaSupport, setMediaSupport] = useState<MediaSupportInfo | null>(cachedMediaSupport);
+  const [probeDone, setProbeDone] = useState(() => cachedMediaSupport !== null || !hasDesktopBridge());
   const [preferExternal, setPreferExternal] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem(EXT_PREF_KEY) === '1');
+  const [autoLaunchExt, setAutoLaunchExt] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem(AUTO_EXT_KEY) === '1');
   const [forceInline, setForceInline] = useState(false);
   const markFilePickerOpened = useVaultStore((s) => s.markFilePickerOpened);
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
 
   useEffect(() => {
-    if (cachedMediaSupport) return;
-    const probe = (window as unknown as { go?: { main?: { DesktopBridge?: { ProbeMediaSupport?: () => Promise<MediaSupportInfo> } } } }).go?.main?.DesktopBridge?.ProbeMediaSupport;
-    if (typeof probe !== 'function') return;
-    void probe().then((info) => { cachedMediaSupport = info; setMediaSupport(info); }).catch(() => undefined);
+    if (cachedMediaSupport) { setProbeDone(true); return; }
+    const probe = (window as unknown as {
+      go?: { main?: { DesktopBridge?: { ProbeMediaSupport?: () => Promise<MediaSupportInfo> } } };
+    }).go?.main?.DesktopBridge?.ProbeMediaSupport;
+    if (typeof probe !== 'function') { setProbeDone(true); return; }
+    let active = true;
+    void probe()
+      .then((info) => { cachedMediaSupport = info; if (active) setMediaSupport(info); })
+      .catch(() => undefined)
+      .finally(() => { if (active) setProbeDone(true); });
+    return () => { active = false; };
   }, []);
 
-  const blockInline = !forceInline && ((mediaSupport?.os === 'linux' && !mediaSupport.has_inline_h264) || preferExternal);
+  // On Linux Desktop (WebKitGTK), NEVER auto-mount <video> (prevents Wayland/GStreamer GTK freeze).
+  const isLinuxDesktop = mediaSupport?.os === 'linux';
+  const blockInline = !forceInline && (isLinuxDesktop || preferExternal);
 
   const streamUrl = propStreamUrl || buildStreamUrl(drive, node.id);
   const effectiveStreamUrl = retryNonce > 0 ? `${streamUrl}${streamUrl.includes('?') ? '&' : '?'}r=${retryNonce}` : streamUrl;
@@ -141,43 +145,36 @@ export function VideoPlayer({
     setSubUrl(createVttBlobUrl(text));
   };
 
-  if (blockInline) {
+  if (!probeDone) {
     return (
-      <VideoExternalFallback
-        name={node.name}
-        sizeBytes={node.size_bytes}
-        extUrl={extUrl}
-        mediaSupport={mediaSupport}
-        preferExternal={preferExternal}
-        onTogglePreferExternal={(val) => {
-          setPreferExternal(val);
-          try { window.localStorage.setItem(EXT_PREF_KEY, val ? '1' : '0'); } catch { /* ignore */ }
-        }}
-        onOpenExternal={onOpenExternal}
-        onForceInline={() => setForceInline(true)}
-      />
+      <div className="flex flex-col items-center justify-center gap-2 p-8 text-xs text-white/75">
+        <Loader2 className="w-6 h-6 animate-spin text-drive" />
+        <span>Checking desktop video player...</span>
+      </div>
     );
   }
 
+  if (blockInline) {
+    return (
+      <VideoExternalFallback
+        name={node.name} sizeBytes={node.size_bytes} extUrl={extUrl} thumbUrl={buildThumbUrl(drive, node.id)}
+        mediaSupport={mediaSupport} preferExternal={preferExternal} autoLaunchExt={autoLaunchExt}
+        onTogglePreferExternal={(val) => { setPreferExternal(val); try { window.localStorage.setItem(EXT_PREF_KEY, val ? '1' : '0'); } catch { /* ignore */ } }}
+        onToggleAutoLaunchExt={(val) => { setAutoLaunchExt(val); try { window.localStorage.setItem(AUTO_EXT_KEY, val ? '1' : '0'); } catch { /* ignore */ } }}
+        onOpenExternal={onOpenExternal} onForceInline={() => setForceInline(true)}
+      />
+    );
+  }
   if (unsupported) {
     return (
       <div className="p-8 text-center space-y-4">
-        <p className="text-sm font-medium text-ink">
-          This codec (e.g. MKV / HEVC / AC3) is not supported by the built-in web player.
-        </p>
+        <p className="text-sm font-medium text-ink">This codec (e.g. MKV / HEVC / AC3) is not supported by the built-in web player.</p>
         {onOpenExternal ? (
-          <button
-            type="button"
-            onClick={onOpenExternal}
-            className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm"
-          >
+          <button type="button" onClick={onOpenExternal} className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm">
             <ExternalLink className="w-4 h-4" /> Open in VLC / External Player
           </button>
         ) : (
-          <a
-            href={`vlc://${extUrl}`}
-            className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm"
-          >
+          <a href={`vlc://${extUrl}`} className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm">
             <ExternalLink className="w-4 h-4" /> Open in VLC / External Player
           </a>
         )}
@@ -272,25 +269,11 @@ export function VideoPlayer({
       </div>
 
       <VideoControlsBar
-        playing={playing}
-        currentTime={currentTime}
-        duration={duration}
-        bufferedEnd={bufferedEnd}
-        speed={speed}
-        muted={muted}
-        volume={volume}
-        onTogglePlay={togglePlay}
-        onSeekBy={seekBy}
-        onSeekTo={seekTo}
-        onToggleMute={toggleMute}
-        onVolumeChange={handleVolumeChange}
-        onCycleSpeed={cycleSpeed}
-        onOpenSubtitlePicker={() => {
-          markFilePickerOpened();
-          window.addEventListener('focus', () => markFilePickerClosed(), { once: true });
-        }}
-        onLoadSubtitle={loadSubtitle}
-        onFullscreen={() => void videoRef.current?.requestFullscreen?.()}
+        playing={playing} currentTime={currentTime} duration={duration} bufferedEnd={bufferedEnd}
+        speed={speed} muted={muted} volume={volume} onTogglePlay={togglePlay} onSeekBy={seekBy}
+        onSeekTo={seekTo} onToggleMute={toggleMute} onVolumeChange={handleVolumeChange} onCycleSpeed={cycleSpeed}
+        onOpenSubtitlePicker={() => { markFilePickerOpened(); window.addEventListener('focus', () => markFilePickerClosed(), { once: true }); }}
+        onLoadSubtitle={loadSubtitle} onFullscreen={() => void videoRef.current?.requestFullscreen?.()}
       />
     </div>
   );
