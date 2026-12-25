@@ -140,7 +140,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black flex flex-col select-none">
+    <div className="fixed inset-0 z-50 bg-black flex flex-col select-none aero-backdrop-in">
       <div className="absolute top-0 inset-x-0 z-20 flex items-center gap-2 px-3 pt-[max(2rem,calc(0.65rem+env(safe-area-inset-top,0px)))] pb-6 bg-gradient-to-b from-black/80 to-transparent pointer-events-none">
         <button
           type="button"

@@ -52,21 +52,25 @@ export function VideoControlsBar({
   const playedPct = safeDuration > 0 ? Math.min(100, (currentTime / safeDuration) * 100) : 0;
 
   return (
-    <div className="shrink-0 bg-surface border-t border-[var(--border-subtle)] px-3 py-2 space-y-2">
-      <div className="flex items-center gap-2">
-        <span className="text-[11px] font-mono text-ink-muted tabular-nums w-10 text-right shrink-0">
+    <div className="shrink-0 bg-gradient-to-t from-black/90 via-black/70 to-transparent backdrop-blur-md border-t border-white/10 px-3 py-2.5 space-y-2">
+      <div className="flex items-center gap-2 group">
+        <span className="text-[11px] font-mono text-white/75 tabular-nums w-10 text-right shrink-0">
           {formatDuration(currentTime)}
         </span>
         <div className="relative flex-1 h-5 flex items-center">
-          <div className="absolute inset-x-0 h-1 rounded-full bg-white/15 overflow-hidden pointer-events-none">
+          <div className="absolute inset-x-0 h-1 group-hover:h-1.5 transition-all rounded-full bg-white/15 overflow-hidden pointer-events-none">
             <div
-              className="h-full bg-white/30"
+              className="h-full bg-white/35"
               style={{ width: `${bufferedPct}%` }}
             />
           </div>
           <div
-            className="absolute left-0 h-1 rounded-full bg-drive pointer-events-none"
+            className="absolute left-0 h-1 group-hover:h-1.5 transition-all rounded-full bg-drive pointer-events-none"
             style={{ width: `${playedPct}%` }}
+          />
+          <div
+            className="absolute w-3 h-3 -ml-1.5 rounded-full bg-drive shadow-md scale-0 group-hover:scale-100 transition-transform pointer-events-none"
+            style={{ left: `${playedPct}%` }}
           />
           <input
             type="range"
@@ -79,7 +83,7 @@ export function VideoControlsBar({
             className="relative w-full h-5 opacity-0 cursor-pointer z-10"
           />
         </div>
-        <span className="text-[11px] font-mono text-ink-muted tabular-nums w-10 shrink-0">
+        <span className="text-[11px] font-mono text-white/75 tabular-nums w-10 shrink-0">
           {formatDuration(safeDuration)}
         </span>
       </div>
@@ -90,7 +94,7 @@ export function VideoControlsBar({
             type="button"
             onClick={onTogglePlay}
             aria-label={playing ? 'Pause' : 'Play'}
-            className="min-h-[38px] min-w-[38px] rounded-lg bg-drive text-canvas inline-flex items-center justify-center"
+            className="min-h-[38px] min-w-[38px] rounded-lg bg-drive text-canvas inline-flex items-center justify-center active:scale-95 transition-transform"
           >
             {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
           </button>

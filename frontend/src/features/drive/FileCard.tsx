@@ -78,6 +78,7 @@ export function FileCard({
   onCardTouchCancel,
 }: FileCardProps) {
   const [thumbFailed, setThumbFailed] = useState(false);
+  const [thumbLoaded, setThumbLoaded] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const pressTimerRef = useRef<number | null>(null);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -85,7 +86,7 @@ export function FileCard({
   const mouseDownAtRef = useRef(0);
 
   const syncState = useUiStore((s) => s.syncState);
-  useEffect(() => { setThumbFailed(false); }, [node.id, drive]);
+  useEffect(() => { setThumbFailed(false); setThumbLoaded(false); }, [node.id, drive]);
   useEffect(() => { if (syncState === 'synced') setThumbFailed(false); }, [syncState]);
   useEffect(() => () => { if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current); }, []);
 
@@ -217,7 +218,7 @@ export function FileCard({
       onTouchEnd={onTouchE}
       onTouchCancel={onTouchC}
       onContextMenu={handleContextMenu}
-      className={`w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift flex flex-col select-none cursor-pointer touch-pan-y ${
+      className={`group w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift active:scale-[0.98] flex flex-col select-none cursor-pointer touch-pan-y ${
         dragOver ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] border-drive' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
       }`}
       style={{ WebkitTouchCallout: 'none' }}
@@ -233,21 +234,25 @@ export function FileCard({
           </span>
         )}
         {showThumb && thumbSrc ? (
-          <img
-            src={thumbSrc}
-            alt={node.name}
-            draggable={false}
-            loading="lazy"
-            decoding="async"
-            onError={() => setThumbFailed(true)}
-            className="w-full h-full object-cover pointer-events-none select-none"
-          />
+          <>
+            {!thumbLoaded && <div className="absolute inset-0 aero-shimmer pointer-events-none" />}
+            <img
+              src={thumbSrc}
+              alt={node.name}
+              draggable={false}
+              loading="lazy"
+              decoding="async"
+              onLoad={() => setThumbLoaded(true)}
+              onError={() => setThumbFailed(true)}
+              className={`w-full h-full object-cover pointer-events-none select-none transition-all duration-200 group-hover:scale-[1.04] ${thumbLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.03]'}`}
+            />
+          </>
         ) : (
           <NodeIcon node={node} />
         )}
         {(node.category === 'video' || node.mime_type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(node.name)) && (
-          <span className="w-9 h-9 rounded-full bg-black/60 backdrop-blur-sm text-white flex items-center justify-center pointer-events-none absolute">
-            <Play className="w-4 h-4 fill-white ml-0.5" />
+          <span className="w-9 h-9 rounded-full bg-black/60 backdrop-blur-sm text-white group-hover:bg-drive group-hover:text-canvas transition-colors flex items-center justify-center pointer-events-none absolute">
+            <Play className="w-4 h-4 fill-current ml-0.5" />
           </span>
         )}
         {isZipFolder && (

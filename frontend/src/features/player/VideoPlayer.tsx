@@ -5,8 +5,19 @@ import { createVttBlobUrl } from '../../lib/srtToVtt';
 import { useVaultStore } from '../../stores/useVaultStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { VideoControlsBar } from './VideoControlsBar';
+import { VideoExternalFallback } from './VideoExternalFallback';
+
+interface MediaSupportInfo {
+  os: string;
+  has_external_player: boolean;
+  external_player: string;
+  has_inline_h264: boolean;
+  hint: string;
+}
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+const EXT_PREF_KEY = 'aerodrive_desktop_external_video';
+let cachedMediaSupport: MediaSupportInfo | null = null;
 
 interface VideoPlayerProps {
   node: NodeDTO;
@@ -39,38 +50,37 @@ export function VideoPlayer({
   const [stalled, setStalled] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const [resumedBanner, setResumedBanner] = useState(node.playback_pos_sec > 5);
+  const [mediaSupport, setMediaSupport] = useState<MediaSupportInfo | null>(cachedMediaSupport);
+  const [preferExternal, setPreferExternal] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem(EXT_PREF_KEY) === '1');
+  const [forceInline, setForceInline] = useState(false);
   const markFilePickerOpened = useVaultStore((s) => s.markFilePickerOpened);
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
+
+  useEffect(() => {
+    if (cachedMediaSupport) return;
+    const probe = (window as unknown as { go?: { main?: { DesktopBridge?: { ProbeMediaSupport?: () => Promise<MediaSupportInfo> } } } }).go?.main?.DesktopBridge?.ProbeMediaSupport;
+    if (typeof probe !== 'function') return;
+    void probe().then((info) => { cachedMediaSupport = info; setMediaSupport(info); }).catch(() => undefined);
+  }, []);
+
+  const blockInline = !forceInline && ((mediaSupport?.os === 'linux' && !mediaSupport.has_inline_h264) || preferExternal);
 
   const streamUrl = propStreamUrl || buildStreamUrl(drive, node.id);
   const effectiveStreamUrl = retryNonce > 0 ? `${streamUrl}${streamUrl.includes('?') ? '&' : '?'}r=${retryNonce}` : streamUrl;
   const extUrl = externalStreamUrl || streamUrl;
 
   useEffect(() => {
-    setUnsupported(false);
-    setBuffering(true);
-    setStalled(false);
-    setRetryNonce(0);
-    setCurrentTime(0);
-    setDuration(0);
-    setBufferedEnd(0);
-    setResumedBanner(node.playback_pos_sec > 5);
+    setUnsupported(false); setBuffering(true); setStalled(false); setRetryNonce(0);
+    setCurrentTime(0); setDuration(0); setBufferedEnd(0); setResumedBanner(node.playback_pos_sec > 5);
   }, [node.id, node.playback_pos_sec]);
 
   useEffect(() => {
-    if (!buffering || unsupported) {
-      setStalled(false);
-      return;
-    }
+    if (!buffering || unsupported) { setStalled(false); return; }
     const timer = window.setTimeout(() => setStalled(true), 5000);
     return () => window.clearTimeout(timer);
   }, [buffering, unsupported]);
 
-  useEffect(() => {
-    return () => {
-      if (subUrl) URL.revokeObjectURL(subUrl);
-    };
-  }, [subUrl]);
+  useEffect(() => () => { if (subUrl) URL.revokeObjectURL(subUrl); }, [subUrl]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -85,38 +95,19 @@ export function VideoPlayer({
   }, [drive, node.id]);
 
   const togglePlay = useCallback(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (v.paused) {
-      void v.play().catch(() => setPlaying(false));
-      setPlaying(true);
-    } else {
-      v.pause();
-      setPlaying(false);
-    }
+    const v = videoRef.current; if (!v) return;
+    if (v.paused) { void v.play().catch(() => setPlaying(false)); setPlaying(true); }
+    else { v.pause(); setPlaying(false); }
   }, []);
-
   const seekBy = useCallback((delta: number) => {
-    const v = videoRef.current;
-    if (!v) return;
+    const v = videoRef.current; if (!v) return;
     const next = Math.max(0, Math.min(v.duration || Infinity, v.currentTime + delta));
-    v.currentTime = next;
-    setCurrentTime(next);
+    v.currentTime = next; setCurrentTime(next);
   }, []);
-
-  const seekTo = (time: number) => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.currentTime = time;
-    setCurrentTime(time);
-  };
-
+  const seekTo = (time: number) => { if (videoRef.current) { videoRef.current.currentTime = time; setCurrentTime(time); } };
   const toggleMute = useCallback(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    const next = !v.muted;
-    v.muted = next;
-    setMuted(next);
+    const v = videoRef.current; if (!v) return;
+    const next = !v.muted; v.muted = next; setMuted(next);
   }, []);
 
   useEffect(() => {
@@ -135,28 +126,38 @@ export function VideoPlayer({
   }, [togglePlay, seekBy, toggleMute]);
 
   const handleVolumeChange = (val: number) => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.volume = val;
-    v.muted = val === 0;
-    setVolume(val);
-    setMuted(val === 0);
+    const v = videoRef.current; if (!v) return;
+    v.volume = val; v.muted = val === 0; setVolume(val); setMuted(val === 0);
   };
-
   const cycleSpeed = () => {
     const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1;
-    setSpeed(next);
-    if (videoRef.current) videoRef.current.playbackRate = next;
+    setSpeed(next); if (videoRef.current) videoRef.current.playbackRate = next;
   };
-
   const loadSubtitle = async (e: React.ChangeEvent<HTMLInputElement>) => {
     markFilePickerClosed();
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const file = e.target.files?.[0]; if (!file) return;
     const text = await file.text();
     if (subUrl) URL.revokeObjectURL(subUrl);
     setSubUrl(createVttBlobUrl(text));
   };
+
+  if (blockInline) {
+    return (
+      <VideoExternalFallback
+        name={node.name}
+        sizeBytes={node.size_bytes}
+        extUrl={extUrl}
+        mediaSupport={mediaSupport}
+        preferExternal={preferExternal}
+        onTogglePreferExternal={(val) => {
+          setPreferExternal(val);
+          try { window.localStorage.setItem(EXT_PREF_KEY, val ? '1' : '0'); } catch { /* ignore */ }
+        }}
+        onOpenExternal={onOpenExternal}
+        onForceInline={() => setForceInline(true)}
+      />
+    );
+  }
 
   if (unsupported) {
     return (
