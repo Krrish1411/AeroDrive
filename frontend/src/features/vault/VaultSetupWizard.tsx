@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useRef, useMemo, useState } from 'react';
 import { Check, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useVaultStore } from '../../stores/useVaultStore';
@@ -9,6 +10,8 @@ interface VaultSetupWizardProps {
 }
 
 export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, true);
   const [step, setStep] = useState<'password' | 'mnemonic' | 'verify'>('password');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -76,7 +79,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
 
   return (
     <div className="aero-modal-backdrop">
-      <div className="aero-modal aero-modal-pop rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto border-[var(--accent-vault-border)]">
+      <div ref={dialogRef} className="aero-modal aero-modal-pop rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto border-[var(--accent-vault-border)]">
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-vault" />

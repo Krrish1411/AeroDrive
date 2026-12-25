@@ -22,9 +22,10 @@ const MAX_NATIVE_BLOB_VIDEO_BYTES = 80 * 1024 * 1024;
 interface VideoPlayerProps {
   node: NodeDTO;
   drive: DriveType;
+  streamUrl?: string;
 }
 
-export function VideoPlayer({ node, drive }: VideoPlayerProps) {
+export function VideoPlayer({ node, drive, streamUrl: propStreamUrl }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -35,7 +36,7 @@ export function VideoPlayer({ node, drive }: VideoPlayerProps) {
   const markFilePickerOpened = useVaultStore((s) => s.markFilePickerOpened);
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
 
-  const streamUrl = buildStreamUrl(drive, node.id);
+  const streamUrl = propStreamUrl || buildStreamUrl(drive, node.id);
   const isNative = Capacitor.isNativePlatform();
   const isTooLargeNative = isNative && node.size_bytes > MAX_NATIVE_BLOB_VIDEO_BYTES;
   const { src: blobSrc, failed: blobFailed } = useAuthedMediaUrl(

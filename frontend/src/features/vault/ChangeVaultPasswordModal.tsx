@@ -1,0 +1,168 @@
+import { useRef, useState } from 'react';
+import { KeyRound, ShieldCheck, X } from 'lucide-react';
+import { apiRequest } from '../../lib/api';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useUiStore } from '../../stores/useUiStore';
+
+interface ChangeVaultPasswordModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordModalProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(containerRef, open);
+
+  const showToast = useUiStore((s) => s.showToast);
+  const [useMnemonic, setUseMnemonic] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [mnemonic, setMnemonic] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!open) return null;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (newPassword.length < 8) {
+      setError('New password must be at least 8 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('New passwords do not match.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiRequest<{ changed: boolean }>('/api/v1/vault/change-password', {
+        method: 'POST',
+        body: JSON.stringify(
+          useMnemonic
+            ? { mnemonic: mnemonic.trim(), new_password: newPassword }
+            : { current_password: currentPassword, new_password: newPassword }
+        ),
+      });
+      showToast('Vault password updated & queued for cloud sync.');
+      setCurrentPassword('');
+      setMnemonic('');
+      setNewPassword('');
+      setConfirmPassword('');
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to change vault password');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+      <div
+        ref={containerRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Change Vault Password"
+        className="aero-modal aero-modal-pop w-full max-w-md rounded-2xl p-5 space-y-4"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-vault" />
+            <h3 className="text-sm font-semibold text-ink">Change Vault Password</h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <p className="text-xs text-ink-2">
+          Re-wraps your Vault master key locally with a new password. Existing encrypted files do not need re-uploading.
+        </p>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-ink-2 font-medium">
+              {useMnemonic ? '24-Word Recovery Phrase' : 'Current Vault Password'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setUseMnemonic((v) => !v);
+                setError(null);
+              }}
+              className="text-vault hover:underline"
+            >
+              {useMnemonic ? 'Use current password' : 'Use 24-word recovery phrase'}
+            </button>
+          </div>
+
+          {useMnemonic ? (
+            <textarea
+              rows={3}
+              value={mnemonic}
+              onChange={(e) => setMnemonic(e.target.value)}
+              placeholder="Enter your 24 recovery words separated by spaces"
+              required
+              className="w-full p-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:outline-none focus:border-vault"
+            />
+          ) : (
+            <input
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="Current Vault password"
+              required
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
+            />
+          )}
+
+          <input
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="New password (min 8 characters)"
+            minLength={8}
+            required
+            className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
+          />
+          <input
+            type="password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Confirm new password"
+            minLength={8}
+            required
+            className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
+          />
+
+          {error && <p className="text-xs text-[var(--status-danger)]">{error}</p>}
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[40px] px-3.5 rounded-xl bg-elevated text-xs text-ink-2 hover:bg-hover"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={busy}
+              className="min-h-[40px] px-4 rounded-xl bg-vault text-canvas text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              {busy ? 'Updating...' : 'Update Password'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

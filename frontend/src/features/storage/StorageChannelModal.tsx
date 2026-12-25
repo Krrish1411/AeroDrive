@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useRef, useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, Database, Plus, Radio, RefreshCw, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 
@@ -24,6 +25,7 @@ interface StorageChannelModalProps {
 }
 
 export function StorageChannelModal({ open, onClose, onConnected }: StorageChannelModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null); useFocusTrap(dialogRef, open);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<number | 'create' | null>(null);
   const [confirmChannel, setConfirmChannel] = useState<StorageChannelSummary | null>(null);
@@ -31,7 +33,6 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
   const [newTitle, setNewTitle] = useState('AeroDrive Storage');
   const [showCreateForm, setShowCreateForm] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
   const load = async () => {
     setLoading(true);
     setError(null);
@@ -67,7 +68,6 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
   }, [open, onClose, busyId]);
 
   if (!open) return null;
-
   const selectChannel = async (ch: StorageChannelSummary) => {
     setBusyId(ch.id);
     setError(null);
@@ -84,7 +84,6 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
       setBusyId(null);
     }
   };
-
   const createChannel = async (e: FormEvent) => {
     e.preventDefault();
     const title = newTitle.trim();
@@ -106,7 +105,6 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
       setBusyId(null);
     }
   };
-
   return (
     <div
       className="aero-modal-backdrop"
@@ -117,7 +115,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="aero-modal aero-modal-pop w-full max-w-lg max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-5"
+        ref={dialogRef} className="aero-modal aero-modal-pop w-full max-w-lg max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">

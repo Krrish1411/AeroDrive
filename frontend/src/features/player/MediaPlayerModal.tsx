@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, RotateCw, Trash2 } from 'lucide-react';
 import { apiRequest, buildStreamUrl, formatBytes } from '../../lib/api';
+import { buildTicketedStreamUrl, fetchStreamTicket } from '../../lib/streamTickets';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useVaultStore } from '../../stores/useVaultStore';
 import { downloadDriveFile } from '../../lib/download';
@@ -54,7 +55,16 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const streamUrl = buildStreamUrl(drive, node.id);
+  const [ticket, setTicket] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    setTicket(null);
+    void fetchStreamTicket(drive, node.id)
+      .then((t) => { if (active) setTicket(t); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [drive, node.id]);
+  const streamUrl = ticket ? buildTicketedStreamUrl(drive, node.id, ticket) : buildStreamUrl(drive, node.id);
   const isPdf = node.mime_type === 'application/pdf' || node.name.toLowerCase().endsWith('.pdf');
   const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
   const isVideo = node.category === 'video' || node.mime_type.startsWith('video/');
@@ -110,16 +120,16 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
 
       <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
         {isVideo ? (
-          <VideoPlayer node={node} drive={drive} />
+          <VideoPlayer node={node} drive={drive} streamUrl={streamUrl} />
         ) : isAudio ? (
           <div className="w-full max-w-md rounded-2xl bg-surface border border-[var(--border-subtle)] p-6 space-y-4 text-center">
             <p className="text-sm font-semibold text-ink truncate">{node.name}</p>
             <audio controls autoPlay src={streamUrl} className="w-full" />
           </div>
         ) : isPdf ? (
-          <div className="w-full h-full overflow-y-auto pt-[max(4rem,calc(3rem+env(safe-area-inset-top,0px)))] pb-20"><PdfViewer node={node} drive={drive} /></div>
+          <div className="w-full h-full overflow-y-auto pt-[max(4rem,calc(3rem+env(safe-area-inset-top,0px)))] pb-20"><PdfViewer node={node} drive={drive} streamUrl={streamUrl} /></div>
         ) : isImage ? (
-          <ImageLightbox node={node} drive={drive} rotation={rotation} onPrev={hasPrev ? goPrev : undefined} onNext={hasNext ? goNext : undefined} onClose={onClose} onToggleHud={() => setHudVisible((v) => !v)} />
+          <ImageLightbox node={node} drive={drive} streamUrl={streamUrl} rotation={rotation} onPrev={hasPrev ? goPrev : undefined} onNext={hasNext ? goNext : undefined} onClose={onClose} onToggleHud={() => setHudVisible((v) => !v)} />
         ) : (
           <div className="p-8 text-center space-y-3 text-white">
             <p className="text-sm text-white/70">Preview is not available for this file type.</p>

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { LogOut } from 'lucide-react';
+import { KeyRound, LogOut } from 'lucide-react';
 import { AeroSlider } from '../../components/ui/AeroSlider';
 import { AeroToggle } from '../../components/ui/AeroToggle';
 import { apiRequest } from '../../lib/api';
 import { isAndroidNative } from '../../lib/platform';
 import type { AppConfigDTO } from '../../lib/types';
+import { ChangeVaultPasswordModal } from '../vault/ChangeVaultPasswordModal';
 
 interface SettingsEngineAndSecurityProps {
   cfg: AppConfigDTO;
@@ -13,6 +14,7 @@ interface SettingsEngineAndSecurityProps {
 
 export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecurityProps) {
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [pwModalOpen, setPwModalOpen] = useState(false);
 
   const handleLogout = async () => {
     await apiRequest('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined);
@@ -70,6 +72,16 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
           onChange={(v) => update('vault_lock_on_blur', v)}
         />
         <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-ink-2">Change your Vault password without re-uploading encrypted files.</span>
+          <button
+            type="button"
+            onClick={() => setPwModalOpen(true)}
+            className="min-h-[36px] px-3 rounded-xl bg-[var(--accent-vault-soft)] border border-[var(--accent-vault-border)] text-vault text-xs font-medium inline-flex items-center gap-1.5 aero-press"
+          >
+            <KeyRound className="w-3.5 h-3.5" /> Change Vault Password
+          </button>
+        </div>
+        <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-ink-2">Sign out and wipe the encrypted local Telegram session.</span>
           {!confirmLogout ? (
             <button
@@ -99,6 +111,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
           )}
         </div>
       </div>
+      <ChangeVaultPasswordModal open={pwModalOpen} onClose={() => setPwModalOpen(false)} />
     </div>
   );
 }

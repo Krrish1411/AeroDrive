@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useRef, useEffect } from 'react';
 import { HardDrive, KeyRound, Lock, RefreshCw } from 'lucide-react';
 import { APP_VERSION } from '../../lib/version';
 
@@ -31,6 +32,8 @@ const NOTICE_ITEMS = [
 ];
 
 export function AppNoticeModal({ open, onClose }: AppNoticeModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, open);
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -63,7 +66,7 @@ export function AppNoticeModal({ open, onClose }: AppNoticeModalProps) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="aero-modal w-full max-w-md rounded-[14px] p-5"
+        ref={dialogRef} className="aero-modal w-full max-w-md rounded-[14px] p-5"
       >
         <div className="flex flex-wrap items-center gap-2">
           <h2 id="app-notice-title" className="text-sm font-semibold text-[var(--text-primary)]">

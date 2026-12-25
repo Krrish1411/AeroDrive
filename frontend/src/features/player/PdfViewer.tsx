@@ -7,9 +7,10 @@ import type { DriveType, NodeDTO } from '../../lib/types';
 interface PdfViewerProps {
   node: NodeDTO;
   drive: DriveType;
+  streamUrl?: string;
 }
 
-export function PdfViewer({ node, drive }: PdfViewerProps) {
+export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const docRef = useRef<import('pdfjs-dist').PDFDocumentProxy | null>(null);
   const [docReady, setDocReady] = useState(0);
@@ -17,7 +18,7 @@ export function PdfViewer({ node, drive }: PdfViewerProps) {
   const [totalPages, setTotalPages] = useState(1);
   const [invert, setInvert] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const url = buildStreamUrl(drive, node.id);
+  const url = streamUrl || buildStreamUrl(drive, node.id);
 
   useEffect(() => {
     let cancelled = false;

@@ -8,6 +8,7 @@ import type { DriveType, NodeDTO } from '../../lib/types';
 interface ImageLightboxProps {
   node: NodeDTO;
   drive: DriveType;
+  streamUrl?: string;
   rotation?: number;
   onPrev?: () => void;
   onNext?: () => void;
@@ -15,10 +16,10 @@ interface ImageLightboxProps {
   onToggleHud?: () => void;
 }
 
-export function ImageLightbox({ node, drive, rotation = 0, onPrev, onNext, onClose, onToggleHud }: ImageLightboxProps) {
+export function ImageLightbox({ node, drive, streamUrl, rotation = 0, onPrev, onNext, onClose, onToggleHud }: ImageLightboxProps) {
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
   const [retryKey, setRetryKey] = useState(0);
-  const baseUrl = buildStreamUrl(drive, node.id);
+  const baseUrl = streamUrl || buildStreamUrl(drive, node.id);
   const { src: thumbSrc } = useAuthedMediaUrl(buildThumbUrl(drive, node.id), 0);
   const { src: imgSrc, failed: fetchFailed } = useAuthedMediaUrl(baseUrl, retryKey);
   const g = usePhotoGestures({ onPrev, onNext, onClose, onToggleHud });
