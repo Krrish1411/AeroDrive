@@ -20,6 +20,14 @@ func init() {
 	if _, exists := os.LookupEnv("WEBKIT_DISABLE_DMABUF_RENDERER"); !exists {
 		_ = os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 	}
+	if os.Getenv("AERODRIVE_ENABLE_VAAPI") != "1" {
+		if _, exists := os.LookupEnv("GST_PLUGIN_FEATURE_RANK"); !exists {
+			_ = os.Setenv(
+				"GST_PLUGIN_FEATURE_RANK",
+				"vaapidec:NONE,vaapih264dec:NONE,vaapih265dec:NONE,vah264dec:NONE,vah265dec:NONE,vaapisink:NONE",
+			)
+		}
+	}
 }
 
 func configureProcAttrs(_ *exec.Cmd) {}

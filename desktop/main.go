@@ -10,6 +10,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
+	"runtime"
 	"strings"
 
 	"github.com/wailsapp/wails/v2"
@@ -31,6 +33,37 @@ func (b *DesktopBridge) PickFolder() (string, error) {
 	return wailsruntime.OpenDirectoryDialog(b.ctx, wailsruntime.OpenDialogOptions{
 		Title: "Select Folder to Upload to AeroDrive",
 	})
+}
+
+// OpenExternalPlayer launches an installed desktop media player (vlc, mpv, or OS default)
+// for a strictly validated loopback AeroDrive stream URL.
+func (b *DesktopBridge) OpenExternalPlayer(streamURL string) error {
+	clean := strings.TrimSpace(streamURL)
+	if !strings.HasPrefix(clean, "http://127.0.0.1:") && !strings.HasPrefix(clean, "http://localhost:") {
+		return fmt.Errorf("desktop.openExternalPlayer: non-loopback URL rejected")
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "linux":
+		for _, bin := range []string{"vlc", "mpv", "celluloid", "xdg-open"} {
+			if path, err := exec.LookPath(bin); err == nil {
+				cmd = exec.Command(path, clean)
+				break
+			}
+		}
+	case "windows":
+		if path, err := exec.LookPath("vlc.exe"); err == nil {
+			cmd = exec.Command(path, clean)
+		} else {
+			cmd = exec.Command("cmd", "/c", "start", "", clean)
+		}
+	case "darwin":
+		cmd = exec.Command("open", clean)
+	}
+	if cmd == nil {
+		return fmt.Errorf("desktop.openExternalPlayer: no external player found (install vlc or mpv)")
+	}
+	return cmd.Start()
 }
 
 //go:embed all:frontend/dist

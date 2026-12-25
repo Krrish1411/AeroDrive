@@ -55,15 +55,20 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
     }
   }, [gallery, idx]);
 
+  const isPdf = node.mime_type === 'application/pdf' || node.name.toLowerCase().endsWith('.pdf');
+  const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
+  const isVideo = node.category === 'video' || node.mime_type.startsWith('video/');
+  const isAudio = node.category === 'audio' || node.mime_type.startsWith('audio/');
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowLeft') goPrev();
-      else if (e.key === 'ArrowRight') goNext();
+      else if (!isVideo && e.key === 'ArrowLeft') goPrev();
+      else if (!isVideo && e.key === 'ArrowRight') goNext();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, goPrev, goNext]);
+  }, [onClose, goPrev, goNext, isVideo]);
 
   const [ticket, setTicket] = useState<string | null>(null);
   const [externalTicket, setExternalTicket] = useState<string | null>(null);
@@ -84,10 +89,22 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   }, [drive, node.id]);
   const streamUrl = ticket ? buildTicketedStreamUrl(drive, node.id, ticket) : buildStreamUrl(drive, node.id);
   const externalStreamUrl = externalTicket ? buildTicketedStreamUrl(drive, node.id, externalTicket) : streamUrl;
-  const isPdf = node.mime_type === 'application/pdf' || node.name.toLowerCase().endsWith('.pdf');
-  const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
-  const isVideo = node.category === 'video' || node.mime_type.startsWith('video/');
-  const isAudio = node.category === 'audio' || node.mime_type.startsWith('audio/');
+
+  const handleOpenExternal = async () => {
+    const wailsOpen = (window as unknown as {
+      go?: { main?: { DesktopBridge?: { OpenExternalPlayer?: (u: string) => Promise<void> } } };
+    }).go?.main?.DesktopBridge?.OpenExternalPlayer;
+    if (typeof wailsOpen === 'function') {
+      try {
+        await wailsOpen(externalStreamUrl);
+        showToast('Opened in external player');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'No external player found (install VLC or mpv)');
+      }
+      return;
+    }
+    window.location.href = `vlc://${externalStreamUrl}`;
+  };
 
   const copyLink = async () => {
     try {
@@ -142,7 +159,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
       <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
         {isVideo ? (
           ticketSettled ? (
-            <VideoPlayer key={node.id} node={node} drive={drive} streamUrl={streamUrl} onToggleHud={() => setHudVisible((v) => !v)} />
+            <VideoPlayer key={node.id} node={node} drive={drive} streamUrl={streamUrl} externalStreamUrl={externalStreamUrl} onOpenExternal={() => void handleOpenExternal()} onToggleHud={() => setHudVisible((v) => !v)} />
           ) : (
             <div className="text-xs text-white/70">Loading video stream...</div>
           )
@@ -189,9 +206,9 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
           </button>
         )}
         {(isVideo || isAudio) && (
-          <a href={`vlc://${externalStreamUrl}`} className="min-h-[40px] px-3 rounded-full bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5">
+          <button type="button" onClick={() => void handleOpenExternal()} className="min-h-[40px] px-3 rounded-full bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5">
             <ExternalLink className="w-4 h-4" /> Play in VLC
-          </a>
+          </button>
         )}
         <button type="button" onClick={() => void handleTrash()} className="min-h-[40px] px-3 rounded-full bg-white/10 hover:bg-danger/80 text-white text-xs font-medium inline-flex items-center gap-1.5">
           <Trash2 className="w-4 h-4" /> <span className="hidden sm:inline">Delete</span>

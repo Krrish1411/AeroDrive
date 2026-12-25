@@ -14,7 +14,10 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
-const streamReadChunk = int64(1024 * 1024)
+const (
+	streamFirstChunk = int64(256 * 1024)
+	streamReadChunk  = int64(1024 * 1024)
+)
 
 func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	if s.blobFetcher == nil {
@@ -69,9 +72,23 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		mime = "application/octet-stream"
 	}
 
+	if r.Method == http.MethodHead {
+		w.Header().Set("Content-Type", mime)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Accept-Ranges", "bytes")
+		w.Header().Set("Content-Length", strconv.FormatInt(totalLen, 10))
+		if isPartial {
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, node.SizeBytes))
+			w.WriteHeader(http.StatusPartialContent)
+		} else {
+			w.WriteHeader(http.StatusOK)
+		}
+		return
+	}
+
 	var firstChunk []byte
 	if totalLen > 0 {
-		firstLen := streamReadChunk
+		firstLen := streamFirstChunk
 		if totalLen < firstLen {
 			firstLen = totalLen
 		}

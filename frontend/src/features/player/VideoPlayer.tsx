@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { apiRequest, buildStreamUrl, formatDuration } from '../../lib/api';
 import { createVttBlobUrl } from '../../lib/srtToVtt';
@@ -12,10 +12,19 @@ interface VideoPlayerProps {
   node: NodeDTO;
   drive: DriveType;
   streamUrl?: string;
+  externalStreamUrl?: string;
+  onOpenExternal?: () => void;
   onToggleHud?: () => void;
 }
 
-export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, onToggleHud }: VideoPlayerProps) {
+export function VideoPlayer({
+  node,
+  drive,
+  streamUrl: propStreamUrl,
+  externalStreamUrl,
+  onOpenExternal,
+  onToggleHud,
+}: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -27,20 +36,32 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, onToggleHud
   const [subUrl, setSubUrl] = useState<string | null>(null);
   const [unsupported, setUnsupported] = useState(false);
   const [buffering, setBuffering] = useState(true);
+  const [stalled, setStalled] = useState(false);
   const [resumedBanner, setResumedBanner] = useState(node.playback_pos_sec > 5);
   const markFilePickerOpened = useVaultStore((s) => s.markFilePickerOpened);
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
 
   const streamUrl = propStreamUrl || buildStreamUrl(drive, node.id);
+  const extUrl = externalStreamUrl || streamUrl;
 
   useEffect(() => {
     setUnsupported(false);
     setBuffering(true);
+    setStalled(false);
     setCurrentTime(0);
     setDuration(0);
     setBufferedEnd(0);
     setResumedBanner(node.playback_pos_sec > 5);
   }, [node.id, node.playback_pos_sec]);
+
+  useEffect(() => {
+    if (!buffering || unsupported) {
+      setStalled(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setStalled(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, [buffering, unsupported]);
 
   useEffect(() => {
     return () => {
@@ -60,7 +81,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, onToggleHud
     return () => window.clearInterval(id);
   }, [drive, node.id]);
 
-  const togglePlay = () => {
+  const togglePlay = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
     if (v.paused) {
@@ -70,15 +91,15 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, onToggleHud
       v.pause();
       setPlaying(false);
     }
-  };
+  }, []);
 
-  const seekBy = (delta: number) => {
+  const seekBy = useCallback((delta: number) => {
     const v = videoRef.current;
     if (!v) return;
     const next = Math.max(0, Math.min(v.duration || Infinity, v.currentTime + delta));
     v.currentTime = next;
     setCurrentTime(next);
-  };
+  }, []);
 
   const seekTo = (time: number) => {
     const v = videoRef.current;
@@ -87,13 +108,28 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, onToggleHud
     setCurrentTime(time);
   };
 
-  const toggleMute = () => {
+  const toggleMute = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
-    const next = !muted;
+    const next = !v.muted;
     v.muted = next;
     setMuted(next);
-  };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const k = e.key.toLowerCase();
+      if (e.code === 'Space' || k === 'k') { e.preventDefault(); togglePlay(); }
+      else if (e.key === 'ArrowLeft' || k === 'j') { e.preventDefault(); seekBy(-10); }
+      else if (e.key === 'ArrowRight' || k === 'l') { e.preventDefault(); seekBy(10); }
+      else if (k === 'm') { e.preventDefault(); toggleMute(); }
+      else if (k === 'f') { e.preventDefault(); void videoRef.current?.requestFullscreen?.(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [togglePlay, seekBy, toggleMute]);
 
   const handleVolumeChange = (val: number) => {
     const v = videoRef.current;
@@ -125,12 +161,22 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, onToggleHud
         <p className="text-sm font-medium text-ink">
           This codec (e.g. MKV / HEVC / AC3) is not supported by the built-in web player.
         </p>
-        <a
-          href={`vlc://${streamUrl}`}
-          className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm"
-        >
-          <ExternalLink className="w-4 h-4" /> Open in VLC / External Player
-        </a>
+        {onOpenExternal ? (
+          <button
+            type="button"
+            onClick={onOpenExternal}
+            className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm"
+          >
+            <ExternalLink className="w-4 h-4" /> Open in VLC / External Player
+          </button>
+        ) : (
+          <a
+            href={`vlc://${extUrl}`}
+            className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm"
+          >
+            <ExternalLink className="w-4 h-4" /> Open in VLC / External Player
+          </a>
+        )}
       </div>
     );
   }
@@ -142,6 +188,15 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, onToggleHud
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 text-xs text-slate-300 pointer-events-none">
             <Loader2 className="w-6 h-6 animate-spin text-drive" />
             <span>Buffering video...</span>
+            {stalled && onOpenExternal && (
+              <button
+                type="button"
+                onClick={onOpenExternal}
+                className="pointer-events-auto mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-drive text-canvas text-xs font-semibold"
+              >
+                <ExternalLink className="w-3.5 h-3.5" /> Taking too long? Open in External Player
+              </button>
+            )}
           </div>
         )}
         <video
@@ -152,8 +207,8 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, onToggleHud
           onClick={onToggleHud}
           onLoadStart={() => setBuffering(true)}
           onWaiting={() => setBuffering(true)}
-          onCanPlay={() => setBuffering(false)}
-          onPlaying={() => setBuffering(false)}
+          onCanPlay={() => { setBuffering(false); setStalled(false); }}
+          onPlaying={() => { setBuffering(false); setStalled(false); }}
           onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
           onProgress={(e) => {
             const b = e.currentTarget.buffered;
