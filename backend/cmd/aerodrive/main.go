@@ -182,6 +182,7 @@ func run() error {
 					"vfs_msg_id":     res.NormalMsgID,
 					"restored_nodes": res.RestoredNodes,
 					"vault_restored": res.VaultRestored,
+					"pulled":         res.NormalMsgID > 0 || res.VaultRestored || res.RestoredNodes > 0,
 				})
 			}
 		}
@@ -233,7 +234,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("main.run: start server: %w", err)
 	}
-	startBackgroundJobs(ctx, &cfg, normalDB.DB(), channelMgr, blobStore, cloudSync, srv, syncPullFn)
+	startBackgroundJobs(ctx, &cfg, normalDB.DB(), channelMgr, blobStore, userClient, cloudSync, srv, syncPullFn)
 
 	tcpAddr, _ := addr.(*net.TCPAddr)
 	boundPort := *port

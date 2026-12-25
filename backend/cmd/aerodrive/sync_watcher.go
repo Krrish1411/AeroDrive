@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/config"
@@ -21,19 +22,53 @@ func readMetaInt64(ctx context.Context, db *sql.DB, key string) int64 {
 	return v
 }
 
-// startAutoSyncWatcher polls #VFS-Index-Backups message headers every 20s (0 file bytes)
-// and triggers pullFn only when a newer remote snapshot msgID appears.
+// startAutoSyncWatcher listens for real-time VFS channel messages via userClient
+// and falls back to polling #VFS-Index-Backups message headers every 15s (0 file bytes).
 func startAutoSyncWatcher(
 	ctx context.Context,
 	cfg *config.AppConfig,
 	db *sql.DB,
 	channelMgr *tg.ChannelManager,
 	blobStore *tg.GotdBlobStore,
+	userClient *tg.UserClient,
 	pullFn func(context.Context) (tg.VFSPullResult, error),
 	onTickExtra func(context.Context),
 ) {
+	if userClient != nil {
+		var debounceMu sync.Mutex
+		var debounceTimer *time.Timer
+		userClient.SetVFSUpdateHandler(func(channelID, msgID int64, fileName string) {
+			if cfg.OfflineMode || channelMgr == nil || db == nil || pullFn == nil {
+				return
+			}
+			activeCh, _ := channelMgr.ActiveChannel(ctx)
+			if activeCh <= 0 || activeCh != channelID {
+				return
+			}
+			if fileName == "normal_vfs.db.zst" {
+				if msgID <= readMetaInt64(ctx, db, "last_pulled_normal_msg_id") {
+					return
+				}
+			} else if fileName == "vault_vfs.vdb" {
+				if msgID <= readMetaInt64(ctx, db, "last_pulled_vault_msg_id") {
+					return
+				}
+			}
+			debounceMu.Lock()
+			if debounceTimer != nil {
+				debounceTimer.Stop()
+			}
+			debounceTimer = time.AfterFunc(400*time.Millisecond, func() {
+				pullCtx, pCancel := context.WithTimeout(ctx, 25*time.Second)
+				defer pCancel()
+				_, _ = pullFn(pullCtx)
+			})
+			debounceMu.Unlock()
+		})
+	}
+
 	go func() {
-		ticker := time.NewTicker(30 * time.Second)
+		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
 		for {
 			select {

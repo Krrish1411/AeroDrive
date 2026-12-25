@@ -127,7 +127,8 @@ function dispatchFrame(frame: WSFrame): void {
         lastSyncAt: typeof p.last_sync_at === 'number' ? p.last_sync_at : undefined,
         lastVfsMsgId: typeof p.vfs_msg_id === 'number' ? p.vfs_msg_id : undefined,
       });
-      if (p.state === 'synced' && typeof p.restored_nodes === 'number' && p.restored_nodes > 0) {
+      const didPull = p.pulled === true || (typeof p.restored_nodes === 'number' && p.restored_nodes > 0);
+      if (p.state === 'synced' && didPull) {
         void useDriveStore.getState().fetchNodes();
         void useDriveStore.getState().fetchStats();
       }

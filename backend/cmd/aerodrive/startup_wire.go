@@ -19,11 +19,15 @@ func startBackgroundJobs(
 	normalDB *sql.DB,
 	channelMgr *tg.ChannelManager,
 	blobStore *tg.GotdBlobStore,
+	userClient *tg.UserClient,
 	cloudSync *syncer.CloudSync,
 	srv *api.Server,
 	syncPullFn func(context.Context) (tg.VFSPullResult, error),
 ) {
 	if activeChID, _ := channelMgr.ActiveChannel(ctx); activeChID > 0 && !cfg.OfflineMode {
+		if userClient != nil {
+			userClient.Start(ctx)
+		}
 		go func() {
 			bootCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 			defer cancel()
@@ -55,7 +59,7 @@ func startBackgroundJobs(
 			}
 		}
 	}()
-	startAutoSyncWatcher(ctx, cfg, normalDB, channelMgr, blobStore, syncPullFn, func(tCtx context.Context) {
+	startAutoSyncWatcher(ctx, cfg, normalDB, channelMgr, blobStore, userClient, syncPullFn, func(tCtx context.Context) {
 		dCtx, cancel := context.WithTimeout(tCtx, 15*time.Second)
 		defer cancel()
 		srv.DrainPendingTelegramDeletes(dCtx)

@@ -14,6 +14,8 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
+const streamReadChunk = int64(1024 * 1024)
+
 func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	if s.blobFetcher == nil {
 		writeError(w, http.StatusServiceUnavailable, "STREAM_NOT_CONFIGURED", "Blob range fetcher is not configured.")
@@ -69,7 +71,7 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 
 	var firstChunk []byte
 	if totalLen > 0 {
-		firstLen := int64(engine.ChunkSize)
+		firstLen := streamReadChunk
 		if totalLen < firstLen {
 			firstLen = totalLen
 		}
@@ -135,7 +137,7 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		if r.Context().Err() != nil {
 			return
 		}
-		chunkLen := int64(engine.ChunkSize)
+		chunkLen := streamReadChunk
 		if remaining < chunkLen {
 			chunkLen = remaining
 		}

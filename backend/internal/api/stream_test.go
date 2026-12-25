@@ -109,12 +109,12 @@ VALUES ('n-big', 'root', 'movie.mp4', 'file', 'video/mp4', 'video', ?, 'B-BIG', 
 	if !bytes.Equal(got, payload) {
 		t.Fatalf("streamed bytes mismatch")
 	}
-	if len(fetcher.lengths) < 3 {
-		t.Fatalf("expected >= 3 bounded chunk fetches, got %v", fetcher.lengths)
+	if len(fetcher.lengths) < 2 {
+		t.Fatalf("expected >= 2 bounded chunk fetches, got %v", fetcher.lengths)
 	}
 	for _, ln := range fetcher.lengths {
-		if ln > engine.ChunkSize {
-			t.Fatalf("fetch exceeded 512 KB cap: %d", ln)
+		if ln > streamReadChunk {
+			t.Fatalf("fetch exceeded 1 MiB streamReadChunk cap: %d", ln)
 		}
 	}
 

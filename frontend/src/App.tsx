@@ -31,22 +31,38 @@ const TrashAndRepackView = lazy(() => import('./features/trash/TrashAndRepackVie
 export default function App() {
   useKeyboardInset();
   const newFolderOpenRef = useRef(false);
+  const authStateRef = useRef<'checking' | 'unauthenticated' | 'authenticated'>('checking');
+  const lastResumePullRef = useRef(0);
   useEffect(() => {
     registerEngineReconnect(reconnectAndroidEngine);
     const unbindBack = bindAndroidBackNavigation({
       closeLocalModals: () => (newFolderOpenRef.current ? (setNewFolderOpen(false), true) : false),
     });
-    const onVisibility = () => { if (document.visibilityState === 'visible') void reconnectAndroidEngine(); };
+    const triggerResumePull = () => {
+      if (authStateRef.current !== 'authenticated') return;
+      if (Date.now() - lastResumePullRef.current > 5000) {
+        lastResumePullRef.current = Date.now();
+        void apiRequest('/api/v1/sync/pull', { method: 'POST' }).catch(() => undefined);
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void reconnectAndroidEngine();
+        triggerResumePull();
+      }
+    };
     const onSessionExpired = () => { useUiStore.getState().setChannelModalOpen(false); setAuthState('unauthenticated'); };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', triggerResumePull);
     window.addEventListener('aerodrive:session-expired', onSessionExpired);
-    return () => { unbindBack(); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('aerodrive:session-expired', onSessionExpired); };
+    return () => { unbindBack(); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('focus', triggerResumePull); window.removeEventListener('aerodrive:session-expired', onSessionExpired); };
   }, []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>('checking');
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   newFolderOpenRef.current = newFolderOpen;
+  authStateRef.current = authState;
 
   const activeView = useUiStore((s) => s.activeView);
   const pendingFiles = useUiStore((s) => s.pendingFiles);

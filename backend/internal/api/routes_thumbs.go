@@ -6,11 +6,25 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
+
+type thumbCall struct {
+	done chan struct{}
+	data []byte
+	err  error
+}
+
+var (
+	thumbFlightMu sync.Mutex
+	thumbFlights  = make(map[string]*thumbCall)
+)
+
+const maxCachedFallbackThumbBytes = int64(2 * 1024 * 1024)
 
 func sniffThumbMIME(data []byte) string {
 	if len(data) >= 2 && data[0] == 0xFF && data[1] == 0xD8 {
@@ -112,6 +126,54 @@ SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID)
 		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
 		return
 	}
+	if drive == "normal" && node.SizeBytes <= maxCachedFallbackThumbBytes {
+		key := drive + ":" + nodeID
+		thumbFlightMu.Lock()
+		if existing, busy := thumbFlights[key]; busy {
+			thumbFlightMu.Unlock()
+			<-existing.done
+			if existing.err == nil && len(existing.data) > 0 {
+				writeThumbResponse(w, drive, existing.data)
+				return
+			}
+		} else {
+			call := &thumbCall{done: make(chan struct{})}
+			thumbFlights[key] = call
+			thumbFlightMu.Unlock()
+			var buf []byte
+			var off int64
+			rem := node.SizeBytes
+			for rem > 0 {
+				cl := int64(engine.ChunkSize)
+				if rem < cl {
+					cl = rem
+				}
+				chunk, rErr := engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, off, cl)
+				if rErr != nil || len(chunk) == 0 {
+					call.err = rErr
+					break
+				}
+				buf = append(buf, chunk...)
+				off += int64(len(chunk))
+				rem -= int64(len(chunk))
+			}
+			if call.err == nil && len(buf) > 0 {
+				call.data = buf
+				if s.thumbCache != nil {
+					s.thumbCache.Put(drive, nodeID, buf)
+				}
+			}
+			close(call.done)
+			thumbFlightMu.Lock()
+			delete(thumbFlights, key)
+			thumbFlightMu.Unlock()
+			if call.err == nil && len(call.data) > 0 {
+				writeThumbResponse(w, drive, call.data)
+				return
+			}
+		}
+	}
+
 	mime := node.MimeType
 	if mime == "" {
 		mime = "image/jpeg"
