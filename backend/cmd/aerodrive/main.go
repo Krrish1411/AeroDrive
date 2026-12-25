@@ -9,7 +9,6 @@ import (
 	"net"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"runtime/debug"
 	"sync"
 	"syscall"
@@ -229,43 +228,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("main.run: start server: %w", err)
 	}
-	if activeChID, _ := channelMgr.ActiveChannel(ctx); activeChID > 0 && !cfg.OfflineMode {
-		go func() {
-			bootCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
-			defer cancel()
-			_, _ = syncPullFn(bootCtx)
-			// Finding #3/#4: If local unsent changes were pending before previous exit, push them now.
-			if readMetaInt64(bootCtx, normalDB.DB(), "dirty_normal") == 1 {
-				cloudSync.FlushNow("normal")
-			}
-			if readMetaInt64(bootCtx, normalDB.DB(), "dirty_vault") == 1 {
-				cloudSync.FlushNow("vault")
-			}
-			// Finding #7: Run 30-day trash auto-purge and drain pending Telegram message deletes.
-			srv.PurgeExpiredTrashAll(bootCtx)
-			srv.DrainPendingTelegramDeletes(bootCtx)
-		}()
-	}
-	// Periodic 6-hour 30-day trash auto-purge (Finding #7).
-	go func() {
-		purgeTicker := time.NewTicker(6 * time.Hour)
-		defer purgeTicker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-purgeTicker.C:
-				pCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-				srv.PurgeExpiredTrashAll(pCtx)
-				cancel()
-			}
-		}
-	}()
-	startAutoSyncWatcher(ctx, &cfg, normalDB.DB(), channelMgr, blobStore, syncPullFn, func(tCtx context.Context) {
-		dCtx, cancel := context.WithTimeout(tCtx, 15*time.Second)
-		defer cancel()
-		srv.DrainPendingTelegramDeletes(dCtx)
-	})
+	startBackgroundJobs(ctx, &cfg, normalDB.DB(), channelMgr, blobStore, cloudSync, srv, syncPullFn)
 
 	tcpAddr, _ := addr.(*net.TCPAddr)
 	boundPort := *port
@@ -291,21 +254,4 @@ func run() error {
 		return fmt.Errorf("main.run: shutdown: %w", err)
 	}
 	return nil
-}
-
-func detectUIDir() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	dir := filepath.Dir(exe)
-	for _, c := range []string{
-		filepath.Join(dir, "dist"),
-		filepath.Join(dir, "..", "share", "aerodrive", "dist"),
-	} {
-		if info, statErr := os.Stat(filepath.Join(c, "index.html")); statErr == nil && !info.IsDir() {
-			return c
-		}
-	}
-	return ""
 }

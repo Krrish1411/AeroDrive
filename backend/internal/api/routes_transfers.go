@@ -2,14 +2,12 @@ package api
 
 import (
 	"context"
-	"database/sql"
 	"encoding/hex"
 	"io"
 	"net/http"
 	"path/filepath"
 	"runtime"
 	"strconv"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
@@ -215,102 +213,10 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	nodeID := uuid.NewString()
-	now := time.Now().Unix()
-
-	tx, err := db.BeginTx(r.Context(), nil)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "DB_TX_FAILED", err.Error())
-		return
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	var nullableBlob sql.NullString
-	deduped := false
-	if blobID != "" {
-		blobKind := "individual"
-		isEnc := 0
-		var hashVal any = hashHex
-		if drive == "vault" {
-			blobKind = "vault_volume"
-			isEnc = 1
-			hashVal = nil
-		}
-
-		reused := false
-		dupMsgID := msgID
-		dupChatID := chatID
-		if blobKind == "individual" && hashHex != "" {
-			var existingID string
-			if qErr := tx.QueryRowContext(r.Context(),
-				`SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? LIMIT 1`, hashHex).Scan(&existingID); qErr == nil && existingID != "" {
-				if _, uErr := tx.ExecContext(r.Context(), `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID); uErr != nil {
-					writeError(w, http.StatusInternalServerError, "BLOB_REF_UPDATE_FAILED", uErr.Error())
-					return
-				}
-				blobID = existingID
-				reused = true
-				deduped = true
-			}
-		}
-
-		if !reused {
-			if _, bErr := tx.ExecContext(r.Context(), `
-INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
-				blobID, blobKind, chatID, topicID, msgID, sizeBytes, hashVal, isEnc, now); bErr != nil {
-				writeError(w, http.StatusInternalServerError, "BLOB_INSERT_FAILED", bErr.Error())
-				return
-			}
-		}
-		nullableBlob = sql.NullString{String: blobID, Valid: true}
-		if reused && dupChatID != 0 && dupMsgID > 0 {
-			defer func(ch int64, mid int64) {
-				s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: ch, MessageID: mid}})
-			}(dupChatID, dupMsgID)
-		}
-	}
-
-	thumbSize := len(thumbWebP)
-	if _, err := tx.ExecContext(r.Context(), `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, thumb_size, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 0, ?, ?)`,
-		nodeID, parentID, fileName, mimeType, cat, sizeBytes, nullableBlob, thumbSize, now, now); err != nil {
-		writeError(w, http.StatusInternalServerError, "NODE_INSERT_FAILED", err.Error())
-		return
-	}
-	if err := tx.Commit(); err != nil {
-		writeError(w, http.StatusInternalServerError, "DB_COMMIT_FAILED", err.Error())
-		return
-	}
-	if len(thumbWebP) > 0 {
-		if s.thumbCache != nil {
-			s.thumbCache.Put(drive, nodeID, thumbWebP)
-		}
-		if drive != "vault" && s.thumbSync != nil {
-			cp := append([]byte(nil), thumbWebP...)
-			go s.thumbSync(s.baseCtx, drive, nodeID, cp)
-		}
-	}
-	if drive == "vault" {
-		s.persistVaultIfUnlocked(r.Context())
-	}
-	s.markDriveDirty(drive)
-
-	if jobID == "" {
-		jobID = nodeID
-	}
-	s.hub.Broadcast("transfer.progress", map[string]any{
-		"job_id":      jobID,
-		"name":        fileName,
-		"drive":       drive,
-		"direction":   "upload",
-		"bytes_done":  sizeBytes,
-		"bytes_total": sizeBytes,
-		"parts_done":  1,
-		"parts_total": 1,
-		"phase":       "completed",
-		"status":      "completed",
+	s.commitUploadedNode(w, r, uploadCommitParams{
+		drive: drive, db: db, parentID: parentID, fileName: fileName,
+		mimeType: mimeType, cat: cat, jobID: jobID, blobID: blobID,
+		chatID: chatID, topicID: topicID, msgID: msgID, hashHex: hashHex,
+		sizeBytes: sizeBytes, thumbWebP: thumbWebP,
 	})
-	writeJSON(w, http.StatusCreated, map[string]any{"node_id": nodeID, "deduped": deduped})
 }
