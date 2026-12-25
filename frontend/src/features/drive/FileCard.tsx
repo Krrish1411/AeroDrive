@@ -10,6 +10,7 @@ import {
   Image as ImageIcon,
   MoreVertical,
   Music,
+  Play,
 } from 'lucide-react';
 import { buildThumbUrl, formatBytes } from '../../lib/api';
 import { folderIconColorClass } from '../../lib/folderColors';
@@ -81,6 +82,7 @@ export function FileCard({
   const pressTimerRef = useRef<number | null>(null);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
   const didLongPressRef = useRef(false);
+  const mouseDownAtRef = useRef(0);
 
   const syncState = useUiStore((s) => s.syncState);
   useEffect(() => { setThumbFailed(false); }, [node.id, drive]);
@@ -123,6 +125,10 @@ export function FileCard({
     onOpen(node);
   };
   const handleDragStart = (e: React.DragEvent) => {
+    if (!isTouchDevice && Date.now() - mouseDownAtRef.current < 140) {
+      e.preventDefault();
+      return;
+    }
     e.dataTransfer.effectAllowed = 'move';
     const ids = selected && selectedIds && selectedIds.length > 0 ? selectedIds : [node.id];
     e.dataTransfer.setData('application/x-aerodrive-nodes', JSON.stringify(ids));
@@ -203,6 +209,7 @@ export function FileCard({
       onDragOver={handleDragOver}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
+      onMouseDown={() => { mouseDownAtRef.current = Date.now(); }}
       onClick={handleClick}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(node); } }}
       onTouchStart={onTouchS}
@@ -237,6 +244,11 @@ export function FileCard({
           />
         ) : (
           <NodeIcon node={node} />
+        )}
+        {(node.category === 'video' || node.mime_type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(node.name)) && (
+          <span className="w-9 h-9 rounded-full bg-black/60 backdrop-blur-sm text-white flex items-center justify-center pointer-events-none absolute">
+            <Play className="w-4 h-4 fill-white ml-0.5" />
+          </span>
         )}
         {isZipFolder && (
           <span className="absolute top-2 right-2 text-[10px] font-mono px-2 py-0.5 rounded-md bg-canvas/90 text-drive border border-[var(--accent-drive-border)]">

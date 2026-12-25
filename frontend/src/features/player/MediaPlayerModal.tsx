@@ -11,6 +11,10 @@ import { VideoPlayer } from './VideoPlayer';
 import { PdfViewer } from './PdfViewer';
 import { ImageLightbox } from './ImageLightbox';
 
+const VIDEO_EXT_RE = /\.(mp4|m4v|mov|webm|mkv|avi|3gp|ogv)$/i;
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|avif|bmp|heic)$/i;
+const AUDIO_EXT_RE = /\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i;
+
 interface MediaPlayerModalProps {
   node: NodeDTO;
   drive: DriveType;
@@ -30,7 +34,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   }, [drive, vaultUnlocked, onClose]);
 
   const gallery = useMemo(
-    () => items.filter((n) => n.category === 'photo' || n.category === 'video' || n.mime_type === 'application/pdf' || n.name.toLowerCase().endsWith('.pdf')),
+    () => items.filter((n) => n.category === 'photo' || n.category === 'video' || VIDEO_EXT_RE.test(n.name) || IMAGE_EXT_RE.test(n.name) || n.mime_type === 'application/pdf' || n.name.toLowerCase().endsWith('.pdf')),
     [items],
   );
   const [currentId, setCurrentId] = useState(initialNode.id);
@@ -56,9 +60,9 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   }, [gallery, idx]);
 
   const isPdf = node.mime_type === 'application/pdf' || node.name.toLowerCase().endsWith('.pdf');
-  const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
-  const isVideo = node.category === 'video' || node.mime_type.startsWith('video/');
-  const isAudio = node.category === 'audio' || node.mime_type.startsWith('audio/');
+  const isImage = node.category === 'photo' || node.mime_type.startsWith('image/') || IMAGE_EXT_RE.test(node.name);
+  const isVideo = node.category === 'video' || node.mime_type.startsWith('video/') || VIDEO_EXT_RE.test(node.name);
+  const isAudio = node.category === 'audio' || node.mime_type.startsWith('audio/') || AUDIO_EXT_RE.test(node.name);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -78,14 +82,15 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
     setTicket(null);
     setExternalTicket(null);
     setTicketSettled(false);
+    const safetyTimer = window.setTimeout(() => { if (active) setTicketSettled(true); }, 2500);
     void fetchStreamTicket(drive, node.id, 'inline')
       .then((t) => { if (active) setTicket(t); })
       .catch(() => undefined)
-      .finally(() => { if (active) setTicketSettled(true); });
+      .finally(() => { window.clearTimeout(safetyTimer); if (active) setTicketSettled(true); });
     void fetchStreamTicket(drive, node.id, 'external')
       .then((t) => { if (active) setExternalTicket(t); })
       .catch(() => undefined);
-    return () => { active = false; };
+    return () => { active = false; window.clearTimeout(safetyTimer); };
   }, [drive, node.id]);
   const streamUrl = ticket ? buildTicketedStreamUrl(drive, node.id, ticket) : buildStreamUrl(drive, node.id);
   const externalStreamUrl = externalTicket ? buildTicketedStreamUrl(drive, node.id, externalTicket) : streamUrl;
