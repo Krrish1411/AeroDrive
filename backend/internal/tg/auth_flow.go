@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 
@@ -258,8 +259,13 @@ func (m *AuthManager) RequireQR2FA(hint string) {
 	m.mu.Lock(); m.status = AuthStateAwaiting2FA; m.hint = hint; m.mu.Unlock()
 }
 
-// Logout cancels active QR polling and wipes the persisted user session blob.
-func (m *AuthManager) Logout(_ context.Context) error {
+// Logout cancels active QR polling, invokes best-effort remote auth.logOut (#21), and wipes local session.
+func (m *AuthManager) Logout(ctx context.Context) error {
+	if rl, ok := m.backend.(interface{ RemoteLogout(context.Context) error }); ok && ctx != nil {
+		if err := rl.RemoteLogout(ctx); err != nil {
+			log.Printf("aerodrive: best-effort remote Telegram logout skipped: %v", err)
+		}
+	}
 	m.mu.Lock()
 	qr := m.qrMgr
 	m.status = AuthStateIdle

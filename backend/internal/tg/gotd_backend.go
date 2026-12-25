@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/telegram/auth"
@@ -256,4 +257,19 @@ func is2FANeeded(err error) bool {
 	return errors.Is(err, ErrPasswordNeeded) ||
 		errors.Is(err, auth.ErrPasswordAuthNeeded) ||
 		tgerr.Is(err, "SESSION_PASSWORD_NEEDED")
+}
+
+// RemoteLogout invokes MTProto auth.logOut best-effort with a 5-second timeout (#21).
+func (b *GotdAuthBackend) RemoteLogout(ctx context.Context) error {
+	apiID, apiHash, err := b.creds()
+	if err != nil {
+		return err
+	}
+	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	client := b.newClient(apiID, apiHash)
+	return client.Run(callCtx, func(runCtx context.Context) error {
+		_, err := client.API().AuthLogOut(runCtx)
+		return err
+	})
 }

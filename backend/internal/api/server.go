@@ -140,6 +140,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("DELETE /api/v1/bots/{id}", s.handleDeleteBot)
 	mux.HandleFunc("POST /api/v1/bots/{id}/test", s.handleTestBot)
 
+	mux.HandleFunc("POST /api/v1/stream/ticket", s.handleIssueStreamTicket)
 	mux.HandleFunc("GET /api/v1/stream/{drive}/{nodeId}", s.handleStreamNode)
 	mux.HandleFunc("GET /api/v1/thumbs/{drive}/{nodeId}", s.handleGetThumb)
 	mux.HandleFunc("PATCH /api/v1/nodes/{id}/playback", s.handleUpdatePlayback)

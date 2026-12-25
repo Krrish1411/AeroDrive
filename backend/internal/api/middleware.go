@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 const tokenRandomBytes = 32
@@ -43,6 +44,14 @@ func AuthMiddleware(expectedToken string, next http.Handler) http.Handler {
 		}
 
 		provided := extractBearerToken(r.Header.Get("Authorization"))
+		if provided == "" {
+			if drive, nodeID, ok := parseStreamOrThumbScope(r.URL.Path); ok {
+				if ticket := r.URL.Query().Get("ticket"); ticket != "" && VerifyStreamTicket(expectedToken, ticket, drive, nodeID, time.Now()) {
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
+		}
 		if provided == "" && allowsQueryToken(r.URL.Path) {
 			provided = r.URL.Query().Get("token")
 		}
