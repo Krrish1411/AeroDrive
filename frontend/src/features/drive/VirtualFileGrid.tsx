@@ -35,6 +35,10 @@ export function VirtualFileGrid() {
 
   const drive = useDriveStore((s) => s.drive);
   const items = useDriveStore((s) => s.items);
+  const totalCount = useDriveStore((s) => s.totalCount);
+  const hasMore = useDriveStore((s) => s.hasMore);
+  const loadingMore = useDriveStore((s) => s.loadingMore);
+  const loadMore = useDriveStore((s) => s.loadMore);
   const loading = useDriveStore((s) => s.loading);
   const error = useDriveStore((s) => s.error);
   const viewMode = useDriveStore((s) => s.viewMode);
@@ -245,6 +249,13 @@ export function VirtualFileGrid() {
                   })}
                 </div>
               </section>
+            )}
+            {hasMore && (
+              <div className="pt-2 flex justify-center">
+                <button type="button" disabled={loadingMore} onClick={() => void loadMore()} className="min-h-[40px] px-4 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink hover:bg-hover disabled:opacity-50">
+                  {loadingMore ? 'Loading more...' : `Load more files (${items.length} of ${totalCount})`}
+                </button>
+              </div>
             )}
           </div>
         )}

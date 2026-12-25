@@ -7,6 +7,8 @@ export interface BreadcrumbItem {
   name: string;
 }
 
+const PAGE_SIZE = 500;
+
 interface DriveState {
   drive: DriveType;
   parentId: string;
@@ -16,8 +18,10 @@ interface DriveState {
   viewMode: 'grid' | 'list';
   items: NodeDTO[];
   totalCount: number;
+  hasMore: boolean;
   stats: StorageStatsDTO | null;
   loading: boolean;
+  loadingMore: boolean;
   error: string | null;
   setDrive: (drive: DriveType) => void;
   setCategory: (category: FileCategory) => void;
@@ -26,6 +30,7 @@ interface DriveState {
   openFolder: (id: string, name: string) => void;
   navigateBreadcrumb: (index: number) => void;
   fetchNodes: () => Promise<void>;
+  loadMore: () => Promise<void>;
   fetchStats: () => Promise<void>;
 }
 
@@ -45,8 +50,10 @@ export const useDriveStore = create<DriveState>((set, get) => ({
   viewMode: 'grid',
   items: [],
   totalCount: 0,
+  hasMore: false,
   stats: null,
   loading: false,
+  loadingMore: false,
   error: null,
 
   setDrive: (drive) => {
@@ -57,6 +64,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
       breadcrumbs: [root],
       category: 'all',
       searchQuery: '',
+      hasMore: false,
       error: null,
     });
   },
@@ -72,6 +80,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
       breadcrumbs: [...breadcrumbs, { id, name }],
       category: 'all',
       searchQuery: '',
+      hasMore: false,
     });
   },
 
@@ -80,32 +89,69 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     const next = breadcrumbs.slice(0, index + 1);
     const tail = next[next.length - 1];
     if (!tail) return;
-    set({ parentId: tail.id, breadcrumbs: next, category: 'all' });
+    set({ parentId: tail.id, breadcrumbs: next, category: 'all', hasMore: false });
   },
 
   fetchNodes: async () => {
     const seq = ++latestFetchSeq;
     const { drive, parentId, category, searchQuery } = get();
-    set({ loading: true, error: null });
+    set({ loading: true, loadingMore: false, error: null });
     try {
       const qs = new URLSearchParams({
         drive,
         parent_id: searchQuery.trim() || category !== 'all' ? '' : parentId,
         category,
         q: searchQuery.trim(),
-        limit: '2000',
+        limit: String(PAGE_SIZE),
+        offset: '0',
       });
       const res = await apiRequest<{ items: NodeDTO[]; total_count: number }>(
         `/api/v1/nodes?${qs.toString()}`
       );
       if (seq !== latestFetchSeq) return;
-      set({ items: res.items ?? [], totalCount: res.total_count ?? 0, loading: false });
+      const items = res.items ?? [];
+      const totalCount = res.total_count ?? items.length;
+      set({ items, totalCount, hasMore: items.length < totalCount, loading: false });
     } catch (err) {
       if (seq !== latestFetchSeq) return;
       set({
         loading: false,
         error: err instanceof Error ? err.message : 'Failed to load files',
       });
+    }
+  },
+
+  loadMore: async () => {
+    const { loading, loadingMore, hasMore, items, drive, parentId, category, searchQuery } = get();
+    if (loading || loadingMore || !hasMore) return;
+    const seq = latestFetchSeq;
+    set({ loadingMore: true });
+    try {
+      const qs = new URLSearchParams({
+        drive,
+        parent_id: searchQuery.trim() || category !== 'all' ? '' : parentId,
+        category,
+        q: searchQuery.trim(),
+        limit: String(PAGE_SIZE),
+        offset: String(items.length),
+      });
+      const res = await apiRequest<{ items: NodeDTO[]; total_count: number }>(
+        `/api/v1/nodes?${qs.toString()}`
+      );
+      if (seq !== latestFetchSeq) return;
+      const existing = new Set(items.map((n) => n.id));
+      const appended = (res.items ?? []).filter((n) => !existing.has(n.id));
+      const merged = [...items, ...appended];
+      const totalCount = res.total_count ?? merged.length;
+      set({
+        items: merged,
+        totalCount,
+        hasMore: appended.length > 0 && merged.length < totalCount,
+        loadingMore: false,
+      });
+    } catch {
+      if (seq !== latestFetchSeq) return;
+      set({ loadingMore: false });
     }
   },
 
