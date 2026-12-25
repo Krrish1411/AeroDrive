@@ -60,20 +60,20 @@ Grab the latest build from the **[GitHub Releases](https://github.com/krrish1411
 
 #### Arch Linux / CachyOS / EndeavourOS
 ```bash
-curl -LO https://github.com/krrish1411/AeroDrive/releases/download/v0.9.0-rc4/AeroDrive-0.9.0-rc4-linux-amd64.pkg.tar.zst
-sudo pacman -U AeroDrive-0.9.0-rc4-linux-amd64.pkg.tar.zst
+curl -LO https://github.com/krrish1411/AeroDrive/releases/download/v0.9.0-rc5/AeroDrive-0.9.0-rc5-linux-amd64.pkg.tar.zst
+sudo pacman -U AeroDrive-0.9.0-rc5-linux-amd64.pkg.tar.zst
 ```
 
 #### Debian / Ubuntu / Linux Mint
 ```bash
-curl -LO https://github.com/krrish1411/AeroDrive/releases/download/v0.9.0-rc4/AeroDrive-0.9.0-rc4-linux-amd64.deb
-sudo apt install ./AeroDrive-0.9.0-rc4-linux-amd64.deb
+curl -LO https://github.com/krrish1411/AeroDrive/releases/download/v0.9.0-rc5/AeroDrive-0.9.0-rc5-linux-amd64.deb
+sudo apt install ./AeroDrive-0.9.0-rc5-linux-amd64.deb
 ```
 
 #### Fedora / RHEL / openSUSE
 ```bash
-curl -LO https://github.com/krrish1411/AeroDrive/releases/download/v0.9.0-rc4/AeroDrive-0.9.0-rc4-linux-amd64.rpm
-sudo dnf install ./AeroDrive-0.9.0-rc4-linux-amd64.rpm
+curl -LO https://github.com/krrish1411/AeroDrive/releases/download/v0.9.0-rc5/AeroDrive-0.9.0-rc5-linux-amd64.rpm
+sudo dnf install ./AeroDrive-0.9.0-rc5-linux-amd64.rpm
 ```
 
 #### Universal AppImage (Any Distro)
