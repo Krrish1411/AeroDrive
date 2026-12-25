@@ -22,6 +22,7 @@ export function useTouchDrag(onDropToFolder: (targetFolderId: string, ids: strin
   const activeRef = useRef(false);
   const idsRef = useRef<string[]>([]);
   const hoveredRef = useRef<string | null>(null);
+  const startPosRef = useRef<{ x: number; y: number } | null>(null);
 
   const cancel = useCallback(() => {
     if (timerRef.current !== null) {
@@ -30,12 +31,14 @@ export function useTouchDrag(onDropToFolder: (targetFolderId: string, ids: strin
     }
     activeRef.current = false;
     hoveredRef.current = null;
+    startPosRef.current = null;
     setDrag({ active: false, x: 0, y: 0, ids: [], label: '', hoveredFolderId: null });
   }, []);
 
   const startPending = useCallback((x: number, y: number, ids: string[], label: string) => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     idsRef.current = ids;
+    startPosRef.current = { x, y };
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
       activeRef.current = true;
@@ -45,6 +48,12 @@ export function useTouchDrag(onDropToFolder: (targetFolderId: string, ids: strin
   }, []);
 
   const move = useCallback((x: number, y: number) => {
+    if (!activeRef.current && startPosRef.current) {
+      if (Math.hypot(x - startPosRef.current.x, y - startPosRef.current.y) > 10) {
+        cancel();
+        return;
+      }
+    }
     if (!activeRef.current) return;
     const el = document.elementFromPoint(x, y) as HTMLElement | null;
     const folderEl = el?.closest('[data-drop-folder-id]') as HTMLElement | null;
@@ -52,7 +61,7 @@ export function useTouchDrag(onDropToFolder: (targetFolderId: string, ids: strin
     const validFid = fid && !idsRef.current.includes(fid) ? fid : null;
     hoveredRef.current = validFid;
     setDrag((prev) => ({ ...prev, x, y, hoveredFolderId: validFid }));
-  }, []);
+  }, [cancel]);
 
   const end = useCallback(() => {
     if (timerRef.current !== null) {

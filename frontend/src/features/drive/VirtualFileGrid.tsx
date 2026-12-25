@@ -25,6 +25,8 @@ function computeColumns(width: number, listMode: boolean): number {
 
 export function VirtualFileGrid() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const filesContainerRef = useRef<HTMLDivElement | null>(null);
+  const [filesOffsetTop, setFilesOffsetTop] = useState(0);
   const [containerWidth, setContainerWidth] = useState(1024);
   const [menuState, setMenuState] = useState<{ node: NodeDTO; x: number; y: number } | null>(null);
   const [renameTarget, setRenameTarget] = useState<NodeDTO | null>(null);
@@ -93,10 +95,15 @@ export function VirtualFileGrid() {
   const rowCount = Math.ceil(files.length / cols);
   const estimatedRowH = listMode ? 60 : Math.ceil(((containerWidth - (cols - 1) * 12) / cols) * 0.625 + 60 + 12);
 
+  useEffect(() => {
+    setFilesOffsetTop(filesContainerRef.current?.offsetTop ?? 0);
+  }, [folders.length, cols, listMode, containerWidth]);
+
   const virtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => estimatedRowH,
+    scrollMargin: filesOffsetTop,
     overscan: 4,
   });
 
@@ -141,14 +148,11 @@ export function VirtualFileGrid() {
   };
 
   const handleDropSelectedHere = async (target: NodeDTO, overrideIds?: string[]) => {
-    const raw = overrideIds ?? selectedIds;
-    const ids = raw.filter((id) => id !== target.id);
+    const ids = (overrideIds ?? selectedIds).filter((id) => id !== target.id);
     if (!ids.length) return;
     try {
       await Promise.all(ids.map((id) => apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ drive, parent_id: target.id }) })));
-      clearSelection();
-      showToast(`Moved ${ids.length} item(s) to "${target.name}"`);
-      await Promise.all([fetchNodes(), fetchStats()]);
+      clearSelection(); showToast(`Moved ${ids.length} item(s) to "${target.name}"`); await Promise.all([fetchNodes(), fetchStats()]);
     } catch (err) { showToast(err instanceof Error ? err.message : 'Move failed'); }
   };
 
@@ -157,20 +161,12 @@ export function VirtualFileGrid() {
     if (target) void handleDropSelectedHere(target, ids);
   });
   const cardTouch = (node: NodeDTO) => ({
-    onCardTouchStart: (e: React.TouchEvent) => {
-      if (e.touches.length !== 1) return;
-      const ids = selectedIds.includes(node.id) ? selectedIds : [node.id];
-      touchDrag.startPending(e.touches[0].clientX, e.touches[0].clientY, ids, node.name);
-    },
+    onCardTouchStart: (e: React.TouchEvent) => { if (e.touches.length === 1) touchDrag.startPending(e.touches[0].clientX, e.touches[0].clientY, selectedIds.includes(node.id) ? selectedIds : [node.id], node.name); },
     onCardTouchMove: (e: React.TouchEvent) => { if (e.touches.length === 1) touchDrag.move(e.touches[0].clientX, e.touches[0].clientY); },
     onCardTouchEnd: touchDrag.end,
     onCardTouchCancel: touchDrag.cancel,
   });
-
-  const gridStyle = useMemo<React.CSSProperties>(
-    () => ({ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }),
-    [cols]
-  );
+  const gridStyle = useMemo<React.CSSProperties>(() => ({ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }), [cols]);
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -200,7 +196,7 @@ export function VirtualFileGrid() {
         onClear={clearSelection}
       />
 
-      <div ref={scrollRef} onMouseDown={marquee.onMouseDown} className={`flex-1 overflow-y-auto px-3 md:px-5 pb-20 md:pb-6 ${touchDrag.drag.active ? 'touch-none select-none' : ''}`}>
+      <div ref={scrollRef} onMouseDown={marquee.onMouseDown} className={`flex-1 overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] px-3 md:px-5 pb-36 md:pb-8 ${touchDrag.drag.active ? 'touch-none select-none' : ''}`}>
         {marquee.rect && (
           <div
             style={marquee.rect}
@@ -233,12 +229,12 @@ export function VirtualFileGrid() {
             {files.length > 0 && (
               <section>
                 {folders.length > 0 && <h2 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-2">Files</h2>}
-                <div style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }}>
+                <div ref={filesContainerRef} style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }}>
                   {virtualizer.getVirtualItems().map((vRow) => {
                     const start = vRow.index * cols;
                     const slice = files.slice(start, start + cols);
                     return (
-                      <div key={vRow.key} data-index={vRow.index} ref={virtualizer.measureElement} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translate3d(0, ${vRow.start}px, 0)` }} className="pb-3">
+                      <div key={vRow.key} data-index={vRow.index} ref={virtualizer.measureElement} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translate3d(0, ${vRow.start - virtualizer.options.scrollMargin}px, 0)` }} className="pb-3">
                         <div style={gridStyle} className="grid gap-3">
                           {slice.map((node) => (
                             <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} selectedCount={selectedIds.length} selectedIds={selectedIds} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } if (!selectedIds.includes(n.id)) toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />

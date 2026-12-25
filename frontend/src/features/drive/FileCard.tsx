@@ -155,20 +155,21 @@ export function FileCard({
 
   const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
     e.preventDefault();
-    const isCoarse = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-    if (isCoarse || didLongPressRef.current || selectedCount > 0) {
-      e.stopPropagation();
-      return;
-    }
+    if (isCoarsePointer || didLongPressRef.current || selectedCount > 0) { e.stopPropagation(); return; }
     onOpenMenu?.(node, e);
   };
+  const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+  const onTouchS = (e: React.TouchEvent) => { handleTouchStart(e); if (selected) onCardTouchStart?.(e); };
+  const onTouchM = (e: React.TouchEvent) => { handleTouchMove(e); if (selected) onCardTouchMove?.(e); };
+  const onTouchE = () => { clearPressTimer(); onCardTouchEnd?.(); };
+  const onTouchC = () => { clearPressTimer(); onCardTouchCancel?.(); };
 
   if (listMode || isFolder) {
     return (
       <div
         role="button"
         tabIndex={0}
-        draggable
+        draggable={!isCoarsePointer}
         data-file-card="true"
         data-node-id={node.id}
         data-drop-folder-id={node.node_type === 'folder' ? node.id : undefined}
@@ -180,10 +181,10 @@ export function FileCard({
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(node); }
         }}
-        onTouchStart={(e) => { handleTouchStart(e); onCardTouchStart?.(e); }}
-        onTouchMove={(e) => { handleTouchMove(e); onCardTouchMove?.(e); }}
-        onTouchEnd={() => { clearPressTimer(); onCardTouchEnd?.(); }}
-        onTouchCancel={() => { clearPressTimer(); onCardTouchCancel?.(); }}
+        onTouchStart={onTouchS}
+        onTouchMove={onTouchM}
+        onTouchEnd={onTouchE}
+        onTouchCancel={onTouchC}
         onContextMenu={handleContextMenu}
         className={`w-full min-h-[52px] px-3 rounded-xl bg-surface border flex items-center gap-2.5 text-left aero-hover-lift select-none cursor-pointer transition-transform duration-150 motion-reduce:transition-none ${
           dragOver || isDropTarget ? 'ring-2 ring-drive bg-drive/10 border-drive scale-[1.02]' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
@@ -225,9 +226,10 @@ export function FileCard({
     <div
       role="button"
       tabIndex={0}
-      draggable
+      draggable={!isCoarsePointer}
       data-file-card="true"
       data-node-id={node.id}
+      data-drop-folder-id={node.node_type === 'folder' ? node.id : undefined}
       onDragStart={handleDragStart}
       onDragOver={handleDragOver}
       onDragLeave={() => setDragOver(false)}
@@ -239,10 +241,10 @@ export function FileCard({
           onOpen(node);
         }
       }}
-      onTouchStart={handleTouchStart}
-      onTouchMove={handleTouchMove}
-      onTouchEnd={clearPressTimer}
-      onTouchCancel={clearPressTimer}
+      onTouchStart={onTouchS}
+      onTouchMove={onTouchM}
+      onTouchEnd={onTouchE}
+      onTouchCancel={onTouchC}
       onContextMenu={handleContextMenu}
       className={`w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift flex flex-col select-none cursor-pointer ${
         dragOver ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] border-drive' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
