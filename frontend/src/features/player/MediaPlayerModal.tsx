@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, RotateCw, Trash2 } from 'lucide-react';
 import { apiRequest, buildStreamUrl, formatBytes } from '../../lib/api';
 import { buildTicketedStreamUrl, fetchStreamTicket } from '../../lib/streamTickets';
@@ -42,8 +42,18 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   const node = idx >= 0 ? gallery[idx] : initialNode;
   const hasPrev = idx > 0;
   const hasNext = idx >= 0 && idx < gallery.length - 1;
-  const goPrev = () => { if (hasPrev) { setRotation(0); setCurrentId(gallery[idx - 1].id); } };
-  const goNext = () => { if (hasNext) { setRotation(0); setCurrentId(gallery[idx + 1].id); } };
+  const goPrev = useCallback(() => {
+    if (idx > 0) {
+      setRotation(0);
+      setCurrentId(gallery[idx - 1].id);
+    }
+  }, [gallery, idx]);
+  const goNext = useCallback(() => {
+    if (idx >= 0 && idx < gallery.length - 1) {
+      setRotation(0);
+      setCurrentId(gallery[idx + 1].id);
+    }
+  }, [gallery, idx]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -53,17 +63,20 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, [onClose, goPrev, goNext]);
 
   const [ticket, setTicket] = useState<string | null>(null);
   const [externalTicket, setExternalTicket] = useState<string | null>(null);
+  const [ticketSettled, setTicketSettled] = useState(false);
   useEffect(() => {
     let active = true;
     setTicket(null);
     setExternalTicket(null);
+    setTicketSettled(false);
     void fetchStreamTicket(drive, node.id, 'inline')
       .then((t) => { if (active) setTicket(t); })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => { if (active) setTicketSettled(true); });
     void fetchStreamTicket(drive, node.id, 'external')
       .then((t) => { if (active) setExternalTicket(t); })
       .catch(() => undefined);
@@ -128,7 +141,11 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
 
       <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
         {isVideo ? (
-          <VideoPlayer node={node} drive={drive} streamUrl={streamUrl} onToggleHud={() => setHudVisible((v) => !v)} />
+          ticketSettled ? (
+            <VideoPlayer key={node.id} node={node} drive={drive} streamUrl={streamUrl} onToggleHud={() => setHudVisible((v) => !v)} />
+          ) : (
+            <div className="text-xs text-white/70">Loading video stream...</div>
+          )
         ) : isAudio ? (
           <div className="w-full max-w-md rounded-2xl bg-surface border border-[var(--border-subtle)] p-6 space-y-4 text-center">
             <p className="text-sm font-semibold text-ink truncate">{node.name}</p>
