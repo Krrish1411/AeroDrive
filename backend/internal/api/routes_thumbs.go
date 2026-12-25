@@ -22,6 +22,18 @@ func sniffThumbMIME(data []byte) string {
 	return "image/webp"
 }
 
+func writeThumbResponse(w http.ResponseWriter, drive string, data []byte) {
+	w.Header().Set("Content-Type", sniffThumbMIME(data))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if drive == "vault" {
+		w.Header().Set("Cache-Control", "no-store, private")
+	} else {
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
 func (s *Server) handleGetThumb(w http.ResponseWriter, r *http.Request) {
 	drive := r.PathValue("drive")
 	nodeID := r.PathValue("nodeId")
@@ -48,20 +60,7 @@ func (s *Server) handleGetThumb(w http.ResponseWriter, r *http.Request) {
 
 	if s.thumbCache != nil {
 		if cached, hit := s.thumbCache.Get(drive, nodeID); hit {
-			w.Header().Set("Content-Type", sniffThumbMIME(cached))
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			if drive == "vault" {
-				w.Header().Set("Cache-Control", "no-store, private")
-			} else {
-				w.Header().Set("X-Content-Type-Options", "nosniff")
-	if drive == "vault" {
-		w.Header().Set("Cache-Control", "no-store, private")
-	} else {
-		w.Header().Set("Cache-Control", "private, max-age=86400")
-	}
-			}
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(cached)
+			writeThumbResponse(w, drive, cached)
 			if drive == "vault" {
 				clear(cached)
 			}
@@ -92,20 +91,7 @@ SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID)
 			if s.thumbCache != nil {
 				s.thumbCache.Put(drive, nodeID, data)
 			}
-			w.Header().Set("Content-Type", sniffThumbMIME(data))
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			if drive == "vault" {
-				w.Header().Set("Cache-Control", "no-store, private")
-			} else {
-				w.Header().Set("X-Content-Type-Options", "nosniff")
-	if drive == "vault" {
-		w.Header().Set("Cache-Control", "no-store, private")
-	} else {
-		w.Header().Set("Cache-Control", "private, max-age=86400")
-	}
-			}
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(data)
+			writeThumbResponse(w, drive, data)
 			if drive == "vault" {
 				clear(data)
 			}

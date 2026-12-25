@@ -89,6 +89,11 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 			Limit: 40,
 		})
 		if rErr != nil {
+			if isChannelDeletedErr(rErr) {
+				res.ChannelMissing = true
+				res.SkippedReason = "channel_missing"
+				return nil
+			}
 			return rErr
 		}
 		var msgs []tg.MessageClass
