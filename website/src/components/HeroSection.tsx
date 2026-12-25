@@ -38,7 +38,7 @@ const TOPICS = [
     files: [
       { name: 'vault_vfs.db', meta: 'RAM-Only • Wiped on lock', icon: Lock },
       { name: 'identity-docs.vault', meta: 'Zero-Knowledge • 64 KB blocks', icon: ShieldCheck },
-      { name: 'recovery-check.ok', meta: 'BIOMETRIC_STRONG', icon: Lock },
+      { name: 'recovery-check.ok', meta: 'AES-256-GCM', icon: Lock },
     ],
   },
   {

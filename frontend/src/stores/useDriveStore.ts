@@ -69,6 +69,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
       parentId: id,
       breadcrumbs: [...breadcrumbs, { id, name }],
       category: 'all',
+      searchQuery: '',
     });
   },
 

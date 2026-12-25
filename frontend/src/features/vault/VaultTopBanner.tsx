@@ -24,7 +24,7 @@ export function VaultTopBanner() {
         <ShieldCheck className="w-4 h-4 shrink-0" />
         <span className="tabular-nums">
           Vault Unlocked
-          {autoLockSec > 0 ? ` • Auto-lock ${formatDuration(remainingSec)}` : ' • Instant lock on blur'}
+          {autoLockSec > 0 ? ` • Auto-lock ${formatDuration(remainingSec)}` : ' • Auto-lock: Off'}
         </span>
       </div>
       <button

@@ -24,9 +24,29 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
     apiRequest<{ items: NodeDTO[] }>(`/api/v1/nodes?drive=${drive}&limit=500`)
       .then((res) => {
         if (!active) return;
+        const allItems = res.items ?? [];
         const excluded = new Set([rootId, 'root', 'vault_root', ...nodeIds]);
+        // Finding #9: Exclude all descendants of any moving folder to prevent folder cycles.
+        const childrenByParent = new Map<string, string[]>();
+        for (const item of allItems) {
+          if (item.parent_id) {
+            const list = childrenByParent.get(item.parent_id) ?? [];
+            list.push(item.id);
+            childrenByParent.set(item.parent_id, list);
+          }
+        }
+        const queue = [...nodeIds];
+        while (queue.length > 0) {
+          const cur = queue.shift()!;
+          for (const childId of childrenByParent.get(cur) ?? []) {
+            if (!excluded.has(childId)) {
+              excluded.add(childId);
+              queue.push(childId);
+            }
+          }
+        }
         setFolders(
-          (res.items ?? []).filter((n) => n.node_type === 'folder' && !excluded.has(n.id))
+          allItems.filter((n) => n.node_type === 'folder' && !excluded.has(n.id))
         );
       })
       .catch(() => {

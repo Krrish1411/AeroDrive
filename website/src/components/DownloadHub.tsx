@@ -220,7 +220,7 @@ export function DownloadHub({ release }: DownloadHubProps) {
                 Android Universal Signed APK
               </h3>
               <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                arm64-v8a + armeabi-v7a • BIOMETRIC_STRONG
+                arm64-v8a + armeabi-v7a • Embedded Go Core
                 {release.android.apk && release.android.apk.size > 0
                   ? ` • ${formatSize(release.android.apk.size)}`
                   : ''}

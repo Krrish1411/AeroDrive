@@ -230,13 +230,27 @@ func (h *VaultKeyHolder) Touch() {
 	}
 }
 
-// CopyKey returns a copy of the active Master Key, or ErrVaultLocked when locked.
+// SetAutoLock updates the inactivity auto-lock duration live (<= 0 disables auto-lock).
+func (h *VaultKeyHolder) SetAutoLock(d time.Duration) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.autoLock = d
+	if h.mk != nil {
+		h.resetTimerLocked()
+	} else if h.timer != nil {
+		h.timer.Stop()
+		h.timer = nil
+	}
+}
+
+// CopyKey returns a copy of the active Master Key and resets the inactivity auto-lock timer.
 func (h *VaultKeyHolder) CopyKey() ([]byte, error) {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	if len(h.mk) != VaultKeySize {
 		return nil, ErrVaultLocked
 	}
+	h.resetTimerLocked()
 	out := make([]byte, VaultKeySize)
 	copy(out, h.mk)
 	return out, nil

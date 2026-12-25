@@ -1,0 +1,199 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/krrish1411/aerodrive/backend/internal/engine"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+)
+
+func (s *Server) registerTransferCancel(jobID string, cancel context.CancelFunc) {
+	if jobID == "" || cancel == nil {
+		return
+	}
+	s.transfersMu.Lock()
+	if s.activeTransfers == nil {
+		s.activeTransfers = make(map[string]context.CancelFunc)
+	}
+	s.activeTransfers[jobID] = cancel
+	s.transfersMu.Unlock()
+}
+
+func (s *Server) unregisterTransferCancel(jobID string) {
+	if jobID == "" {
+		return
+	}
+	s.transfersMu.Lock()
+	delete(s.activeTransfers, jobID)
+	s.transfersMu.Unlock()
+}
+
+// handleCancelTransfer aborts an in-flight upload/download job (Finding #8).
+func (s *Server) handleCancelTransfer(w http.ResponseWriter, r *http.Request) {
+	jobID := strings.TrimSpace(r.PathValue("jobId"))
+	if jobID == "" {
+		writeError(w, http.StatusBadRequest, "MISSING_JOB_ID", "Transfer job ID is required.")
+		return
+	}
+	s.transfersMu.Lock()
+	cancel, ok := s.activeTransfers[jobID]
+	if ok {
+		delete(s.activeTransfers, jobID)
+	}
+	s.transfersMu.Unlock()
+
+	if ok && cancel != nil {
+		cancel()
+	}
+	s.hub.Broadcast("transfer.progress", map[string]any{
+		"job_id": jobID,
+		"phase":  "cancelled",
+		"status": "cancelled",
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"cancelled": true,
+		"active":    ok,
+		"job_id":    jobID,
+	})
+}
+
+// handleDownloadToDisk streams a file directly to the user's Downloads folder on desktop (Finding #19).
+func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
+	if s.blobFetcher == nil {
+		writeError(w, http.StatusServiceUnavailable, "DOWNLOAD_NOT_CONFIGURED", "Blob fetcher is not configured.")
+		return
+	}
+	var body struct {
+		Drive  string `json:"drive"`
+		NodeID string `json:"node_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid download request.")
+		return
+	}
+	if body.Drive == "" {
+		body.Drive = "normal"
+	}
+
+	var masterKey []byte
+	var err error
+	if body.Drive == "vault" {
+		if s.vaultKeyFn == nil {
+			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
+			return
+		}
+		masterKey, err = s.vaultKeyFn()
+		if err != nil {
+			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
+			return
+		}
+		defer clear(masterKey)
+	}
+
+	db, ok := s.resolveDriveDB(w, body.Drive)
+	if !ok {
+		return
+	}
+	node, err := vfs.GetNode(r.Context(), db, body.NodeID)
+	if err != nil {
+		if errors.Is(err, vfs.ErrNodeNotFound) {
+			writeError(w, http.StatusNotFound, "NODE_NOT_FOUND", "File not found.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "DOWNLOAD_LOOKUP_FAILED", err.Error())
+		return
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		writeError(w, http.StatusInternalServerError, "DOWNLOAD_DIR_FAILED", "Could not locate home directory.")
+		return
+	}
+	dlDir := filepath.Join(home, "Downloads")
+	if err := os.MkdirAll(dlDir, 0o755); err != nil {
+		writeError(w, http.StatusInternalServerError, "DOWNLOAD_DIR_FAILED", err.Error())
+		return
+	}
+
+	safeName := filepath.Base(strings.TrimSpace(node.Name))
+	if safeName == "" || safeName == "." || safeName == ".." {
+		safeName = "aerodrive-download"
+	}
+	target := uniqueDownloadPath(dlDir, safeName)
+	tmpPath := target + ".part"
+	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "DOWNLOAD_WRITE_FAILED", err.Error())
+		return
+	}
+
+	var offset int64
+	remaining := node.SizeBytes
+	for remaining > 0 {
+		chunkLen := int64(engine.ChunkSize)
+		if remaining < chunkLen {
+			chunkLen = remaining
+		}
+		chunk, rErr := engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, offset, chunkLen)
+		if rErr != nil || len(chunk) == 0 {
+			_ = f.Close()
+			_ = os.Remove(tmpPath)
+			msg := "empty response from Telegram"
+			if rErr != nil {
+				msg = rErr.Error()
+			}
+			writeError(w, http.StatusBadGateway, "DOWNLOAD_FETCH_FAILED", msg)
+			return
+		}
+		_, wErr := f.Write(chunk)
+		n := int64(len(chunk))
+		clear(chunk)
+		if wErr != nil {
+			_ = f.Close()
+			_ = os.Remove(tmpPath)
+			writeError(w, http.StatusInternalServerError, "DOWNLOAD_WRITE_FAILED", wErr.Error())
+			return
+		}
+		offset += n
+		remaining -= n
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		writeError(w, http.StatusInternalServerError, "DOWNLOAD_CLOSE_FAILED", err.Error())
+		return
+	}
+	if err := os.Rename(tmpPath, target); err != nil {
+		_ = os.Remove(tmpPath)
+		writeError(w, http.StatusInternalServerError, "DOWNLOAD_RENAME_FAILED", err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"saved_path": target,
+		"bytes":      offset,
+		"name":       filepath.Base(target),
+	})
+}
+
+func uniqueDownloadPath(dir, name string) string {
+	candidate := filepath.Join(dir, name)
+	if _, err := os.Stat(candidate); os.IsNotExist(err) {
+		return candidate
+	}
+	ext := filepath.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	for i := 1; i < 1000; i++ {
+		c := filepath.Join(dir, fmt.Sprintf("%s (%d)%s", base, i, ext))
+		if _, err := os.Stat(c); os.IsNotExist(err) {
+			return c
+		}
+	}
+	return candidate
+}

@@ -121,8 +121,8 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 
 	go func() {
 		defer clear(vaultMK)
-		ctx, cancel := context.WithTimeout(s.baseCtx, 30*time.Minute)
-		defer cancel()
+		batchCtx, batchCancel := context.WithCancel(s.baseCtx)
+		defer batchCancel()
 		uploadedAny := false
 		uploadedCount := 0
 		var failedFiles []string
@@ -136,7 +136,7 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, fp := range filePaths {
 			select {
-			case <-ctx.Done():
+			case <-batchCtx.Done():
 				return
 			default:
 			}
@@ -163,13 +163,13 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 					if hCopyErr == nil {
 						preHex := hex.EncodeToString(preH.Sum(nil))
 						var existingBlobID string
-						if db.QueryRowContext(ctx, `SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? LIMIT 1`, preHex).Scan(&existingBlobID) == nil && existingBlobID != "" {
+						if db.QueryRowContext(batchCtx, `SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? LIMIT 1`, preHex).Scan(&existingBlobID) == nil && existingBlobID != "" {
 							nodeID := uuid.NewString()
 							ts := time.Now().Unix()
-							tx, txErr := db.BeginTx(ctx, nil)
+							tx, txErr := db.BeginTx(batchCtx, nil)
 							if txErr == nil {
-								_, rErr := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingBlobID)
-								_, nErr := tx.ExecContext(ctx, `
+								_, rErr := tx.ExecContext(batchCtx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingBlobID)
+								_, nErr := tx.ExecContext(batchCtx, `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 									nodeID, pID, name, mime, cat, fi.Size(), existingBlobID, ts, ts)
@@ -230,8 +230,12 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 				"direction": "upload", "bytes_done": 0, "bytes_total": fi.Size(),
 				"parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running",
 			})
-			upCtx := tg.WithUploadMeta(ctx, name, mime)
+			fileCtx, fileCancel := context.WithTimeout(batchCtx, 20*time.Minute)
+			s.registerTransferCancel(jobID, fileCancel)
+			upCtx := tg.WithUploadMeta(fileCtx, name, mime)
 			blobID, chatID, topicID, msgID, upErr := s.commitVol(upCtx, blobKind, uploadSrc)
+			fileCancel()
+			s.unregisterTransferCancel(jobID)
 			_ = f.Close()
 			if upErr != nil || blobID == "" {
 				errMsg := "Upload failed"
@@ -248,14 +252,14 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 			}
 			nodeID := uuid.NewString()
 			ts := time.Now().Unix()
-			tx, txErr := db.BeginTx(ctx, nil)
+			tx, txErr := db.BeginTx(batchCtx, nil)
 			if txErr != nil {
 				log.Printf("aerodrive: uploadLocalDir begin tx %s: %v", fp, txErr)
 				reportFail(jobID, name, fi.Size(), txErr.Error())
 				continue
 			}
 			resolvedBlobID := blobID
-			bRes, bErr := tx.ExecContext(ctx, `
+			bRes, bErr := tx.ExecContext(batchCtx, `
 INSERT OR IGNORE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 				blobID, blobKind, chatID, topicID, msgID, fi.Size(), hashVal, isEnc, ts)
@@ -267,12 +271,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 			}
 			if rowsAff, _ := bRes.RowsAffected(); rowsAff == 0 && drive != "vault" && hashVal != nil {
 				var existingID string
-				if tx.QueryRowContext(ctx, `SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? LIMIT 1`, hashVal).Scan(&existingID) == nil && existingID != "" {
+				if tx.QueryRowContext(batchCtx, `SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? LIMIT 1`, hashVal).Scan(&existingID) == nil && existingID != "" {
 					resolvedBlobID = existingID
-					_, _ = tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID)
+					_, _ = tx.ExecContext(batchCtx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID)
 				}
 			}
-			if _, nErr := tx.ExecContext(ctx, `
+			if _, nErr := tx.ExecContext(batchCtx, `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 				nodeID, pID, name, mime, cat, fi.Size(), resolvedBlobID, ts, ts); nErr != nil {
@@ -288,6 +292,10 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 			}
 			uploadedAny = true
 			uploadedCount++
+			if drive == "vault" {
+				s.persistVaultIfUnlocked(batchCtx)
+			}
+			s.markDriveDirty(drive)
 			if cat == "photo" || strings.HasPrefix(mime, "image/") {
 				if tf, tErr := os.Open(fp); tErr == nil {
 					if thumb, gErr := thumbs.GenerateThumbnailRAM(tf); gErr == nil && len(thumb) > 0 {
@@ -317,7 +325,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 		}
 		if uploadedAny {
 			if drive == "vault" {
-				s.persistVaultIfUnlocked(ctx)
+				s.persistVaultIfUnlocked(batchCtx)
 			}
 			s.markDriveDirty(drive)
 			s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})

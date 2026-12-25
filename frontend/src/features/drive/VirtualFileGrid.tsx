@@ -40,6 +40,7 @@ export function VirtualFileGrid() {
   const viewMode = useDriveStore((s) => s.viewMode);
   const breadcrumbs = useDriveStore((s) => s.breadcrumbs);
   const currentParentId = useDriveStore((s) => s.parentId);
+  const searchQuery = useDriveStore((s) => s.searchQuery);
   const openFolder = useDriveStore((s) => s.openFolder);
   const navigateBreadcrumb = useDriveStore((s) => s.navigateBreadcrumb);
   const fetchNodes = useDriveStore((s) => s.fetchNodes);
@@ -58,6 +59,11 @@ export function VirtualFileGrid() {
   const selectAll = () => setSelectedIds(items.map((n) => n.id));
   const clearSelection = () => setSelectedIds([]);
   const marquee = useMarqueeSelect(setSelectedIds);
+
+  useEffect(() => {
+    setSelectedIds([]);
+    lastClickedIdxRef.current = null;
+  }, [drive, currentParentId, searchQuery]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedIds([]); };
@@ -190,6 +196,29 @@ export function VirtualFileGrid() {
         <CategoryFilterDropdown />
       </div>
 
+      {clipboard && clipboard.drive === drive && (
+        <div className="px-3 md:px-5 py-2 bg-[var(--accent-drive-soft)] border-b border-[var(--accent-drive-border)] flex items-center justify-between gap-2 text-xs">
+          <span className="font-medium text-drive">
+            {clipboard.ids.length} {clipboard.ids.length === 1 ? 'item' : 'items'} ready to {clipboard.mode === 'cut' ? 'move' : 'copy'} here
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handlePaste()}
+              className="min-h-[32px] px-3 rounded-lg bg-drive text-canvas font-semibold"
+            >
+              Paste Here
+            </button>
+            <button
+              type="button"
+              onClick={() => setClipboard(null)}
+              className="min-h-[32px] px-2.5 rounded-lg bg-surface border border-[var(--border-subtle)] text-ink-2 hover:bg-hover"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       <SelectionActionBar
         selectedCount={selectedIds.length}
         onRename={() => {

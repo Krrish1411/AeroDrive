@@ -46,24 +46,17 @@ func (m *Manager) Status() Status {
 		}
 	}
 	return Status{
-		Available:  true,
-		Mounted:    m.mountPoint != "",
-		MountPoint: m.mountPoint,
-		Driver:     "winfsp",
+		Available:   false,
+		Mounted:     false,
+		Driver:      "winfsp",
+		Reason:      "windows_mount_not_implemented",
+		DownloadURL: winFspDownloadURL,
 	}
 }
 
-// Mount checks WinFsp availability and prepares the configured drive letter.
-func (m *Manager) Mount(mountPoint string) error {
-	st := m.Status()
-	if !st.Available {
-		return fmt.Errorf("mount.windows: WinFsp not installed (%s)", winFspDownloadURL)
-	}
-	if mountPoint == "" {
-		mountPoint = "T:\\"
-	}
-	m.mountPoint = mountPoint
-	return nil
+// Mount returns an explicit error until native WinFsp filesystem callbacks are implemented (Finding #18).
+func (m *Manager) Mount(_ string) error {
+	return fmt.Errorf("mount.windows: virtual drive mounting is not yet implemented on Windows")
 }
 
 // Unmount clears the active Windows drive mount.

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"encoding/hex"
 	"io"
@@ -21,7 +22,17 @@ import (
 
 // handleStreamUpload processes multipart uploads STRICTLY via r.MultipartReader()
 // (zero r.ParseMultipartForm, zero /tmp SSD spill).
+const maxSingleUploadBytes = 1900 * 1024 * 1024 // 1.9 GB cap until multi-part splitting is implemented (Finding #25)
+
 func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Disable offline mode to upload files.")
+		return
+	}
+	if r.ContentLength > maxSingleUploadBytes {
+		writeError(w, http.StatusRequestEntityTooLarge, "ERR_FILE_TOO_LARGE", "Files larger than 1.9 GB are not yet supported (multi-part splitting coming in a future release).")
+		return
+	}
 	q := r.URL.Query()
 	drive := q.Get("drive")
 	if drive == "" {
@@ -78,6 +89,20 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 		topicID   int64
 		msgID     int64
 	)
+
+	if hintTotal > maxSingleUploadBytes {
+		writeError(w, http.StatusRequestEntityTooLarge, "ERR_FILE_TOO_LARGE", "Files larger than 1.9 GB are not yet supported (multi-part splitting coming in a future release).")
+		return
+	}
+	if jobID == "" {
+		jobID = uuid.NewString()
+	}
+	upCtxBase, upCancel := context.WithCancel(r.Context())
+	s.registerTransferCancel(jobID, upCancel)
+	defer func() {
+		upCancel()
+		s.unregisterTransferCancel(jobID)
+	}()
 
 	for {
 		part, err := mr.NextPart()
@@ -140,7 +165,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 					}
 					uploadSrc = encReader
 				}
-				uploadCtx := tg.WithUploadMeta(r.Context(), fileName, inferMimeType(fileName))
+				uploadCtx := tg.WithUploadMeta(upCtxBase, fileName, inferMimeType(fileName))
 				bID, cID, tID, mID, cErr := s.commitVol(uploadCtx, commitKind, uploadSrc)
 				_ = part.Close()
 				if cErr != nil {

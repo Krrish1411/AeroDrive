@@ -77,7 +77,9 @@ type Server struct {
 	httpSrv     *http.Server
 	baseCtx     context.Context
 	baseCancel  context.CancelFunc
-	netOffline  atomic.Bool
+	netOffline      atomic.Bool
+	transfersMu     sync.Mutex
+	activeTransfers map[string]context.CancelFunc
 }
 
 // NewServer constructs a configured loopback API server with auth and CORS middleware.
@@ -146,6 +148,8 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/transfers/upload", s.handleStreamUpload)
 	mux.HandleFunc("POST /api/v1/transfers/upload-zip", s.handleZipBundleUpload)
 	mux.HandleFunc("POST /api/v1/transfers/upload-local-dir", s.handleUploadLocalDir)
+	mux.HandleFunc("POST /api/v1/transfers/{jobId}/cancel", s.handleCancelTransfer)
+	mux.HandleFunc("POST /api/v1/transfers/download", s.handleDownloadToDisk)
 
 	mux.HandleFunc("GET /api/v1/vault/status", s.handleVaultStatus)
 	mux.HandleFunc("POST /api/v1/vault/setup", s.handleVaultSetup)

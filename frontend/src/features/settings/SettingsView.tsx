@@ -7,7 +7,6 @@ import { useUiStore } from '../../stores/useUiStore';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useVaultStore } from '../../stores/useVaultStore';
 import type { AppConfigDTO, ThemeMode } from '../../lib/types';
-import { BotPoolSection } from './BotPoolSection';
 import { LocalCacheResetSection } from './LocalCacheResetSection';
 import { SettingsAppearanceAndStorage } from './SettingsAppearanceAndStorage';
 import { SettingsDesktopAndShortcuts } from './SettingsDesktopAndShortcuts';
@@ -20,7 +19,7 @@ const BASE_TABS: { id: SettingsTab; label: string }[] = [
   { id: 'general', label: 'Appearance & Storage' },
   { id: 'engine', label: 'Engine & Security' },
   ...(isDesktopPlatform() ? [{ id: 'desktop' as const, label: 'Desktop' }] : []),
-  { id: 'system', label: 'System & Bots' },
+  { id: 'system', label: 'System & Updates' },
 ];
 
 export default function SettingsView() {
@@ -128,7 +127,6 @@ export default function SettingsView() {
       {tab === 'system' && (
         <div className="space-y-4">
           <UpdateAndNoticeSection />
-          <BotPoolSection />
         </div>
       )}
     </div>

@@ -1,21 +1,15 @@
 import { useState } from 'react';
 import { LogOut } from 'lucide-react';
-import { AeroSelect } from '../../components/ui/AeroSelect';
 import { AeroSlider } from '../../components/ui/AeroSlider';
 import { AeroToggle } from '../../components/ui/AeroToggle';
 import { apiRequest } from '../../lib/api';
 import { isAndroidNative } from '../../lib/platform';
-import type { AppConfigDTO, TransferMode } from '../../lib/types';
+import type { AppConfigDTO } from '../../lib/types';
 
 interface SettingsEngineAndSecurityProps {
   cfg: AppConfigDTO;
   update: <K extends keyof AppConfigDTO>(key: K, value: AppConfigDTO[K]) => void;
 }
-
-const TRANSFER_MODES: { value: TransferMode; label: string; description: string }[] = [
-  { value: 'single_user', label: 'Single User MTProto', description: 'Direct account session' },
-  { value: 'hybrid_bot', label: 'Hybrid Multi-Bot Pool', description: 'Parallel bot worker upload/download' },
-];
 
 export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecurityProps) {
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -39,23 +33,6 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
           hint={isAndroidNative() ? 'Recommended: 64 MB' : 'Recommended: 256 MB'}
           onChange={(v) => update('ram_cap_mb', v)}
         />
-        <AeroSlider
-          label="Max Parallel Workers"
-          value={cfg.max_workers}
-          min={1}
-          max={8}
-          step={1}
-          onChange={(v) => update('max_workers', v)}
-        />
-        <div className="space-y-1">
-          <span className="block text-xs text-ink font-medium">Transfer Mode</span>
-          <AeroSelect
-            ariaLabel="Transfer Mode"
-            value={cfg.transfer_mode}
-            options={TRANSFER_MODES}
-            onChange={(v) => update('transfer_mode', v)}
-          />
-        </div>
         <AeroSlider
           label="Repack Dead-Space Threshold"
           value={cfg.repack_dead_threshold_pct}

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, RotateCw, Trash2 } from 'lucide-react';
-import { apiRequest, buildStreamUrl, formatBytes, getLaunchToken } from '../../lib/api';
+import { apiRequest, buildStreamUrl, formatBytes } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
+import { useVaultStore } from '../../stores/useVaultStore';
+import { downloadDriveFile } from '../../lib/download';
 import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { VideoPlayer } from './VideoPlayer';
@@ -19,6 +21,12 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   const fetchNodes = useDriveStore((s) => s.fetchNodes);
   const fetchStats = useDriveStore((s) => s.fetchStats);
   const showToast = useUiStore((s) => s.showToast);
+  const vaultUnlocked = useVaultStore((s) => s.unlocked);
+  useEffect(() => {
+    if (drive === 'vault' && !vaultUnlocked) {
+      onClose();
+    }
+  }, [drive, vaultUnlocked, onClose]);
 
   const gallery = useMemo(
     () => items.filter((n) => n.category === 'photo' || n.category === 'video' || n.mime_type === 'application/pdf' || n.name.toLowerCase().endsWith('.pdf')),
@@ -71,19 +79,8 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
 
   const handleDownload = async () => {
     try {
-      const res = await fetch(streamUrl, {
-        headers: { Authorization: `Bearer ${getLaunchToken()}` },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
-      const objUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = objUrl;
-      a.download = node.name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objUrl), 10000);
+      const msg = await downloadDriveFile(drive, node.id, node.name);
+      showToast(msg);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Download failed');
     }

@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"fmt"
 	"log"
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/syncer"
 	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
@@ -91,7 +91,7 @@ func (t *ThumbSyncer) SyncThumbnail(ctx context.Context, drive, nodeID string, t
 		topicID = thumbsTopicID
 	}
 
-	newBlobID := uuid.NewString()
+	newBlobID := fmt.Sprintf("%d:%d", chID, newMsgID)
 	now := time.Now().Unix()
 
 	tx, err := db.BeginTx(ctx, nil)

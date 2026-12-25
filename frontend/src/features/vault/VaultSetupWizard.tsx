@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Check, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useVaultStore } from '../../stores/useVaultStore';
+import { useDriveStore } from '../../stores/useDriveStore';
 
 interface VaultSetupWizardProps {
   onClose: () => void;
@@ -10,6 +11,7 @@ interface VaultSetupWizardProps {
 export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   const [step, setStep] = useState<'password' | 'mnemonic' | 'verify'>('password');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [words, setWords] = useState<string[]>([]);
   const [quizInput, setQuizInput] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
@@ -30,8 +32,18 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   );
 
   const passedCount = rules.filter((r) => r.ok).length;
-  const allValid = passedCount === rules.length;
-  const quizIndices = [0, 7, 23];
+  const passwordsMatch = password.length > 0 && password === confirmPassword;
+  const allValid = passedCount === rules.length && passwordsMatch;
+  const quizIndices = useMemo(() => {
+    if (words.length < 24) return [0, 7, 23];
+    const pool = Array.from({ length: words.length }, (_, i) => i);
+    const picked: number[] = [];
+    while (picked.length < 3 && pool.length > 0) {
+      const r = Math.floor(Math.random() * pool.length);
+      picked.push(pool.splice(r, 1)[0]!);
+    }
+    return picked.sort((a, b) => a - b);
+  }, [words]);
 
   const handleCreate = async () => {
     setBusy(true);
@@ -58,6 +70,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
       }
     }
     markUnlocked(autoLockSec);
+    void Promise.all([useDriveStore.getState().fetchNodes(), useDriveStore.getState().fetchStats()]);
     onClose();
   };
 
@@ -69,14 +82,16 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
             <ShieldCheck className="w-5 h-5 text-vault" />
             <h2 className="text-base font-semibold">Vault Setup Wizard</h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="min-h-[40px] min-w-[40px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {step === 'password' && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="min-h-[40px] min-w-[40px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         <div className="p-5 space-y-4">
@@ -91,6 +106,17 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
                 placeholder="Create strong Vault Master Password"
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
               />
+              <input
+                type="password"
+                enterKeyHint="done"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Confirm Vault Master Password"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
+              />
+              {confirmPassword.length > 0 && !passwordsMatch && (
+                <p className="text-xs text-danger">Passwords do not match.</p>
+              )}
               <div className="h-1.5 rounded-full bg-elevated overflow-hidden">
                 <div
                   style={{ width: `${(passedCount / rules.length) * 100}%` }}

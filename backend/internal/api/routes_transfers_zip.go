@@ -2,11 +2,12 @@ package api
 
 import (
 	"archive/zip"
-	"bytes"
+	"context"
 	"database/sql"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -76,8 +77,22 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Disable offline mode to upload files.")
+		return
+	}
+	tmpZip, tmpErr := os.CreateTemp("", "aerodrive-zip-*.zip")
+	if tmpErr != nil {
+		writeError(w, http.StatusInternalServerError, "ZIP_TEMP_FAILED", tmpErr.Error())
+		return
+	}
+	tmpZipPath := tmpZip.Name()
+	_ = os.Chmod(tmpZipPath, 0o600)
+	defer func() {
+		_ = tmpZip.Close()
+		_ = os.Remove(tmpZipPath)
+	}()
+	zw := zip.NewWriter(tmpZip)
 	var entries []zipEntryMeta
 	var totalSize int64
 
@@ -113,7 +128,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "ZIP_WRITE_FAILED", cpErr.Error())
 			return
 		}
-		entries = append(entries, zipEntryMeta{name: name, size: written, offset: int64(buf.Len())})
+		entries = append(entries, zipEntryMeta{name: name, size: written})
 		totalSize += written
 	}
 
@@ -126,8 +141,14 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Recompute exact raw DataOffset for every entry from the finalized ZIP directory.
-	zr, zErr := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	// Recompute exact raw DataOffset from finalized temp ZIP file (zero whole-archive RAM buffering, Finding #24).
+	zipStat, stErr := tmpZip.Stat()
+	if stErr != nil {
+		writeError(w, http.StatusInternalServerError, "ZIP_STAT_FAILED", stErr.Error())
+		return
+	}
+	zipFileSize := zipStat.Size()
+	zr, zErr := zip.NewReader(tmpZip, zipFileSize)
 	if zErr != nil {
 		writeError(w, http.StatusInternalServerError, "ZIP_READ_FAILED", zErr.Error())
 		return
@@ -153,13 +174,13 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		topicID int64
 		msgID   int64
 	)
-	zipBytes := int64(buf.Len())
+	zipBytes := zipFileSize
 	blobKind := "zip_volume"
 	isEnc := 0
 	if s.commitVol != nil {
 		emitID := jobID
 		counter := &countingReader{
-			r: bytes.NewReader(buf.Bytes()),
+			r: tmpZip,
 			onTick: func(done int64, speedBps int64) {
 				if emitID == "" {
 					return
@@ -185,7 +206,13 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			}
 			uploadSrc = encReader
 		}
-		upCtx := tg.WithUploadMeta(r.Context(), bundleName, "application/zip")
+		zipJobID := r.URL.Query().Get("client_job_id")
+	if zipJobID == "" { zipJobID = uuid.NewString() }
+	zipCtx, zipCancel := context.WithCancel(r.Context())
+	s.registerTransferCancel(zipJobID, zipCancel)
+	defer func() { zipCancel(); s.unregisterTransferCancel(zipJobID) }()
+	_, _ = tmpZip.Seek(0, io.SeekStart)
+	upCtx := tg.WithUploadMeta(zipCtx, bundleName, "application/zip")
 		var cErr error
 		blobID, chatID, topicID, msgID, cErr = s.commitVol(upCtx, blobKind, uploadSrc)
 		if cErr != nil {

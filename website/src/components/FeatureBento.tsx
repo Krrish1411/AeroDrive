@@ -40,8 +40,8 @@ const FEATURES = [
     accent: 'text-sky-400',
   },
   {
-    title: 'BYO Keys & BIOMETRIC_STRONG Lock',
-    desc: 'Hardware-backed Android KeyStore biometric vault unlock and zero third-party backend dependency.',
+    title: 'BYO Keys & Zero-Knowledge Vault',
+    desc: 'AES-256-GCM 64 KB block encryption with Argon2id key derivation, 24-word recovery, and zero third-party backend.',
     icon: Fingerprint,
     accent: 'text-[#10B981]',
   },

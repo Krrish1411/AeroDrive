@@ -9,7 +9,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { buildStreamUrl } from '../../lib/api';
+import { downloadDriveFile } from '../../lib/download';
+import { useUiStore } from '../../stores/useUiStore';
 import { FOLDER_COLORS } from '../../lib/folderColors';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
@@ -68,14 +69,18 @@ export function FileActionMenu({
         <ExternalLink className="w-4 h-4 text-ink-2" /> Open
       </button>
       {isFile && (
-        <a
-          href={buildStreamUrl(drive, node.id)}
-          download={node.name}
-          onClick={onClose}
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            void downloadDriveFile(drive, node.id, node.name)
+              .then((msg) => useUiStore.getState().showToast(msg))
+              .catch((err) => useUiStore.getState().showToast(err instanceof Error ? err.message : 'Download failed'));
+          }}
           className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
         >
           <Download className="w-4 h-4 text-ink-2" /> Download
-        </a>
+        </button>
       )}
       <button
         type="button"

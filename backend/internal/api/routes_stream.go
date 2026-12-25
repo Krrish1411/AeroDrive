@@ -91,9 +91,23 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", mime)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Length", strconv.FormatInt(totalLen, 10))
-	w.Header().Set("Cache-Control", "private, max-age=300")
+	if drive == "vault" {
+		w.Header().Set("Cache-Control", "no-store, private")
+		w.Header().Set("Pragma", "no-cache")
+	} else {
+		w.Header().Set("Cache-Control", "private, max-age=300")
+	}
+	lowerMime := strings.ToLower(mime)
+	lowerName := strings.ToLower(node.Name)
+	if strings.Contains(lowerMime, "html") || strings.Contains(lowerMime, "svg") || strings.Contains(lowerMime, "javascript") || strings.Contains(lowerMime, "xml") ||
+		strings.HasSuffix(lowerName, ".html") || strings.HasSuffix(lowerName, ".htm") || strings.HasSuffix(lowerName, ".svg") || strings.HasSuffix(lowerName, ".xhtml") {
+		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+		safeDL := strings.ReplaceAll(strings.ReplaceAll(node.Name, `"`, "_"), "\n", "")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", safeDL))
+	}
 	if isPartial {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, node.SizeBytes))
 		w.WriteHeader(http.StatusPartialContent)

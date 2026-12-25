@@ -28,27 +28,29 @@ export function SettingsDesktopAndShortcuts({ cfg, update }: SettingsDesktopAndS
     <div className="space-y-4">
       <div className="rounded-xl bg-surface border border-[var(--border-subtle)] p-4 space-y-4">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Desktop &amp; Drive Mount</h2>
-        <AeroSlider
-          label="Mount In-Place Edit Cap"
-          value={cfg.mount_in_place_cap_mb}
-          min={10}
-          max={50}
-          step={5}
-          unit="MB"
-          onChange={(v) => update('mount_in_place_cap_mb', v)}
-        />
-        <AeroToggle
-          label="Show Bandwidth Warning on Mount Edits"
-          checked={cfg.show_mount_edit_warning}
-          onChange={(v) => update('show_mount_edit_warning', v)}
-        />
         {isLinuxDesktop() && (
-          <AeroToggle
-            label="Linux Safe GPU Fallback"
-            description="Disable hardware WebKitGTK compositing if rendering glitches occur."
-            checked={cfg.safe_gpu_fallback}
-            onChange={(v) => update('safe_gpu_fallback', v)}
-          />
+          <>
+            <AeroSlider
+              label="Mount In-Place Edit Cap"
+              value={cfg.mount_in_place_cap_mb}
+              min={10}
+              max={50}
+              step={5}
+              unit="MB"
+              onChange={(v) => update('mount_in_place_cap_mb', v)}
+            />
+            <AeroToggle
+              label="Show Bandwidth Warning on Mount Edits"
+              checked={cfg.show_mount_edit_warning}
+              onChange={(v) => update('show_mount_edit_warning', v)}
+            />
+            <AeroToggle
+              label="Linux Safe GPU Fallback"
+              description="Disable hardware WebKitGTK compositing if rendering glitches occur."
+              checked={cfg.safe_gpu_fallback}
+              onChange={(v) => update('safe_gpu_fallback', v)}
+            />
+          </>
         )}
         <MountStatusSection />
       </div>

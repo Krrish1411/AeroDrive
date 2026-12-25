@@ -33,7 +33,12 @@ func newCloudSyncWire(
 		host = "aerodrive"
 	}
 	cs := syncer.NewCloudSync(host, func(drive string) {
-		if cfg.OfflineMode || blobStore == nil || channelMgr == nil {
+		srvCheck := getSrv()
+		isOffline := cfg.OfflineMode
+		if srvCheck != nil {
+			isOffline = srvCheck.IsOffline()
+		}
+		if isOffline || blobStore == nil || channelMgr == nil {
 			return
 		}
 		syncCtx, cancel := context.WithTimeout(ctx, 45*time.Second)

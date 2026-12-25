@@ -30,7 +30,7 @@ type wsClient struct {
 type WSHub struct {
 	mu               sync.RWMutex
 	clients          map[*wsClient]struct{}
-	lastProgressSent time.Time
+	lastProgressByJob map[string]time.Time
 	upgrader         websocket.Upgrader
 	closed           bool
 }
@@ -38,7 +38,8 @@ type WSHub struct {
 // NewWSHub creates a new event hub restricted to loopback origins.
 func NewWSHub() *WSHub {
 	return &WSHub{
-		clients: make(map[*wsClient]struct{}),
+		clients:           make(map[*wsClient]struct{}),
+		lastProgressByJob: make(map[string]time.Time),
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  1024,
 			WriteBufferSize: 4096,
@@ -79,12 +80,32 @@ func (h *WSHub) ServeWS(w http.ResponseWriter, r *http.Request) {
 func (h *WSHub) Broadcast(eventType string, payload any) {
 	now := time.Now()
 	if eventType == "transfer.progress" {
-		h.mu.Lock()
-		if !h.lastProgressSent.IsZero() && now.Sub(h.lastProgressSent) < progressThrottleInterval {
-			h.mu.Unlock()
-			return
+		jobKey := "_global"
+		isTerminal := false
+		if pm, ok := payload.(map[string]any); ok {
+			if jid, ok := pm["job_id"].(string); ok && jid != "" {
+				jobKey = jid
+			}
+			for _, k := range []string{"status", "phase"} {
+				if sv, ok := pm[k].(string); ok && (sv == "completed" || sv == "failed" || sv == "cancelled") {
+					isTerminal = true
+					break
+				}
+			}
 		}
-		h.lastProgressSent = now
+		h.mu.Lock()
+		if h.lastProgressByJob == nil {
+			h.lastProgressByJob = make(map[string]time.Time)
+		}
+		if isTerminal {
+			delete(h.lastProgressByJob, jobKey)
+		} else {
+			if last, ok := h.lastProgressByJob[jobKey]; ok && now.Sub(last) < progressThrottleInterval {
+				h.mu.Unlock()
+				return
+			}
+			h.lastProgressByJob[jobKey] = now
+		}
 		h.mu.Unlock()
 	}
 

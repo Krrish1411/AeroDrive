@@ -186,7 +186,30 @@ func RenameOrMoveNode(ctx context.Context, db *sql.DB, id string, newName, newPa
 		if *newParentID == "" {
 			parent = nil
 		} else {
-			parent = *newParentID
+			targetParent := *newParentID
+			if targetParent == id {
+				return Node{}, fmt.Errorf("ERR_INVALID_MOVE: cannot move folder into itself")
+			}
+			// Verify target parent exists in the same DB (prevents cross-drive or orphan parent).
+			var exists int
+			if err := db.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE id = ?`, targetParent).Scan(&exists); err != nil {
+				return Node{}, fmt.Errorf("ERR_INVALID_MOVE: target folder not found")
+			}
+			// Walk ancestors of targetParent to prevent moving a folder into its own descendant.
+			cur := targetParent
+			seen := map[string]bool{id: true}
+			for cur != "" {
+				if seen[cur] {
+					return Node{}, fmt.Errorf("ERR_INVALID_MOVE: cannot move folder into its own subfolder")
+				}
+				seen[cur] = true
+				var next sql.NullString
+				if err := db.QueryRowContext(ctx, `SELECT parent_id FROM nodes WHERE id = ?`, cur).Scan(&next); err != nil || !next.Valid {
+					break
+				}
+				cur = next.String
+			}
+			parent = targetParent
 		}
 	}
 	now := time.Now().Unix()
@@ -250,4 +273,71 @@ func safeSortColumn(sortBy string) string {
 	default:
 		return "name"
 	}
+}
+
+
+// RepairOrphanAndCycleNodes repairs any nodes whose parent_id is missing or forms a cycle,
+// reparenting them safely to the drive root at startup (Finding #9).
+func RepairOrphanAndCycleNodes(ctx context.Context, db *sql.DB) (int, error) {
+	if db == nil {
+		return 0, nil
+	}
+	rootID := NormalRootID
+	var hasVaultRoot int
+	if db.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE id = ? LIMIT 1`, VaultRootID).Scan(&hasVaultRoot) == nil && hasVaultRoot == 1 {
+		rootID = VaultRootID
+	}
+
+	rows, err := db.QueryContext(ctx, `SELECT id, parent_id FROM nodes`)
+	if err != nil {
+		return 0, err
+	}
+	parentOf := make(map[string]string)
+	for rows.Next() {
+		var id string
+		var pid sql.NullString
+		if rows.Scan(&id, &pid) == nil {
+			parentOf[id] = pid.String
+		}
+	}
+	_ = rows.Close()
+
+	repaired := 0
+	now := time.Now().Unix()
+	for id, pid := range parentOf {
+		if id == NormalRootID || id == VaultRootID {
+			continue
+		}
+		broken := pid == "" || pid == id
+		if !broken {
+			if _, ok := parentOf[pid]; !ok {
+				broken = true
+			}
+		}
+		if !broken {
+			// Cycle detection walk
+			seen := map[string]bool{id: true}
+			cur := pid
+			for cur != "" && cur != NormalRootID && cur != VaultRootID {
+				if seen[cur] {
+					broken = true
+					break
+				}
+				seen[cur] = true
+				next, ok := parentOf[cur]
+				if !ok {
+					broken = true
+					break
+				}
+				cur = next
+			}
+		}
+		if broken {
+			if _, err := db.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE id = ?`, rootID, now, id); err == nil {
+				parentOf[id] = rootID
+				repaired++
+			}
+		}
+	}
+	return repaired, nil
 }

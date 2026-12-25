@@ -1,10 +1,10 @@
-import { CheckCircle2, Pause, Play, X } from 'lucide-react';
+import { CheckCircle2, X } from 'lucide-react';
 import { formatBytes } from '../../lib/api';
 import type { TransferJobDTO } from '../../lib/types';
 
 interface TransferRowProps {
   job: TransferJobDTO;
-  onAction: (id: string, action: 'pause' | 'resume' | 'cancel') => void;
+  onAction: (id: string, action: 'cancel') => void;
 }
 
 export function TransferRow({ job, onAction }: TransferRowProps) {
@@ -29,26 +29,7 @@ export function TransferRow({ job, onAction }: TransferRowProps) {
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          {job.status === 'running' && (
-            <button
-              type="button"
-              onClick={() => onAction(job.id, 'pause')}
-              aria-label="Pause"
-              className="min-h-[30px] min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-ink-2 active:scale-[0.97]"
-            >
-              <Pause className="w-3.5 h-3.5" />
-            </button>
-          )}
-          {job.status === 'paused' && (
-            <button
-              type="button"
-              onClick={() => onAction(job.id, 'resume')}
-              aria-label="Resume"
-              className="min-h-[30px] min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-drive active:scale-[0.97]"
-            >
-              <Play className="w-3.5 h-3.5" />
-            </button>
-          )}
+
           {(job.status === 'running' || job.status === 'paused' || job.status === 'queued') && (
             <button
               type="button"

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useVaultStore } from '../../stores/useVaultStore';
+import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 
 export function VaultUnlockGate() {
@@ -12,6 +13,7 @@ export function VaultUnlockGate() {
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(false);
 
+  const initialized = useVaultStore((s) => s.initialized);
   const markUnlocked = useVaultStore((s) => s.markUnlocked);
   const autoLockSec = useVaultStore((s) => s.autoLockSec);
   const setVaultWizardOpen = useUiStore((s) => s.setVaultWizardOpen);
@@ -29,6 +31,7 @@ export function VaultUnlockGate() {
       const body = mode === 'password' ? { password } : { mnemonic_24: mnemonic.trim() };
       await apiRequest('/api/v1/vault/unlock', { method: 'POST', body: JSON.stringify(body) });
       markUnlocked(autoLockSec);
+      void Promise.all([useDriveStore.getState().fetchNodes(), useDriveStore.getState().fetchStats()]);
       setPassword('');
       setMnemonic('');
     } catch (err) {
@@ -110,13 +113,15 @@ export function VaultUnlockGate() {
           </button>
         </form>
 
-        <button
-          type="button"
-          onClick={() => setVaultWizardOpen(true)}
-          className="w-full min-h-[40px] rounded-xl text-xs text-vault hover:bg-hover inline-flex items-center justify-center gap-1.5"
-        >
-          <KeyRound className="w-3.5 h-3.5" /> First time? Initialize Encrypted Vault
-        </button>
+        {!initialized && (
+          <button
+            type="button"
+            onClick={() => setVaultWizardOpen(true)}
+            className="w-full min-h-[40px] rounded-xl text-xs text-vault hover:bg-hover inline-flex items-center justify-center gap-1.5"
+          >
+            <KeyRound className="w-3.5 h-3.5" /> First time? Initialize Encrypted Vault
+          </button>
+        )}
       </div>
     </div>
   );

@@ -120,8 +120,7 @@ func (b *GotdBlobStore) FetchBlobRange(ctx context.Context, blobID string, offse
 	}
 
 	out := make([]byte, 0, length)
-	client := b.newClient(apiID, apiHash)
-	runErr := client.Run(ctx, func(runCtx context.Context) error {
+	runFetch := func(runCtx context.Context, client *telegram.Client) error {
 		doc, dErr := resolveMessageDocumentWithMeta(runCtx, client.API(), b.metaDB, chatID, int(msgID))
 		if dErr != nil {
 			return dErr
@@ -152,7 +151,14 @@ func (b *GotdBlobStore) FetchBlobRange(ctx context.Context, blobID string, offse
 			}
 		}
 		return nil
-	})
+	}
+	var runErr error
+	if b.userClient != nil {
+		runErr = b.userClient.Run(ctx, runFetch)
+	} else {
+		client := b.newClient(apiID, apiHash)
+		runErr = client.Run(ctx, func(runCtx context.Context) error { return runFetch(runCtx, client) })
+	}
 	if runErr != nil {
 		return nil, fmt.Errorf("tg.gotd.fetchBlobRange: %w", runErr)
 	}

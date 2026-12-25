@@ -128,6 +128,16 @@ func TestConfigAndNodeCRUDCycle(t *testing.T) {
 		t.Fatalf("unexpected patched config: status=%d cfg=%+v", pResp.StatusCode, cfg)
 	}
 
+	// Offline read-only guard rejects writes while offline_mode is true (Finding #17)
+	offResp := doJSON(http.MethodPost, "/api/v1/nodes/folder", map[string]any{"drive": "normal", "name": "BlockedOffline"})
+	_ = offResp.Body.Close()
+	if offResp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 while offline_mode=true, got %d", offResp.StatusCode)
+	}
+	// Disable offline mode before CRUD cycle
+	onResp := doJSON(http.MethodPatch, "/api/v1/config", map[string]any{"offline_mode": false})
+	_ = onResp.Body.Close()
+
 	// Create folder
 	cResp := doJSON(http.MethodPost, "/api/v1/nodes/folder", map[string]any{"drive": "normal", "name": "Projects"})
 	var created struct {

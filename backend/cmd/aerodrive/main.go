@@ -80,6 +80,9 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("main.run: open normal db: %w", err)
 	}
+	if repaired, rErr := vfs.RepairOrphanAndCycleNodes(ctx, normalDB.DB()); rErr == nil && repaired > 0 {
+		log.Printf("aerodrive: repaired %d orphan/cycle nodes on startup", repaired)
+	}
 	defer func() {
 		if err := normalDB.Close(); err != nil {
 			log.Printf("aerodrive: close normal db: %v", err)

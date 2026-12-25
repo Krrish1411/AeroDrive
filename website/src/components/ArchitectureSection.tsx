@@ -39,7 +39,7 @@ const SPECS = {
     rows: [
       { k: 'Storage Topic', v: '#Encrypted-Vault (ADVC v2 blobs)' },
       { k: 'VFS Database', v: 'vault_vfs.db (RAM-only, wiped on lock)' },
-      { k: 'Encryption & Lock', v: 'AES-256-GCM 64 KB blocks + BIOMETRIC_STRONG' },
+      { k: 'Encryption & Lock', v: 'AES-256-GCM 64 KB blocks + Argon2id' },
       { k: 'Thumbnail Strategy', v: 'RAM-only previews + encrypted .vatp packs' },
       { k: 'Best For', v: 'IDs, private documents, sensitive archives' },
     ],

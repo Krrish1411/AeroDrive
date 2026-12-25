@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronUp, Pause, Play, Trash2, X } from 'lucide-react';
-import { formatBytes } from '../../lib/api';
+import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react';
+import { apiRequest, formatBytes } from '../../lib/api';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { TransferRow } from './TransferRow';
@@ -20,21 +20,10 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
   const setTransferWidgetOpen = useUiStore((s) => s.setTransferWidgetOpen);
   const setTransferWidgetMinimized = useUiStore((s) => s.setTransferWidgetMinimized);
 
-  const handleAction = (id: string, action: 'pause' | 'resume' | 'cancel') => {
-    if (action === 'pause') updateJobStatus(id, 'paused');
-    if (action === 'resume') updateJobStatus(id, 'running');
-    if (action === 'cancel') updateJobStatus(id, 'cancelled');
-  };
-
-  const pauseAll = () => {
-    for (const j of jobs) {
-      if (j.status === 'running' || j.status === 'queued') updateJobStatus(j.id, 'paused');
-    }
-  };
-
-  const resumeAll = () => {
-    for (const j of jobs) {
-      if (j.status === 'paused') updateJobStatus(j.id, 'running');
+  const handleAction = (id: string, action: 'cancel') => {
+    if (action === 'cancel') {
+      updateJobStatus(id, 'cancelled');
+      void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/cancel`, { method: 'POST' }).catch(() => {});
     }
   };
 
@@ -126,20 +115,8 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
           </div>
 
           <div className="p-2.5 border-t border-[var(--border-subtle)] grid grid-cols-3 gap-1.5">
-            <button
-              type="button"
-              onClick={pauseAll}
-              className="min-h-[34px] rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-ink-2 inline-flex items-center justify-center gap-1"
-            >
-              <Pause className="w-3 h-3" /> Pause
-            </button>
-            <button
-              type="button"
-              onClick={resumeAll}
-              className="min-h-[34px] rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-drive inline-flex items-center justify-center gap-1"
-            >
-              <Play className="w-3 h-3" /> Resume
-            </button>
+            
+            
             <button
               type="button"
               onClick={clearCompleted}

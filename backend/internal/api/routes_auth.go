@@ -122,6 +122,29 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAuthMgr(w) {
 		return
 	}
+	// Finding #21: Persist & flush pending changes and lock the Vault BEFORE logging out.
+	s.persistVaultIfUnlocked(r.Context())
+	if s.cloudSync != nil && s.normalDB != nil && s.normalDB.DB() != nil {
+		var dn, dv string
+		_ = s.normalDB.DB().QueryRowContext(r.Context(), `SELECT value FROM meta WHERE key = 'dirty_normal'`).Scan(&dn)
+		_ = s.normalDB.DB().QueryRowContext(r.Context(), `SELECT value FROM meta WHERE key = 'dirty_vault'`).Scan(&dv)
+		if dn == "1" {
+			s.cloudSync.FlushNow("normal")
+		}
+		if dv == "1" {
+			s.cloudSync.FlushNow("vault")
+		}
+	}
+	if s.vaultHolder != nil {
+		s.vaultHolder.Lock("logout")
+	}
+	if s.vaultDB != nil {
+		_ = s.vaultDB.Lock()
+	}
+	if s.thumbCache != nil {
+		s.thumbCache.WipeVaultCache()
+	}
+	s.hub.Broadcast("vault.locked", map[string]any{"reason": "logout"})
 	if err := s.authMgr.Logout(r.Context()); err != nil {
 		writeError(w, http.StatusInternalServerError, "LOGOUT_FAILED", err.Error())
 		return

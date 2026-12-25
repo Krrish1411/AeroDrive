@@ -49,7 +49,17 @@ func (s *Server) handleGetThumb(w http.ResponseWriter, r *http.Request) {
 	if s.thumbCache != nil {
 		if cached, hit := s.thumbCache.Get(drive, nodeID); hit {
 			w.Header().Set("Content-Type", sniffThumbMIME(cached))
-			w.Header().Set("Cache-Control", "private, max-age=86400")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			if drive == "vault" {
+				w.Header().Set("Cache-Control", "no-store, private")
+			} else {
+				w.Header().Set("X-Content-Type-Options", "nosniff")
+	if drive == "vault" {
+		w.Header().Set("Cache-Control", "no-store, private")
+	} else {
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+	}
+			}
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write(cached)
 			if drive == "vault" {
@@ -83,7 +93,17 @@ SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID)
 				s.thumbCache.Put(drive, nodeID, data)
 			}
 			w.Header().Set("Content-Type", sniffThumbMIME(data))
-			w.Header().Set("Cache-Control", "private, max-age=86400")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			if drive == "vault" {
+				w.Header().Set("Cache-Control", "no-store, private")
+			} else {
+				w.Header().Set("X-Content-Type-Options", "nosniff")
+	if drive == "vault" {
+		w.Header().Set("Cache-Control", "no-store, private")
+	} else {
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+	}
+			}
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write(data)
 			if drive == "vault" {
@@ -111,7 +131,12 @@ SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID)
 		mime = "image/jpeg"
 	}
 	w.Header().Set("Content-Type", mime)
-	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if drive == "vault" {
+		w.Header().Set("Cache-Control", "no-store, private")
+	} else {
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+	}
 	w.WriteHeader(http.StatusOK)
 	remaining := node.SizeBytes
 	var off int64

@@ -16,6 +16,9 @@ func (s *Server) resolveDriveDB(w http.ResponseWriter, drive string) (*sql.DB, b
 	case "", "normal":
 		return s.normalDB.DB(), true
 	case "vault":
+		if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
+			s.vaultHolder.Touch()
+		}
 		db, err := s.vaultDB.DB()
 		if err != nil {
 			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked. Unlock to access.")
@@ -89,6 +92,10 @@ func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		return
+	}
 	var body struct {
 		Drive    string `json:"drive"`
 		ParentID string `json:"parent_id"`
@@ -186,6 +193,10 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleTrashNodes(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		return
+	}
 	var body struct {
 		Drive   string   `json:"drive"`
 		NodeIDs []string `json:"node_ids"`
@@ -211,6 +222,10 @@ func (s *Server) handleTrashNodes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRestoreNodes(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		return
+	}
 	var body struct {
 		Drive   string   `json:"drive"`
 		NodeIDs []string `json:"node_ids"`
@@ -236,6 +251,10 @@ func (s *Server) handleRestoreNodes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		return
+	}
 	var body struct {
 		Drive   string   `json:"drive"`
 		NodeIDs []string `json:"node_ids"`
@@ -267,6 +286,10 @@ func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCopyNodes(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		return
+	}
 	var body struct {
 		Drive          string   `json:"drive"`
 		NodeIDs        []string `json:"node_ids"`

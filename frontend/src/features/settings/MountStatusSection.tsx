@@ -53,9 +53,11 @@ export function MountStatusSection() {
                 ? `Mounted at ${status.mount_point || 'AeroDrive'} (${status.driver || 'native'})`
                 : status.available
                   ? `Ready (${status.driver || 'native'})`
-                  : status.reason === 'winfsp_missing'
-                    ? 'WinFsp driver is required on Windows.'
-                    : `Unavailable (${status.reason || 'unsupported'})`}
+                  : status.reason === 'windows_mount_not_implemented'
+                    ? 'Native drive mount is currently available on Linux only.'
+                    : status.reason === 'winfsp_missing'
+                      ? 'WinFsp driver is required on Windows.'
+                      : `Unavailable (${status.reason || 'unsupported'})`}
             </div>
           </div>
         </div>
