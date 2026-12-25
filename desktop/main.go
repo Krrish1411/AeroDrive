@@ -66,6 +66,40 @@ func (b *DesktopBridge) OpenExternalPlayer(streamURL string) error {
 	return cmd.Start()
 }
 
+// MediaSupportInfo reports desktop media decoder and external player availability.
+type MediaSupportInfo struct {
+	OS                string `json:"os"`
+	HasExternalPlayer bool   `json:"has_external_player"`
+	ExternalPlayer    string `json:"external_player"`
+	HasInlineH264     bool   `json:"has_inline_h264"`
+	Hint              string `json:"hint"`
+}
+
+// ProbeMediaSupport checks locally in <20ms whether inline H.264 decoding and VLC/mpv exist.
+func (b *DesktopBridge) ProbeMediaSupport() MediaSupportInfo {
+	info := MediaSupportInfo{OS: runtime.GOOS, HasInlineH264: true}
+	if runtime.GOOS == "linux" {
+		for _, bin := range []string{"vlc", "mpv", "celluloid"} {
+			if _, err := exec.LookPath(bin); err == nil {
+				info.HasExternalPlayer = true
+				info.ExternalPlayer = bin
+				break
+			}
+		}
+		if gst, err := exec.LookPath("gst-inspect-1.0"); err == nil {
+			ok := exec.Command(gst, "avdec_h264").Run() == nil || exec.Command(gst, "openh264dec").Run() == nil
+			info.HasInlineH264 = ok
+			if !ok {
+				info.Hint = "Install GStreamer H.264 codec (sudo pacman -S gst-libav gst-plugins-good gst-plugins-bad) or play in " + info.ExternalPlayer
+			}
+		}
+	} else {
+		info.HasExternalPlayer = true
+		info.ExternalPlayer = "default"
+	}
+	return info
+}
+
 //go:embed all:frontend/dist
 var embeddedAssets embed.FS
 

@@ -22,6 +22,7 @@ type uploadLocalDirReq struct {
 	Drive    string `json:"drive"`
 	ParentID string `json:"parent_id"`
 	DirPath  string `json:"dir_path"`
+	Mode     string `json:"mode"`
 }
 
 func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
@@ -79,6 +80,23 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 	folderName := strings.TrimSpace(filepath.Base(filepath.Clean(dirPath)))
 	if folderName == "" || folderName == "." || folderName == string(filepath.Separator) {
 		folderName = "Uploaded Folder"
+	}
+	if req.Mode == "zip_folder" {
+		var zipFiles []string
+		_ = filepath.WalkDir(dirPath, func(p string, d fs.DirEntry, wErr error) error {
+			if wErr == nil && !d.IsDir() {
+				zipFiles = append(zipFiles, p)
+			}
+			return nil
+		})
+		zipNodeID := s.startLocalDirZipUpload(drive, parentID, dirPath, folderName, db, vaultMK, zipFiles)
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"ok":             true,
+			"root_folder_id": zipNodeID,
+			"queued_files":   len(zipFiles),
+			"mode":           "zip_folder",
+		})
+		return
 	}
 	rootNode, err := vfs.CreateFolder(r.Context(), db, uuid.NewString(), parentID, folderName)
 	if err != nil {

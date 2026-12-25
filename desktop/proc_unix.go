@@ -24,7 +24,7 @@ func init() {
 		if _, exists := os.LookupEnv("GST_PLUGIN_FEATURE_RANK"); !exists {
 			_ = os.Setenv(
 				"GST_PLUGIN_FEATURE_RANK",
-				"vaapidec:NONE,vaapih264dec:NONE,vaapih265dec:NONE,vah264dec:NONE,vah265dec:NONE,vaapisink:NONE",
+				"vaapidec:NONE,vaapih264dec:NONE,vaapih265dec:NONE,vah264dec:NONE,vah265dec:NONE,vaapisink:NONE,glsinkbin:NONE,gtkglsink:NONE,glimagesink:NONE",
 			)
 		}
 	}

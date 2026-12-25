@@ -151,6 +151,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/transfers/upload", s.handleStreamUpload)
 	mux.HandleFunc("POST /api/v1/transfers/upload-zip", s.handleZipBundleUpload)
 	mux.HandleFunc("POST /api/v1/transfers/upload-local-dir", s.handleUploadLocalDir)
+	mux.HandleFunc("POST /api/v1/transfers/inspect-local-dir", s.handleInspectLocalDir)
 	mux.HandleFunc("POST /api/v1/transfers/{jobId}/cancel", s.handleCancelTransfer)
 	mux.HandleFunc("POST /api/v1/transfers/download", s.handleDownloadToDisk)
 
