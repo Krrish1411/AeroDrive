@@ -22,8 +22,11 @@ export function VaultTopBanner() {
     <div className="px-3 md:px-5 py-2 bg-[var(--accent-vault-soft)] border-b border-[var(--accent-vault-border)] flex items-center justify-between gap-2">
       <div className="flex items-center gap-2 text-xs text-vault font-medium">
         <ShieldCheck className="w-4 h-4 shrink-0" />
-        <span className="tabular-nums">
+        <span className="tabular-nums inline-flex items-center gap-1.5">
           Vault Unlocked
+          <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase tracking-wider bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)]">
+            Beta
+          </span>
           {autoLockSec > 0 ? ` • Auto-lock ${formatDuration(remainingSec)}` : ' • Auto-lock: Off'}
         </span>
       </div>

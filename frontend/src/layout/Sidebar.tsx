@@ -149,9 +149,16 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
               : 'text-ink-2 hover:bg-hover'
           }`}
         >
-          <span className="flex items-center gap-2.5">
+          <span className="flex items-center gap-2 min-w-0">
             {vaultUnlocked ? <LockOpen className="w-4 h-4 shrink-0" /> : <Lock className="w-4 h-4 shrink-0" />}
-            {!sidebarCollapsed && 'Encrypted Vault'}
+            {!sidebarCollapsed && (
+              <>
+                <span className="truncate">Encrypted Vault</span>
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase tracking-wider bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)]">
+                  Beta
+                </span>
+              </>
+            )}
           </span>
           {!sidebarCollapsed && (
             <span

@@ -47,7 +47,14 @@ export function MobileBottomNav() {
                 </span>
               )}
             </div>
-            <span>{label}</span>
+            <span className="inline-flex items-center gap-1">
+              {label}
+              {id === 'vault' && (
+                <span className="text-[8px] font-mono uppercase px-1 rounded bg-[var(--accent-vault-soft)] text-vault">
+                  BETA
+                </span>
+              )}
+            </span>
           </button>
         );
       })}

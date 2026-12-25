@@ -53,7 +53,12 @@ export function VaultUnlockGate() {
           <div className="mx-auto w-12 h-12 rounded-2xl bg-[var(--accent-vault-soft)] border border-[var(--accent-vault-border)] flex items-center justify-center">
             <Lock className="w-6 h-6 text-vault" />
           </div>
-          <h2 className="text-lg font-semibold text-ink">Encrypted Vault Locked</h2>
+          <h2 className="text-lg font-semibold text-ink inline-flex items-center justify-center gap-2">
+            Encrypted Vault Locked
+            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase tracking-wider bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)]">
+              Beta
+            </span>
+          </h2>
           <p className="text-xs text-ink-2">
             ADVC v2 zero-knowledge storage. Metadata decrypts strictly into RAM while unlocked.
           </p>
