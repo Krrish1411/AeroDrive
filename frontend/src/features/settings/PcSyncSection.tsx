@@ -1,0 +1,164 @@
+import { useCallback, useEffect, useState } from 'react';
+import { FolderPlus, FolderSync, RefreshCw, Trash2 } from 'lucide-react';
+import { ApiError, apiRequest } from '../../lib/api';
+import { useUiStore } from '../../stores/useUiStore';
+
+interface PCSyncFolderDTO {
+  id: string;
+  local_path: string;
+  drive: string;
+  last_scan_at?: number;
+}
+
+export function PcSyncSection() {
+  const [folders, setFolders] = useState<PCSyncFolderDTO[]>([]);
+  const [available, setAvailable] = useState(true);
+  const [scanning, setScanning] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const showToast = useUiStore((s) => s.showToast);
+
+  const loadFolders = useCallback(async () => {
+    try {
+      const res = await apiRequest<{ folders: PCSyncFolderDTO[] }>('/api/v1/pcsync/folders');
+      setAvailable(true);
+      setFolders(res.folders ?? []);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 503 && err.code === 'PCSYNC_NOT_CONFIGURED') {
+        setAvailable(false);
+        return;
+      }
+      // Keep UI quiet on transient fetch errors.
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadFolders();
+  }, [loadFolders]);
+
+  const handleAdd = async () => {
+    const wailsPick = (
+      window as unknown as {
+        go?: { main?: { DesktopBridge?: { PickFolder?: () => Promise<string> } } };
+      }
+    ).go?.main?.DesktopBridge?.PickFolder;
+    if (typeof wailsPick !== 'function') {
+      showToast('Folder picker is available in the desktop app.');
+      return;
+    }
+    setAdding(true);
+    try {
+      const dirPath = await wailsPick();
+      if (!dirPath) return;
+      await apiRequest('/api/v1/pcsync/folders', {
+        method: 'POST',
+        body: JSON.stringify({
+          local_path: dirPath,
+          remote_folder_id: 'root',
+          drive: 'normal',
+        }),
+      });
+      await loadFolders();
+      showToast('Folder added for auto-sync.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to add sync folder');
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const handleScan = async () => {
+    setScanning(true);
+    try {
+      const res = await apiRequest<{ queued_files?: number }>('/api/v1/pcsync/scan', {
+        method: 'POST',
+      });
+      const n = res.queued_files ?? 0;
+      showToast(
+        n > 0 ? `Queued ${n} file(s) for sync` : 'All watched folders are up to date'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Folder scan failed');
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const handleRemove = async (id: string) => {
+    try {
+      await apiRequest(`/api/v1/pcsync/folders/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      await loadFolders();
+      showToast('Stopped watching folder.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to remove folder');
+    }
+  };
+
+  if (!available) return null;
+
+  return (
+    <div className="rounded-xl bg-surface border border-[var(--border-subtle)] p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <FolderSync className="w-4 h-4 text-drive" />
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+            PC Folder Auto-Sync
+          </h2>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={scanning}
+            onClick={() => void handleScan()}
+            className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5 hover:bg-hover active:scale-[0.97] disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-drive ${scanning ? 'animate-spin' : ''}`} />
+            Scan Now
+          </button>
+          <button
+            type="button"
+            disabled={adding}
+            onClick={() => void handleAdd()}
+            className="min-h-[36px] px-3 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5 active:scale-[0.97] disabled:opacity-50"
+          >
+            <FolderPlus className="w-3.5 h-3.5" />
+            Add Folder
+          </button>
+        </div>
+      </div>
+
+      {folders.length === 0 ? (
+        <p className="text-xs text-ink-2">
+          No folders watched yet. Add a local folder to auto-sync new files to your drive.
+        </p>
+      ) : (
+        <div className="space-y-1.5">
+          {folders.map((f) => (
+            <div
+              key={f.id}
+              className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-elevated text-xs"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="truncate font-mono text-ink" title={f.local_path}>
+                  {f.local_path}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-surface border border-[var(--border-subtle)] text-[10px] font-mono text-ink-muted uppercase shrink-0">
+                  {f.drive}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleRemove(f.id)}
+                aria-label={`Remove watched folder ${f.local_path}`}
+                className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover text-danger inline-flex items-center justify-center shrink-0 active:scale-[0.97]"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

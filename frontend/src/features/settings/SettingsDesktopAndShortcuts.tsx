@@ -3,6 +3,7 @@ import { AeroToggle } from '../../components/ui/AeroToggle';
 import { isDesktopPlatform, isLinuxDesktop } from '../../lib/platform';
 import type { AppConfigDTO } from '../../lib/types';
 import { MountStatusSection } from './MountStatusSection';
+import { PcSyncSection } from './PcSyncSection';
 
 interface SettingsDesktopAndShortcutsProps {
   cfg: AppConfigDTO;
@@ -54,6 +55,8 @@ export function SettingsDesktopAndShortcuts({ cfg, update }: SettingsDesktopAndS
         )}
         <MountStatusSection />
       </div>
+
+      <PcSyncSection />
 
       <div className="rounded-xl bg-surface border border-[var(--border-subtle)] p-4 space-y-3">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Keyboard Shortcuts</h2>

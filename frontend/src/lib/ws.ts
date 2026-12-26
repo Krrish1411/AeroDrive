@@ -102,6 +102,11 @@ function dispatchFrame(frame: WSFrame): void {
       void useDriveStore.getState().fetchStats();
       break;
     }
+    case 'pcsync.file_ready': {
+      void useDriveStore.getState().fetchNodes();
+      void useDriveStore.getState().fetchStats();
+      break;
+    }
     case 'drive.refresh': {
       void useDriveStore.getState().fetchNodes();
       void useDriveStore.getState().fetchStats();

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Database, Trash2 } from 'lucide-react';
+import { Database, ShieldCheck, Trash2 } from 'lucide-react';
 import { AeroSelect } from '../../components/ui/AeroSelect';
 import { apiRequest, formatBytes } from '../../lib/api';
 import type { AppConfigDTO, ThemeMode } from '../../lib/types';
@@ -19,10 +19,33 @@ const THEME_OPTIONS: { value: ThemeMode; label: string; description: string }[] 
 
 export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearanceAndStorageProps) {
   const [channelTitle, setChannelTitle] = useState<string>('Checking...');
+  const [verifying, setVerifying] = useState(false);
   const stats = useDriveStore((s) => s.stats);
   const viewMode = useDriveStore((s) => s.viewMode);
   const setViewMode = useDriveStore((s) => s.setViewMode);
   const setActiveView = useUiStore((s) => s.setActiveView);
+
+  const handleVerifyChannel = async () => {
+    setVerifying(true);
+    try {
+      const res = await apiRequest<{ exists: boolean; offline?: boolean; active_channel_title?: string }>(
+        '/api/v1/storage/verify'
+      );
+      if (res.offline) {
+        useUiStore.getState().showToast('Offline mode is active — disable offline mode to verify Telegram.');
+      } else if (res.exists) {
+        if (res.active_channel_title) setChannelTitle(res.active_channel_title);
+        useUiStore.getState().showToast('Telegram storage channel verified.');
+      } else {
+        useUiStore.getState().showToast('Storage channel not found — please relink or create a channel.');
+        useUiStore.getState().setChannelModalOpen(true);
+      }
+    } catch (err) {
+      useUiStore.getState().showToast(err instanceof Error ? err.message : 'Channel verification failed');
+    } finally {
+      setVerifying(false);
+    }
+  };
 
   useEffect(() => {
     apiRequest<{ active_channel_title?: string }>('/api/v1/storage/channels?local=true')
@@ -77,13 +100,23 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
             <span className="text-ink-muted block">Active Storage Channel</span>
             <span className="font-medium text-ink">{channelTitle}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => useUiStore.getState().setChannelModalOpen(true)}
-            className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
-          >
-            <Database className="w-3.5 h-3.5 text-drive" /> Switch / Manage Channel
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={verifying}
+              onClick={() => void handleVerifyChannel()}
+              className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press disabled:opacity-50"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-vault" /> {verifying ? 'Checking...' : 'Verify Channel'}
+            </button>
+            <button
+              type="button"
+              onClick={() => useUiStore.getState().setChannelModalOpen(true)}
+              className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
+            >
+              <Database className="w-3.5 h-3.5 text-drive" /> Switch / Manage Channel
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
