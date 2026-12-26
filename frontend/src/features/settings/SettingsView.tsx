@@ -25,6 +25,7 @@ const BASE_TABS: { id: SettingsTab; label: string }[] = [
 export default function SettingsView() {
   const [tab, setTab] = useState<SettingsTab>('general');
   const [cfg, setCfg] = useState<AppConfigDTO | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState<string>('');
   const [saving, setSaving] = useState(false);
   const { containerRef, registerItem, indicatorStyle } = useSlidingPill(tab);
 
@@ -38,9 +39,14 @@ export default function SettingsView() {
 
   useEffect(() => {
     apiRequest<AppConfigDTO>('/api/v1/config')
-      .then((c) => setCfg(c))
+      .then((c) => {
+        setCfg(c);
+        setSavedSnapshot(JSON.stringify(c));
+      })
       .catch(() => undefined);
   }, []);
+
+  const isDirty = Boolean(cfg && savedSnapshot && JSON.stringify(cfg) !== savedSnapshot);
 
   const update = <K extends keyof AppConfigDTO>(key: K, value: AppConfigDTO[K]) => {
     setCfg((prev) => (prev ? { ...prev, [key]: value } : prev));
@@ -60,6 +66,7 @@ export default function SettingsView() {
         body: JSON.stringify(cfg),
       });
       setCfg(saved);
+      setSavedSnapshot(JSON.stringify(saved));
       showToast('Settings saved.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save settings');
@@ -80,13 +87,18 @@ export default function SettingsView() {
           >
             <QrCode className="w-3.5 h-3.5 text-drive" /> Transfer QR
           </button>
+          {isDirty && (
+            <span className="px-2 py-1 rounded-lg bg-[var(--status-warn)]/15 text-warn text-[11px] font-medium">
+              Unsaved
+            </span>
+          )}
           <button
             type="button"
-            disabled={!cfg || saving}
+            disabled={!cfg || saving || !isDirty}
             onClick={() => void handleSave()}
             className="min-h-[38px] px-3.5 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 aero-press"
           >
-            <Save className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save'}
+            <Save className="w-3.5 h-3.5" /> {saving ? 'Saving...' : isDirty ? 'Save Changes' : 'Saved'}
           </button>
         </div>
       </div>

@@ -5,10 +5,11 @@
 ---
 
 ## 1. MANDATORY PRE-TASK READ ORDER (BEFORE ANY TASK)
-Before answering, planning, or editing a single line of code, ALWAYS read these 3 files in exact order:
+Before answering, planning, or editing a single line of code, ALWAYS follow the Global Antigravity Rules (`GEMINI.md` / `user_global`), this `AGENTS.md`, and read these files in exact order:
 1. `@memory/PROJECT_MAP.md` — architecture, folder tree, and module boundaries.
 2. `@memory/DO_NOT_BREAK.md` — non-negotiable security, RAM, DB isolation, and Telegram safety invariants.
 3. `@memory/STATE.md` — active phase, roadmap, and immediate next tasks.
+4. `@memory/FAILED_ATTEMPTS.md` (when debugging or fixing bugs) — never retry an approach that already failed unless the root condition changed.
 
 Conditional reads (load ONLY what the task requires to minimize token burn):
 - Editing UI ↔ Backend API, WebSocket events, or either SQLite DB? Read `@memory/CONTRACTS.md` (do NOT read unrelated Go/TS files).
@@ -76,5 +77,13 @@ End EVERY code-update reply with this exact line:
 
 ---
 
-## 7. FIRST-TIME BOOTSTRAP RULE
-Do NOT write application code until the user explicitly approves the setup and assigns `T1.1`.
+## Debugging, Lean Code & Verification Rules
+
+- **Check `memory/FAILED_ATTEMPTS.md` first:** Never retry an approach that already failed unless the root condition changed.
+- **Root-Cause First (No Guessing):** Read the full error/stack trace and `git diff`. Before editing a buggy function, grep every caller across the repo so you fix the root cause once in shared code instead of patching one caller.
+- **6-Rung Solution Ladder:** Stop at the first option that fully works: (1) Skip unrequested flexibility -> (2) Reuse existing codebase helper/component -> (3) Use stdlib/platform feature (house UI components still beat raw native widgets) -> (4) Use an already-installed dependency -> (5) Write a clear one-liner -> (6) Minimum readable code. Never add a new package for a few lines.
+- **Single-Variable Fixes:** Test one hypothesis at a time with the smallest scoped diff. If a fix fails, revert it and log why in `memory/FAILED_ATTEMPTS.md` instead of stacking edits.
+- **Verification Iron Law:** Never claim "fixed", "passing", or "done" without running the exact proving command (`tsc`, `vitest`, `vite build`, `cargo check`) fresh after the final edit and reading its full output. Linter passing != build or runtime passing.
+- **Honest Test Reporting:** Name every failing or skipped test shown in the run, even unrelated ones. Never hide a red test that scrolled past.
+- **Unverified-Risk Footer:** End every handoff with 1-2 lines stating what was NOT tested (e.g., physical Android IME, Wayland WebKitGTK) and any remaining risk.
+- **OSS PR Hygiene:** Never leave personal `shortcut:` comments or unrelated refactors in external open-source PRs.

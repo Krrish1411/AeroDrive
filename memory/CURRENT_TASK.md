@@ -1,36 +1,16 @@
-# CURRENT_TASK.md — Neon -> Helium Handoff (v2)
+# CURRENT_TASK.md — Phase Handoff (`v0.9.0-rc10`)
 
-**Task ID:** `T1.1`
-**Status:** `WAITING_USER_APPROVAL`
-**Assigned Worker:** Gemini Helium (Low-Tier Fast Executor)
+**Next Phase:** `Phase 2` — Wire `BotPoolSection` + Android `VaultBiometric` + WS `transfer.dir_summary`
+**Status:** `PENDING_USER_APPROVAL` (Wait for user to say **"Continue Phase 2"**)
+**Base Target:** `main` after `v0.9.0-rc10` Phase 1 local commit
 
-## Objective
-Bootstrap the AeroDrive monorepo skeleton (`core/` Go 1.23+ module + `ui/` React 19/TypeScript/Tailwind SPA) and implement the validated runtime configuration package (`core/config`) with exact v2 locked defaults.
+## Scope Summary (Actual `backend/` + `frontend/` Paths)
+1. Wire `BotPoolSection` into the Settings view under `frontend/src/features/settings/` backed by `backend/internal/api/`.
+2. Wire Android `VaultBiometricPlugin.kt` (`android/app/src/main/java/.../aerodrive/VaultBiometricPlugin.kt`) with Vault unlock flow in `frontend/src/features/vault/` (`BIOMETRIC_STRONG` only, negative button `Password`).
+3. Emit and consume WS `transfer.dir_summary` across `backend/internal/api/routes_transfers_dir_zip.go` (or dir transfer routes) and `frontend/src/lib/ws.ts` / `frontend/src/stores/useTransferStore.ts`.
 
-## Allowed Files to Create / Edit (DO NOT touch others)
-1. `core/go.mod` — Module `github.com/krrish1411/aerodrive/core`, Go 1.23+.
-2. `core/config/config.go` (<= 200 lines) — `Config` struct, platform defaults (`256 MB` desktop / `64 MB` android), `Load()`, `Save()`, and `Validate()`.
-3. `core/config/config_test.go` (<= 160 lines) — Table-driven unit tests covering desktop/android defaults, RAM bounds, `AutoZipThreshold` (= 20), in-place edit bounds (10–50 MB), repack % bounds, and persistence round-trip.
-4. `ui/package.json`, `ui/tsconfig.json`, `ui/vite.config.ts`, `ui/tailwind.config.ts`, `ui/index.html`, `ui/src/main.tsx`, `ui/src/App.tsx` — Minimal React + TypeScript + Tailwind shell displaying `"AeroDrive"` status placeholder.
-
-## Exact Requirements & Defaults
-- `RAMCapMB`: Desktop default `256` (min `64`, max `2048`), Android default `64` (min `32`, max `512`).
-- `WorkerMode`: `"single"` (default) or `"bot_pool"`.
-- `SingleWorkers`: default `4` (min `1`, max `6`); `BotWorkers`: default `10` (min `1`, max `20`).
-- `ChunkSizeBytes`: constant `524288` (512 KB, non-configurable).
-- `SplitSizeBytes`: constant `1900 * 1024 * 1024` (~1.9 GB).
-- `AutoZipFileThreshold`: constant `20` (> 20 multi-file uploads auto-zip).
-- `RepackThresholdPct`: default `30` (min `5`, max `90`).
-- `VFSDebounceIdleSec`: default `10`; `VFSCheckpointSec`: default `30`.
-- `VaultAutoLockSec`: default `120`; `VaultLockOnTabSwitch`: default `true`.
-- `MountInPlaceMaxMB`: default `25` (min `10`, max `50`); `MountInPlaceWarnEnabled`: default `true`.
-- `SafeGPURenderMode`: `"auto"` (default) | `"force_disable_dmabuf"` | `"force_hardware"`.
-
-## Verification Commands (MUST PASS 100%)
-```bash
-cd core && go vet ./... && go test -race -v ./config/...
-cd ui && npm install && npx tsc --noEmit && npm run build
-```
-
-## Post-Completion Sync
-Update `memory/STATE.md`, prepend entry to `memory/CHANGELOG.md` (max 25 entries), and end reply with `Memory synced: [...]`.
+## Guardrails
+- Keep every `.go`, `.ts`, `.tsx`, and `.kt` file strictly `<= 300` lines (target `<= 250`).
+- Read `memory/CONTRACTS.md` before any API/WS contract change.
+- Stay in beta (`v0.9.0-rc10`, do NOT bump version until Phase 3).
+- Verify Go (`go vet ./... && go test -race ./...`) and Frontend (`npx tsc -b --noEmit && npx eslint src --max-warnings 0 && npm test && npm run build`).

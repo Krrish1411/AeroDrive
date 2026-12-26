@@ -93,6 +93,9 @@ export default function App() {
       useVaultStore.getState().setLockOnBlur(cfg.vault_lock_on_blur);
       useVaultStore.getState().setAutoLockSec(Math.max(0, cfg.vault_auto_lock_minutes * 60));
     } catch { /* best-effort */ }
+    apiRequest<{ initialized: boolean; unlocked: boolean }>('/api/v1/vault/status')
+      .then((vst) => { useVaultStore.getState().markInitialized(Boolean(vst.initialized)); })
+      .catch(() => undefined);
     try {
       const res = await apiRequest<{ conflicts: ConflictDTO[] }>('/api/v1/sync/conflicts');
       for (const cf of res.conflicts ?? []) useUiStore.getState().addConflict(cf);

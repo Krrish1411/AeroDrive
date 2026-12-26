@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { KeyRound, ShieldCheck, X } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { CheckCircle2, KeyRound, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useUiStore } from '../../stores/useUiStore';
@@ -22,13 +22,25 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const rules = useMemo(
+    () => [
+      { label: '10+ chars', ok: newPassword.length >= 10 },
+      { label: 'Uppercase', ok: /[A-Z]/.test(newPassword) },
+      { label: 'Lowercase', ok: /[a-z]/.test(newPassword) },
+      { label: 'Number', ok: /\d/.test(newPassword) },
+      { label: 'Symbol', ok: /[^A-Za-z0-9]/.test(newPassword) },
+    ],
+    [newPassword]
+  );
+  const allRulesOk = rules.every((r) => r.ok);
+
   if (!open) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (newPassword.length < 8) {
-      setError('New password must be at least 8 characters.');
+    if (!allRulesOk) {
+      setError('Password must be 10+ chars with uppercase, lowercase, number, and symbol.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -59,13 +71,13 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="aero-modal-backdrop">
       <div
         ref={containerRef}
         role="dialog"
         aria-modal="true"
         aria-label="Change Vault Password"
-        className="aero-modal aero-modal-pop w-full max-w-md rounded-2xl p-5 space-y-4"
+        className="aero-modal aero-modal-pop w-full max-w-md max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-4"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -127,17 +139,34 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
             type="password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="New password (min 8 characters)"
-            minLength={8}
+            placeholder="New password (min 10 chars, Aa1!)"
+            minLength={10}
             required
             className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
           />
+          {newPassword.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {rules.map((r) => (
+                <span
+                  key={r.label}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors duration-150 ${
+                    r.ok
+                      ? 'bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)]'
+                      : 'bg-elevated text-ink-muted border border-[var(--border-subtle)]'
+                  }`}
+                >
+                  <CheckCircle2 className="w-3 h-3" />
+                  {r.label}
+                </span>
+              ))}
+            </div>
+          )}
           <input
             type="password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Confirm new password"
-            minLength={8}
+            minLength={10}
             required
             className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
           />

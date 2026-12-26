@@ -12,6 +12,7 @@ interface TopCommandBarProps {
 
 export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const searchTimerRef = useRef<number | null>(null);
   const searchQuery = useDriveStore((s) => s.searchQuery);
   const setSearchQuery = useDriveStore((s) => s.setSearchQuery);
   const viewMode = useDriveStore((s) => s.viewMode);
@@ -36,7 +37,10 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
+    };
   }, []);
 
   return (
@@ -58,7 +62,11 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
           value={searchQuery}
           onChange={(e) => {
             setSearchQuery(e.target.value);
-            void fetchNodes();
+            if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
+            searchTimerRef.current = window.setTimeout(() => {
+              searchTimerRef.current = null;
+              void fetchNodes();
+            }, 200);
           }}
           placeholder={isDesktopPlatform() ? 'Search files... (Ctrl+K)' : 'Search files...'}
           className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-drive"

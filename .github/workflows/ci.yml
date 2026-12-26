@@ -114,6 +114,9 @@ jobs:
       - name: ESLint (zero warnings)
         run: npx eslint src --max-warnings 0
 
+      - name: Unit tests (Vitest)
+        run: npm test
+
       - name: Production Vite build
         run: npm run build
 

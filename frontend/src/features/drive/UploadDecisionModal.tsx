@@ -51,7 +51,8 @@ export function UploadDecisionModal({
 
         <div className="p-5 space-y-4">
           <p className="text-xs font-mono text-ink-2 tabular-nums">
-            {fileCount} file(s) • Total size: {formatBytes(totalBytes)} • Zero SSD temp files
+            {fileCount} file(s) • Total size: {formatBytes(totalBytes)} •{' '}
+            {mode === 'zip_folder' ? 'Seekable Virtual ZIP' : 'Direct RAM Stream'}
           </p>
 
           {autoZip ? (

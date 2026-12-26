@@ -40,7 +40,7 @@ export function MountStatusSection() {
   if (!status) return null;
 
   return (
-    <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <HardDrive size={16} className="text-[var(--accent-drive)]" />
@@ -63,12 +63,12 @@ export function MountStatusSection() {
         </div>
 
         <div className="flex items-center gap-2">
-          {!status.available && status.download_url && (
+          {!status.available && status.reason === 'winfsp_missing' && status.download_url && (
             <a
               href={status.download_url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[8px] border border-[var(--border-subtle)] px-3 text-xs text-[var(--accent-drive)] hover:bg-[var(--bg-surface-elevated)]"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 text-xs text-[var(--accent-drive)] hover:bg-[var(--bg-surface-elevated)]"
             >
               Install WinFsp
               <ExternalLink size={12} />
@@ -78,7 +78,7 @@ export function MountStatusSection() {
             type="button"
             disabled={!status.available || busy}
             onClick={() => void toggleMount()}
-            className="min-h-[36px] rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 text-xs font-medium text-[var(--text-primary)] disabled:opacity-50"
+            className="min-h-[36px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 text-xs font-medium text-[var(--text-primary)] disabled:opacity-50"
           >
             {busy ? 'Working...' : status.mounted ? 'Unmount' : 'Enable Mount'}
           </button>
