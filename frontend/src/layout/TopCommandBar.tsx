@@ -130,13 +130,13 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
                     void apiRequest('/api/v1/sync/push', { method: 'POST' })
                       .then(() => {
                         useUiStore.getState().setSyncMeta({ state: 'synced', error: null, lastSyncAt: Math.floor(Date.now() / 1000) });
-                        useUiStore.getState().showToast('Pushed VFS snapshot to Telegram');
+                        useUiStore.getState().showToast('Synced file list to Telegram');
                       })
                       .catch((err) => useUiStore.getState().setSyncMeta({ state: 'error', error: err instanceof Error ? err.message : 'Push failed' }));
                   }}
                   className="flex-1 min-h-[32px] rounded-xl bg-elevated border border-[var(--border-subtle)] text-[11px] font-semibold text-ink hover:bg-hover"
                 >
-                  Push VFS
+                  Sync to Cloud
                 </button>
               </div>
             </div>

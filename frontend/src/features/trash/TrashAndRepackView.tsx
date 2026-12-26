@@ -65,7 +65,7 @@ export default function TrashAndRepackView() {
         `/api/v1/repack/${encodeURIComponent(blobId)}?drive=${drive}`,
         { method: 'POST' }
       );
-      showToast(`Repacked ${blobId} (saved ${formatBytes(res.reclaimed_bytes ?? 0)}).`);
+      showToast(`Cleaned ${blobId} (saved ${formatBytes(res.reclaimed_bytes ?? 0)}).`);
       await loadData();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Repack failed');
@@ -104,7 +104,7 @@ export default function TrashAndRepackView() {
               tab === 'repack' ? 'bg-elevated text-drive' : 'text-ink-2'
             }`}
           >
-            <PackageCheck className="w-3.5 h-3.5" /> Repack Volumes ({candidates.length})
+            <PackageCheck className="w-3.5 h-3.5" /> Clean Up Space ({candidates.length})
           </button>
         </div>
 
@@ -177,7 +177,7 @@ export default function TrashAndRepackView() {
                   onClick={() => void handleRepack(c.blob_id)}
                   className="min-h-[34px] px-3 rounded-lg bg-drive text-canvas text-xs font-semibold shrink-0 disabled:opacity-50"
                 >
-                  {repackingId === c.blob_id ? 'Repacking...' : 'Repack Now'}
+                  {repackingId === c.blob_id ? 'Cleaning...' : 'Clean Up Now'}
                 </button>
               </div>
             ))

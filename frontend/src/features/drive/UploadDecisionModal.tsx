@@ -101,7 +101,7 @@ export function UploadDecisionModal({
                 <FileUp className="w-5 h-5 text-drive shrink-0 mt-0.5" />
                 <div>
                   <p className="text-sm font-medium text-ink">Upload Individually</p>
-                  <p className="text-xs text-ink-2">Enables BLAKE3 deduplication across files.</p>
+                  <p className="text-xs text-ink-2">Skips uploading duplicate copies of the same file.</p>
                 </div>
               </button>
             </div>

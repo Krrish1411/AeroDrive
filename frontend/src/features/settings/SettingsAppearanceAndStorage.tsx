@@ -139,7 +139,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
           onClick={() => setActiveView('trash')}
           className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
         >
-          <Trash2 className="w-3.5 h-3.5 text-warn" /> Open Trash &amp; Repack
+          <Trash2 className="w-3.5 h-3.5 text-warn" /> Open Trash &amp; Cleanup
         </button>
       </div>
     </div>

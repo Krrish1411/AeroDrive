@@ -159,7 +159,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
               }}
               className="w-full min-h-[42px] rounded-xl bg-drive text-canvas text-xs font-semibold disabled:opacity-50"
             >
-              {busyId === channels.find((c) => c.is_aerodrive)?.id ? 'Linking & Restoring VFS...' : 'Link & Restore Drive'}
+              {busyId === channels.find((c) => c.is_aerodrive)?.id ? 'Linking & Restoring Drive...' : 'Link & Restore Drive'}
             </button>
           </div>
         )}

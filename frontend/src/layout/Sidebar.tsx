@@ -217,14 +217,14 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
         </button>
         <button
           type="button"
-          title="Trash & Repack"
+          title="Trash & Cleanup"
           onClick={() => setActiveView('trash')}
           className={`${align} min-h-[36px] rounded-lg text-xs flex items-center gap-2.5 relative transition-all duration-150 active:scale-[0.96] ${
             activeView === 'trash' ? `${DRIVE_ACTIVE_BAR} bg-elevated text-ink font-medium` : 'text-ink-2 hover:bg-hover'
           }`}
         >
           <Trash2 className="w-3.5 h-3.5 shrink-0" />
-          {!sidebarCollapsed && 'Trash & Repack'}
+          {!sidebarCollapsed && 'Trash & Cleanup'}
         </button>
         <button
           type="button"
@@ -259,7 +259,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
           </p>
           {(stats?.dedup_saved_bytes ?? 0) > 0 && (
             <p className="text-[10px] font-mono text-vault tabular-nums">
-              Saved {formatBytes(stats!.dedup_saved_bytes)} via BLAKE3 dedup
+              Saved {formatBytes(stats!.dedup_saved_bytes)} by skipping duplicates
             </p>
           )}
         </div>

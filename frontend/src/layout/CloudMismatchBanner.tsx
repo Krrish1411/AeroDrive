@@ -25,9 +25,9 @@ export function CloudMismatchBanner() {
     try {
       await apiRequest('/api/v1/sync/push', { method: 'POST' });
       setCloudMismatch(false);
-      showToast('Pushed local VFS to Telegram.');
+      showToast('Synced local file list to Telegram.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to push VFS.');
+      showToast(err instanceof Error ? err.message : 'Failed to sync file list.');
     }
   };
 
@@ -36,7 +36,7 @@ export function CloudMismatchBanner() {
       <div className="flex items-center gap-2 text-warn min-w-0">
         <AlertTriangle className="w-4 h-4 shrink-0" />
         <span className="truncate">
-          No VFS backup found in Telegram #VFS-Index-Backups — local cache may be outdated.
+          No cloud index backup found in Telegram — local cache may be outdated.
         </span>
       </div>
       <div className="flex items-center gap-2 shrink-0">
