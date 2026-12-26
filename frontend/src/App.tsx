@@ -1,4 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { AeroToaster } from './components/ui/AeroToaster';
+import { TooltipProvider } from './components/ui/tooltip';
 import { apiRequest, registerEngineReconnect } from './lib/api';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { useDesktopShortcuts } from './hooks/useDesktopShortcuts';
@@ -73,7 +75,6 @@ export default function App() {
   const openLocalDirUploadModal = useUiStore((s) => s.openLocalDirUploadModal);
   const closeUploadModal = useUiStore((s) => s.closeUploadModal);
   const setChannelModalOpen = useUiStore((s) => s.setChannelModalOpen);
-  const toast = useUiStore((s) => s.toast);
   const showToast = useUiStore((s) => s.showToast);
 
   const drive = useDriveStore((s) => s.drive);
@@ -232,6 +233,7 @@ export default function App() {
   const isExtDrag = (e: React.DragEvent) => { const t = Array.from(e.dataTransfer.types); return t.includes('Files') && !t.includes('application/x-aerodrive-nodes'); };
 
   return (
+    <TooltipProvider>
     <div className="h-[100dvh] w-screen overflow-hidden flex bg-canvas text-ink safe-x">
       <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length === 1) void handleConfirmUpload('individual', list); else if (list.length > 1) openUploadModal(list); e.target.value = ''; }} />
       <input ref={folderInputRef} type="file" multiple {...({ webkitdirectory: '', directory: '' } as Record<string, string>)} className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length > 0) openUploadModal(list, true); e.target.value = ''; }} />
@@ -289,11 +291,8 @@ export default function App() {
         onConfirmUpload={handleConfirmUpload}
       />
 
-      {toast && (
-        <div className="pointer-events-none fixed bottom-16 md:bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-elevated border border-[var(--border-strong)] text-xs font-medium text-ink shadow-xl aero-enter">
-          {toast}
-        </div>
-      )}
+      <AeroToaster />
     </div>
+    </TooltipProvider>
   );
 }

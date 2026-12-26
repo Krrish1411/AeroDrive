@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Copy, Download, FolderInput, Pencil, Scissors, Trash2, X } from 'lucide-react';
+import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { DownloadChoiceModal } from './DownloadChoiceModal';
 import type { DriveType } from '../../lib/types';
 
@@ -35,7 +36,7 @@ export function SelectionActionBar({
     <div className="mx-3 md:mx-5 mb-2 px-3 py-2 rounded-xl bg-elevated border border-[var(--accent-drive-border)] flex items-center justify-between gap-2 overflow-x-auto">
       <div className="flex items-center gap-2 shrink-0">
         <span className="text-xs font-mono font-semibold text-drive tabular-nums">
-          {selectedCount} selected
+          <AnimatedCounter value={selectedCount} suffix=" selected" />
         </span>
         <button
           type="button"

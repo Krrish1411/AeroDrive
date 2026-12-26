@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react';
+import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { apiRequest, formatBytes } from '../../lib/api';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -72,7 +73,17 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
       <div className={compact ? 'p-4 border-b border-[var(--border-subtle)] space-y-2.5' : 'px-3.5 py-2.5 bg-elevated/90 border-b border-[var(--border-subtle)]'}>
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-ink truncate">
-            {compact ? 'Live Transfers' : activeCount > 0 ? `Uploading/Syncing ${activeCount}` : `${jobs.length} transfers`}
+            {compact ? (
+              'Live Transfers'
+            ) : activeCount > 0 ? (
+              <>
+                Uploading/Syncing <AnimatedCounter value={activeCount} />
+              </>
+            ) : (
+              <>
+                <AnimatedCounter value={jobs.length} /> transfers
+              </>
+            )}
           </h2>
           <div className="flex items-center gap-1.5 shrink-0">
             {!compact && (

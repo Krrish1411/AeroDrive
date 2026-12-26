@@ -1,5 +1,11 @@
 import { create } from 'zustand';
+import { toast as sonnerToast } from 'sonner';
 import type { ConflictDTO, NodeDTO, ThemeMode, UpdateCheckDTO } from '../lib/types';
+
+export interface ToastOptions {
+  actionLabel?: string;
+  onAction?: () => void;
+}
 
 export type ActiveView = 'drive' | 'vault' | 'transfers' | 'trash' | 'settings';
 
@@ -50,7 +56,7 @@ interface UiState {
   setNoticeOpen: (open: boolean) => void;
   setChannelModalOpen: (open: boolean) => void;
   setUpdateModalInfo: (info: UpdateCheckDTO | null) => void;
-  showToast: (msg: string) => void;
+  showToast: (msg: string, opts?: ToastOptions) => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -119,10 +125,13 @@ export const useUiStore = create<UiState>((set) => ({
   setNoticeOpen: (noticeOpen) => set({ noticeOpen }),
   setChannelModalOpen: (channelModalOpen) => set({ channelModalOpen }),
   setUpdateModalInfo: (updateModalInfo) => set({ updateModalInfo }),
-  showToast: (toast) => {
-    set({ toast });
-    window.setTimeout(() => {
-      set((s) => (s.toast === toast ? { toast: null } : s));
-    }, 3200);
+  showToast: (msg, opts) => {
+    set({ toast: msg });
+    sonnerToast(msg, opts?.onAction ? {
+      action: {
+        label: opts.actionLabel ?? 'Undo',
+        onClick: opts.onAction,
+      },
+    } : undefined);
   },
 }));

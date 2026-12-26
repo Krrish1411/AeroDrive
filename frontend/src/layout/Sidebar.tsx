@@ -15,6 +15,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { AnimatedCounter } from '../components/ui/AnimatedCounter';
 import { formatBytes } from '../lib/api';
 import { APP_VERSION } from '../lib/version';
 import { useDriveStore } from '../stores/useDriveStore';
@@ -254,8 +255,25 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
             <span className="text-ink-2">Cloud Storage</span>
             <span className="font-mono text-vault">Unlimited</span>
           </div>
-          <p className="text-xs font-mono font-medium tabular-nums text-ink">
-            {formatBytes(stats?.total_bytes ?? 0)} used
+          <p className="text-xs font-mono font-medium tabular-nums text-ink flex items-center justify-between gap-1">
+            <span>
+              {(stats?.total_bytes ?? 0) >= 1024 * 1024 * 1024 ? (
+                <AnimatedCounter
+                  value={(stats?.total_bytes ?? 0) / (1024 * 1024 * 1024)}
+                  format={{ maximumFractionDigits: 2 }}
+                  suffix=" GB used"
+                />
+              ) : (
+                <AnimatedCounter
+                  value={(stats?.total_bytes ?? 0) / (1024 * 1024)}
+                  format={{ maximumFractionDigits: 1 }}
+                  suffix=" MB used"
+                />
+              )}
+            </span>
+            <span className="text-[10px] text-ink-muted">
+              <AnimatedCounter value={stats?.total_files ?? 0} suffix=" files" />
+            </span>
           </p>
           {(stats?.dedup_saved_bytes ?? 0) > 0 && (
             <p className="text-[10px] font-mono text-vault tabular-nums">

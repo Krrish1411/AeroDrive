@@ -126,7 +126,15 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   const handleTrash = async () => {
     try {
       await apiRequest('/api/v1/nodes/trash', { method: 'POST', body: JSON.stringify({ drive, node_ids: [node.id] }) });
-      showToast('Moved to Trash');
+      showToast('Moved to Trash', {
+        actionLabel: 'Undo',
+        onAction: () => {
+          void apiRequest('/api/v1/nodes/restore', {
+            method: 'POST',
+            body: JSON.stringify({ drive, node_ids: [node.id] }),
+          }).then(() => Promise.all([fetchNodes(), fetchStats()]));
+        },
+      });
       await Promise.all([fetchNodes(), fetchStats()]);
       onClose();
     } catch (err) { showToast(err instanceof Error ? err.message : 'Delete failed'); }

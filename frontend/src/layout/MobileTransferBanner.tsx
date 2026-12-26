@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
+import { AnimatedCounter } from '../components/ui/AnimatedCounter';
 import { useTransferStore } from '../stores/useTransferStore';
 import { useUiStore } from '../stores/useUiStore';
 
@@ -62,7 +63,7 @@ export function MobileTransferBanner() {
       <div className="min-w-0 flex-1">
         <p className="text-xs font-medium text-ink truncate">{label}</p>
         <p className="text-[10px] font-mono text-ink-2">
-          {isFailed ? 'Failed' : isDone ? 'Completed' : `${pct}%`}
+          {isFailed ? 'Failed' : isDone ? 'Completed' : <AnimatedCounter value={pct} suffix="%" />}
         </p>
       </div>
       <button

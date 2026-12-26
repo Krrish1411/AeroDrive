@@ -127,7 +127,10 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
     try {
       await apiRequest('/api/v1/nodes/trash', { method: 'POST', body: JSON.stringify({ drive, node_ids: ids }) });
       clearSelection();
-      showToast(`Moved ${ids.length} item${ids.length === 1 ? '' : 's'} to Trash`);
+      showToast(`Moved ${ids.length} item${ids.length === 1 ? '' : 's'} to Trash`, {
+        actionLabel: 'Undo',
+        onAction: () => { void apiRequest('/api/v1/nodes/restore', { method: 'POST', body: JSON.stringify({ drive, node_ids: ids }) }).then(() => Promise.all([fetchNodes(), fetchStats()])).then(() => showToast('Restored from Trash')); },
+      });
       await Promise.all([fetchNodes(), fetchStats()]);
     } catch (err) { showToast(err instanceof Error ? err.message : 'Failed to trash item'); }
   };
