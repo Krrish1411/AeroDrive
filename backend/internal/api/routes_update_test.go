@@ -25,6 +25,10 @@ func TestCompareSemver(t *testing.T) {
 		{"0.9.0-rc1", "v0.9.0-rc1", 0},
 		{"1.0.0", "1.0.0-rc1", 1},
 		{"0.9.0-beta.2", "0.9.0-beta.10", -1},
+		{"0.9.0-rc11", "v0.9.0-rc9", 1},
+		{"0.9.0-rc9", "v0.9.0-rc11", -1},
+		{"0.9.0-rc11", "v0.9.0-rc11", 0},
+		{"0.9.0-beta2", "0.9.0-beta10", -1},
 	}
 	for _, tc := range cases {
 		if got := compareSemver(tc.cur, tc.lat); got != tc.want {
@@ -35,8 +39,12 @@ func TestCompareSemver(t *testing.T) {
 
 func TestBuildTailoredCommand(t *testing.T) {
 	url := "https://example.com/AeroDrive-1.0.0-linux-amd64.pkg.tar.zst"
-	if got := buildTailoredCommand("arch", "AeroDrive-1.0.0-linux-amd64.pkg.tar.zst", url); !strings.Contains(got, "sudo pacman -U") {
-		t.Fatalf("arch cmd missing pacman: %q", got)
+	archCmd := buildTailoredCommand("arch", "AeroDrive-1.0.0-linux-amd64.pkg.tar.zst", url)
+	if !strings.Contains(archCmd, "sudo pacman -U") {
+		t.Fatalf("arch cmd missing pacman: %q", archCmd)
+	}
+	if strings.Contains(archCmd, "trap ") || !strings.HasPrefix(archCmd, "( ") {
+		t.Fatalf("arch cmd must use subshell cleanup without trap: %q", archCmd)
 	}
 	if got := buildTailoredCommand("deb", "AeroDrive.deb", "https://example.com/AeroDrive.deb"); !strings.Contains(got, "sudo apt install") {
 		t.Fatalf("deb cmd missing apt: %q", got)

@@ -79,6 +79,9 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
               Advanced: Multi-Bot Speed Pool
+              <span className="ml-2 px-1.5 py-0.5 rounded bg-[var(--accent-drive-soft)] text-drive text-[10px] font-semibold uppercase align-middle">
+                Beta
+              </span>
             </div>
             <div className="text-[11px] text-ink-2 mt-0.5">
               Optional extra Telegram bots for faster parallel uploads (kept local only).

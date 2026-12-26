@@ -1,6 +1,8 @@
 import { registerPlugin } from '@capacitor/core';
 import { apiRequest, buildStreamUrl, getLaunchToken } from './api';
 import { isAndroidNative, isDesktopPlatform } from './platform';
+import { useTransferStore } from '../stores/useTransferStore';
+import { useUiStore } from '../stores/useUiStore';
 import type { DriveType } from './types';
 
 interface SafTransferNative {
@@ -25,11 +27,32 @@ export async function downloadDriveFile(
   fileName: string
 ): Promise<string> {
   if (isDesktopPlatform()) {
-    const res = await apiRequest<{ saved_path: string; name: string }>('/api/v1/transfers/download', {
-      method: 'POST',
-      body: JSON.stringify({ drive, node_id: nodeId }),
+    const jobId = `dl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    useTransferStore.getState().addJob({
+      id: jobId,
+      name: fileName,
+      drive,
+      direction: 'download',
+      bytes_done: 0,
+      bytes_total: 0,
+      speed_bps: 0,
+      parts_done: 0,
+      parts_total: 1,
+      status: 'running',
     });
-    return `Saved to Downloads: ${res.name || fileName}`;
+    useUiStore.getState().setTransferWidgetOpen(true);
+    try {
+      const res = await apiRequest<{ saved_path: string; name: string }>('/api/v1/transfers/download', {
+        method: 'POST',
+        body: JSON.stringify({ drive, node_id: nodeId, job_id: jobId }),
+      });
+      useTransferStore.getState().updateJobStatus(jobId, 'completed');
+      return `Saved to Downloads: ${res.name || fileName}`;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Download failed';
+      useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
+      throw err;
+    }
   }
 
   if (isAndroidNative()) {
@@ -65,4 +88,44 @@ export async function downloadDriveFile(
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(objUrl), 15000);
   return `Downloading ${fileName}`;
+}
+
+export async function downloadBatch(
+  drive: DriveType,
+  nodeIds: string[],
+  mode: 'zip' | 'individual',
+  label: string
+): Promise<string> {
+  if (nodeIds.length === 0) throw new Error('No items selected');
+  const jobId = `dlb-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  useTransferStore.getState().addJob({
+    id: jobId,
+    name: mode === 'zip' ? `${label}.zip` : label,
+    drive,
+    direction: 'download',
+    bytes_done: 0,
+    bytes_total: 0,
+    speed_bps: 0,
+    parts_done: 0,
+    parts_total: nodeIds.length,
+    status: 'running',
+  });
+  useUiStore.getState().setTransferWidgetOpen(true);
+  try {
+    const res = await apiRequest<{ saved_path: string; name: string; files: number }>(
+      '/api/v1/transfers/download-batch',
+      {
+        method: 'POST',
+        body: JSON.stringify({ drive, node_ids: nodeIds, mode, job_id: jobId }),
+      }
+    );
+    useTransferStore.getState().updateJobStatus(jobId, 'completed');
+    return mode === 'zip'
+      ? `Saved ZIP to Downloads: ${res.name}`
+      : `Saved ${res.files} file(s) to Downloads/${res.name}`;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Batch download failed';
+    useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
+    throw err;
+  }
 }

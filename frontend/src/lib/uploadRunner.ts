@@ -22,8 +22,8 @@ export async function runUploadBatch({
   if (mode === 'zip_folder' && files.length >= 1) {
     const jobId = `zip-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const firstRel = (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath || '';
-    const relRoot = firstRel.includes('/') ? firstRel.split('/')[0].trim() : '';
-    const bundleName = relRoot ? `${relRoot}.zip` : `Bundle_${files.length}_files.zip`;
+    const relRoot = firstRel.includes('/') ? firstRel.split('/')[0].trim().replace(/\.zip$/i, '') : '';
+    const bundleName = relRoot || `Folder_${files.length}_files`;
     useTransferStore.getState().addJob({
       id: jobId,
       name: bundleName,
@@ -38,7 +38,12 @@ export async function runUploadBatch({
     });
     try {
       const form = new FormData();
-      files.forEach((f) => form.append('file', f, f.name));
+      files.forEach((f) => {
+        const rawRel = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+        const innerRel = relRoot && rawRel.includes('/') ? rawRel.split('/').slice(1).join('/') : rawRel;
+        form.append('rel_path', innerRel || f.name);
+        form.append('file', f, f.name);
+      });
       await apiRequest(
         `/api/v1/transfers/upload-zip?${new URLSearchParams({ drive, parent_id: parentId, bundle_name: bundleName, client_job_id: jobId }).toString()}`,
         { method: 'POST', body: form }

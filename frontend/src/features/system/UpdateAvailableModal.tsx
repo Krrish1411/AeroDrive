@@ -1,6 +1,41 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, ExternalLink, Sparkles } from 'lucide-react';
 import type { UpdateCheckDTO } from '../../lib/types';
+
+type NoteBlock =
+  | { kind: 'heading'; text: string }
+  | { kind: 'bullet'; text: string }
+  | { kind: 'text'; text: string };
+
+function cleanInlineMarkdown(s: string): string {
+  return s.replace(/\*\*(.*?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').trim();
+}
+
+function parseReleaseNotes(raw: string): NoteBlock[] {
+  const lines = raw.split(/\r?\n/);
+  const out: NoteBlock[] = [];
+  let inCodeFence = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('```')) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence || !trimmed) continue;
+    if (/^#{1,6}\s+/.test(trimmed)) {
+      const text = cleanInlineMarkdown(trimmed.replace(/^#{1,6}\s+/, ''));
+      if (text) out.push({ kind: 'heading', text });
+      continue;
+    }
+    if (/^[-*]\s+/.test(trimmed)) {
+      const text = cleanInlineMarkdown(trimmed.replace(/^[-*]\s+/, ''));
+      if (text) out.push({ kind: 'bullet', text });
+      continue;
+    }
+    out.push({ kind: 'text', text: cleanInlineMarkdown(trimmed) });
+  }
+  return out;
+}
 
 interface UpdateAvailableModalProps {
   open: boolean;
@@ -16,6 +51,10 @@ export function UpdateAvailableModal({
   onSkipVersion,
 }: UpdateAvailableModalProps) {
   const [copied, setCopied] = useState(false);
+  const noteBlocks = useMemo(
+    () => (info?.release_notes ? parseReleaseNotes(info.release_notes) : []),
+    [info?.release_notes],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -96,9 +135,26 @@ export function UpdateAvailableModal({
           </div>
         )}
 
-        {info.release_notes && (
-          <div className="mt-3 max-h-36 overflow-y-auto rounded-[10px] border border-[var(--border-subtle)] bg-elevated p-3 text-xs whitespace-pre-wrap text-[var(--text-muted)]">
-            {info.release_notes}
+        {noteBlocks.length > 0 && (
+          <div className="mt-3 max-h-36 space-y-1.5 overflow-y-auto rounded-[10px] border border-[var(--border-subtle)] bg-elevated p-3 text-xs text-[var(--text-muted)]">
+            {noteBlocks.map((block, idx) => {
+              if (block.kind === 'heading') {
+                return (
+                  <p key={idx} className="pt-1 font-semibold text-[var(--text-primary)] first:pt-0">
+                    {block.text}
+                  </p>
+                );
+              }
+              if (block.kind === 'bullet') {
+                return (
+                  <div key={idx} className="flex items-start gap-2">
+                    <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[var(--accent-drive)]" />
+                    <span>{block.text}</span>
+                  </div>
+                );
+              }
+              return <p key={idx}>{block.text}</p>;
+            })}
           </div>
         )}
 

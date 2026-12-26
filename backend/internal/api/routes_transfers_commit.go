@@ -89,6 +89,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 		}
 	}
 
+	if uName, uErr := vfs.UniqueChildNameTx(r.Context(), tx, parentID, fileName, false); uErr == nil {
+		fileName = uName
+	}
 	thumbSize := len(thumbWebP)
 	if _, err := tx.ExecContext(r.Context(), `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, thumb_size, is_trashed, created_at, updated_at)

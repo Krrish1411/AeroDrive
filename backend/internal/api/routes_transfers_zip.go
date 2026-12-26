@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,9 +43,11 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			parentID = vfs.NormalRootID
 		}
 	}
-	bundleName := q.Get("bundle_name")
+	bundleName := strings.TrimSpace(q.Get("bundle_name"))
+	bundleName = strings.TrimSuffix(bundleName, ".zip")
+	bundleName = strings.TrimSuffix(bundleName, ".ZIP")
 	if bundleName == "" {
-		bundleName = fmt.Sprintf("Archive_%s.zip", time.Now().Format("20060102_150405"))
+		bundleName = fmt.Sprintf("Folder_%s", time.Now().Format("20060102_150405"))
 	}
 	jobID := q.Get("client_job_id")
 	if jobID == "" {
@@ -69,6 +72,9 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	db, ok := s.resolveDriveDB(w, drive)
 	if !ok {
 		return
+	}
+	if uName, uErr := vfs.UniqueChildName(r.Context(), db, parentID, bundleName, true); uErr == nil {
+		bundleName = uName
 	}
 
 	mr, err := r.MultipartReader()
@@ -96,6 +102,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	var entries []zipEntryMeta
 	var totalSize int64
 
+	var pendingRelPath string
 	for {
 		part, nErr := mr.NextPart()
 		if nErr == io.EOF {
@@ -105,11 +112,21 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "MULTIPART_READ_ERROR", nErr.Error())
 			return
 		}
+		if part.FormName() == "rel_path" {
+			raw, _ := io.ReadAll(io.LimitReader(part, 1024))
+			_ = part.Close()
+			pendingRelPath = sanitizeZipRelPath(string(raw))
+			continue
+		}
 		if part.FormName() != "file" {
 			_ = part.Close()
 			continue
 		}
-		name := filepath.Base(part.FileName())
+		name := pendingRelPath
+		pendingRelPath = ""
+		if name == "" {
+			name = filepath.Base(part.FileName())
+		}
 		if name == "" || name == "." {
 			_ = part.Close()
 			continue
@@ -250,15 +267,9 @@ VALUES (?, ?, ?, 'zip_folder', 'application/zip', 'archive', ?, ?, 0, ?, ?)`,
 		return
 	}
 
-	for _, e := range entries {
-		entryID := uuid.NewString()
-		if _, err := tx.ExecContext(r.Context(), `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'zip_entry', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-			entryID, zipFolderID, e.name, inferMimeType(e.name), inferCategory(e.name), e.size, nullableBlob, e.offset, e.size, int(e.method), now, now); err != nil {
-			writeError(w, http.StatusInternalServerError, "ZIP_ENTRY_INSERT_FAILED", err.Error())
-			return
-		}
+	if err := insertNestedZipEntries(r.Context(), tx, zipFolderID, nullableBlob, entries, now); err != nil {
+		writeError(w, http.StatusInternalServerError, "ZIP_ENTRY_INSERT_FAILED", err.Error())
+		return
 	}
 
 	if err := tx.Commit(); err != nil {

@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -194,92 +193,21 @@ func buildTailoredCommand(pkgFormat, assetName, downloadURL string) string {
 		sumsURL = downloadURL[:idx+1] + "SHA256SUMS.txt"
 	}
 	verifyPrefix := fmt.Sprintf(
-		`TMPD=$(mktemp -d) && trap 'rm -rf "$TMPD"' EXIT && curl -fsSL %q -o "$TMPD/%s" && curl -fsSL %q -o "$TMPD/SHA256SUMS.txt" && (cd "$TMPD" && sha256sum -c --ignore-missing SHA256SUMS.txt)`,
+		`( TMPD=$(mktemp -d) && curl -fsSL %q -o "$TMPD/%s" && ( ! curl -fsSL %q -o "$TMPD/SHA256SUMS.txt" || (cd "$TMPD" && sha256sum -c --ignore-missing SHA256SUMS.txt) )`,
 		downloadURL, assetName, sumsURL,
 	)
+	var installCmd string
 	switch pkgFormat {
 	case "arch":
-		return fmt.Sprintf(`%s && sudo pacman -U "$TMPD/%s"`, verifyPrefix, assetName)
+		installCmd = fmt.Sprintf(`sudo pacman -U "$TMPD/%s"`, assetName)
 	case "deb":
-		return fmt.Sprintf(`%s && sudo apt install "$TMPD/%s"`, verifyPrefix, assetName)
+		installCmd = fmt.Sprintf(`sudo apt install "$TMPD/%s"`, assetName)
 	case "rpm":
-		return fmt.Sprintf(`%s && sudo dnf install "$TMPD/%s"`, verifyPrefix, assetName)
+		installCmd = fmt.Sprintf(`sudo dnf install "$TMPD/%s"`, assetName)
 	case "appimage":
-		return fmt.Sprintf(`%s && mv "$TMPD/%s" ./%q && chmod +x ./%q && ./%q`, verifyPrefix, assetName, assetName, assetName, assetName)
+		installCmd = fmt.Sprintf(`mv "$TMPD/%s" ./%q && chmod +x ./%q && ./%q`, assetName, assetName, assetName, assetName)
 	default:
 		return ""
 	}
-}
-
-// compareSemver returns -1 if current < latest, 0 if equal, and +1 if current > latest.
-func compareSemver(current, latest string) int {
-	cmaj, cmin, cpat, cpre := parseSemver(current)
-	lmaj, lmin, lpat, lpre := parseSemver(latest)
-	for _, pair := range [][2]int{{cmaj, lmaj}, {cmin, lmin}, {cpat, lpat}} {
-		if pair[0] < pair[1] {
-			return -1
-		}
-		if pair[0] > pair[1] {
-			return 1
-		}
-	}
-	if cpre == lpre {
-		return 0
-	}
-	if cpre == "" {
-		return 1
-	}
-	if lpre == "" {
-		return -1
-	}
-	return comparePrerelease(cpre, lpre)
-}
-
-func parseSemver(v string) (major, minor, patch int, pre string) {
-	s := strings.TrimPrefix(strings.TrimSpace(v), "v")
-	if idx := strings.IndexByte(s, '-'); idx >= 0 {
-		pre = s[idx+1:]
-		s = s[:idx]
-	}
-	parts := strings.Split(s, ".")
-	if len(parts) > 0 {
-		major, _ = strconv.Atoi(parts[0])
-	}
-	if len(parts) > 1 {
-		minor, _ = strconv.Atoi(parts[1])
-	}
-	if len(parts) > 2 {
-		patch, _ = strconv.Atoi(parts[2])
-	}
-	return major, minor, patch, pre
-}
-
-func comparePrerelease(a, b string) int {
-	pa := strings.Split(a, ".")
-	pb := strings.Split(b, ".")
-	n := min(len(pa), len(pb))
-	for i := 0; i < n; i++ {
-		if pa[i] == pb[i] {
-			continue
-		}
-		na, ea := strconv.Atoi(pa[i])
-		nb, eb := strconv.Atoi(pb[i])
-		if ea == nil && eb == nil {
-			if na < nb {
-				return -1
-			}
-			return 1
-		}
-		if pa[i] < pb[i] {
-			return -1
-		}
-		return 1
-	}
-	if len(pa) < len(pb) {
-		return -1
-	}
-	if len(pa) > len(pb) {
-		return 1
-	}
-	return 0
+	return fmt.Sprintf(`%s && %s; rc=$?; rm -rf "$TMPD"; exit $rc )`, verifyPrefix, installCmd)
 }

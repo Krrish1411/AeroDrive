@@ -240,16 +240,18 @@ func (d *fuseDirNode) Readdir(ctx context.Context) (fs.DirStream, syscall.Errno)
 	}
 	defer func() { _ = rows.Close() }()
 	var list []fuse.DirEntry
+	seen := make(map[string]int)
 	for rows.Next() {
 		var id, name, nodeType string
 		if scanErr := rows.Scan(&id, &name, &nodeType); scanErr != nil {
 			continue
 		}
+		clean := dedupeFuseEntryName(sanitizeFuseEntryName(name), seen)
 		mode := uint32(syscall.S_IFREG)
 		if nodeType == "folder" || nodeType == "zip_folder" {
 			mode = syscall.S_IFDIR
 		}
-		list = append(list, fuse.DirEntry{Name: name, Mode: mode, Ino: stableIno(d.drive, id)})
+		list = append(list, fuse.DirEntry{Name: clean, Mode: mode, Ino: stableIno(d.drive, id)})
 	}
 	return fs.NewListDirStream(list), 0
 }
@@ -263,7 +265,24 @@ func (d *fuseDirNode) Lookup(ctx context.Context, name string, out *fuse.EntryOu
 	var size int64
 	err := db.QueryRowContext(ctx, `SELECT id, node_type, size_bytes FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id, &nodeType, &size)
 	if err != nil {
-		return nil, syscall.ENOENT
+		// Legacy fallback: match zip_entry rows whose stored name still contains '/'.
+		rows, qErr := db.QueryContext(ctx, `SELECT id, name, node_type, size_bytes FROM nodes WHERE parent_id = ? AND is_trashed = 0 ORDER BY name ASC`, d.nodeID)
+		if qErr != nil {
+			return nil, syscall.ENOENT
+		}
+		defer func() { _ = rows.Close() }()
+		found := false
+		for rows.Next() {
+			var cid, cname, ctype string
+			var csize int64
+			if rows.Scan(&cid, &cname, &ctype, &csize) == nil && sanitizeFuseEntryName(cname) == name {
+				id, nodeType, size, found = cid, ctype, csize, true
+				break
+			}
+		}
+		if !found {
+			return nil, syscall.ENOENT
+		}
 	}
 	ino := stableIno(d.drive, id)
 	if nodeType == "folder" || nodeType == "zip_folder" {

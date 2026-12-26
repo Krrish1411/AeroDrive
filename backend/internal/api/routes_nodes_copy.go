@@ -138,16 +138,21 @@ func copyNodeRecursive(ctx context.Context, tx *sql.Tx, srcID, targetParentID st
 	if depth > maxCopyDepth {
 		return 0, fmt.Errorf("folder copy exceeded max depth %d", maxCopyDepth)
 	}
-	var nodeType string
+	var nodeType, srcName string
 	var blobID sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT node_type, blob_id FROM nodes WHERE id = ?`, srcID).Scan(&nodeType, &blobID); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT node_type, name, blob_id FROM nodes WHERE id = ?`, srcID).Scan(&nodeType, &srcName, &blobID); err != nil {
 		return 0, err
+	}
+	isFolder := nodeType == "folder" || nodeType == "zip_folder"
+	copyName := srcName
+	if u, uErr := vfs.UniqueChildNameTx(ctx, tx, targetParentID, srcName, isFolder); uErr == nil {
+		copyName = u
 	}
 	newID := uuid.NewString()
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, is_trashed, created_at, updated_at)
-SELECT ?, ?, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, 0, strftime('%s','now'), strftime('%s','now')
-FROM nodes WHERE id = ?`, newID, targetParentID, srcID); err != nil {
+SELECT ?, ?, ?, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, 0, strftime('%s','now'), strftime('%s','now')
+FROM nodes WHERE id = ?`, newID, targetParentID, copyName, srcID); err != nil {
 		return 0, err
 	}
 	if blobID.Valid && blobID.String != "" {

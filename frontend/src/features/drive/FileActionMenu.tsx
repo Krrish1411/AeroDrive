@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   ClipboardPaste,
   Copy,
@@ -10,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { downloadDriveFile } from '../../lib/download';
+import { DownloadChoiceModal } from './DownloadChoiceModal';
 import { useUiStore } from '../../stores/useUiStore';
 import { FOLDER_COLORS } from '../../lib/folderColors';
 import type { DriveType, NodeDTO } from '../../lib/types';
@@ -47,7 +49,8 @@ export function FileActionMenu({
   onColorChange,
   onTrash,
 }: FileActionMenuProps) {
-  const isFile = node.node_type !== 'folder';
+  const isFolder = node.node_type === 'folder' || node.node_type === 'zip_folder';
+  const [showDownloadChoice, setShowDownloadChoice] = useState(false);
   const menuStyle: React.CSSProperties =
     x > 0 && y > 0
       ? {
@@ -68,20 +71,22 @@ export function FileActionMenu({
       >
         <ExternalLink className="w-4 h-4 text-ink-2" /> Open
       </button>
-      {isFile && (
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            void downloadDriveFile(drive, node.id, node.name)
-              .then((msg) => useUiStore.getState().showToast(msg))
-              .catch((err) => useUiStore.getState().showToast(err instanceof Error ? err.message : 'Download failed'));
-          }}
-          className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
-        >
-          <Download className="w-4 h-4 text-ink-2" /> Download
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => {
+          if (isFolder) {
+            setShowDownloadChoice(true);
+            return;
+          }
+          onClose();
+          void downloadDriveFile(drive, node.id, node.name)
+            .then((msg) => useUiStore.getState().showToast(msg))
+            .catch((err) => useUiStore.getState().showToast(err instanceof Error ? err.message : 'Download failed'));
+        }}
+        className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
+      >
+        <Download className="w-4 h-4 text-ink-2" /> Download
+      </button>
       <button
         type="button"
         onClick={() => {
@@ -203,6 +208,16 @@ export function FileActionMenu({
         </div>
         {actions}
       </div>
+      <DownloadChoiceModal
+        open={showDownloadChoice}
+        drive={drive}
+        nodeIds={[node.id]}
+        label={node.name}
+        onClose={() => {
+          setShowDownloadChoice(false);
+          onClose();
+        }}
+      />
     </div>
   );
 }

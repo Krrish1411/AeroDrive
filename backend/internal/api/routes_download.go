@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -73,6 +75,7 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Drive  string `json:"drive"`
 		NodeID string `json:"node_id"`
+		JobID  string `json:"job_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid download request.")
@@ -80,6 +83,10 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Drive == "" {
 		body.Drive = "normal"
+	}
+	jobID := strings.TrimSpace(body.JobID)
+	if jobID == "" {
+		jobID = "dl-" + uuid.NewString()
 	}
 
 	var masterKey []byte
@@ -134,21 +141,59 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	dlCtx, cancel := context.WithCancel(r.Context())
+	s.registerTransferCancel(jobID, cancel)
+	defer func() {
+		cancel()
+		s.unregisterTransferCancel(jobID)
+	}()
+
+	emitProgress := func(done int64, speedBps int64, status string, errMsg string) {
+		payload := map[string]any{
+			"job_id":      jobID,
+			"name":        filepath.Base(target),
+			"drive":       body.Drive,
+			"direction":   "download",
+			"bytes_done":  done,
+			"bytes_total": node.SizeBytes,
+			"speed_bps":   speedBps,
+			"parts_done":  0,
+			"parts_total": 1,
+			"phase":       status,
+			"status":      status,
+		}
+		if status == "completed" {
+			payload["parts_done"] = 1
+		}
+		if errMsg != "" {
+			payload["error"] = errMsg
+		}
+		s.hub.Broadcast("transfer.progress", payload)
+	}
+	emitProgress(0, 0, "running", "")
+
 	var offset int64
 	remaining := node.SizeBytes
+	startTime := time.Now()
+	lastEmit := time.Time{}
 	for remaining > 0 {
 		chunkLen := int64(engine.ChunkSize)
 		if remaining < chunkLen {
 			chunkLen = remaining
 		}
-		chunk, rErr := engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, offset, chunkLen)
+		chunk, rErr := engine.ReadNodeRange(dlCtx, node, s.blobFetcher, masterKey, offset, chunkLen)
 		if rErr != nil || len(chunk) == 0 {
 			_ = f.Close()
 			_ = os.Remove(tmpPath)
 			msg := "empty response from Telegram"
+			status := "failed"
 			if rErr != nil {
 				msg = rErr.Error()
+				if errors.Is(rErr, context.Canceled) {
+					status = "cancelled"
+				}
 			}
+			emitProgress(offset, 0, status, msg)
 			writeError(w, http.StatusBadGateway, "DOWNLOAD_FETCH_FAILED", msg)
 			return
 		}
@@ -158,24 +203,38 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 		if wErr != nil {
 			_ = f.Close()
 			_ = os.Remove(tmpPath)
+			emitProgress(offset, 0, "failed", wErr.Error())
 			writeError(w, http.StatusInternalServerError, "DOWNLOAD_WRITE_FAILED", wErr.Error())
 			return
 		}
 		offset += n
 		remaining -= n
+		if now := time.Now(); remaining == 0 || now.Sub(lastEmit) >= 250*time.Millisecond {
+			elapsed := now.Sub(startTime).Seconds()
+			var speed int64
+			if elapsed > 0.05 {
+				speed = int64(float64(offset) / elapsed)
+			}
+			emitProgress(offset, speed, "running", "")
+			lastEmit = now
+		}
 	}
 	if err := f.Close(); err != nil {
 		_ = os.Remove(tmpPath)
+		emitProgress(offset, 0, "failed", err.Error())
 		writeError(w, http.StatusInternalServerError, "DOWNLOAD_CLOSE_FAILED", err.Error())
 		return
 	}
 	if err := os.Rename(tmpPath, target); err != nil {
 		_ = os.Remove(tmpPath)
+		emitProgress(offset, 0, "failed", err.Error())
 		writeError(w, http.StatusInternalServerError, "DOWNLOAD_RENAME_FAILED", err.Error())
 		return
 	}
 
+	emitProgress(offset, 0, "completed", "")
 	writeJSON(w, http.StatusOK, map[string]any{
+		"job_id":     jobID,
 		"saved_path": target,
 		"bytes":      offset,
 		"name":       filepath.Base(target),

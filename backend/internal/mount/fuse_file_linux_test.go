@@ -157,4 +157,44 @@ func TestFuseDirNodeReaddirAndFileRead(t *testing.T) {
 	if _, errno = vNode.Read(ctx, nil, vBuf, 0); errno != syscall.EACCES {
 		t.Fatalf("vault Read locked expected EACCES, got %v", errno)
 	}
+
+	// zip_folder with nested folder and legacy '/' zip_entry must browse cleanly.
+	_, err = normalDB.DB().ExecContext(ctx, `INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at) VALUES ('zf-1', 'root', 'MyBackup', 'zip_folder', 'application/zip', 'archive', ?, 'b-norm', 0, 1, 1)`, len(plain))
+	if err != nil {
+		t.Fatalf("insert zip_folder: %v", err)
+	}
+	_, err = normalDB.DB().ExecContext(ctx, `INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at) VALUES ('zf-sub', 'zf-1', 'nested', 'folder', 'inode/directory', 'other', 0, NULL, 0, 1, 1)`)
+	if err != nil {
+		t.Fatalf("insert nested folder: %v", err)
+	}
+	_, err = normalDB.DB().ExecContext(ctx, `INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, is_trashed, created_at, updated_at) VALUES ('zf-legacy', 'zf-1', 'OldDir/legacy.txt', 'zip_entry', 'text/plain', 'doc', ?, 'b-norm', 0, ?, 0, 0, 1, 1)`, len(plain), len(plain))
+	if err != nil {
+		t.Fatalf("insert legacy zip_entry: %v", err)
+	}
+	zDir := &fuseDirNode{mgr: mgr, drive: "normal", nodeID: "zf-1"}
+	zStream, zErrno := zDir.Readdir(ctx)
+	if zErrno != 0 {
+		t.Fatalf("zip_folder Readdir errno=%v", zErrno)
+	}
+	zSeen := map[string]uint32{}
+	for zStream.HasNext() {
+		ent, e := zStream.Next()
+		if e != 0 {
+			t.Fatalf("zip_folder stream.Next errno=%v", e)
+		}
+		zSeen[ent.Name] = ent.Mode
+	}
+	if zSeen["nested"] != syscall.S_IFDIR || zSeen["legacy.txt"] != syscall.S_IFREG {
+		t.Fatalf("unexpected zip_folder entries: %+v", zSeen)
+	}
+	zFile := &fuseFileNode{mgr: mgr, drive: "normal", nodeID: "zf-legacy", size: uint64(len(plain))}
+	zBuf := make([]byte, 5)
+	zRes, zReadErr := zFile.Read(ctx, nil, zBuf, 0)
+	if zReadErr != 0 {
+		t.Fatalf("zip_entry Read errno=%v", zReadErr)
+	}
+	zGot, _ := zRes.Bytes(zBuf)
+	if !bytes.Equal(zGot, plain[:5]) {
+		t.Fatalf("zip_entry Read got %q want %q", zGot, plain[:5])
+	}
 }

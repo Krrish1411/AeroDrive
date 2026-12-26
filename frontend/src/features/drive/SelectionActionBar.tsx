@@ -1,7 +1,12 @@
-import { Copy, FolderInput, Pencil, Scissors, Trash2, X } from 'lucide-react';
+import { useState } from 'react';
+import { Copy, Download, FolderInput, Pencil, Scissors, Trash2, X } from 'lucide-react';
+import { DownloadChoiceModal } from './DownloadChoiceModal';
+import type { DriveType } from '../../lib/types';
 
 interface SelectionActionBarProps {
   selectedCount: number;
+  drive?: DriveType;
+  selectedIds?: string[];
   onRename: () => void;
   onMove: () => void;
   onCopy: () => void;
@@ -13,6 +18,8 @@ interface SelectionActionBarProps {
 
 export function SelectionActionBar({
   selectedCount,
+  drive = 'normal',
+  selectedIds = [],
   onRename,
   onMove,
   onCopy,
@@ -21,6 +28,7 @@ export function SelectionActionBar({
   onSelectAll,
   onClear,
 }: SelectionActionBarProps) {
+  const [downloadOpen, setDownloadOpen] = useState(false);
   if (selectedCount === 0) return null;
 
   return (
@@ -39,6 +47,17 @@ export function SelectionActionBar({
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
+        {selectedIds.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setDownloadOpen(true)}
+            aria-label="Download"
+            className="min-h-[32px] px-2 rounded-lg hover:bg-hover text-drive inline-flex items-center gap-1 text-xs"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Download</span>
+          </button>
+        )}
         {selectedCount === 1 && (
           <button
             type="button"
@@ -92,6 +111,13 @@ export function SelectionActionBar({
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
+      <DownloadChoiceModal
+        open={downloadOpen}
+        drive={drive}
+        nodeIds={selectedIds}
+        label={`${selectedIds.length} items`}
+        onClose={() => setDownloadOpen(false)}
+      />
     </div>
   );
 }

@@ -1,0 +1,100 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"path"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+)
+
+func sanitizeZipRelPath(raw string) string {
+	s := strings.ReplaceAll(strings.TrimSpace(raw), "\\", "/")
+	s = strings.TrimPrefix(s, "/")
+	parts := strings.Split(s, "/")
+	clean := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p == "" || p == "." || p == ".." {
+			continue
+		}
+		clean = append(clean, p)
+	}
+	return strings.Join(clean, "/")
+}
+
+func insertNestedZipEntries(
+	ctx context.Context,
+	tx *sql.Tx,
+	zipFolderID string,
+	nullableBlob sql.NullString,
+	entries []zipEntryMeta,
+	now int64,
+) error {
+	dirCache := map[string]string{"": zipFolderID}
+	ensureDir := func(relDir string) (string, error) {
+		if id, ok := dirCache[relDir]; ok {
+			return id, nil
+		}
+		segs := strings.Split(relDir, "/")
+		curParent := zipFolderID
+		acc := ""
+		for _, seg := range segs {
+			if seg == "" {
+				continue
+			}
+			if acc == "" {
+				acc = seg
+			} else {
+				acc = acc + "/" + seg
+			}
+			if cached, ok := dirCache[acc]; ok {
+				curParent = cached
+				continue
+			}
+			dirName := seg
+			if u, uErr := vfs.UniqueChildNameTx(ctx, tx, curParent, seg, true); uErr == nil {
+				dirName = u
+			}
+			newDirID := uuid.NewString()
+			if _, err := tx.ExecContext(ctx, `
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
+VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, NULL, 0, ?, ?)`,
+				newDirID, curParent, dirName, now, now); err != nil {
+				return "", err
+			}
+			dirCache[acc] = newDirID
+			curParent = newDirID
+		}
+		return curParent, nil
+	}
+
+	for _, e := range entries {
+		cleanRel := sanitizeZipRelPath(e.name)
+		if cleanRel == "" {
+			continue
+		}
+		dirPart := path.Dir(cleanRel)
+		baseName := path.Base(cleanRel)
+		parentID := zipFolderID
+		if dirPart != "." && dirPart != "" {
+			var err error
+			parentID, err = ensureDir(dirPart)
+			if err != nil {
+				return err
+			}
+		}
+		if u, uErr := vfs.UniqueChildNameTx(ctx, tx, parentID, baseName, false); uErr == nil {
+			baseName = u
+		}
+		entryID := uuid.NewString()
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, is_trashed, created_at, updated_at)
+VALUES (?, ?, ?, 'zip_entry', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+			entryID, parentID, baseName, inferMimeType(baseName), inferCategory(baseName), e.size, nullableBlob, e.offset, e.size, int(e.method), now, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}

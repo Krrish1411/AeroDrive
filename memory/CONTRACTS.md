@@ -246,3 +246,9 @@ CREATE TABLE local_transfer_jobs (
 - `POST /api/v1/stream/ticket` — Issues short-lived (5m) HMAC node-scoped `?ticket=` for `/api/v1/stream/{drive}/{nodeId}` and `/api/v1/thumbs/{drive}/{nodeId}` (`#13`).
 - `POST /api/v1/vault/change-password` — Re-wraps Vault master key via `crypto.ChangePassword` using current password or 24-word mnemonic without re-uploading files (`#16`).
 - `POST /api/v1/nodes/copy` — Supports transaction-wrapped recursive folder copy (`copyNodeRecursive`, max depth 32) with cycle guard (`400 INVALID_COPY_TARGET`) and `blobs.ref_count` increments (`#27`).
+
+## v0.9.0-rc12 Phase 1 Additions
+- `POST /api/v1/transfers/check-dedup` — Pre-upload BLAKE3 dedup check for Normal drive (`UniqueChildName`), returning `201 { deduped: true, node_id, name }` without uploading to Telegram or `200 { deduped: false }`.
+- `POST /api/v1/transfers/download-batch` — Streams multiple files / recursively expanded folders to `~/Downloads` as `mode: "zip" | "individual"` with live `transfer.progress` WS events.
+- `POST /api/v1/pcsync/repack` — Queues re-packing of scattered individual files in a watched PC sync folder.
+- WS `network.status`: `{ online: bool, offline_mode: bool }` emitted by `StartNetMonitor`.

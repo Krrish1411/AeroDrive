@@ -188,6 +188,8 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
       />
       <SelectionActionBar
         selectedCount={selectedIds.length}
+        drive={drive}
+        selectedIds={selectedIds}
         onRename={() => {
           const target = items.find((n) => n.id === selectedIds[0]);
           if (target) setRenameTarget(target);

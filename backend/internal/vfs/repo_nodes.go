@@ -143,11 +143,16 @@ func GetNode(ctx context.Context, db *sql.DB, id string) (Node, error) {
 	return n, nil
 }
 
-// CreateFolder inserts a new folder node under parentID.
+// CreateFolder inserts a new folder node under parentID with auto-rename on collision.
 func CreateFolder(ctx context.Context, db *sql.DB, id, parentID, name string) (Node, error) {
 	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {
 		return Node{}, fmt.Errorf("vfs.createFolder: empty folder name")
+	}
+	if parentID != "" {
+		if u, err := UniqueChildName(ctx, db, parentID, trimmed, true); err == nil {
+			trimmed = u
+		}
 	}
 	now := time.Now().Unix()
 	var p any
@@ -211,6 +216,12 @@ func RenameOrMoveNode(ctx context.Context, db *sql.DB, id string, newName, newPa
 				cur = next.String
 			}
 			parent = targetParent
+		}
+	}
+	if targetStr, ok := parent.(string); ok && targetStr != "" && (newName != nil || newParentID != nil) {
+		isFolder := current.NodeType == "folder" || current.NodeType == "zip_folder"
+		if u, err := UniqueChildNameExcluding(ctx, db, targetStr, name, isFolder, id); err == nil {
+			name = u
 		}
 	}
 	now := time.Now().Unix()

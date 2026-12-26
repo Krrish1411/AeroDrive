@@ -15,6 +15,8 @@ export function PcSyncSection() {
   const [available, setAvailable] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [syncMode, setSyncMode] = useState<'individual' | 'initial_bundle'>('individual');
+  const [repackingId, setRepackingId] = useState<string | null>(null);
   const showToast = useUiStore((s) => s.showToast);
 
   const loadFolders = useCallback(async () => {
@@ -55,10 +57,11 @@ export function PcSyncSection() {
           local_path: dirPath,
           remote_folder_id: 'root',
           drive: 'normal',
+          sync_mode: syncMode,
         }),
       });
       await loadFolders();
-      showToast('Folder added for auto-sync.');
+      showToast('Folder added — initial sync started.');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to add sync folder');
     } finally {
@@ -95,6 +98,25 @@ export function PcSyncSection() {
     }
   };
 
+  const handleRepack = async (id: string) => {
+    setRepackingId(id);
+    try {
+      const res = await apiRequest<{ individual_files?: number }>('/api/v1/pcsync/repack', {
+        method: 'POST',
+        body: JSON.stringify({ folder_id: id }),
+      });
+      showToast(
+        (res.individual_files ?? 0) > 0
+          ? `Re-pack queued for ${res.individual_files} file(s).`
+          : 'Folder is already compact.'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Re-pack failed');
+    } finally {
+      setRepackingId(null);
+    }
+  };
+
   if (!available) return null;
 
   return (
@@ -106,7 +128,16 @@ export function PcSyncSection() {
             PC Folder Auto-Sync
           </h2>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="PC sync mode"
+            value={syncMode}
+            onChange={(e) => setSyncMode(e.target.value as 'individual' | 'initial_bundle')}
+            className="min-h-[36px] px-2 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink"
+          >
+            <option value="individual">Individual Files</option>
+            <option value="initial_bundle">Bundle Initial Scan</option>
+          </select>
           <button
             type="button"
             disabled={scanning}
@@ -147,14 +178,24 @@ export function PcSyncSection() {
                   {f.drive}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => void handleRemove(f.id)}
-                aria-label={`Remove watched folder ${f.local_path}`}
-                className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover text-danger inline-flex items-center justify-center shrink-0 active:scale-[0.97]"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  disabled={repackingId === f.id}
+                  onClick={() => void handleRepack(f.id)}
+                  className="min-h-[32px] px-2 rounded-lg bg-surface border border-[var(--border-subtle)] hover:bg-hover text-[11px] font-medium text-ink-2 disabled:opacity-50"
+                >
+                  {repackingId === f.id ? 'Packing...' : 'Re-pack'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleRemove(f.id)}
+                  aria-label={`Remove watched folder ${f.local_path}`}
+                  className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover text-danger inline-flex items-center justify-center shrink-0 active:scale-[0.97]"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           ))}
         </div>

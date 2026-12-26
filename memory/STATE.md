@@ -18,6 +18,15 @@
 3. `[x]` **Phase 3 — Non-Coder Copy & Vitest:** Removed remaining `BLAKE3`/`VFS`/`Repack` jargon across 7 UI files; added `ws_and_api.test.ts`.
 4. `[x]` **Phase 4 — AI Memory & Beta Bump:** Added `memory/FAILED_ATTEMPTS.md`, synced memory pack, bumped to `v0.9.0-rc11` (`versionCode 30`).
 
+## `v0.9.0-rc12` Phase 1 (Completed Locally — Pending Phase 2 & 3)
+1. `[x]` **1.1 Updater Semver & Notes:** Numeric prerelease comparison (`rc11 > rc9`), subshell-safe update cmd (no `trap`), parsed release notes (`UpdateAvailableModal.tsx`).
+2. `[x]` **1.2 Dedup & Auto-Rename:** `vfs.UniqueChildName` wired across create/upload/move/copy + `POST /api/v1/transfers/check-dedup`.
+3. `[x]` **1.3 Clean Bundles & FUSE:** Dropped `.zip` suffix, nested real subfolders inside `zip_folder`, sanitized Linux FUSE entries + test, removed `Virtual ZIP Folder` badge.
+4. `[x]` **1.4 Live Offline Mode:** `StartNetMonitor` in `main.go` + `network.status` WS + browser `online`/`offline` listeners.
+5. `[x]` **1.5 Streaming & Batch Downloads:** Live `transfer.progress` in `routes_download.go` + `POST /api/v1/transfers/download-batch` (`zip`/`individual`) + `DownloadChoiceModal.tsx`.
+6. `[x]` **1.6 Real PC Sync & Re-Pack:** `pcsync.SyncUploader` wired in `main.go`, `sync_mode`, `POST /api/v1/pcsync/repack`, UI controls in `PcSyncSection.tsx`.
+7. `[x]` **1.7 Bot Provisioner & `.aeroconfig`:** `tg.HTTPBotProvisioner` wired in `main.go`, Beta badge, 8-char passphrase check + Download `.aeroconfig` button in `QrConfigTransferModal.tsx`.
+
 ## Recent Milestones
+- `[x] v0.9.0-rc12 (phase 1)` — Updater semver, pre-dedup, auto-rename, FUSE zip mount, live offline probe, streaming/batch downloads, PC sync uploader & `.aeroconfig` export.
 - `[x] v0.9.0-rc11` — Native downloads, checked `ref_count`, `PcSyncSection`, `Verify Channel`, plain-English copy, `ws_and_api.test.ts`, `FAILED_ATTEMPTS.md` (`versionCode 30`).
-- `[x] v0.9.0-rc10` (`084706e`) — Core fixes, BotPool UI, Android `BIOMETRIC_STRONG`, WS `transfer.dir_summary`, non-coder UX, Vitest coverage (`versionCode 29`).

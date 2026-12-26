@@ -14,28 +14,84 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const markFilePickerOpened = useVaultStore((s) => s.markFilePickerOpened);
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
+  const passphraseValid = passphrase.length >= 8;
+
+  const requestExport = async (format: 'qr' | 'file') => {
+    return apiRequest<{ envelope_b64?: string; qr_chunks?: string[] }>('/api/v1/config/export', {
+      method: 'POST',
+      body: JSON.stringify({
+        passphrase,
+        include_bots: true,
+        include_api_creds: true,
+        format,
+      }),
+    });
+  };
 
   const handleExportQR = async () => {
+    if (!passphraseValid) {
+      setError('Minimum 8 characters required.');
+      return;
+    }
+    setBusy(true);
     setError(null);
     setStatus(null);
     try {
-      const res = await apiRequest<{ qr_chunks: string[] }>('/api/v1/config/export', {
-        method: 'POST',
-        body: JSON.stringify({
-          passphrase,
-          include_bots: true,
-          include_api_creds: true,
-          format: 'qr',
-        }),
-      });
-      if (res.qr_chunks?.[0]) {
-        setQrDataUrl(await QRCode.toDataURL(res.qr_chunks[0], { width: 220, margin: 1 }));
-        setStatus('Local-only config QR generated (sessions strictly excluded).');
+      const res = await requestExport('qr');
+      const chunk = res.qr_chunks?.[0] || res.envelope_b64;
+      if (!chunk) {
+        setError('Export returned an empty payload.');
+        return;
       }
+      if (chunk.length > 2900) {
+        setQrDataUrl(null);
+        setError('Config is too large for a single QR code. Use "Download .aeroconfig File" instead.');
+        return;
+      }
+      setQrDataUrl(await QRCode.toDataURL(chunk, { width: 220, margin: 1 }));
+      setStatus('Local-only config QR generated (sessions strictly excluded).');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Export failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadFile = async () => {
+    if (!passphraseValid) {
+      setError('Minimum 8 characters required.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setStatus(null);
+    try {
+      const res = await requestExport('file');
+      const b64 = res.envelope_b64 || res.qr_chunks?.[0];
+      if (!b64) {
+        setError('Export returned an empty file.');
+        return;
+      }
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'aerodrive-backup.aeroconfig';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setStatus('Downloaded aerodrive-backup.aeroconfig (sessions excluded).');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'File export failed');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -102,16 +158,21 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
             </button>
           </div>
 
-          <input
-            type="password"
-            value={passphrase}
-            onChange={(e) => setPassphrase(e.target.value)}
-            placeholder="Temporary transfer passphrase"
-            className="w-full min-h-[46px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-drive"
-          />
+          <div className="space-y-1">
+            <input
+              type="password"
+              value={passphrase}
+              onChange={(e) => setPassphrase(e.target.value)}
+              placeholder="Temporary transfer passphrase (min 8 chars)"
+              className="w-full min-h-[46px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-drive"
+            />
+            {passphrase.length > 0 && !passphraseValid && (
+              <p className="text-[11px] text-warn px-1">Minimum 8 characters required</p>
+            )}
+          </div>
 
           {tab === 'export' ? (
-            <div className="space-y-3 text-center">
+            <div className="space-y-2.5 text-center">
               {qrDataUrl && (
                 <img
                   src={qrDataUrl}
@@ -121,11 +182,19 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
               )}
               <button
                 type="button"
-                onClick={handleExportQR}
-                disabled={!passphrase}
-                className="w-full min-h-[46px] rounded-xl bg-drive text-canvas font-semibold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-40"
+                onClick={() => void handleExportQR()}
+                disabled={!passphraseValid || busy}
+                className="w-full min-h-[44px] rounded-xl bg-drive text-canvas font-semibold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-40"
               >
-                <Download className="w-4 h-4" /> Generate Encrypted QR
+                <QrCode className="w-4 h-4" /> Generate Encrypted QR
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDownloadFile()}
+                disabled={!passphraseValid || busy}
+                className="w-full min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-elevated text-ink font-medium text-sm inline-flex items-center justify-center gap-2 hover:bg-hover disabled:opacity-40"
+              >
+                <Download className="w-4 h-4 text-drive" /> Download .aeroconfig File
               </button>
             </div>
           ) : (

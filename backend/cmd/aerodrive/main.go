@@ -117,7 +117,7 @@ func run() error {
 	authMgr := tg.NewAuthManager(secretStore, storeMu, gotdBackend)
 	limiter := tg.NewWorkerLimiter(nil)
 	pool := tg.NewWorkerPool(cfg.TransferMode, limiter)
-	botMgr := tg.NewBotManager(secretStore, storeMu, pool, nil)
+	botMgr := tg.NewBotManager(secretStore, storeMu, pool, &tg.HTTPBotProvisioner{})
 	qrMgr := tg.NewQRLoginManager(authMgr, func(eventType string, payload any) {
 		if srv != nil {
 			srv.Hub().Broadcast(eventType, payload)
@@ -189,11 +189,8 @@ func run() error {
 		return res, pErr
 	}
 
-	pcSync, pcErr := pcsync.NewFolderWatcher(normalDB.DB(), 0, func(folder pcsync.SyncFolder, filePath string) {
-		if srv != nil {
-			srv.Hub().Broadcast("pcsync.file_ready", map[string]any{"folder_id": folder.ID, "path": filePath})
-		}
-	})
+	pcUploader := newPCSyncUploader(normalDB, blobStore, cloudSync, func() *api.Server { return srv })
+	pcSync, pcErr := pcsync.NewFolderWatcher(normalDB.DB(), 0, pcUploader.HandleFileReady)
 	if pcErr == nil {
 		_ = pcSync.LoadAndWatch(ctx)
 		pcSync.Start()
@@ -234,6 +231,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("main.run: start server: %w", err)
 	}
+	srv.StartNetMonitor(ctx, 15*time.Second)
 	startBackgroundJobs(ctx, &cfg, normalDB.DB(), channelMgr, blobStore, userClient, cloudSync, srv, syncPullFn)
 
 	tcpAddr, _ := addr.(*net.TCPAddr)

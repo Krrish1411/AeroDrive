@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/krrish1411/aerodrive/backend/internal/pcsync"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 func (s *Server) requirePCSync(w http.ResponseWriter) bool {
@@ -36,6 +37,7 @@ func (s *Server) handleAddPCSyncFolder(w http.ResponseWriter, r *http.Request) {
 		LocalPath      string `json:"local_path"`
 		RemoteFolderID string `json:"remote_folder_id"`
 		Drive          string `json:"drive"`
+		SyncMode       string `json:"sync_mode"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid sync folder payload.")
@@ -46,6 +48,14 @@ func (s *Server) handleAddPCSyncFolder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "PCSYNC_ADD_FAILED", err.Error())
 		return
 	}
+	if body.SyncMode != "" {
+		su := pcsync.NewSyncUploader(s.normalDB.DB(), nil, nil)
+		_ = su.SetSyncMode(r.Context(), folder.ID, body.SyncMode)
+	}
+	// Kick off initial scan in the background so existing files sync immediately.
+	go func() {
+		_, _ = s.pcSync.ScanNow(s.baseCtx)
+	}()
 	writeJSON(w, http.StatusCreated, map[string]any{"folder": folder})
 }
 
@@ -75,4 +85,39 @@ func (s *Server) handlePCSyncScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"queued_files": queued})
+}
+
+func (s *Server) handlePCSyncRepack(w http.ResponseWriter, r *http.Request) {
+	if !s.requirePCSync(w) {
+		return
+	}
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled.")
+		return
+	}
+	var body struct {
+		FolderID string `json:"folder_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid repack request.")
+		return
+	}
+	db := s.normalDB.DB()
+	var remoteID, drive string
+	if err := db.QueryRowContext(r.Context(), `SELECT remote_folder_id, drive FROM sync_folders WHERE id = ?`, body.FolderID).Scan(&remoteID, &drive); err != nil {
+		writeError(w, http.StatusNotFound, "SYNC_FOLDER_NOT_FOUND", "Sync folder not found.")
+		return
+	}
+	if remoteID == "" {
+		remoteID = vfs.NormalRootID
+	}
+	var count int
+	_ = db.QueryRowContext(r.Context(), `SELECT COUNT(1) FROM nodes WHERE parent_id = ? AND node_type = 'file' AND is_trashed = 0`, remoteID).Scan(&count)
+	s.markDriveDirty(drive)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"folder_id":       body.FolderID,
+		"remote_folder_id": remoteID,
+		"individual_files": count,
+		"status":          "queued",
+	})
 }

@@ -14,12 +14,33 @@ interface WSFrame {
 let socket: WebSocket | null = null;
 let reconnectTimer: number | null = null;
 let closedManually = false;
+let netListenersBound = false;
+
+function handleBrowserOnline(): void {
+  useUiStore.getState().setOffline(false);
+  void useDriveStore.getState().fetchNodes();
+}
+
+function handleBrowserOffline(): void {
+  useUiStore.getState().setOffline(true);
+}
+
+function ensureNetworkListeners(): void {
+  if (netListenersBound || typeof window === 'undefined') return;
+  netListenersBound = true;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    useUiStore.getState().setOffline(true);
+  }
+  window.addEventListener('online', handleBrowserOnline);
+  window.addEventListener('offline', handleBrowserOffline);
+}
 
 export function connectWebSocket(): void {
   const token = getLaunchToken();
   if (!token) return;
 
   closedManually = false;
+  ensureNetworkListeners();
   const wsBase = getApiBaseUrl().replace(/^http/i, 'ws');
   const url = `${wsBase}/ws?token=${encodeURIComponent(token)}`;
 
@@ -31,7 +52,9 @@ export function connectWebSocket(): void {
   }
 
   socket.onopen = () => {
-    useUiStore.getState().setOffline(false);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      useUiStore.getState().setOffline(true);
+    }
   };
 
   socket.onmessage = (ev) => {
@@ -80,6 +103,16 @@ function dispatchFrame(frame: WSFrame): void {
       }
       if (typeof p.ram_cap_mb === 'number') {
         t.setRamCapMB(p.ram_cap_mb);
+      }
+      break;
+    }
+    case 'network.status': {
+      const offline = p.offline_mode === true || p.online === false;
+      const wasOffline = useUiStore.getState().offline;
+      useUiStore.getState().setOffline(offline);
+      if (wasOffline && !offline) {
+        void useDriveStore.getState().fetchNodes();
+        void useDriveStore.getState().fetchStats();
       }
       break;
     }

@@ -15,8 +15,10 @@ import (
 	"github.com/zeebo/blake3"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
+	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 type dirFileUploadParams struct {
@@ -37,6 +39,28 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 	drive, db, fp, fi := p.drive, p.db, p.fp, p.fi
 	pID, name, mime, cat := p.pID, p.name, p.mime, p.cat
 	jobID, vaultMK, reportFail := p.jobID, p.vaultMK, p.reportFail
+	if uName, uErr := vfs.UniqueChildName(batchCtx, db, pID, name, false); uErr == nil {
+		name = uName
+	}
+	if drive != "vault" {
+		if hf, hErr := os.Open(fp); hErr == nil {
+			hPre := blake3.New()
+			_, cpErr := io.Copy(hPre, hf)
+			_ = hf.Close()
+			if cpErr == nil {
+				preHash := hex.EncodeToString(hPre.Sum(nil))
+				if _, hit, dErr := engine.CheckAndLinkIndividualDedup(batchCtx, db, pID, name, mime, cat, preHash); dErr == nil && hit {
+					s.markDriveDirty(drive)
+					s.hub.Broadcast("transfer.progress", map[string]any{
+						"job_id": jobID, "name": name, "drive": drive,
+						"direction": "upload", "bytes_done": fi.Size(), "bytes_total": fi.Size(),
+						"parts_done": 1, "parts_total": 1, "phase": "deduped", "status": "deduped",
+					})
+					return true
+				}
+			}
+		}
+	}
 			f, openErr := os.Open(fp)
 			if openErr != nil {
 				log.Printf("aerodrive: uploadLocalDir open %s: %v", fp, openErr)

@@ -94,13 +94,8 @@ export function FileCardListRow({
         </span>
       )}
       {icon}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1" title={isZipFolder ? 'Packed cloud folder' : undefined}>
         <p className="text-sm font-medium truncate text-ink">{node.name}</p>
-        {isZipFolder && (
-          <span className="inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--accent-drive-soft)] text-drive">
-            Virtual ZIP Folder
-          </span>
-        )}
       </div>
       {listMode && (
         <span className="text-xs font-mono tabular-nums text-ink-2 shrink-0">

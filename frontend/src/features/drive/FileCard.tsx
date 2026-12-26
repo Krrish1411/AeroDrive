@@ -45,10 +45,9 @@ const isTouchDevice =
     (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window));
 
 function NodeIcon({ node }: { node: NodeDTO }) {
-  if (node.node_type === 'folder') {
+  if (node.node_type === 'folder' || node.node_type === 'zip_folder') {
     return <Folder className={`w-6 h-6 ${folderIconColorClass(node.color)}`} />;
   }
-  if (node.node_type === 'zip_folder') return <Archive className="w-6 h-6 text-drive" />;
   switch (node.category) {
     case 'photo': return <ImageIcon className="w-6 h-6 text-drive" />;
     case 'video': return <Film className="w-6 h-6 text-drive" />;
@@ -253,11 +252,6 @@ export function FileCard({
         {(node.category === 'video' || node.mime_type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(node.name)) && (
           <span className="w-9 h-9 rounded-full bg-black/60 backdrop-blur-sm text-white group-hover:bg-drive group-hover:text-canvas transition-colors flex items-center justify-center pointer-events-none absolute">
             <Play className="w-4 h-4 fill-current ml-0.5" />
-          </span>
-        )}
-        {isZipFolder && (
-          <span className="absolute top-2 right-2 text-[10px] font-mono px-2 py-0.5 rounded-md bg-canvas/90 text-drive border border-[var(--accent-drive-border)]">
-            Virtual ZIP Folder
           </span>
         )}
       </div>

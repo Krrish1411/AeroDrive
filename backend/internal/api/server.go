@@ -149,11 +149,13 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/repack/candidates", s.handleRepackCandidates)
 	mux.HandleFunc("POST /api/v1/repack/{blobId}", s.handleRepackVolume)
 	mux.HandleFunc("POST /api/v1/transfers/upload", s.handleStreamUpload)
+	mux.HandleFunc("POST /api/v1/transfers/check-dedup", s.handleCheckDedup)
 	mux.HandleFunc("POST /api/v1/transfers/upload-zip", s.handleZipBundleUpload)
 	mux.HandleFunc("POST /api/v1/transfers/upload-local-dir", s.handleUploadLocalDir)
 	mux.HandleFunc("POST /api/v1/transfers/inspect-local-dir", s.handleInspectLocalDir)
 	mux.HandleFunc("POST /api/v1/transfers/{jobId}/cancel", s.handleCancelTransfer)
 	mux.HandleFunc("POST /api/v1/transfers/download", s.handleDownloadToDisk)
+	mux.HandleFunc("POST /api/v1/transfers/download-batch", s.handleDownloadBatch)
 
 	mux.HandleFunc("GET /api/v1/vault/status", s.handleVaultStatus)
 	mux.HandleFunc("POST /api/v1/vault/setup", s.handleVaultSetup)
@@ -180,6 +182,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/pcsync/folders", s.handleAddPCSyncFolder)
 	mux.HandleFunc("DELETE /api/v1/pcsync/folders/{id}", s.handleDeletePCSyncFolder)
 	mux.HandleFunc("POST /api/v1/pcsync/scan", s.handlePCSyncScan)
+	mux.HandleFunc("POST /api/v1/pcsync/repack", s.handlePCSyncRepack)
 
 	mux.HandleFunc("GET /api/v1/nodes", s.handleListNodes)
 	mux.HandleFunc("POST /api/v1/nodes/folder", s.handleCreateFolder)
