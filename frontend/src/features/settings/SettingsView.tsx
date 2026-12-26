@@ -4,6 +4,7 @@ import { useSlidingPill } from '../../hooks/useSlidingPill';
 import { apiRequest } from '../../lib/api';
 import { isDesktopPlatform } from '../../lib/platform';
 import { useUiStore } from '../../stores/useUiStore';
+import { useDriveStore } from '../../stores/useDriveStore';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useVaultStore } from '../../stores/useVaultStore';
 import type { AppConfigDTO, ThemeMode } from '../../lib/types';
@@ -36,15 +37,19 @@ export default function SettingsView() {
   const setRamCapMB = useTransferStore((s) => s.setRamCapMB);
   const setLockOnBlur = useVaultStore((s) => s.setLockOnBlur);
   const setAutoLockSec = useVaultStore((s) => s.setAutoLockSec);
+  const setViewMode = useDriveStore((s) => s.setViewMode);
 
   useEffect(() => {
     apiRequest<AppConfigDTO>('/api/v1/config')
       .then((c) => {
         setCfg(c);
         setSavedSnapshot(JSON.stringify(c));
+        if (c.default_view === 'grid' || c.default_view === 'list') {
+          setViewMode(c.default_view);
+        }
       })
       .catch(() => undefined);
-  }, []);
+  }, [setViewMode]);
 
   const isDirty = Boolean(cfg && savedSnapshot && JSON.stringify(cfg) !== savedSnapshot);
 
@@ -55,13 +60,14 @@ export default function SettingsView() {
       setCfg(prev);
       setTheme(prev.theme);
       setOffline(prev.offline_mode);
+      if (prev.default_view === 'grid' || prev.default_view === 'list') setViewMode(prev.default_view);
       setRamCapMB(prev.ram_cap_mb);
       setLockOnBlur(prev.vault_lock_on_blur);
       setAutoLockSec(Math.max(0, prev.vault_auto_lock_minutes * 60));
     } catch {
       // Ignore invalid snapshot JSON.
     }
-  }, [savedSnapshot, setAutoLockSec, setLockOnBlur, setOffline, setRamCapMB, setTheme]);
+  }, [savedSnapshot, setAutoLockSec, setLockOnBlur, setOffline, setRamCapMB, setTheme, setViewMode]);
 
   const dirtyRef = useRef(false);
   const revertRef = useRef(revertToSaved);
@@ -75,6 +81,7 @@ export default function SettingsView() {
   const update = <K extends keyof AppConfigDTO>(key: K, value: AppConfigDTO[K]) => {
     setCfg((prev) => (prev ? { ...prev, [key]: value } : prev));
     if (key === 'theme') setTheme(value as ThemeMode);
+    if (key === 'default_view' && (value === 'grid' || value === 'list')) setViewMode(value);
     if (key === 'offline_mode') setOffline(Boolean(value));
     if (key === 'ram_cap_mb') setRamCapMB(Number(value));
     if (key === 'vault_lock_on_blur') setLockOnBlur(Boolean(value));
@@ -100,10 +107,10 @@ export default function SettingsView() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-24 md:pb-8 space-y-5 max-w-3xl">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold">Settings &amp; Safety Controls</h1>
-        <div className="flex items-center gap-2">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden w-full p-4 md:p-6 pb-24 md:pb-8 space-y-5 max-w-3xl">
+      <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+        <h1 className="text-lg font-semibold min-w-0">Settings &amp; Safety Controls</h1>
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setQrConfigOpen(true)}

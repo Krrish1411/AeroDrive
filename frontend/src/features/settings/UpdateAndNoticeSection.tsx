@@ -44,9 +44,9 @@ export function UpdateAndNoticeSection() {
   };
 
   return (
-    <div className="rounded-[12px] border border-[var(--border-subtle)] bg-surface p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+    <div className="rounded-[12px] border border-[var(--border-subtle)] bg-surface p-4 w-full min-w-0 overflow-x-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="text-sm font-medium text-[var(--text-primary)] tabular-nums">
             AeroDrive v{APP_VERSION}
           </div>

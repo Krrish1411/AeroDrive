@@ -40,6 +40,7 @@ export interface AppConfigDTO {
   mount_lru_cache_mb: number;
   safe_gpu_fallback: boolean;
   theme: ThemeMode;
+  default_view?: 'grid' | 'list';
   offline_mode: boolean;
 }
 

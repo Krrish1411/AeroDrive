@@ -54,7 +54,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
   }, []);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 w-full min-w-0 overflow-x-hidden">
       <div className="rounded-xl bg-surface border border-[var(--border-subtle)] p-4 space-y-3">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Appearance &amp; Layout</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
@@ -72,18 +72,24 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
             <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated border border-[var(--border-subtle)]">
               <button
                 type="button"
-                onClick={() => setViewMode('grid')}
+                onClick={() => {
+                  update('default_view', 'grid');
+                  setViewMode('grid');
+                }}
                 className={`min-h-[32px] rounded-lg text-xs font-medium aero-press ${
-                  viewMode === 'grid' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
+                  (cfg.default_view ?? viewMode) === 'grid' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
                 }`}
               >
                 Grid
               </button>
               <button
                 type="button"
-                onClick={() => setViewMode('list')}
+                onClick={() => {
+                  update('default_view', 'list');
+                  setViewMode('list');
+                }}
                 className={`min-h-[32px] rounded-lg text-xs font-medium aero-press ${
-                  viewMode === 'list' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
+                  (cfg.default_view ?? viewMode) === 'list' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
                 }`}
               >
                 List

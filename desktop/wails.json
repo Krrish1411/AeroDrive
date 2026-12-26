@@ -11,7 +11,7 @@
   },
   "info": {
     "productName": "AeroDrive",
-    "productVersion": "0.9.0-rc11",
+    "productVersion": "0.9.0-rc12",
     "comments": "RAM-First Cloud Drive & Zero-Knowledge Encrypted Vault"
   }
 }

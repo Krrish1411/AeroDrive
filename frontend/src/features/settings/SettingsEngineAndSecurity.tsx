@@ -39,7 +39,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 w-full min-w-0 overflow-x-hidden">
       <div className="rounded-xl bg-surface border border-[var(--border-subtle)] p-4 space-y-4">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Transfers &amp; RAM Engine</h2>
         <AeroSlider

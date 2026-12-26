@@ -119,10 +119,32 @@
 }
 
 .aero-press {
-  transition: transform 120ms var(--ease-out-quart);
+  transition:
+    transform 140ms var(--ease-out-quart),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
 }
 .aero-press:active {
   transform: scale(0.97);
+}
+
+button:not(:disabled),
+[role="button"] {
+  transition:
+    transform 140ms var(--ease-out-quart),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    opacity 150ms ease;
+}
+button:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+.aero-skeleton {
+  background: linear-gradient(90deg, var(--bg-surface-elevated) 25%, var(--bg-surface-hover) 50%, var(--bg-surface-elevated) 75%);
+  background-size: 200% 100%;
+  animation: aero-shimmer 1.4s ease-in-out infinite;
 }
 
 .aero-shake {

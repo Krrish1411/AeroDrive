@@ -64,6 +64,7 @@ type AppConfig struct {
 	MountLRUCacheMB        int          `json:"mount_lru_cache_mb"`        // default 64 (0MB when idle)
 	SafeGPUFallback        bool         `json:"safe_gpu_fallback"`         // default false
 	Theme                  string       `json:"theme"`                     // dark | light | high-contrast
+	DefaultView            string       `json:"default_view"`              // grid | list
 	OfflineMode            bool         `json:"offline_mode"`              // default false
 }
 
@@ -87,6 +88,7 @@ func DefaultConfig(dataDir string) AppConfig {
 		MountLRUCacheMB:        DefaultMountLRUCacheMB,
 		SafeGPUFallback:        false,
 		Theme:                  ThemeDark,
+		DefaultView:            "grid",
 		OfflineMode:            false,
 	}
 }
@@ -151,6 +153,9 @@ func (c *AppConfig) Sanitize() {
 	case ThemeDark, ThemeLight, ThemeHighContrast:
 	default:
 		c.Theme = ThemeDark
+	}
+	if c.DefaultView != "list" {
+		c.DefaultView = "grid"
 	}
 }
 

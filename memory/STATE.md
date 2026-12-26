@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** Beta Release Ready (`v0.9.0-rc11`)
-**Active Branch:** `main` (Android `versionCode 30`)
+**Current Phase:** Beta Release Ready (`v0.9.0-rc12`)
+**Active Branch:** `main` (Android `versionCode 31`)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** `[x]` `backend/` + `frontend/`, OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.

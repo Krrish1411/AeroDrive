@@ -131,22 +131,20 @@ export default function TrashAndRepackView() {
                     {formatBytes(n.size_bytes)} • Soft-deleted
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => void restore(n.id)}
-                    className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover text-xs text-drive inline-flex items-center gap-1.5"
+                    className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover text-xs text-drive inline-flex items-center gap-1.5 aero-press"
                   >
                     <RotateCcw className="w-3.5 h-3.5" /> Restore
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void deleteSingle(n.id, n.name)}
-                    className="min-h-[34px] px-2.5 rounded-lg bg-[var(--status-danger-soft)] hover:opacity-90 text-xs text-danger inline-flex items-center gap-1"
-                    title="Delete permanently"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Delete
-                  </button>
+                  <HoldToConfirmButton
+                    label="Hold to Delete"
+                    holdMs={1200}
+                    className="min-h-[34px] px-2.5 text-[11px]"
+                    onConfirmed={() => void deleteSingle(n.id, n.name)}
+                  />
                 </div>
               </div>
             ))

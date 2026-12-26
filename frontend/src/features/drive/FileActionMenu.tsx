@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ClipboardPaste,
   Copy,
@@ -51,13 +52,22 @@ export function FileActionMenu({
 }: FileActionMenuProps) {
   const isFolder = node.node_type === 'folder' || node.node_type === 'zip_folder';
   const [showDownloadChoice, setShowDownloadChoice] = useState(false);
+  const menuW = 216;
+  const menuH = 360;
+  const computedLeft =
+    x > 0
+      ? Math.max(12, Math.min(x - menuW + 24, window.innerWidth - menuW - 12))
+      : 12;
+  const computedTop =
+    y > 0
+      ? y + menuH > window.innerHeight - 16
+        ? Math.max(12, y - menuH)
+        : Math.max(12, y)
+      : 12;
   const menuStyle: React.CSSProperties =
     x > 0 && y > 0
-      ? {
-          left: Math.min(x, window.innerWidth - 220),
-          top: Math.min(y, window.innerHeight - 360),
-        }
-      : {};
+      ? { left: computedLeft, top: computedTop, width: menuW }
+      : { width: menuW };
 
   const actions = (
     <div className="py-1.5 text-sm">
@@ -175,14 +185,14 @@ export function FileActionMenu({
     </div>
   );
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-black/40 md:bg-transparent"
+      className="fixed inset-0 z-50 bg-black/40 md:bg-transparent aero-backdrop-in"
       onClick={onClose}
       role="presentation"
     >
       <div
-        className="hidden md:block fixed w-52 rounded-xl bg-surface border border-[var(--border-subtle)] shadow-2xl overflow-hidden"
+        className="hidden md:block fixed rounded-xl bg-surface border border-[var(--border-subtle)] shadow-2xl overflow-hidden aero-dropdown"
         style={menuStyle}
         onClick={(e) => e.stopPropagation()}
         role="menu"
@@ -201,7 +211,7 @@ export function FileActionMenu({
             type="button"
             onClick={onClose}
             aria-label="Close menu"
-            className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
+            className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 aero-press"
           >
             <X className="w-4 h-4" />
           </button>
@@ -218,6 +228,7 @@ export function FileActionMenu({
           onClose();
         }}
       />
-    </div>
+    </div>,
+    document.body
   );
 }
