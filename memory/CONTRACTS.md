@@ -248,7 +248,7 @@ CREATE TABLE local_transfer_jobs (
 - `POST /api/v1/nodes/copy` — Supports transaction-wrapped recursive folder copy (`copyNodeRecursive`, max depth 32) with cycle guard (`400 INVALID_COPY_TARGET`) and `blobs.ref_count` increments (`#27`).
 
 ## v0.9.0-rc12 Phase 1 Additions
-- `POST /api/v1/transfers/check-dedup` — Pre-upload BLAKE3 dedup check for Normal drive (`UniqueChildName`), returning `201 { deduped: true, node_id, name }` without uploading to Telegram or `200 { deduped: false }`.
+- `POST /api/v1/transfers/check-dedup` — 2-step pre-upload BLAKE3 dedup check for Normal drive: without `blake3_hash` returns `200 { deduped: false, size_match: bool }`; with `blake3_hash` returns `201 { deduped: true, node_id, name }` (zero bytes uploaded) or `200 { deduped: false }`.
 - `POST /api/v1/transfers/download-batch` — Streams multiple files / recursively expanded folders to `~/Downloads` as `mode: "zip" | "individual"` with live `transfer.progress` WS events.
-- `POST /api/v1/pcsync/repack` — Queues re-packing of scattered individual files in a watched PC sync folder.
+- `POST /api/v1/pcsync/repack` — Consolidates >=2 individual files in a watched PC sync folder into 1 `zip_volume` bundle in the background (`202 { status: "running" }` or `200 { status: "nothing_to_repack" }`).
 - WS `network.status`: `{ online: bool, offline_mode: bool }` emitted by `StartNetMonitor`.

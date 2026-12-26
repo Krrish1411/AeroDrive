@@ -1,6 +1,19 @@
-import { apiRequest } from './api';
+import { blake3 } from '@noble/hashes/blake3.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { apiRequest, formatBytes } from './api';
 import { extractImageThumbWebP, extractVideoThumbWebP } from './clientThumb';
 import { useTransferStore } from '../stores/useTransferStore';
+
+async function computeFileBlake3Hex(file: File): Promise<string> {
+  const hasher = blake3.create({});
+  const chunkSize = 1024 * 1024;
+  for (let offset = 0; offset < file.size; offset += chunkSize) {
+    const slice = file.slice(offset, Math.min(offset + chunkSize, file.size));
+    const buf = new Uint8Array(await slice.arrayBuffer());
+    hasher.update(buf);
+  }
+  return bytesToHex(hasher.digest());
+}
 
 export interface UploadBatchParams {
   mode: 'individual' | 'zip_folder';
@@ -108,6 +121,45 @@ export async function runUploadBatch({
       status: 'running',
     });
     try {
+      // 2-step zero-bandwidth pre-upload dedup (Normal Drive only, <= 50 MB).
+      if (drive === 'normal' && file.size > 0 && file.size <= 50 * 1024 * 1024) {
+        const sizeProbe = await apiRequest<{ deduped?: boolean; size_match?: boolean }>(
+          '/api/v1/transfers/check-dedup',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              drive,
+              parent_id: targetParentId,
+              name: file.name,
+              size_bytes: file.size,
+            }),
+          }
+        ).catch(() => ({ size_match: false }));
+
+        if (sizeProbe.size_match) {
+          const blake3Hash = await computeFileBlake3Hex(file);
+          const hashRes = await apiRequest<{ deduped?: boolean }>(
+            '/api/v1/transfers/check-dedup',
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                drive,
+                parent_id: targetParentId,
+                name: file.name,
+                mime_type: file.type || undefined,
+                size_bytes: file.size,
+                blake3_hash: blake3Hash,
+              }),
+            }
+          ).catch(() => ({ deduped: false }));
+          if (hashRes.deduped) {
+            useTransferStore.getState().updateJobStatus(jobId, 'deduped');
+            showToast(`Saved ${formatBytes(file.size)} — instant dedup (zero upload)`);
+            continue;
+          }
+        }
+      }
+
       const form = new FormData();
       const isVideo =
         file.type.startsWith('video/') || /\.(mp4|mkv|mov|webm|avi)$/i.test(file.name);

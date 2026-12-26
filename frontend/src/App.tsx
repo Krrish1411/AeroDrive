@@ -88,6 +88,9 @@ export default function App() {
     try {
       const cfg = await apiRequest<AppConfigDTO>('/api/v1/config');
       useUiStore.getState().setTheme(cfg.theme);
+      if (cfg.default_view === 'grid' || cfg.default_view === 'list') {
+        useDriveStore.getState().setViewMode(cfg.default_view);
+      }
       useUiStore.getState().setOffline(cfg.offline_mode);
       useTransferStore.getState().setRamCapMB(cfg.ram_cap_mb);
       useVaultStore.getState().setLockOnBlur(cfg.vault_lock_on_blur);

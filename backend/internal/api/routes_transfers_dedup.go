@@ -31,12 +31,27 @@ func (s *Server) handleCheckDedup(w http.ResponseWriter, r *http.Request) {
 		body.Drive = "normal"
 	}
 	// Vault intentionally disables cross-file dedup to avoid leaking content equality.
-	if body.Drive != "normal" || body.Blake3Hash == "" {
+	if body.Drive != "normal" {
 		writeJSON(w, http.StatusOK, map[string]any{"deduped": false})
 		return
 	}
 	db, ok := s.resolveDriveDB(w, body.Drive)
 	if !ok {
+		return
+	}
+	// Size-match fast-path: lets clients skip BLAKE3 hashing for unique file sizes.
+	if body.Blake3Hash == "" {
+		sizeMatch := false
+		if body.SizeBytes > 0 {
+			var count int
+			if qErr := db.QueryRowContext(r.Context(),
+				`SELECT COUNT(1) FROM blobs WHERE kind = 'individual' AND size_bytes = ? AND blake3_hash IS NOT NULL`,
+				body.SizeBytes,
+			).Scan(&count); qErr == nil && count > 0 {
+				sizeMatch = true
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"deduped": false, "size_match": sizeMatch})
 		return
 	}
 	parentID := body.ParentID

@@ -1,11 +1,15 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log"
 	"net/http"
 
 	"github.com/krrish1411/aerodrive/backend/internal/pcsync"
+	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -112,12 +116,60 @@ func (s *Server) handlePCSyncRepack(w http.ResponseWriter, r *http.Request) {
 		remoteID = vfs.NormalRootID
 	}
 	var count int
-	_ = db.QueryRowContext(r.Context(), `SELECT COUNT(1) FROM nodes WHERE parent_id = ? AND node_type = 'file' AND is_trashed = 0`, remoteID).Scan(&count)
-	s.markDriveDirty(drive)
-	writeJSON(w, http.StatusOK, map[string]any{
-		"folder_id":       body.FolderID,
+	_ = db.QueryRowContext(r.Context(), `
+SELECT COUNT(1) FROM nodes n
+JOIN blobs b ON b.id = n.blob_id
+WHERE n.parent_id = ? AND n.node_type = 'file' AND n.is_trashed = 0 AND b.kind = 'individual'`, remoteID).Scan(&count)
+	if count < 2 {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"folder_id":        body.FolderID,
+			"remote_folder_id": remoteID,
+			"individual_files": count,
+			"status":           "nothing_to_repack",
+		})
+		return
+	}
+	if s.blobFetcher == nil || s.commitVol == nil {
+		writeError(w, http.StatusServiceUnavailable, "REPACK_NOT_CONFIGURED", "Telegram storage worker is not configured.")
+		return
+	}
+
+	go func(targetFolderID, targetDrive string) {
+		ctx := s.baseCtx
+		packed, err := pcsync.RepackFolderToBundle(
+			ctx, db, targetFolderID, s.blobFetcher,
+			func(cCtx context.Context, filename string, reader io.Reader) (pcsync.CommittedBundle, error) {
+				upCtx := tg.WithUploadMeta(cCtx, filename, "application/zip")
+				blobID, chID, topicID, msgID, cErr := s.commitVol(upCtx, "zip_volume", reader)
+				if cErr != nil {
+					return pcsync.CommittedBundle{}, cErr
+				}
+				return pcsync.CommittedBundle{BlobID: blobID, ChannelID: chID, TopicID: topicID, MessageID: msgID}, nil
+			},
+			func(dCtx context.Context, refs []vfs.TelegramBlobRef) {
+				s.deleteTelegramBlobs(dCtx, refs)
+			},
+			func(ev string, payload any) {
+				s.hub.Broadcast(ev, payload)
+			},
+		)
+		if err != nil {
+			log.Printf("aerodrive: pcsync repack failed (%s): %v", targetFolderID, err)
+			s.hub.Broadcast("transfer.progress", map[string]any{
+				"job_id": "repack-" + targetFolderID, "drive": targetDrive,
+				"direction": "repack", "phase": "failed", "status": "failed", "error": err.Error(),
+			})
+			return
+		}
+		if packed > 0 {
+			s.markDriveDirty(targetDrive)
+		}
+	}(remoteID, drive)
+
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"folder_id":        body.FolderID,
 		"remote_folder_id": remoteID,
 		"individual_files": count,
-		"status":          "queued",
+		"status":           "running",
 	})
 }
