@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { QrCode, Save } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { QrCode, RotateCcw, Save } from 'lucide-react';
 import { useSlidingPill } from '../../hooks/useSlidingPill';
 import { apiRequest } from '../../lib/api';
 import { isDesktopPlatform } from '../../lib/platform';
@@ -48,6 +48,30 @@ export default function SettingsView() {
 
   const isDirty = Boolean(cfg && savedSnapshot && JSON.stringify(cfg) !== savedSnapshot);
 
+  const revertToSaved = useCallback(() => {
+    if (!savedSnapshot) return;
+    try {
+      const prev = JSON.parse(savedSnapshot) as AppConfigDTO;
+      setCfg(prev);
+      setTheme(prev.theme);
+      setOffline(prev.offline_mode);
+      setRamCapMB(prev.ram_cap_mb);
+      setLockOnBlur(prev.vault_lock_on_blur);
+      setAutoLockSec(Math.max(0, prev.vault_auto_lock_minutes * 60));
+    } catch {
+      // Ignore invalid snapshot JSON.
+    }
+  }, [savedSnapshot, setAutoLockSec, setLockOnBlur, setOffline, setRamCapMB, setTheme]);
+
+  const dirtyRef = useRef(false);
+  const revertRef = useRef(revertToSaved);
+  dirtyRef.current = isDirty;
+  revertRef.current = revertToSaved;
+
+  useEffect(() => () => {
+    if (dirtyRef.current) revertRef.current();
+  }, []);
+
   const update = <K extends keyof AppConfigDTO>(key: K, value: AppConfigDTO[K]) => {
     setCfg((prev) => (prev ? { ...prev, [key]: value } : prev));
     if (key === 'theme') setTheme(value as ThemeMode);
@@ -88,9 +112,18 @@ export default function SettingsView() {
             <QrCode className="w-3.5 h-3.5 text-drive" /> Transfer QR
           </button>
           {isDirty && (
-            <span className="px-2 py-1 rounded-lg bg-[var(--status-warn)]/15 text-warn text-[11px] font-medium">
-              Unsaved
-            </span>
+            <>
+              <span className="px-2 py-1 rounded-lg bg-[var(--status-warn)]/15 text-warn text-[11px] font-medium">
+                Unsaved
+              </span>
+              <button
+                type="button"
+                onClick={revertToSaved}
+                className="min-h-[36px] px-2.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink-2 hover:text-ink inline-flex items-center gap-1 active:scale-[0.97]"
+              >
+                <RotateCcw className="w-3 h-3" /> Reset
+              </button>
+            </>
           )}
           <button
             type="button"

@@ -3,7 +3,7 @@
 > NEVER violate any rule below. Keep strictly <= 60 lines. Completed features belong in `memory/FEATURES_DONE.md`.
 
 ## 1. Zero-SSD-Wear, RAM Caps & Resume
-- **ZERO temp files on SSD/disk** during upload, ZIP streaming, AES encryption, thumbnailing, or download assembly. Downloads flush sequentially to final path; resume via `flushed_bytes` seek.
+- **ZERO temp files on SSD/disk** during individual upload, AES encryption, thumbnailing, or download assembly (multi-file seekable `.zip` bundling uses a `0600` ephemeral temp container strictly removed via `defer os.Remove` after extracting `DataOffset()`). Downloads flush sequentially to final path; resume via `flushed_bytes` seek.
 - Enforce `GOMEMLIMIT` + bounded `sync.Pool` of exact **512 KB** (`524288` B) buffers. Default caps: **256 MB Desktop / 64 MB Android** (user-configurable).
 - Adaptive lookahead ring-buffer required (`n..n+32` Desktop, `n..n+12` Android, 16-chunk VLC prefetch).
 

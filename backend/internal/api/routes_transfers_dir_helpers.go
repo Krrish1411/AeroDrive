@@ -120,7 +120,12 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 				var existingID string
 				if tx.QueryRowContext(batchCtx, `SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? LIMIT 1`, hashVal).Scan(&existingID) == nil && existingID != "" {
 					resolvedBlobID = existingID
-					_, _ = tx.ExecContext(batchCtx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID)
+					if _, rErr := tx.ExecContext(batchCtx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID); rErr != nil {
+						_ = tx.Rollback()
+						log.Printf("aerodrive: uploadLocalDir bump ref_count %s: %v", fp, rErr)
+						reportFail(jobID, name, fi.Size(), rErr.Error())
+						return false
+					}
 				}
 			}
 			if _, nErr := tx.ExecContext(batchCtx, `
