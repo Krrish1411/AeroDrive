@@ -53,7 +53,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
           onChange={(v) => update('ram_cap_mb', v)}
         />
         <AeroSlider
-          label="Repack Dead-Space Threshold"
+          label="Auto-Clean Wasted Space Threshold"
           value={cfg.repack_dead_threshold_pct}
           min={10}
           max={70}
@@ -63,7 +63,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
         />
         <AeroToggle
           label="Offline Read-Only Mode"
-          description="Pause remote Telegram writes and browse local VFS index safely."
+          description="Pause uploads and browse your saved file list offline."
           checked={cfg.offline_mode}
           onChange={(v) => update('offline_mode', v)}
         />
@@ -118,7 +118,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
         <AeroToggle
           variant="vault"
           label="Lock Vault on App Switch / Blur"
-          description="Zeroize the in-RAM vault key whenever the app moves to background."
+          description="Automatically lock Vault whenever you switch apps or minimize."
           checked={cfg.vault_lock_on_blur}
           onChange={(v) => update('vault_lock_on_blur', v)}
         />

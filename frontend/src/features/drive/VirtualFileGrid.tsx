@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { FolderOpen } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useMarqueeSelect } from '../../hooks/useMarqueeSelect';
 import { useTouchDrag } from '../../hooks/useTouchDrag';
@@ -10,6 +9,7 @@ import { useUiStore } from '../../stores/useUiStore';
 import type { NodeDTO } from '../../lib/types';
 import { FileActionMenu } from './FileActionMenu';
 import { DriveGridHeader } from './DriveGridHeader';
+import { EmptyFolderState } from './EmptyFolderState';
 import { FileCard } from './FileCard';
 import { TouchDragGhost } from './TouchDragGhost';
 import { MoveFolderModal } from './MoveFolderModal';
@@ -24,7 +24,7 @@ function computeColumns(width: number, listMode: boolean): number {
   return 2;
 }
 
-export function VirtualFileGrid() {
+export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?: () => void; onNewFolder?: () => void }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const filesContainerRef = useRef<HTMLDivElement | null>(null);
   const [filesOffsetTop, setFilesOffsetTop] = useState(0);
@@ -214,10 +214,7 @@ export function VirtualFileGrid() {
         ) : loading && items.length === 0 ? (
           <div className="py-16 text-center text-sm text-ink-muted">Loading files...</div>
         ) : items.length === 0 ? (
-          <div className="py-20 flex flex-col items-center gap-2 text-ink-muted">
-            <FolderOpen className="w-10 h-10 opacity-60" />
-            <p className="text-sm">This folder is empty</p>
-          </div>
+          <EmptyFolderState searchQuery={searchQuery} onUploadFiles={onUploadFiles} onNewFolder={onNewFolder} />
         ) : (
           <div className="space-y-4">
             {folders.length > 0 && (

@@ -1,10 +1,9 @@
-# CURRENT_TASK.md — Phase Handoff (`v0.9.0-rc10`)
+# CURRENT_TASK.md — Phase Handoff (`v0.9.0-rc10` Complete)
 
-**Next Phase:** `Phase 3` — Version Bump & Beta Release (`v0.9.0-rc10`, Android `versionCode 29`)
-**Status:** `PENDING_USER_APPROVAL` (Wait for user to say **"Continue Phase 3"**)
-**Base Target:** `main` after `v0.9.0-rc10` Phase 2 local commit
+**Completed:** `v0.9.0-rc10` (Android `versionCode 29`) — Phase 1, Phase 2, and Phase 3 complete.
+**Status:** `RELEASED_BETA` (`v0.9.0-rc10` tagged on `main`)
 
-## Scope Summary
-1. Bump version parity across all manifests to `0.9.0-rc10` and Android `versionCode 29`.
-2. Run `scripts/check-version-parity.sh`, full Go & Frontend checks, and verify 300-line cap.
-3. Push `main` and create annotated tag `v0.9.0-rc10` when user approves.
+## Next Candidates (`v0.10-beta`)
+1. Wire `backend/internal/pcsync/` desktop `fsnotify` sync UI controls.
+2. Wire `android/.../SafTransferPlugin.kt` Android SAF transfer intake.
+3. Verify physical Android `BIOMETRIC_STRONG` flow and Linux WebKitGTK rendering with blur disabled.

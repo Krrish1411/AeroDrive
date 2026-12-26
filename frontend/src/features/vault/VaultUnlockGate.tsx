@@ -121,7 +121,7 @@ export function VaultUnlockGate() {
             </span>
           </h2>
           <p className="text-xs text-ink-2">
-            ADVC v2 zero-knowledge storage. Metadata decrypts strictly into RAM while unlocked.
+            End-to-end encrypted private space. Your files unlock only in temporary memory and auto-lock when closed.
           </p>
         </div>
 

@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** Beta Hardening (`v0.9.0-rc9` -> `v0.9.0-rc10`)
-**Active Branch:** `main` (Android `versionCode 28` -> `29` in Phase 3)
+**Current Phase:** Beta Release Ready (`v0.9.0-rc10`)
+**Active Branch:** `main` (Android `versionCode 29`)
 
 ## Phase Roadmap
 - **Phase 1 — Foundation, Dual VFS & Telegram Core:** `[x]` `backend/` + `frontend/`, OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
@@ -15,8 +15,8 @@
 ## `v0.9.0-rc10` Beta Hardening Checklist
 1. `[x]` **Phase 1 — Core Fixes, CI & Memory Sync:** Vault 10-char/complexity password rules, Settings dirty-state & boot Vault status, debounced search, WinFsp button guard, Linux blur guard, CI `npm test`, ZIP copy honesty, memory sync, removed `FIX_VERIFICATION_REPORT.md`.
 2. `[x]` **Phase 2 — Feature Wiring:** Wired `BotPoolSection` (collapsible + `Test` button), Android `VaultBiometric` (`BIOMETRIC_STRONG` unlock/opt-in/wipe), WS `transfer.dir_summary`, removed orphaned `MobileCategoryBar.tsx`, documented deferred `v0.10-beta` modules.
-3. `[ ]` **Phase 3 — Version Bump & Beta Release:** Bump to `v0.9.0-rc10` (Android `versionCode 29`), push, and tag release.
+3. `[x]` **Phase 3 — Version Bump & Beta Release:** Non-coder copy overhaul, `my.telegram.org` Copy URL + troubleshooting, actionable `EmptyFolderState`, Vitest regression suite, bumped to `v0.9.0-rc10` (`versionCode 29`).
 
 ## Recent Milestones
+- `[x] v0.9.0-rc10` — Core fixes, BotPool UI, Android `BIOMETRIC_STRONG`, WS `transfer.dir_summary`, non-coder UX, Vitest coverage (`versionCode 29`).
 - `[x] v0.9.0-rc9` (`89d38d8`) — Fixed local dir ZIP SQLite commit with real offsets, scoped stream tickets per node, Linux WebKitGTK Cinema Poster Card.
-- `[x] v0.9.0-rc8` (`4310005`) — Rebuilt video/preview UI with anti-freeze probe and fluid GPU motion.

@@ -53,7 +53,7 @@ export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) 
           </div>
           <div className="flex items-start gap-2">
             <Lock className="w-3.5 h-3.5 mt-0.5 shrink-0 text-vault" />
-            <span><strong className="text-ink">100% Private &amp; Local:</strong> Your API ID and Hash are encrypted on-device (OS KeyStore / DPAPI / AES-256-GCM) and never leave your machine.</span>
+            <span><strong className="text-ink">100% Private &amp; Local:</strong> Your keys are encrypted on this device and never leave it.</span>
           </div>
           <div className="flex items-start gap-2">
             <ShieldCheck className="w-3.5 h-3.5 mt-0.5 shrink-0 text-drive" />

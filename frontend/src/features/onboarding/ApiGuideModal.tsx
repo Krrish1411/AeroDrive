@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ExternalLink, ShieldCheck, KeyRound, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, ShieldCheck, KeyRound, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 
 interface ApiGuideModalProps {
@@ -13,8 +13,16 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
   const [apiId, setApiId] = useState(() => (initialApiId ? String(initialApiId) : ''));
   const [apiHash, setApiHash] = useState('');
   const [saving, setSaving] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const apiHashRef = useRef<HTMLInputElement | null>(null);
+
+  const handleCopyUrl = () => {
+    void navigator.clipboard?.writeText('https://my.telegram.org').then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    }).catch(() => undefined);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,6 +87,14 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
               >
                 my.telegram.org <ExternalLink className="w-3.5 h-3.5" />
               </a>{' '}
+              <button
+                type="button"
+                onClick={handleCopyUrl}
+                className="min-h-[32px] px-2 rounded-lg bg-elevated text-[11px] text-ink-2 hover:text-ink inline-flex items-center gap-1 active:scale-[0.97] align-middle"
+              >
+                {copied ? <Check className="w-3 h-3 text-vault" /> : <Copy className="w-3 h-3" />}
+                {copied ? 'Copied' : 'Copy URL'}
+              </button>{' '}
               and sign in with your Telegram phone number.
             </li>
             <li>
@@ -90,6 +106,11 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
               <span className="font-mono text-ink">api_hash</span> below.
             </li>
           </ol>
+
+          <div className="rounded-xl p-3 bg-elevated border border-[var(--border-subtle)] text-[11px] text-ink-2 leading-relaxed">
+            <strong className="text-ink">Seeing &ldquo;ERROR&rdquo; on my.telegram.org?</strong>{' '}
+            Turn off any VPN or ad-blocker, or open the link in an Incognito/Private browser window and try again.
+          </div>
 
           <form onSubmit={handleSubmit} className="space-y-3 pt-1">
             <div>

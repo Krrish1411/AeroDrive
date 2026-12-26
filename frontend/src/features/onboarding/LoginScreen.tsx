@@ -146,7 +146,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
             {hasCredentials ? 'Sign In to Telegram' : 'Step 1: Private Telegram API'}
           </h1>
           <p className="text-xs text-ink-2">
-            Direct MTProto connection — zero third-party cloud servers.
+            Connects directly to your own Telegram account — no middleman servers.
           </p>
         </div>
 

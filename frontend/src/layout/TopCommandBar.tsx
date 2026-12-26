@@ -100,7 +100,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
               </div>
               <div className="text-[11px] font-mono text-ink-2 space-y-1">
                 <div>Last sync: {lastSyncAt ? new Date(lastSyncAt * 1000).toLocaleTimeString() : '—'}</div>
-                <div>VFS msg ID: {lastVfsMsgId ?? '—'}</div>
+                <div>Sync Checkpoint: {lastVfsMsgId ?? '—'}</div>
                 {syncError && <div className="text-danger break-words">Error: {syncError}</div>}
               </div>
               <div className="flex items-center gap-2 pt-1">

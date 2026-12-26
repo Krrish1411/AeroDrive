@@ -262,7 +262,7 @@ export default function App() {
             ) : showVaultGate ? (
               <VaultUnlockGate />
             ) : (
-              <VirtualFileGrid />
+              <VirtualFileGrid onUploadFiles={triggerUploadPicker} onNewFolder={() => setNewFolderOpen(true)} />
             )}
           </Suspense>
         </div>
