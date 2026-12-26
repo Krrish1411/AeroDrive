@@ -147,6 +147,10 @@ button:not(:disabled):active {
   animation: aero-shimmer 1.4s ease-in-out infinite;
 }
 
+.aero-exit {
+  animation: aero-fade-in 120ms var(--ease-exit) reverse both;
+}
+
 .aero-shake {
   animation: aero-shake 280ms var(--ease-out-quart);
 }

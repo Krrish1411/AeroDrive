@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { FOLDER_COLORS } from '../../lib/folderColors';
 
 interface NewFolderModalProps {
@@ -16,18 +19,9 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
 
   useEffect(() => {
     if (!open) return;
-    const id = window.setTimeout(() => inputRef.current?.focus(), 0);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !submitting) onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.clearTimeout(id);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open, onClose, submitting]);
-
-  if (!open) return null;
+    const id = window.setTimeout(() => inputRef.current?.focus(), 60);
+    return () => window.clearTimeout(id);
+  }, [open]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -55,24 +49,14 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
   };
 
   return (
-    <div
-      className="aero-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="new-folder-title"
-      onClick={() => {
-        if (!submitting) onClose();
-      }}
+    <ResponsiveSheet
+      open={open}
+      onOpenChange={(v) => { if (!v && !submitting) onClose(); }}
+      title="New Folder"
+      maxWidthClass="sm:max-w-sm"
     >
-      <form
-        onSubmit={(e) => void handleSubmit(e)}
-        onClick={(e) => e.stopPropagation()}
-        className="aero-modal aero-modal-pop w-full max-w-sm max-h-[96%] overflow-y-auto rounded-[14px] p-5"
-      >
-        <h2 id="new-folder-title" className="text-sm font-semibold text-[var(--text-primary)]">
-          New Folder
-        </h2>
-        <input
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+        <Input
           ref={inputRef}
           type="text"
           enterKeyHint="done"
@@ -82,9 +66,9 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
           disabled={submitting}
           placeholder="Folder name"
           maxLength={128}
-          className="mt-3 min-h-[44px] w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-drive)]"
+          className="min-h-[44px] h-auto rounded-[8px] border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 text-sm text-[var(--text-primary)]"
         />
-        <div className="mt-3 flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {FOLDER_COLORS.map((c) => (
             <button
               key={c.id || 'default'}
@@ -98,25 +82,26 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
             />
           ))}
         </div>
-        {error && <p className="mt-2 text-xs text-[var(--status-danger)]">{error}</p>}
-        <div className="mt-4 flex items-center justify-end gap-2">
-          <button
+        {error && <p className="text-xs text-[var(--status-danger)]">{error}</p>}
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <Button
             type="button"
+            variant="outline"
             disabled={submitting}
             onClick={onClose}
-            className="min-h-[40px] rounded-[8px] border border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)] disabled:opacity-50"
+            className="min-h-[40px] h-auto rounded-[8px] border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)]"
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
             disabled={submitting}
-            className="min-h-[40px] rounded-[8px] bg-[var(--accent-drive)] px-4 text-xs font-semibold text-[var(--bg-canvas)] disabled:opacity-50"
+            className="min-h-[40px] h-auto rounded-[8px] bg-[var(--accent-drive)] hover:bg-[var(--accent-drive)]/90 px-4 text-xs font-semibold text-[var(--bg-canvas)]"
           >
             {submitting ? 'Creating...' : 'Create'}
-          </button>
+          </Button>
         </div>
       </form>
-    </div>
+    </ResponsiveSheet>
   );
 }

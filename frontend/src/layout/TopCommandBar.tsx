@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CommandPalette } from '../features/drive/CommandPalette';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
 import { FolderPlus, Grid3X3, List, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, WifiOff } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { isDesktopPlatform } from '../lib/platform';
@@ -156,37 +157,52 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={onCreateFolder}
-        title="New Folder"
-        className="min-h-[38px] min-w-[38px] px-2.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink inline-flex items-center gap-1.5 hover:bg-hover shrink-0"
-      >
-        <FolderPlus className="w-4 h-4" />
-        <span className="hidden lg:inline">New Folder</span>
-      </button>
+      <Tooltip>
+        <TooltipTrigger render={
+          <button
+            type="button"
+            onClick={onCreateFolder}
+            aria-label="New Folder"
+            className="min-h-[38px] min-w-[38px] px-2.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink inline-flex items-center gap-1.5 hover:bg-hover shrink-0 aero-press"
+          >
+            <FolderPlus className="w-4 h-4" />
+            <span className="hidden lg:inline">New Folder</span>
+          </button>
+        } />
+        <TooltipContent>New Folder</TooltipContent>
+      </Tooltip>
 
       <div className="inline-flex rounded-xl bg-elevated border border-[var(--border-subtle)] p-0.5 shrink-0">
-        <button
-          type="button"
-          onClick={() => setViewMode('grid')}
-          aria-label="Grid View"
-          className={`min-h-[32px] min-w-[32px] rounded-lg inline-flex items-center justify-center ${
-            viewMode === 'grid' ? 'bg-surface text-drive' : 'text-ink-muted'
-          }`}
-        >
-          <Grid3X3 className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setViewMode('list')}
-          aria-label="List View"
-          className={`min-h-[32px] min-w-[32px] rounded-lg inline-flex items-center justify-center ${
-            viewMode === 'list' ? 'bg-surface text-drive' : 'text-ink-muted'
-          }`}
-        >
-          <List className="w-4 h-4" />
-        </button>
+        <Tooltip>
+          <TooltipTrigger render={
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              aria-label="Grid View"
+              className={`min-h-[32px] min-w-[32px] rounded-lg inline-flex items-center justify-center aero-press ${
+                viewMode === 'grid' ? 'bg-surface text-drive' : 'text-ink-muted'
+              }`}
+            >
+              <Grid3X3 className="w-4 h-4" />
+            </button>
+          } />
+          <TooltipContent>Grid View</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger render={
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              aria-label="List View"
+              className={`min-h-[32px] min-w-[32px] rounded-lg inline-flex items-center justify-center aero-press ${
+                viewMode === 'list' ? 'bg-surface text-drive' : 'text-ink-muted'
+              }`}
+            >
+              <List className="w-4 h-4" />
+            </button>
+          } />
+          <TooltipContent>List View</TooltipContent>
+        </Tooltip>
       </div>
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} onNewFolder={onCreateFolder} />
     </header>

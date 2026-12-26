@@ -234,7 +234,7 @@ export function FileCard({
         )}
         {showThumb && thumbSrc ? (
           <>
-            {!thumbLoaded && <div className="absolute inset-0 aero-shimmer pointer-events-none" />}
+            {!thumbLoaded && <div className="absolute inset-0 aero-skeleton pointer-events-none" />}
             <img
               src={thumbSrc}
               alt={node.name}

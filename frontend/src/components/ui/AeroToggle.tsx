@@ -28,13 +28,13 @@ export function AeroToggle({
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`relative shrink-0 w-11 h-6 rounded-full p-0.5 transition-colors duration-150 aero-press ${
+        className={`group relative shrink-0 w-11 h-6 rounded-full p-0.5 transition-colors duration-150 ${
           checked ? onBg : 'bg-hover border border-[var(--border-strong)]'
         }`}
       >
         <span
-          className={`block w-5 h-5 rounded-full bg-white shadow transition-transform duration-150 ${
-            checked ? 'translate-x-5' : 'translate-x-0'
+          className={`block h-5 w-5 group-active:w-[22px] rounded-full bg-white shadow transition-[transform,width] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+            checked ? 'translate-x-5 group-active:translate-x-[18px]' : 'translate-x-0'
           }`}
         />
       </button>

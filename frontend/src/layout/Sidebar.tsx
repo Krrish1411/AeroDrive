@@ -15,6 +15,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { Badge } from '../components/ui/badge';
 import { AnimatedCounter } from '../components/ui/AnimatedCounter';
 import { formatBytes } from '../lib/api';
 import { APP_VERSION } from '../lib/version';
@@ -153,9 +154,9 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
             {!sidebarCollapsed && (
               <>
                 <span className="truncate">Encrypted Vault</span>
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase tracking-wider bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)]">
+                <Badge variant="outline" className="px-1.5 py-0 h-auto text-[9px] font-mono font-semibold uppercase tracking-wider bg-[var(--accent-vault-soft)] text-vault border-[var(--accent-vault-border)]">
                   Beta
-                </span>
+                </Badge>
               </>
             )}
           </span>

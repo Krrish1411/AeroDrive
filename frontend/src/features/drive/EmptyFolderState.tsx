@@ -1,4 +1,5 @@
 import { FileUp, FolderOpen, FolderPlus } from 'lucide-react';
+import { Button } from '../../components/ui/button';
 
 interface EmptyFolderStateProps {
   searchQuery: string;
@@ -29,22 +30,23 @@ export function EmptyFolderState({
       {!searchQuery && (onUploadFiles || onNewFolder) && (
         <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
           {onUploadFiles && (
-            <button
+            <Button
               type="button"
               onClick={onUploadFiles}
-              className="min-h-[44px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5 active:scale-[0.97] transition-transform duration-150"
+              className="min-h-[44px] h-auto px-4 rounded-xl bg-drive text-canvas hover:bg-drive/90 text-xs font-semibold gap-1.5"
             >
               <FileUp className="w-4 h-4" /> Upload Files
-            </button>
+            </Button>
           )}
           {onNewFolder && (
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={onNewFolder}
-              className="min-h-[44px] px-4 rounded-xl bg-elevated border border-[var(--border-subtle)] text-ink text-xs font-medium inline-flex items-center gap-1.5 hover:bg-hover active:scale-[0.97] transition-transform duration-150"
+              className="min-h-[44px] h-auto px-4 rounded-xl bg-elevated border-[var(--border-subtle)] text-ink hover:bg-hover text-xs font-medium gap-1.5"
             >
               <FolderPlus className="w-4 h-4 text-drive" /> New Folder
-            </button>
+            </Button>
           )}
         </div>
       )}

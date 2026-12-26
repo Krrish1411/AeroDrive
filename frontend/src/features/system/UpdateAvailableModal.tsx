@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, ExternalLink, Sparkles } from 'lucide-react';
+import { IconCrossfade } from '../../components/ui/IconCrossfade';
 import type { UpdateCheckDTO } from '../../lib/types';
 
 type NoteBlock =
@@ -125,7 +126,12 @@ export function UpdateAvailableModal({
                 onClick={() => void copyCommand()}
                 className="inline-flex min-h-[28px] items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] bg-surface px-2 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
               >
-                {copied ? <Check size={12} className="text-[var(--status-sync)]" /> : <Copy size={12} />}
+                <IconCrossfade
+                  active={copied}
+                  className="w-3 h-3"
+                  activeIcon={<Check size={12} className="text-[var(--status-sync)]" />}
+                  idleIcon={<Copy size={12} />}
+                />
                 {copied ? 'Copied!' : 'Copy Command'}
               </button>
             </div>
