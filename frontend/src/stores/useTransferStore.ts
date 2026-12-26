@@ -8,10 +8,12 @@ interface TransferState {
   totalSpeedBps: number;
   activeBotCount: number;
   floodWaitSec: number;
+  queuePaused: boolean;
   setRamUsedMB: (mb: number) => void;
   setRamCapMB: (mb: number) => void;
   setActiveBotCount: (count: number) => void;
   setFloodWaitSec: (sec: number) => void;
+  setQueuePaused: (paused: boolean) => void;
   upsertProgress: (payload: Record<string, unknown>) => void;
   addJob: (job: TransferJobDTO) => void;
   updateJobStatus: (id: string, status: TransferJobDTO['status'], errorMsg?: string) => void;
@@ -25,11 +27,13 @@ export const useTransferStore = create<TransferState>((set) => ({
   totalSpeedBps: 0,
   activeBotCount: 0,
   floodWaitSec: 0,
+  queuePaused: false,
 
   setRamUsedMB: (ramUsedMB) => set({ ramUsedMB }),
   setRamCapMB: (ramCapMB) => set({ ramCapMB }),
   setActiveBotCount: (activeBotCount) => set({ activeBotCount }),
   setFloodWaitSec: (floodWaitSec) => set({ floodWaitSec }),
+  setQueuePaused: (queuePaused) => set({ queuePaused }),
 
   upsertProgress: (payload) =>
     set((state) => {

@@ -30,6 +30,14 @@ function putCache(key: string, objUrl: string) {
   }
 }
 
+export function clearAuthedMediaCache(): void {
+  for (const val of blobCache.values()) {
+    URL.revokeObjectURL(val);
+  }
+  blobCache.clear();
+  blobRefCounts.clear();
+}
+
 export function useAuthedMediaUrl(rawUrl: string | null, retryKey: string | number = 0): { src: string | null; failed: boolean } {
   const isNative = Capacitor.isNativePlatform();
   const [state, setState] = useState<{ src: string | null; failed: boolean }>({ src: null, failed: false });

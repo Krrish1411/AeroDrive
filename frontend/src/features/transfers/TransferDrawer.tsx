@@ -14,6 +14,8 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
   const totalSpeedBps = useTransferStore((s) => s.totalSpeedBps);
   const activeBotCount = useTransferStore((s) => s.activeBotCount);
   const floodWaitSec = useTransferStore((s) => s.floodWaitSec);
+  const queuePaused = useTransferStore((s) => s.queuePaused);
+  const setQueuePaused = useTransferStore((s) => s.setQueuePaused);
   const updateJobStatus = useTransferStore((s) => s.updateJobStatus);
   const clearCompleted = useTransferStore((s) => s.clearCompleted);
   const activeView = useUiStore((s) => s.activeView);
@@ -22,11 +24,19 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
   const setTransferWidgetOpen = useUiStore((s) => s.setTransferWidgetOpen);
   const setTransferWidgetMinimized = useUiStore((s) => s.setTransferWidgetMinimized);
 
-  const handleAction = (id: string, action: 'cancel') => {
-    if (action === 'cancel') {
-      updateJobStatus(id, 'cancelled');
-      void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/cancel`, { method: 'POST' }).catch(() => {});
+  const handleAction = (id: string, action: 'pause' | 'resume' | 'cancel') => {
+    if (action === 'pause') {
+      updateJobStatus(id, 'paused');
+      useTransferStore.getState().setQueuePaused(true);
+      return;
     }
+    if (action === 'resume') {
+      updateJobStatus(id, 'running');
+      useTransferStore.getState().setQueuePaused(false);
+      return;
+    }
+    updateJobStatus(id, 'cancelled');
+    void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/cancel`, { method: 'POST' }).catch(() => {});
   };
 
   const activeCount = jobs.filter((j) => j.status === 'running' || j.status === 'queued').length;
@@ -133,13 +143,18 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
             )}
           </div>
 
-          <div className="p-2.5 border-t border-[var(--border-subtle)] grid grid-cols-3 gap-1.5">
-            
-            
+          <div className="p-2.5 border-t border-[var(--border-subtle)] flex items-center justify-end gap-1.5">
+            <button
+              type="button"
+              onClick={() => setQueuePaused(!queuePaused)}
+              className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-ink-2 inline-flex items-center justify-center gap-1"
+            >
+              {queuePaused ? 'Resume Queue' : 'Pause Queue'}
+            </button>
             <button
               type="button"
               onClick={clearCompleted}
-              className="min-h-[34px] rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-ink-2 inline-flex items-center justify-center gap-1"
+              className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-ink-2 inline-flex items-center justify-center gap-1"
             >
               <Trash2 className="w-3 h-3" /> Clear
             </button>

@@ -6,23 +6,15 @@ import { useVaultStore } from '../../stores/useVaultStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { VideoControlsBar } from './VideoControlsBar';
 import { VideoExternalFallback } from './VideoExternalFallback';
-
-interface MediaSupportInfo {
-  os: string;
-  has_external_player: boolean;
-  external_player: string;
-  has_inline_h264: boolean;
-  hint: string;
-}
-
-const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
-const EXT_PREF_KEY = 'aerodrive_desktop_external_video';
-const AUTO_EXT_KEY = 'aerodrive_desktop_auto_launch_video';
-let cachedMediaSupport: MediaSupportInfo | null = null;
-const hasDesktopBridge = () =>
-  typeof (window as unknown as {
-    go?: { main?: { DesktopBridge?: { ProbeMediaSupport?: () => Promise<MediaSupportInfo> } } };
-  }).go?.main?.DesktopBridge?.ProbeMediaSupport === 'function';
+import {
+  AUTO_EXT_KEY,
+  EXT_PREF_KEY,
+  SPEEDS,
+  getCachedMediaSupport,
+  hasDesktopBridge,
+  probeMediaSupportOnce,
+  type MediaSupportInfo,
+} from './videoSupport';
 
 interface VideoPlayerProps {
   node: NodeDTO; drive: DriveType; streamUrl?: string; externalStreamUrl?: string;
@@ -43,24 +35,22 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
   const [stalled, setStalled] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const [resumedBanner, setResumedBanner] = useState(node.playback_pos_sec > 5);
-  const [mediaSupport, setMediaSupport] = useState<MediaSupportInfo | null>(cachedMediaSupport);
-  const [probeDone, setProbeDone] = useState(() => cachedMediaSupport !== null || !hasDesktopBridge());
+  const [mediaSupport, setMediaSupport] = useState<MediaSupportInfo | null>(() => getCachedMediaSupport());
+  const [probeDone, setProbeDone] = useState(() => getCachedMediaSupport() !== null || !hasDesktopBridge());
   const [preferExternal, setPreferExternal] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem(EXT_PREF_KEY) === '1');
   const [autoLaunchExt, setAutoLaunchExt] = useState(() => typeof window !== 'undefined' && window.localStorage.getItem(AUTO_EXT_KEY) === '1');
   const [forceInline, setForceInline] = useState(false);
+  const [skipBadge, setSkipBadge] = useState<'-10s' | '+10s' | null>(null);
+  const lastVideoTapRef = useRef<{ time: number; side: 'left' | 'right' }>({ time: 0, side: 'right' });
   const markFilePickerOpened = useVaultStore((s) => s.markFilePickerOpened);
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
 
   useEffect(() => {
-    if (cachedMediaSupport) { setProbeDone(true); return; }
-    const probe = (window as unknown as {
-      go?: { main?: { DesktopBridge?: { ProbeMediaSupport?: () => Promise<MediaSupportInfo> } } };
-    }).go?.main?.DesktopBridge?.ProbeMediaSupport;
-    if (typeof probe !== 'function') { setProbeDone(true); return; }
+    if (getCachedMediaSupport()) { setProbeDone(true); return; }
+    if (!hasDesktopBridge()) { setProbeDone(true); return; }
     let active = true;
-    void probe()
-      .then((info) => { cachedMediaSupport = info; if (active) setMediaSupport(info); })
-      .catch(() => undefined)
+    void probeMediaSupportOnce()
+      .then((info) => { if (active && info) setMediaSupport(info); })
       .finally(() => { if (active) setProbeDone(true); });
     return () => { active = false; };
   }, []);
@@ -129,10 +119,34 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
     return () => window.removeEventListener('keydown', onKey);
   }, [togglePlay, seekBy, toggleMute]);
 
-  const handleVolumeChange = (val: number) => {
-    const v = videoRef.current; if (!v) return;
-    v.volume = val; v.muted = val === 0; setVolume(val); setMuted(val === 0);
+  const handleVideoTap = (e: React.MouseEvent<HTMLVideoElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+    const side: 'left' | 'right' = relX < 0.45 ? 'left' : 'right';
+    const now = Date.now();
+    if (now - lastVideoTapRef.current.time < 280 && lastVideoTapRef.current.side === side) {
+      const delta = side === 'left' ? -10 : 10;
+      seekBy(delta);
+      setSkipBadge(delta < 0 ? '-10s' : '+10s');
+      window.setTimeout(() => setSkipBadge(null), 550);
+      lastVideoTapRef.current = { time: 0, side };
+      return;
+    }
+    lastVideoTapRef.current = { time: now, side };
+    onToggleHud?.();
   };
+
+  const handlePip = () => {
+    const v = videoRef.current as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<void> }) | null;
+    if (!v || typeof v.requestPictureInPicture !== 'function') return;
+    if (document.pictureInPictureElement) {
+      void document.exitPictureInPicture?.().catch(() => undefined);
+    } else {
+      void v.requestPictureInPicture().catch(() => undefined);
+    }
+  };
+
+  const canPip = typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled);
   const cycleSpeed = () => {
     const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1;
     setSpeed(next); if (videoRef.current) videoRef.current.playbackRate = next;
@@ -217,7 +231,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
           preload="auto"
           autoPlay
           playsInline
-          onClick={onToggleHud}
+          onClick={handleVideoTap}
           onLoadStart={() => setBuffering(true)}
           onWaiting={() => setBuffering(true)}
           onLoadedData={() => { setBuffering(false); setStalled(false); }}
@@ -257,6 +271,11 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
           {subUrl && <track kind="subtitles" src={subUrl} srcLang="en" label="Loaded SRT" default />}
         </video>
 
+        {skipBadge && (
+          <span className={`absolute top-1/2 -translate-y-1/2 ${skipBadge === '-10s' ? 'left-8' : 'right-8'} px-3.5 py-2 rounded-full bg-black/75 border border-white/20 text-white text-sm font-mono font-semibold pointer-events-none`}>
+            {skipBadge}
+          </span>
+        )}
         {resumedBanner && (
           <button
             type="button"
@@ -271,9 +290,9 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
       <VideoControlsBar
         playing={playing} currentTime={currentTime} duration={duration} bufferedEnd={bufferedEnd}
         speed={speed} muted={muted} volume={volume} onTogglePlay={togglePlay} onSeekBy={seekBy}
-        onSeekTo={seekTo} onToggleMute={toggleMute} onVolumeChange={handleVolumeChange} onCycleSpeed={cycleSpeed}
+        onSeekTo={seekTo} onToggleMute={toggleMute} onVolumeChange={(val) => { const v = videoRef.current; if (!v) return; v.volume = val; v.muted = val === 0; setVolume(val); setMuted(val === 0); }} onCycleSpeed={cycleSpeed}
         onOpenSubtitlePicker={() => { markFilePickerOpened(); window.addEventListener('focus', () => markFilePickerClosed(), { once: true }); }}
-        onLoadSubtitle={loadSubtitle} onFullscreen={() => void videoRef.current?.requestFullscreen?.()}
+        onLoadSubtitle={loadSubtitle} onPip={canPip ? handlePip : undefined} onFullscreen={() => void videoRef.current?.requestFullscreen?.()}
       />
     </div>
   );

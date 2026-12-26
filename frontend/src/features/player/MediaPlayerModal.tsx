@@ -178,7 +178,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
         ) : isPdf ? (
           <div className="w-full h-full overflow-y-auto pt-[max(4rem,calc(3rem+env(safe-area-inset-top,0px)))] pb-20"><PdfViewer key={node.id} node={node} drive={drive} streamUrl={streamUrl} /></div>
         ) : isImage ? (
-          <ImageLightbox key={node.id} node={node} drive={drive} streamUrl={streamUrl} rotation={rotation} onPrev={hasPrev ? goPrev : undefined} onNext={hasNext ? goNext : undefined} onClose={onClose} onToggleHud={() => setHudVisible((v) => !v)} />
+          <ImageLightbox key={node.id} node={node} drive={drive} streamUrl={streamUrl} rotation={rotation} isTicketReady={isTicketReady} onPrev={hasPrev ? goPrev : undefined} onNext={hasNext ? goNext : undefined} onClose={onClose} onToggleHud={() => setHudVisible((v) => !v)} />
         ) : (
           <div className="p-8 text-center space-y-3 text-white">
             <p className="text-sm text-white/70">Preview is not available for this file type.</p>

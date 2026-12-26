@@ -182,6 +182,17 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 					}
 					_ = tf.Close()
 				}
+			} else if cat == "video" || strings.HasPrefix(mime, "video/") {
+				go func(localPath, d, nid string) {
+					if thumb, gErr := thumbs.ExtractVideoThumbFFmpeg(s.baseCtx, localPath); gErr == nil && len(thumb) > 0 {
+						if s.thumbCache != nil {
+							s.thumbCache.Put(d, nid, thumb)
+						}
+						if d != "vault" && s.thumbSync != nil {
+							s.thumbSync(s.baseCtx, d, nid, thumb)
+						}
+					}
+				}(fp, drive, nodeID)
 			}
 			s.hub.Broadcast("transfer.progress", map[string]any{
 				"job_id": jobID, "name": name, "drive": drive,

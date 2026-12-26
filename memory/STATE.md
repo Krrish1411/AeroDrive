@@ -27,6 +27,13 @@
 6. `[x]` **1.6 Real PC Sync & Re-Pack:** `pcsync.SyncUploader` wired in `main.go`, `sync_mode`, `POST /api/v1/pcsync/repack`, UI controls in `PcSyncSection.tsx`.
 7. `[x]` **1.7 Bot Provisioner & `.aeroconfig`:** `tg.HTTPBotProvisioner` wired in `main.go`, Beta badge, 8-char passphrase check + Download `.aeroconfig` button in `QrConfigTransferModal.tsx`.
 
+## `v0.9.0-rc12` Phase 2 (Completed Locally — Pending Phase 3)
+1. `[x]` **2.1 Zero-Freeze Linux Video:** Bypassed WebKitGTK `<video>` seek in `clientThumb.ts`; added non-blocking 3s `ExtractVideoThumbFFmpeg` (`thumbs/video_thumb.go`) wired into local-dir uploads.
+2. `[x]` **2.2 11 MB+ Image Previews:** Max-4 semaphore + 12s timeout + 25 MB fallback cap in `routes_thumbs.go`; `resizeWidth` decoding for >8 MB images; `clearAuthedMediaCache` helper in `useAuthedMediaUrl.ts`.
+3. `[x]` **2.3 Modern Image Lightbox:** 300ms post-pinch guard, 16px double-tap drift tolerance (`1x ↔ 2.5x`), live `swipeX` drag offset, `isTicketReady` error guard, PC zoom bar + wheel zoom + drag pan.
+4. `[x]` **2.4 Fit-to-Width PDF Viewer:** Dynamic `ResizeObserver` Fit-to-Width + DPR crispness, lazy `IntersectionObserver` `PdfPageCanvas.tsx`, page jump, zoom `+/-`/`Fit`, dark-mode Invert.
+5. `[x]` **2.5 Video HUD & Transfer Controls:** Double-tap ±10s skip badge, Picture-in-Picture button, split `videoSupport.ts`, and Pause/Resume/Cancel controls (`useTransferStore.ts`, `TransferRow.tsx`, `TransferDrawer.tsx`, `uploadRunner.ts`).
+
 ## Recent Milestones
+- `[x] v0.9.0-rc12 (phase 2)` — Zero-freeze Linux video upload, 11 MB+ thumbs, modern lightbox/PDF/video engine & transfer controls.
 - `[x] v0.9.0-rc12 (phase 1)` — Updater semver, pre-dedup, auto-rename, FUSE zip mount, live offline probe, streaming/batch downloads, PC sync uploader & `.aeroconfig` export.
-- `[x] v0.9.0-rc11` — Native downloads, checked `ref_count`, `PcSyncSection`, `Verify Channel`, plain-English copy, `ws_and_api.test.ts`, `FAILED_ATTEMPTS.md` (`versionCode 30`).

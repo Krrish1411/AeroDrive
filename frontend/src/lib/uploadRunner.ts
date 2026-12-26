@@ -89,6 +89,9 @@ export async function runUploadBatch({
   };
 
   for (const file of files) {
+    while (useTransferStore.getState().queuePaused) {
+      await new Promise((r) => window.setTimeout(r, 400));
+    }
     const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? '';
     const targetParentId = rel.includes('/') ? await ensureSubfolders(rel) : parentId;
     const jobId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;

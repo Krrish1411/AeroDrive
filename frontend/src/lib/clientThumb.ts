@@ -1,20 +1,37 @@
+import { isAndroidNative, isDesktopPlatform } from './platform';
+
+function isLinuxDesktopWebKit(): boolean {
+  if (!isDesktopPlatform() || isAndroidNative() || typeof navigator === 'undefined') {
+    return false;
+  }
+  return /linux/i.test(navigator.userAgent);
+}
+
 /**
- * Extracts a 320px WebP thumbnail frame from a local video File purely in browser RAM.
- * Returns null gracefully if the browser cannot decode the codec or times out.
+ * Extracts a 560px WebP thumbnail frame from a local video File purely in browser RAM.
+ * Bypassed on Linux Desktop WebKitGTK (GStreamer seek freezes the WebProcess).
  */
 export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
   const isVideo = file.type.startsWith('video/') || /\.(mp4|mkv|mov|webm|avi|m4v)$/i.test(file.name);
-  if (!isVideo) return null;
+  if (!isVideo || isLinuxDesktopWebKit()) return null;
 
   const objectUrl = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'metadata';
+  let timer: number | undefined;
   try {
     return await new Promise<Blob | null>((resolve) => {
-      const video = document.createElement('video');
-      video.muted = true;
-      video.playsInline = true;
-      video.preload = 'metadata';
+      let settled = false;
+      const done = (val: Blob | null) => {
+        if (settled) return;
+        settled = true;
+        if (timer !== undefined) window.clearTimeout(timer);
+        resolve(val);
+      };
 
-      const timer = window.setTimeout(() => resolve(null), 5000);
+      timer = window.setTimeout(() => done(null), 2500);
 
       video.onloadedmetadata = () => {
         const targetTime = Math.min(2, Math.max(0, (video.duration || 0) * 0.1));
@@ -22,11 +39,10 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
       };
 
       video.onseeked = () => {
-        window.clearTimeout(timer);
         const w = video.videoWidth;
         const h = video.videoHeight;
         if (!w || !h) {
-          resolve(null);
+          done(null);
           return;
         }
         const minEdge = Math.min(w, h);
@@ -38,38 +54,41 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
         canvas.height = Math.max(1, Math.round(h * scale));
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(null);
+          done(null);
           return;
         }
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         canvas.toBlob((blob) => {
-          if (blob) resolve(blob);
-          else canvas.toBlob((jb) => resolve(jb), 'image/jpeg', 0.88);
+          if (blob) done(blob);
+          else canvas.toBlob((jb) => done(jb), 'image/jpeg', 0.88);
         }, 'image/webp', 0.88);
       };
 
-      video.onerror = () => {
-        window.clearTimeout(timer);
-        resolve(null);
-      };
-
+      video.onerror = () => done(null);
       video.src = objectUrl;
     });
   } finally {
+    if (timer !== undefined) window.clearTimeout(timer);
+    video.src = '';
+    try { video.load(); } catch { /* ignore */ }
     URL.revokeObjectURL(objectUrl);
   }
 }
 
 /**
  * Generates a razor-sharp short-edge 560px (max long edge 1200px) WebP thumbnail in browser RAM.
+ * Uses hardware-friendly resizeWidth decoding for >8 MB images to avoid renderer stalls.
  */
 export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
   const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name);
   if (!isImage) return null;
   try {
-    const bmp = await createImageBitmap(file);
+    const bmp =
+      file.size > 8 * 1024 * 1024
+        ? await createImageBitmap(file, { resizeWidth: 640, resizeQuality: 'medium' })
+        : await createImageBitmap(file);
     try {
       const minEdge = Math.min(bmp.width, bmp.height);
       const maxEdge = Math.max(bmp.width, bmp.height);

@@ -1,6 +1,7 @@
 import {
   Maximize2,
   Pause,
+  PictureInPicture2,
   Play,
   RotateCcw,
   RotateCw,
@@ -26,6 +27,7 @@ interface VideoControlsBarProps {
   onCycleSpeed: () => void;
   onOpenSubtitlePicker: () => void;
   onLoadSubtitle: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onPip?: () => void;
   onFullscreen: () => void;
 }
 
@@ -45,6 +47,7 @@ export function VideoControlsBar({
   onCycleSpeed,
   onOpenSubtitlePicker,
   onLoadSubtitle,
+  onPip,
   onFullscreen,
 }: VideoControlsBarProps) {
   const safeDuration = duration > 0 ? duration : 0;
@@ -147,6 +150,16 @@ export function VideoControlsBar({
             <Subtitles className="w-3.5 h-3.5" /> .SRT
             <input type="file" accept=".srt,.vtt,*/*" className="hidden" onChange={onLoadSubtitle} />
           </label>
+          {onPip && (
+            <button
+              type="button"
+              onClick={onPip}
+              className="min-h-[38px] min-w-[38px] rounded-lg bg-elevated text-ink inline-flex items-center justify-center"
+              aria-label="Picture in Picture"
+            >
+              <PictureInPicture2 className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onFullscreen}

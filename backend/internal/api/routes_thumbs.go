@@ -28,14 +28,17 @@ type cachedPack struct {
 }
 
 const (
-	packCacheTTL     = 45 * time.Second
-	maxPackCacheLen  = 4
-	maxThumbPackRead = int64(1024 * 1024)
+	packCacheTTL       = 45 * time.Second
+	maxPackCacheLen    = 4
+	maxThumbPackRead   = int64(1024 * 1024)
+	maxThumbSourceSize = int64(25 * 1024 * 1024)
+	thumbFetchTimeout  = 12 * time.Second
 )
 
 var (
 	thumbFlightMu sync.Mutex
 	thumbFlights  = make(map[string]*thumbCall)
+	thumbFetchSem = make(chan struct{}, 4)
 	packCacheMu   sync.Mutex
 	packCache     = make(map[string]cachedPack)
 	packFlights   = make(map[string]*thumbCall)
@@ -180,7 +183,7 @@ SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID)
 	}
 	node, nErr := vfs.GetNode(r.Context(), db, nodeID)
 	isImg := nErr == nil && (node.Category == "photo" || strings.HasPrefix(node.MimeType, "image/"))
-	if !isImg || node.BlobID == nil || node.SizeBytes <= 0 || node.SizeBytes > 10*1024*1024 {
+	if !isImg || node.BlobID == nil || node.SizeBytes <= 0 || node.SizeBytes > maxThumbSourceSize {
 		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
 		return
 	}
@@ -201,16 +204,25 @@ SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID)
 	thumbFlights[key] = call
 	thumbFlightMu.Unlock()
 
+	fetchCtx, cancel := context.WithTimeout(r.Context(), thumbFetchTimeout)
+	defer cancel()
+	select {
+	case thumbFetchSem <- struct{}{}:
+		defer func() { <-thumbFetchSem }()
+	case <-fetchCtx.Done():
+		call.err = fetchCtx.Err()
+	}
+
 	var buf []byte
 	var off int64
 	rem := node.SizeBytes
-	for rem > 0 {
-		if r.Context().Err() != nil {
-			call.err = r.Context().Err()
+	for rem > 0 && call.err == nil {
+		if fetchCtx.Err() != nil {
+			call.err = fetchCtx.Err()
 			break
 		}
 		cl := min(int64(engine.ChunkSize), rem)
-		chunk, rErr := engine.ReadNodeRange(r.Context(), node, s.blobFetcher, masterKey, off, cl)
+		chunk, rErr := engine.ReadNodeRange(fetchCtx, node, s.blobFetcher, masterKey, off, cl)
 		if rErr != nil || len(chunk) == 0 {
 			call.err = rErr
 			break
@@ -227,11 +239,11 @@ SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID)
 		thumbBytes, gErr := thumbs.GenerateThumbnailRAM(bytes.NewReader(buf))
 		if gErr == nil && len(thumbBytes) > 0 {
 			call.data = thumbBytes
-		} else {
+			if drive == "normal" && s.thumbCache != nil {
+				s.thumbCache.Put(drive, nodeID, call.data)
+			}
+		} else if len(buf) <= 2*1024*1024 {
 			call.data = buf
-		}
-		if drive == "normal" && s.thumbCache != nil {
-			s.thumbCache.Put(drive, nodeID, call.data)
 		}
 	}
 	if drive == "vault" {
