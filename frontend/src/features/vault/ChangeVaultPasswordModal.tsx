@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { CheckCircle2, KeyRound, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { wipeVaultBiometric } from '../../lib/vaultBiometric';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useUiStore } from '../../stores/useUiStore';
 
@@ -57,6 +58,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
             : { current_password: currentPassword, new_password: newPassword }
         ),
       });
+      await wipeVaultBiometric();
       showToast('Vault password updated & queued for cloud sync.');
       setCurrentPassword('');
       setMnemonic('');

@@ -1,6 +1,12 @@
-import { useState } from 'react';
-import { KeyRound, Lock, ShieldCheck } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fingerprint, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import {
+  enrollVaultBiometric,
+  getVaultBiometricStatus,
+  unlockVaultBiometric,
+  wipeVaultBiometric,
+} from '../../lib/vaultBiometric';
 import { useVaultStore } from '../../stores/useVaultStore';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -12,6 +18,10 @@ export function VaultUnlockGate() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(false);
+  const [bioAvailable, setBioAvailable] = useState(false);
+  const [bioEnrolled, setBioEnrolled] = useState(false);
+  const [enableBio, setEnableBio] = useState(false);
+  const bioPromptedRef = useRef(false);
 
   const initialized = useVaultStore((s) => s.initialized);
   const markUnlocked = useVaultStore((s) => s.markUnlocked);
@@ -23,6 +33,49 @@ export function VaultUnlockGate() {
     window.setTimeout(() => setShake(false), 300);
   };
 
+  const handleBiometricUnlock = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const secret = await unlockVaultBiometric();
+      await apiRequest('/api/v1/vault/unlock', {
+        method: 'POST',
+        body: JSON.stringify({ password: secret }),
+      });
+      markUnlocked(autoLockSec);
+      void Promise.all([useDriveStore.getState().fetchNodes(), useDriveStore.getState().fetchStats()]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.includes('biometric_invalidated')) {
+        await wipeVaultBiometric();
+        setBioEnrolled(false);
+        setError('Biometrics changed on device — unlock once with your password to re-enable.');
+      } else if (/cancel|password|dismiss|paused/i.test(msg)) {
+        // User canceled or switched to password input; stay silent.
+      } else if (msg) {
+        setError(msg);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [autoLockSec, markUnlocked]);
+
+  useEffect(() => {
+    let active = true;
+    void getVaultBiometricStatus().then((st) => {
+      if (!active) return;
+      setBioAvailable(st.available);
+      setBioEnrolled(st.enrolled);
+      if (st.available && st.enrolled && !bioPromptedRef.current) {
+        bioPromptedRef.current = true;
+        void handleBiometricUnlock();
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [handleBiometricUnlock]);
+
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -30,6 +83,14 @@ export function VaultUnlockGate() {
     try {
       const body = mode === 'password' ? { password } : { mnemonic_24: mnemonic.trim() };
       await apiRequest('/api/v1/vault/unlock', { method: 'POST', body: JSON.stringify(body) });
+      if (mode === 'password' && bioAvailable && !bioEnrolled && enableBio && password) {
+        try {
+          const enrolled = await enrollVaultBiometric(password);
+          if (enrolled) setBioEnrolled(true);
+        } catch {
+          // Biometric enrollment is optional; proceed with unlocked Vault.
+        }
+      }
       markUnlocked(autoLockSec);
       void Promise.all([useDriveStore.getState().fetchNodes(), useDriveStore.getState().fetchStats()]);
       setPassword('');
@@ -85,17 +146,42 @@ export function VaultUnlockGate() {
           </button>
         </div>
 
+        {bioAvailable && bioEnrolled && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleBiometricUnlock()}
+            className="w-full min-h-[48px] rounded-xl bg-[var(--accent-vault-soft)] border border-[var(--accent-vault-border)] text-vault font-semibold text-sm inline-flex items-center justify-center gap-2 active:scale-[0.97] disabled:opacity-50"
+          >
+            <Fingerprint className="w-4 h-4" />
+            Unlock with Fingerprint
+          </button>
+        )}
+
         <form onSubmit={handleUnlock} className="space-y-3">
           {mode === 'password' ? (
-            <input
-              type="password"
-              enterKeyHint="done"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-              placeholder="Enter Vault Master Password"
-              className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
-            />
+            <>
+              <input
+                type="password"
+                enterKeyHint="done"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+                placeholder="Enter Vault Master Password"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
+              />
+              {bioAvailable && !bioEnrolled && (
+                <label className="flex items-center gap-2 text-xs text-ink-2 cursor-pointer select-none min-h-[36px]">
+                  <input
+                    type="checkbox"
+                    checked={enableBio}
+                    onChange={(e) => setEnableBio(e.target.checked)}
+                    className="rounded border-[var(--border-subtle)] accent-[var(--accent-vault)]"
+                  />
+                  Enable Fingerprint Unlock on this device
+                </label>
+              )}
+            </>
           ) : (
             <textarea
               rows={3}

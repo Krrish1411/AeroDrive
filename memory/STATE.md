@@ -14,7 +14,7 @@
 
 ## `v0.9.0-rc10` Beta Hardening Checklist
 1. `[x]` **Phase 1 — Core Fixes, CI & Memory Sync:** Vault 10-char/complexity password rules, Settings dirty-state & boot Vault status, debounced search, WinFsp button guard, Linux blur guard, CI `npm test`, ZIP copy honesty, memory sync, removed `FIX_VERIFICATION_REPORT.md`.
-2. `[ ]` **Phase 2 — Feature Wiring:** Wire `BotPoolSection` + Android `VaultBiometric` + WS `transfer.dir_summary`.
+2. `[x]` **Phase 2 — Feature Wiring:** Wired `BotPoolSection` (collapsible + `Test` button), Android `VaultBiometric` (`BIOMETRIC_STRONG` unlock/opt-in/wipe), WS `transfer.dir_summary`, removed orphaned `MobileCategoryBar.tsx`, documented deferred `v0.10-beta` modules.
 3. `[ ]` **Phase 3 — Version Bump & Beta Release:** Bump to `v0.9.0-rc10` (Android `versionCode 29`), push, and tag release.
 
 ## Recent Milestones

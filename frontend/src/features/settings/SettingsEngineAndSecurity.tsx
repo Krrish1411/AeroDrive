@@ -1,11 +1,14 @@
-import { useState } from 'react';
-import { KeyRound, LogOut } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronDown, Fingerprint, KeyRound, LogOut } from 'lucide-react';
 import { AeroSlider } from '../../components/ui/AeroSlider';
 import { AeroToggle } from '../../components/ui/AeroToggle';
 import { apiRequest } from '../../lib/api';
 import { isAndroidNative } from '../../lib/platform';
+import { getVaultBiometricStatus, wipeVaultBiometric } from '../../lib/vaultBiometric';
+import { useUiStore } from '../../stores/useUiStore';
 import type { AppConfigDTO } from '../../lib/types';
 import { ChangeVaultPasswordModal } from '../vault/ChangeVaultPasswordModal';
+import { BotPoolSection } from './BotPoolSection';
 
 interface SettingsEngineAndSecurityProps {
   cfg: AppConfigDTO;
@@ -15,10 +18,24 @@ interface SettingsEngineAndSecurityProps {
 export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecurityProps) {
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [pwModalOpen, setPwModalOpen] = useState(false);
+  const [showBots, setShowBots] = useState(false);
+  const [bioEnrolled, setBioEnrolled] = useState(false);
+
+  useEffect(() => {
+    if (!isAndroidNative()) return;
+    void getVaultBiometricStatus().then((st) => setBioEnrolled(st.enrolled));
+  }, []);
 
   const handleLogout = async () => {
+    await wipeVaultBiometric();
     await apiRequest('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined);
     window.location.reload();
+  };
+
+  const handleDisableBiometric = async () => {
+    await wipeVaultBiometric();
+    setBioEnrolled(false);
+    useUiStore.getState().showToast('Fingerprint unlock disabled.');
   };
 
   return (
@@ -52,6 +69,40 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
         />
       </div>
 
+      <div className="rounded-xl bg-surface border border-[var(--border-subtle)] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowBots((v) => !v)}
+          aria-expanded={showBots}
+          className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between text-left hover:bg-hover/50 transition-colors duration-150"
+        >
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+              Advanced: Multi-Bot Speed Pool
+            </div>
+            <div className="text-[11px] text-ink-2 mt-0.5">
+              Optional extra Telegram bots for faster parallel uploads (kept local only).
+            </div>
+          </div>
+          <ChevronDown
+            className={`w-4 h-4 text-ink-2 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+              showBots ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+        <div
+          className={`grid transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+            showBots ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
+          }`}
+        >
+          <div className="overflow-hidden">
+            <div className="px-4 pb-4 pt-1 border-t border-[var(--border-subtle)]">
+              <BotPoolSection />
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div className="rounded-xl bg-surface border border-[var(--border-subtle)] p-4 space-y-4">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Security &amp; Vault</h2>
         <AeroSlider
@@ -81,6 +132,18 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
             <KeyRound className="w-3.5 h-3.5" /> Change Vault Password
           </button>
         </div>
+        {isAndroidNative() && bioEnrolled && (
+          <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-ink-2">Remove saved fingerprint unlock key from Android KeyStore.</span>
+            <button
+              type="button"
+              onClick={() => void handleDisableBiometric()}
+              className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5 hover:bg-hover active:scale-[0.97]"
+            >
+              <Fingerprint className="w-3.5 h-3.5 text-vault" /> Disable Fingerprint Unlock
+            </button>
+          </div>
+        )}
         <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs text-ink-2">Sign out and wipe the encrypted local Telegram session.</span>
           {!confirmLogout ? (

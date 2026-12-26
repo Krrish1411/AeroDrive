@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { Bot, CheckCircle2, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useTransferStore } from '../../stores/useTransferStore';
+import { useUiStore } from '../../stores/useUiStore';
 import type { BotInfoDTO } from '../../lib/types';
 
 export function BotPoolSection() {
   const [bots, setBots] = useState<BotInfoDTO[]>([]);
   const [label, setLabel] = useState('');
   const [token, setToken] = useState('');
+  const [testingId, setTestingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const setActiveBotCount = useTransferStore((s) => s.setActiveBotCount);
 
@@ -41,6 +43,20 @@ export function BotPoolSection() {
       await loadBots();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add bot');
+    }
+  };
+
+  const handleTest = async (id: string) => {
+    setTestingId(id);
+    setError(null);
+    try {
+      await apiRequest(`/api/v1/bots/${encodeURIComponent(id)}/test`, { method: 'POST' });
+      useUiStore.getState().showToast('Worker bot connection verified.');
+      await loadBots();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Bot test failed');
+    } finally {
+      setTestingId(null);
     }
   };
 
@@ -107,14 +123,24 @@ export function BotPoolSection() {
               <span className="font-medium truncate">{b.label}</span>
               <span className="text-ink-muted font-mono truncate">@{b.username}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => void handleRemove(b.id)}
-              aria-label={`Remove ${b.label}`}
-              className="min-h-[30px] min-w-[30px] rounded-md hover:bg-hover text-danger inline-flex items-center justify-center"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={testingId === b.id}
+                onClick={() => void handleTest(b.id)}
+                className="min-h-[36px] px-2.5 rounded-lg bg-elevated hover:bg-hover text-xs text-drive active:scale-[0.97] disabled:opacity-50"
+              >
+                {testingId === b.id ? 'Testing...' : 'Test'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRemove(b.id)}
+                aria-label={`Remove ${b.label}`}
+                className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover text-danger inline-flex items-center justify-center active:scale-[0.97]"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         ))}
       </div>

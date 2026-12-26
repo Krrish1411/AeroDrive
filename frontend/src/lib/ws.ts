@@ -90,6 +90,18 @@ function dispatchFrame(frame: WSFrame): void {
       }
       break;
     }
+    case 'transfer.dir_summary': {
+      const uploaded = typeof p.uploaded === 'number' ? p.uploaded : 0;
+      const failed = typeof p.failed === 'number' ? p.failed : 0;
+      const msg =
+        failed > 0
+          ? `Folder upload finished: ${uploaded} uploaded, ${failed} failed.`
+          : `Folder upload complete (${uploaded} file${uploaded === 1 ? '' : 's'}).`;
+      useUiStore.getState().showToast(msg);
+      void useDriveStore.getState().fetchNodes();
+      void useDriveStore.getState().fetchStats();
+      break;
+    }
     case 'drive.refresh': {
       void useDriveStore.getState().fetchNodes();
       void useDriveStore.getState().fetchStats();
