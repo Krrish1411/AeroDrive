@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Folder, X } from 'lucide-react';
+import { Folder } from 'lucide-react';
+import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { apiRequest } from '../../lib/api';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
@@ -79,34 +80,18 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 aero-modal-backdrop"
-      onClick={onClose}
-      role="presentation"
+    <ResponsiveSheet
+      open
+      onOpenChange={(v) => { if (!v) onClose(); }}
+      title={`Move ${nodeIds.length} ${nodeIds.length === 1 ? 'item' : 'items'}`}
+      maxWidthClass="sm:max-w-sm"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-surface border border-[var(--border-subtle)] p-5 space-y-4 shadow-2xl"
-      >
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-semibold text-ink">
-            Move {nodeIds.length} {nodeIds.length === 1 ? 'item' : 'items'}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+      <div className="space-y-4">
         <div className="max-h-60 overflow-y-auto space-y-1">
           <button
             type="button"
             onClick={() => setTargetId(rootId)}
-            className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 text-sm text-left ${
+            className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 text-sm text-left aero-press ${
               targetId === rootId
                 ? 'bg-[var(--accent-drive-soft)] text-drive border border-[var(--accent-drive-border)]'
                 : 'bg-elevated text-ink hover:bg-hover'
@@ -124,7 +109,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
                 key={f.id}
                 type="button"
                 onClick={() => setTargetId(f.id)}
-                className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 text-sm text-left ${
+                className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-2.5 text-sm text-left aero-press ${
                   targetId === f.id
                     ? 'bg-[var(--accent-drive-soft)] text-drive border border-[var(--accent-drive-border)]'
                     : 'bg-elevated text-ink hover:bg-hover'
@@ -141,20 +126,20 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-xl bg-elevated text-xs font-medium text-ink-2 hover:bg-hover"
+            className="min-h-[40px] px-4 rounded-xl bg-elevated text-xs font-medium text-ink-2 hover:bg-hover aero-press"
           >
             Cancel
           </button>
           <button
             type="button"
             disabled={moving}
-            onClick={handleMove}
-            className="min-h-[40px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold disabled:opacity-50"
+            onClick={() => void handleMove()}
+            className="min-h-[40px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold disabled:opacity-50 aero-press"
           >
             {moving ? 'Moving...' : 'Move Here'}
           </button>
         </div>
       </div>
-    </div>
+    </ResponsiveSheet>
   );
 }

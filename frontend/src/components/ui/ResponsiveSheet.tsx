@@ -1,0 +1,66 @@
+/* eslint-disable react-refresh/only-export-components */
+import { useEffect, useState, type ReactNode } from 'react';
+import { Drawer } from 'vaul';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './dialog';
+
+export function useIsMobile(breakpointPx = 767): boolean {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= breakpointPx : false
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia(`(max-width: ${breakpointPx}px)`);
+    const update = () => setIsMobile(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, [breakpointPx]);
+
+  return isMobile;
+}
+
+interface ResponsiveSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  children: ReactNode;
+  maxWidthClass?: string;
+}
+
+export function ResponsiveSheet({
+  open,
+  onOpenChange,
+  title,
+  children,
+  maxWidthClass = 'sm:max-w-md',
+}: ResponsiveSheetProps) {
+  const isMobile = useIsMobile();
+
+  if (isMobile) {
+    return (
+      <Drawer.Root open={open} onOpenChange={onOpenChange}>
+        <Drawer.Portal>
+          <Drawer.Overlay className="fixed inset-0 z-50 bg-black/65" />
+          <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 flex flex-col max-h-[88%] rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,env(safe-area-inset-bottom))]">
+            <div className="mx-auto my-2.5 h-1.5 w-10 shrink-0 rounded-full bg-ink-muted/35" />
+            <Drawer.Title className="px-5 pb-3 text-base font-semibold text-ink truncate border-b border-[var(--border-subtle)]">
+              {title}
+            </Drawer.Title>
+            <div className="flex-1 overflow-y-auto p-4">{children}</div>
+          </Drawer.Content>
+        </Drawer.Portal>
+      </Drawer.Root>
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className={`bg-surface border border-[var(--border-strong)] text-ink rounded-2xl p-5 shadow-2xl ${maxWidthClass}`}>
+        <DialogHeader className="pb-2 border-b border-[var(--border-subtle)]">
+          <DialogTitle className="text-base font-semibold text-ink truncate">{title}</DialogTitle>
+        </DialogHeader>
+        <div className="pt-2">{children}</div>
+      </DialogContent>
+    </Dialog>
+  );
+}

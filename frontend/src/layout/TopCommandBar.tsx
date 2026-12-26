@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CommandPalette } from '../features/drive/CommandPalette';
 import { FolderPlus, Grid3X3, List, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, WifiOff } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { isDesktopPlatform } from '../lib/platform';
@@ -26,6 +27,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   const lastSyncAt = useUiStore((s) => s.lastSyncAt);
   const lastVfsMsgId = useUiStore((s) => s.lastVfsMsgId);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
 
@@ -33,7 +35,9 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        searchRef.current?.focus();
+        setCmdOpen((v) => !v);
+      } else if (e.key === 'Escape') {
+        setCmdOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -69,8 +73,16 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
             }, 200);
           }}
           placeholder={isDesktopPlatform() ? 'Search files... (Ctrl+K)' : 'Search files...'}
-          className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-drive"
+          className="w-full min-h-[40px] pl-9 pr-16 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-drive"
         />
+        <button
+          type="button"
+          onClick={() => setCmdOpen(true)}
+          aria-label="Open command palette"
+          className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-surface border border-[var(--border-subtle)] text-[10px] font-mono text-ink-muted hover:text-ink absolute right-2.5 top-1/2 -translate-y-1/2 aero-press"
+        >
+          Ctrl K
+        </button>
       </div>
 
       <div className="hidden md:inline-flex items-center gap-1.5 px-2.5 min-h-[34px] rounded-full bg-elevated border border-[var(--border-subtle)] text-[11px] font-mono tabular-nums text-drive shrink-0">
@@ -176,6 +188,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
           <List className="w-4 h-4" />
         </button>
       </div>
+      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} onNewFolder={onCreateFolder} />
     </header>
   );
 }

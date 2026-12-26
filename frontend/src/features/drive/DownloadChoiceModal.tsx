@@ -1,4 +1,5 @@
-import { Archive, FolderDown, X } from 'lucide-react';
+import { Archive, FolderDown } from 'lucide-react';
+import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { downloadBatch } from '../../lib/download';
 import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType } from '../../lib/types';
@@ -18,8 +19,6 @@ export function DownloadChoiceModal({
   label,
   onClose,
 }: DownloadChoiceModalProps) {
-  if (!open) return null;
-
   const trigger = (mode: 'zip' | 'individual') => {
     onClose();
     void downloadBatch(drive, nodeIds, mode, label)
@@ -30,27 +29,13 @@ export function DownloadChoiceModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
+    <ResponsiveSheet
+      open={open}
+      onOpenChange={(v) => { if (!v) onClose(); }}
+      title={`Download ${label}`}
+      maxWidthClass="sm:max-w-sm"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="aero-modal w-full max-w-sm rounded-2xl p-5 space-y-3"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-ink truncate">Download {label}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="p-1 rounded-lg hover:bg-hover text-ink-2"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+      <div className="space-y-3">
         <p className="text-xs text-ink-2">
           Choose how to save {nodeIds.length === 1 ? 'this folder' : `${nodeIds.length} selected items`} to your Downloads folder:
         </p>
@@ -58,7 +43,7 @@ export function DownloadChoiceModal({
           <button
             type="button"
             onClick={() => trigger('zip')}
-            className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--accent-drive-border)] bg-[var(--accent-drive-soft)] hover:bg-drive/20 text-left flex items-center gap-3 transition-colors"
+            className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--accent-drive-border)] bg-[var(--accent-drive-soft)] hover:bg-drive/20 text-left flex items-center gap-3 aero-press"
           >
             <Archive className="w-4 h-4 text-drive shrink-0" />
             <div>
@@ -69,7 +54,7 @@ export function DownloadChoiceModal({
           <button
             type="button"
             onClick={() => trigger('individual')}
-            className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--border-subtle)] bg-elevated hover:bg-hover text-left flex items-center gap-3 transition-colors"
+            className="w-full min-h-[44px] px-3 rounded-xl border border-[var(--border-subtle)] bg-elevated hover:bg-hover text-left flex items-center gap-3 aero-press"
           >
             <FolderDown className="w-4 h-4 text-ink-2 shrink-0" />
             <div>
@@ -79,6 +64,6 @@ export function DownloadChoiceModal({
           </button>
         </div>
       </div>
-    </div>
+    </ResponsiveSheet>
   );
 }

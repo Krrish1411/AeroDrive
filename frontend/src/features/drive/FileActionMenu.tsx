@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Drawer } from 'vaul';
 import {
   ClipboardPaste,
   Copy,
@@ -9,8 +10,8 @@ import {
   Pencil,
   Scissors,
   Trash2,
-  X,
 } from 'lucide-react';
+import { useIsMobile } from '../../components/ui/ResponsiveSheet';
 import { downloadDriveFile } from '../../lib/download';
 import { DownloadChoiceModal } from './DownloadChoiceModal';
 import { useUiStore } from '../../stores/useUiStore';
@@ -52,6 +53,7 @@ export function FileActionMenu({
 }: FileActionMenuProps) {
   const isFolder = node.node_type === 'folder' || node.node_type === 'zip_folder';
   const [showDownloadChoice, setShowDownloadChoice] = useState(false);
+  const isMobile = useIsMobile();
   const menuW = 216;
   const menuH = 360;
   const computedLeft =
@@ -185,37 +187,47 @@ export function FileActionMenu({
     </div>
   );
 
+  if (isMobile) {
+    return (
+      <>
+        <Drawer.Root open onOpenChange={(v) => { if (!v && !showDownloadChoice) onClose(); }}>
+          <Drawer.Portal>
+            <Drawer.Overlay className="fixed inset-0 z-50 bg-black/65" />
+            <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 flex flex-col max-h-[85%] rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,env(safe-area-inset-bottom))]">
+              <div className="mx-auto my-2.5 h-1.5 w-10 shrink-0 rounded-full bg-ink-muted/35" />
+              <Drawer.Title className="px-4 pb-2.5 text-sm font-semibold text-ink truncate border-b border-[var(--border-subtle)]">
+                {node.name}
+              </Drawer.Title>
+              <div className="overflow-y-auto">{actions}</div>
+            </Drawer.Content>
+          </Drawer.Portal>
+        </Drawer.Root>
+        <DownloadChoiceModal
+          open={showDownloadChoice}
+          drive={drive}
+          nodeIds={[node.id]}
+          label={node.name}
+          onClose={() => {
+            setShowDownloadChoice(false);
+            onClose();
+          }}
+        />
+      </>
+    );
+  }
+
   return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-black/40 md:bg-transparent aero-backdrop-in"
+      className="fixed inset-0 z-50 bg-transparent aero-backdrop-in"
       onClick={onClose}
       role="presentation"
     >
       <div
-        className="hidden md:block fixed rounded-xl bg-surface border border-[var(--border-subtle)] shadow-2xl overflow-hidden aero-dropdown"
+        className="fixed rounded-xl bg-surface border border-[var(--border-subtle)] shadow-2xl overflow-hidden aero-dropdown"
         style={menuStyle}
         onClick={(e) => e.stopPropagation()}
         role="menu"
       >
-        {actions}
-      </div>
-
-      <div
-        className="md:hidden fixed inset-x-0 bottom-0 rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] shadow-2xl aero-sheet-up pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
-        onClick={(e) => e.stopPropagation()}
-        role="menu"
-      >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-subtle)]">
-          <p className="text-sm font-semibold text-ink truncate pr-2">{node.name}</p>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close menu"
-            className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 aero-press"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
         {actions}
       </div>
       <DownloadChoiceModal

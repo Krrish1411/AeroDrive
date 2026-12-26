@@ -1,0 +1,193 @@
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Command } from 'cmdk';
+import {
+  File,
+  Folder,
+  FolderPlus,
+  Grid3X3,
+  HardDrive,
+  Lock,
+  Palette,
+  Search,
+  Settings,
+  Trash2,
+} from 'lucide-react';
+import { apiRequest } from '../../lib/api';
+import { useDriveStore } from '../../stores/useDriveStore';
+import { useUiStore } from '../../stores/useUiStore';
+import type { NodeDTO, ThemeMode } from '../../lib/types';
+
+interface CommandPaletteProps {
+  open: boolean;
+  onClose: () => void;
+  onNewFolder: () => void;
+}
+
+const THEMES: ThemeMode[] = ['dark', 'light', 'high-contrast'];
+const ITEM_CLS =
+  'flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs text-ink cursor-pointer select-none data-[selected=true]:bg-[var(--accent-drive-soft)] data-[selected=true]:text-drive';
+
+export function CommandPalette({ open, onClose, onNewFolder }: CommandPaletteProps) {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<NodeDTO[]>([]);
+  const drive = useDriveStore((s) => s.drive);
+  const items = useDriveStore((s) => s.items);
+  const openFolder = useDriveStore((s) => s.openFolder);
+  const setDrive = useDriveStore((s) => s.setDrive);
+  const setViewMode = useDriveStore((s) => s.setViewMode);
+  const viewMode = useDriveStore((s) => s.viewMode);
+  const fetchNodes = useDriveStore((s) => s.fetchNodes);
+  const setActiveView = useUiStore((s) => s.setActiveView);
+  const openPlayer = useUiStore((s) => s.openPlayer);
+  const theme = useUiStore((s) => s.theme);
+  const setTheme = useUiStore((s) => s.setTheme);
+
+  useEffect(() => {
+    if (!open) {
+      setQuery('');
+      setResults([]);
+      return;
+    }
+    const q = query.trim();
+    if (!q) {
+      setResults(items.slice(0, 8));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void apiRequest<{ items: NodeDTO[] }>(
+        `/api/v1/nodes?drive=${drive}&q=${encodeURIComponent(q)}&limit=12`
+      )
+        .then((res) => setResults(res.items ?? []))
+        .catch(() => setResults([]));
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [open, query, drive, items]);
+
+  if (!open) return null;
+
+  const run = (fn: () => void) => {
+    onClose();
+    fn();
+  };
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/60 aero-backdrop-in"
+      onClick={onClose}
+      role="presentation"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl overflow-hidden aero-modal-pop"
+      >
+        <Command shouldFilter={false} className="w-full">
+          <div className="flex items-center gap-2 px-3.5 border-b border-[var(--border-subtle)]">
+            <Search className="w-4 h-4 text-ink-muted shrink-0" />
+            <Command.Input
+              autoFocus
+              value={query}
+              onValueChange={setQuery}
+              placeholder="Search files or run a command..."
+              className="w-full min-h-[46px] bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+            />
+            <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-elevated text-ink-muted border border-[var(--border-subtle)]">
+              ESC
+            </kbd>
+          </div>
+          <Command.List className="max-h-[55vh] overflow-y-auto p-2 space-y-2">
+            <Command.Empty className="py-6 text-center text-xs text-ink-muted">
+              No matching files or commands.
+            </Command.Empty>
+
+            {results.length > 0 && (
+              <Command.Group
+                heading="Files & Folders"
+                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-ink-muted"
+              >
+                {results.map((node) => (
+                  <Command.Item
+                    key={node.id}
+                    value={`node-${node.id}`}
+                    className={ITEM_CLS}
+                    onSelect={() =>
+                      run(() => {
+                        if (node.node_type === 'folder' || node.node_type === 'zip_folder') {
+                          openFolder(node.id, node.name);
+                          void fetchNodes();
+                        } else {
+                          openPlayer(node);
+                        }
+                      })
+                    }
+                  >
+                    {node.node_type === 'folder' || node.node_type === 'zip_folder' ? (
+                      <Folder className="w-4 h-4 text-drive shrink-0" />
+                    ) : (
+                      <File className="w-4 h-4 text-ink-muted shrink-0" />
+                    )}
+                    <span className="truncate">{node.name}</span>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
+
+            <Command.Group
+              heading="Quick Actions"
+              className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-ink-muted"
+            >
+              <Command.Item value="new-folder" className={ITEM_CLS} onSelect={() => run(onNewFolder)}>
+                <FolderPlus className="w-4 h-4 text-drive shrink-0" /> New Folder
+              </Command.Item>
+              <Command.Item
+                value="switch-drive"
+                className={ITEM_CLS}
+                onSelect={() =>
+                  run(() => {
+                    const next = drive === 'normal' ? 'vault' : 'normal';
+                    setDrive(next);
+                    setActiveView(next === 'vault' ? 'vault' : 'drive');
+                    void fetchNodes();
+                  })
+                }
+              >
+                {drive === 'normal' ? (
+                  <Lock className="w-4 h-4 text-vault shrink-0" />
+                ) : (
+                  <HardDrive className="w-4 h-4 text-drive shrink-0" />
+                )}
+                Switch to {drive === 'normal' ? 'Encrypted Vault' : 'Normal Drive'}
+              </Command.Item>
+              <Command.Item
+                value="toggle-view"
+                className={ITEM_CLS}
+                onSelect={() => run(() => setViewMode(viewMode === 'grid' ? 'list' : 'grid'))}
+              >
+                <Grid3X3 className="w-4 h-4 shrink-0" /> Toggle Grid / List View
+              </Command.Item>
+              <Command.Item
+                value="cycle-theme"
+                className={ITEM_CLS}
+                onSelect={() =>
+                  run(() => {
+                    const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] ?? 'dark';
+                    setTheme(next);
+                  })
+                }
+              >
+                <Palette className="w-4 h-4 shrink-0" /> Cycle Theme ({theme})
+              </Command.Item>
+              <Command.Item value="open-trash" className={ITEM_CLS} onSelect={() => run(() => setActiveView('trash'))}>
+                <Trash2 className="w-4 h-4 text-warn shrink-0" /> Open Trash &amp; Cleanup
+              </Command.Item>
+              <Command.Item value="open-settings" className={ITEM_CLS} onSelect={() => run(() => setActiveView('settings'))}>
+                <Settings className="w-4 h-4 shrink-0" /> Open Settings
+              </Command.Item>
+            </Command.Group>
+          </Command.List>
+        </Command>
+      </div>
+    </div>,
+    document.body
+  );
+}
