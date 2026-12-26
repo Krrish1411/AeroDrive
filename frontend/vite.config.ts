@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -21,6 +22,11 @@ function woff2Only(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), woff2Only()],
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, './src'),
+    },
+  },
   server: {
     host: '127.0.0.1',
     port: 5173,
