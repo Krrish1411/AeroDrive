@@ -62,6 +62,3 @@ aerodrive/
 2. **3 Upload Intakes** (Desktop `local_paths`, Browser HTTP stream, Android SAF stream) all feed the exact same zero-SSD-temp RAM Ring-Buffer in `backend/internal/pipeline`.
 3. **Dual VFS Isolation:** `normal_vfs.db` runs on disk (WAL); `vault_vfs.db` stays AES-256-GCM encrypted on disk/cloud (`.vdb`) and decrypts strictly into Go RAM `:memory:` SQLite while unlocked.
 4. **Per-Worker MTProto Resolution:** SQLite stores permanent `(channel_id, topic_id, message_id)`; each User/Bot worker caches its own `access_hash`/`file_reference` in RAM.
-
-## Deferred for v0.10-beta
-- `backend/internal/pcsync/` (desktop `fsnotify` sync) and `android/.../SafTransferPlugin.kt` (Android SAF intake bridge) are intentionally deferred and not wired in `v0.9.0-rc10`.

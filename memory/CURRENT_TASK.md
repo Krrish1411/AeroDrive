@@ -1,9 +1,9 @@
-# CURRENT_TASK.md — Phase Handoff (`v0.9.0-rc10` Complete)
+# CURRENT_TASK.md — Phase Handoff (`v0.9.0-rc11` Complete)
 
-**Completed:** `v0.9.0-rc10` (Android `versionCode 29`) — Phase 1, Phase 2, and Phase 3 complete.
-**Status:** `RELEASED_BETA` (`v0.9.0-rc10` tagged on `main`)
+**Completed:** `v0.9.0-rc11` (Android `versionCode 30`) — Phases 1–4 complete.
+**Status:** `RELEASED_BETA` (`v0.9.0-rc11` tagged on `main`)
 
-## Next Candidates (`v0.10-beta`)
-1. Wire `backend/internal/pcsync/` desktop `fsnotify` sync UI controls.
-2. Wire `android/.../SafTransferPlugin.kt` Android SAF transfer intake.
-3. Verify physical Android `BIOMETRIC_STRONG` flow and Linux WebKitGTK rendering with blur disabled.
+## Next Manual Device QA Checks
+1. Test physical Android 10+ `SafTransfer.downloadToMediaStore` streaming and `BIOMETRIC_STRONG` prompt/enrollment/invalidation.
+2. Test Desktop Wails `~/Downloads` saving, `PcSyncSection` `DesktopBridge.PickFolder()`, and `fsnotify` folder watching.
+3. Test live Telegram `Verify Channel` and `BotPoolSection` connection test.
