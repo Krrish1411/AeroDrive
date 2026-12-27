@@ -42,7 +42,7 @@ export default function App() {
     });
     const triggerResumePull = () => {
       if (authStateRef.current !== 'authenticated') return;
-      if (Date.now() - lastResumePullRef.current > 5000) {
+      if (Date.now() - lastResumePullRef.current > 60000) {
         lastResumePullRef.current = Date.now();
         void apiRequest('/api/v1/sync/pull', { method: 'POST' }).catch(() => undefined);
       }
@@ -55,9 +55,8 @@ export default function App() {
     };
     const onSessionExpired = () => { useUiStore.getState().setChannelModalOpen(false); setAuthState('unauthenticated'); };
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('focus', triggerResumePull);
     window.addEventListener('aerodrive:session-expired', onSessionExpired);
-    return () => { unbindBack(); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('focus', triggerResumePull); window.removeEventListener('aerodrive:session-expired', onSessionExpired); };
+    return () => { unbindBack(); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('aerodrive:session-expired', onSessionExpired); };
   }, []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);

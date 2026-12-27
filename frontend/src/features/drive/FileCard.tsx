@@ -15,7 +15,6 @@ import {
 import { buildThumbUrl, formatBytes } from '../../lib/api';
 import { folderIconColorClass } from '../../lib/folderColors';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
-import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { FileCardListRow } from './FileCardListRow';
 
@@ -84,9 +83,7 @@ export function FileCard({
   const didLongPressRef = useRef(false);
   const mouseDownAtRef = useRef(0);
 
-  const syncState = useUiStore((s) => s.syncState);
   useEffect(() => { setThumbFailed(false); setThumbLoaded(false); }, [node.id, drive]);
-  useEffect(() => { if (syncState === 'synced') setThumbFailed(false); }, [syncState]);
   useEffect(() => () => { if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current); }, []);
 
   const clearPressTimer = () => {

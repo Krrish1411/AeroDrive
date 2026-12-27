@@ -63,6 +63,23 @@ func newPCSyncUploader(
 		if parentID == "" {
 			parentID = vfs.NormalRootID
 		}
+		relDir := filepath.Dir(filepath.ToSlash(relPath))
+		if relDir != "." && relDir != "" && relDir != "/" {
+			for _, seg := range strings.Split(strings.TrimPrefix(relDir, "/"), "/") {
+				if seg == "" || seg == "." || seg == ".." {
+					continue
+				}
+				var existingSub string
+				qErr := db.QueryRowContext(ctx, `
+SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' AND is_trashed = 0 LIMIT 1`,
+					parentID, seg).Scan(&existingSub)
+				if qErr == nil && existingSub != "" {
+					parentID = existingSub
+				} else if created, cErr := vfs.CreateFolder(ctx, db, uuid.NewString(), parentID, seg); cErr == nil {
+					parentID = created.ID
+				}
+			}
+		}
 		fileName := filepath.Base(relPath)
 		if u, uErr := vfs.UniqueChildName(ctx, db, parentID, fileName, false); uErr == nil {
 			fileName = u
@@ -149,6 +166,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 			"direction": "upload", "bytes_done": size, "bytes_total": size,
 			"parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed",
 		})
+		notify("drive.refresh", map[string]any{"drive": "normal", "parent_id": parentID})
 		return nodeID, false, nil
 	}
 	return pcsync.NewSyncUploader(db, uploadFn, notify)

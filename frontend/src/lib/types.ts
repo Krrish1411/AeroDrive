@@ -79,6 +79,8 @@ export interface BotInfoDTO {
 
 export interface RepackCandidateDTO {
   blob_id: string;
+  folder_name?: string;
+  active_files?: number;
   size_bytes: number;
   dead_bytes: number;
   dead_pct: number;

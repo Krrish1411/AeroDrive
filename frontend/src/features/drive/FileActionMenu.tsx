@@ -7,11 +7,13 @@ import {
   Download,
   ExternalLink,
   FolderInput,
+  PackageCheck,
   Pencil,
   Scissors,
   Trash2,
 } from 'lucide-react';
 import { useIsMobile } from '../../components/ui/ResponsiveSheet';
+import { apiRequest } from '../../lib/api';
 import { downloadDriveFile } from '../../lib/download';
 import { DownloadChoiceModal } from './DownloadChoiceModal';
 import { useUiStore } from '../../stores/useUiStore';
@@ -99,6 +101,25 @@ export function FileActionMenu({
       >
         <Download className="w-4 h-4 text-ink-2" /> Download
       </button>
+      {node.node_type === 'zip_folder' && (
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            useUiStore.getState().showToast(`Re-packing "${node.name}"...`);
+            void apiRequest(`/api/v1/repack/folder/${encodeURIComponent(node.id)}?drive=${drive}`, {
+              method: 'POST',
+            })
+              .then(() => useUiStore.getState().showToast(`Finished re-packing "${node.name}".`))
+              .catch((err) =>
+                useUiStore.getState().showToast(err instanceof Error ? err.message : 'Re-pack failed')
+              );
+          }}
+          className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover"
+        >
+          <PackageCheck className="w-4 h-4 text-drive" /> Re-Pack &amp; Clean Bloat
+        </button>
+      )}
       <button
         type="button"
         onClick={() => {

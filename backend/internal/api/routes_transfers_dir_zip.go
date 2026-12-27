@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 func (s *Server) startLocalDirZipUpload(
@@ -23,11 +24,16 @@ func (s *Server) startLocalDirZipUpload(
 	db *sql.DB, vaultMK []byte, filePaths []string,
 ) string {
 	zipNodeID := uuid.NewString()
-	bundleName := folderName
-	if !strings.HasSuffix(strings.ToLower(bundleName), ".zip") {
-		bundleName += ".zip"
+	cleanName := strings.TrimSpace(folderName)
+	cleanName = strings.TrimSuffix(cleanName, ".zip")
+	cleanName = strings.TrimSuffix(cleanName, ".ZIP")
+	if cleanName == "" {
+		cleanName = fmt.Sprintf("Folder_%s", time.Now().Format("20060102_150405"))
 	}
-	go s.runLocalDirZipUpload(zipNodeID, drive, parentID, dirPath, bundleName, db, vaultMK, filePaths)
+	if uName, uErr := vfs.UniqueChildName(s.baseCtx, db, parentID, cleanName, true); uErr == nil {
+		cleanName = uName
+	}
+	go s.runLocalDirZipUpload(zipNodeID, drive, parentID, dirPath, cleanName, db, vaultMK, filePaths)
 	return zipNodeID
 }
 
@@ -176,7 +182,7 @@ func (s *Server) runLocalDirZipUpload(
 	}
 
 	broadcast("uploading", "running", 0, zipFileSize, 0, "")
-	upCtx := tg.WithUploadMeta(ctx, bundleName, "application/zip")
+	upCtx := tg.WithUploadMeta(ctx, bundleName+".zip", "application/zip")
 	blobID, chatID, topicID, msgID, upErr := s.commitVol(upCtx, blobKind, uploadSrc)
 	if upErr != nil {
 		fail(zipFileSize, "telegram upload: "+upErr.Error())
@@ -234,15 +240,8 @@ VALUES (?, ?, ?, 'zip_folder', 'application/zip', 'archive', ?, ?, 0, ?, ?)`,
 		c.zipNodeID, c.parentID, c.bundleName, c.totalSize, nullableBlob, now, now); err != nil {
 		return fmt.Errorf("insert zip_folder: %w", err)
 	}
-	for _, e := range c.entries {
-		entryID := uuid.NewString()
-		if _, err := tx.ExecContext(ctx, `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'zip_entry', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-			entryID, c.zipNodeID, e.name, inferMimeType(e.name), inferCategory(e.name),
-			e.size, nullableBlob, e.offset, e.size, int(e.method), now, now); err != nil {
-			return fmt.Errorf("insert zip_entry %s: %w", e.name, err)
-		}
+	if err := insertNestedZipEntries(ctx, tx, c.zipNodeID, nullableBlob, c.entries, now); err != nil {
+		return fmt.Errorf("insert nested zip entries: %w", err)
 	}
 	return tx.Commit()
 }

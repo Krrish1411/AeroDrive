@@ -147,6 +147,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/thumbs/{drive}/{nodeId}", s.handleGetThumb)
 	mux.HandleFunc("PATCH /api/v1/nodes/{id}/playback", s.handleUpdatePlayback)
 	mux.HandleFunc("GET /api/v1/repack/candidates", s.handleRepackCandidates)
+	mux.HandleFunc("POST /api/v1/repack/folder/{nodeId}", s.handleRepackFolder)
 	mux.HandleFunc("POST /api/v1/repack/{blobId}", s.handleRepackVolume)
 	mux.HandleFunc("POST /api/v1/transfers/upload", s.handleStreamUpload)
 	mux.HandleFunc("POST /api/v1/transfers/check-dedup", s.handleCheckDedup)
@@ -156,6 +157,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/transfers/{jobId}/cancel", s.handleCancelTransfer)
 	mux.HandleFunc("POST /api/v1/transfers/download", s.handleDownloadToDisk)
 	mux.HandleFunc("POST /api/v1/transfers/download-batch", s.handleDownloadBatch)
+	mux.HandleFunc("GET /api/v1/transfers/download-batch-zip", s.handleDownloadBatchZip)
 
 	mux.HandleFunc("GET /api/v1/vault/status", s.handleVaultStatus)
 	mux.HandleFunc("POST /api/v1/vault/setup", s.handleVaultSetup)

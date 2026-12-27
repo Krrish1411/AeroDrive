@@ -152,6 +152,9 @@ export default function TrashAndRepackView() {
         </div>
       ) : (
         <div className="space-y-2">
+          <p className="text-[11px] text-ink-2">
+            Re-pack downloads active files, removes deleted bloat, and uploads a clean ZIP (uses internet bandwidth).
+          </p>
           {candidates.length === 0 ? (
             <p className="text-xs text-ink-muted py-12 text-center">
               All ZIP / Vault volumes are compact and healthy.
@@ -160,20 +163,25 @@ export default function TrashAndRepackView() {
             candidates.map((c, idx) => (
               <div
                 key={c.blob_id}
-                className="flex items-center justify-between gap-3 p-3 rounded-xl bg-surface border border-[var(--border-subtle)]"
+                className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-surface border border-[var(--border-subtle)]"
               >
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-ink truncate">Archive Bundle #{idx + 1}</p>
+                  <p className="text-xs font-medium text-ink truncate">
+                    {c.folder_name || `Archive Bundle #${idx + 1}`}
+                  </p>
                   <p className="text-[11px] font-mono text-warn tabular-nums">
-                    {formatBytes(c.dead_bytes)} dead / {formatBytes(c.size_bytes)} (
+                    {formatBytes(c.dead_bytes)} wasted / {formatBytes(c.size_bytes)} (
                     {c.dead_pct.toFixed(1)}%)
+                    {typeof c.active_files === 'number' && c.active_files > 0
+                      ? ` • ${c.active_files} active`
+                      : ''}
                   </p>
                 </div>
                 <button
                   type="button"
                   disabled={repackingId === c.blob_id}
                   onClick={() => void handleRepack(c.blob_id)}
-                  className="min-h-[34px] px-3 rounded-lg bg-drive text-canvas text-xs font-semibold shrink-0 disabled:opacity-50"
+                  className="min-h-[34px] px-3 rounded-lg bg-drive text-canvas text-xs font-semibold shrink-0 disabled:opacity-50 aero-press"
                 >
                   {repackingId === c.blob_id ? 'Cleaning...' : 'Clean Up Now'}
                 </button>

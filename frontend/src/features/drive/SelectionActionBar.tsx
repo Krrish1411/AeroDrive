@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Copy, Download, FolderInput, Pencil, Scissors, Trash2, X } from 'lucide-react';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
+import { downloadDriveFile } from '../../lib/download';
+import { useDriveStore } from '../../stores/useDriveStore';
+import { useUiStore } from '../../stores/useUiStore';
 import { DownloadChoiceModal } from './DownloadChoiceModal';
 import type { DriveType } from '../../lib/types';
 
@@ -51,7 +54,18 @@ export function SelectionActionBar({
         {selectedIds.length > 0 && (
           <button
             type="button"
-            onClick={() => setDownloadOpen(true)}
+            onClick={() => {
+              if (selectedIds.length === 1) {
+                const node = useDriveStore.getState().items.find((n) => n.id === selectedIds[0]);
+                if (node && node.node_type !== 'folder' && node.node_type !== 'zip_folder') {
+                  void downloadDriveFile(drive, node.id, node.name)
+                    .then((msg) => useUiStore.getState().showToast(msg))
+                    .catch((err) => useUiStore.getState().showToast(err instanceof Error ? err.message : 'Download failed'));
+                  return;
+                }
+              }
+              setDownloadOpen(true);
+            }}
             aria-label="Download"
             className="min-h-[32px] px-2 rounded-lg hover:bg-hover text-drive inline-flex items-center gap-1 text-xs"
           >

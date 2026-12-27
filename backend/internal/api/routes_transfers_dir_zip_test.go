@@ -53,7 +53,12 @@ func TestLocalDirZipUploadCommitsValidOffsets(t *testing.T) {
 		t.Fatalf("zip_folder missing or wrong blob_id=%q err=%v", folderBlob, err)
 	}
 
-	rows, err := srv.normalDB.DB().Query(`SELECT name, zip_offset, zip_comp_size FROM nodes WHERE parent_id = 'zip-node-1' AND node_type = 'zip_entry'`)
+	var subFolderID string
+	if err := srv.normalDB.DB().QueryRow(`SELECT id FROM nodes WHERE parent_id = 'zip-node-1' AND name = 'sub' AND node_type = 'folder'`).Scan(&subFolderID); err != nil {
+		t.Fatalf("nested subfolder 'sub' missing: %v", err)
+	}
+
+	rows, err := srv.normalDB.DB().Query(`SELECT name, zip_offset, zip_comp_size FROM nodes WHERE parent_id IN ('zip-node-1', ?) AND node_type = 'zip_entry'`, subFolderID)
 	if err != nil {
 		t.Fatalf("query zip_entry: %v", err)
 	}
@@ -71,7 +76,7 @@ func TestLocalDirZipUploadCommitsValidOffsets(t *testing.T) {
 		}
 		got[name] = string(uploadedZip[off : off+sz])
 	}
-	if got["hello.txt"] != "hello aerodrive" || got["sub/nested.txt"] != "nested payload" {
+	if got["hello.txt"] != "hello aerodrive" || got["nested.txt"] != "nested payload" {
 		t.Fatalf("unexpected extracted payloads: %+v", got)
 	}
 }

@@ -1,9 +1,15 @@
 package api
 
 import (
+	"context"
+	"database/sql"
+	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
+	"github.com/krrish1411/aerodrive/backend/internal/pcsync"
+	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -17,9 +23,12 @@ func (s *Server) handleRepackCandidates(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	s.cfgMu.RLock()
-	threshold := s.cfg.RepackDeadThresholdPct
-	s.cfgMu.RUnlock()
+	threshold := 0
+	if raw := r.URL.Query().Get("threshold"); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
+			threshold = parsed
+		}
+	}
 
 	candidates, err := engine.ListRepackCandidates(r.Context(), db, threshold)
 	if err != nil {
@@ -76,5 +85,88 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 		s.deleteTelegramBlobs(r.Context(), []vfs.TelegramBlobRef{res.OldTelegramRef})
 	}
 	s.markDriveDirty(drive)
+	s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
+	nodeID := r.PathValue("nodeId")
+	drive := r.URL.Query().Get("drive")
+	if drive == "" {
+		drive = "normal"
+	}
+	if nodeID == "" || nodeID == vfs.NormalRootID || nodeID == vfs.VaultRootID {
+		writeError(w, http.StatusBadRequest, "INVALID_REPACK_TARGET", "Cannot repack drive root.")
+		return
+	}
+	db, ok := s.resolveDriveDB(w, drive)
+	if !ok {
+		return
+	}
+	if s.blobFetcher == nil || s.commitVol == nil {
+		writeError(w, http.StatusServiceUnavailable, "REPACK_NOT_CONFIGURED", "Volume repack fetcher/committer not configured.")
+		return
+	}
+
+	var nodeType string
+	var blobID sql.NullString
+	if err := db.QueryRowContext(r.Context(), `SELECT node_type, blob_id FROM nodes WHERE id = ? AND is_trashed = 0`, nodeID).Scan(&nodeType, &blobID); err != nil {
+		writeError(w, http.StatusNotFound, "NODE_NOT_FOUND", "Folder not found.")
+		return
+	}
+	if nodeType == "zip_folder" && blobID.Valid && blobID.String != "" {
+		var masterKey []byte
+		if drive == "vault" {
+			if s.vaultKeyFn == nil {
+				writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
+				return
+			}
+			var kErr error
+			masterKey, kErr = s.vaultKeyFn()
+			if kErr != nil {
+				writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
+				return
+			}
+			defer clear(masterKey)
+		}
+		res, err := engine.RepackVolume(r.Context(), db, blobID.String, s.blobFetcher, masterKey, s.commitVol)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "REPACK_FAILED", err.Error())
+			return
+		}
+		if drive == "vault" {
+			s.persistVaultIfUnlocked(r.Context())
+		}
+		if res.OldTelegramRef.MessageID > 0 {
+			s.deleteTelegramBlobs(r.Context(), []vfs.TelegramBlobRef{res.OldTelegramRef})
+		}
+		s.markDriveDirty(drive)
+		s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})
+		writeJSON(w, http.StatusOK, res)
+		return
+	}
+
+	if drive == "vault" {
+		writeError(w, http.StatusBadRequest, "REPACK_UNSUPPORTED", "Loose folder repack is supported on Normal Drive.")
+		return
+	}
+	packed, err := pcsync.RepackFolderToBundle(
+		r.Context(), db, nodeID, s.blobFetcher,
+		func(cCtx context.Context, filename string, reader io.Reader) (pcsync.CommittedBundle, error) {
+			upCtx := tg.WithUploadMeta(cCtx, filename, "application/zip")
+			newID, chID, topicID, msgID, cErr := s.commitVol(upCtx, "zip_volume", reader)
+			if cErr != nil {
+				return pcsync.CommittedBundle{}, cErr
+			}
+			return pcsync.CommittedBundle{BlobID: newID, ChannelID: chID, TopicID: topicID, MessageID: msgID}, nil
+		},
+		func(dCtx context.Context, refs []vfs.TelegramBlobRef) { s.deleteTelegramBlobs(dCtx, refs) },
+		func(ev string, payload any) { s.hub.Broadcast(ev, payload) },
+	)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "REPACK_FAILED", err.Error())
+		return
+	}
+	s.markDriveDirty(drive)
+	writeJSON(w, http.StatusOK, map[string]any{"packed_files": packed, "status": "completed"})
 }

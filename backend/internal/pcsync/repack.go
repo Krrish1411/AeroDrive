@@ -48,8 +48,8 @@ func RepackFolderToBundle(
 	if db == nil || fetcher == nil || commitFn == nil {
 		return 0, fmt.Errorf("pcsync.repack: missing dependencies")
 	}
-	if remoteFolderID == "" {
-		remoteFolderID = vfs.NormalRootID
+	if remoteFolderID == "" || remoteFolderID == vfs.NormalRootID || remoteFolderID == vfs.VaultRootID {
+		return 0, fmt.Errorf("pcsync.repack: refusing to bulk-repack drive root")
 	}
 
 	rows, err := db.QueryContext(ctx, `
@@ -116,6 +116,8 @@ ORDER BY n.name ASC`, remoteFolderID)
 	zw := zip.NewWriter(tmpFile)
 	metas := make([]repackEntryMeta, 0, len(sources))
 	var packed int64
+	startedAt := time.Now()
+	lastEmit := time.Time{}
 	for idx, src := range sources {
 		method := uint16(zip.Deflate)
 		if src.category == "photo" || src.category == "video" || src.category == "audio" || src.category == "archive" {
@@ -153,10 +155,17 @@ ORDER BY n.name ASC`, remoteFolderID)
 			size:      src.node.SizeBytes,
 			method:    method,
 		})
-		if emit != nil {
+		if emit != nil && (idx == len(sources)-1 || time.Since(lastEmit) >= 250*time.Millisecond) {
+			elapsed := time.Since(startedAt).Seconds()
+			var speed int64
+			if elapsed > 0.05 {
+				speed = int64(float64(packed) / elapsed)
+			}
+			lastEmit = time.Now()
 			emit("transfer.progress", map[string]any{
 				"job_id": jobID, "name": bundleName, "drive": "normal",
 				"direction": "repack", "bytes_done": packed, "bytes_total": totalBytes,
+				"speed_bps": speed,
 				"parts_done": idx + 1, "parts_total": len(sources), "phase": "packing", "status": "running",
 			})
 		}

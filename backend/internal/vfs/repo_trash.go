@@ -18,10 +18,12 @@ type TelegramBlobRef struct {
 
 // RepackCandidate describes a ZIP or Vault volume exceeding the dead-byte repack threshold.
 type RepackCandidate struct {
-	BlobID    string  `json:"blob_id"`
-	SizeBytes int64   `json:"size_bytes"`
-	DeadBytes int64   `json:"dead_bytes"`
-	DeadPct   float64 `json:"dead_pct"`
+	BlobID      string  `json:"blob_id"`
+	FolderName  string  `json:"folder_name,omitempty"`
+	ActiveFiles int     `json:"active_files,omitempty"`
+	SizeBytes   int64   `json:"size_bytes"`
+	DeadBytes   int64   `json:"dead_bytes"`
+	DeadPct     float64 `json:"dead_pct"`
 }
 
 // DeleteResult reports nodes removed, Telegram messages eligible for deletion, and repack alerts.

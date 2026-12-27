@@ -7,7 +7,9 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"path/filepath"
 
+	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/pcsync"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
@@ -46,6 +48,28 @@ func (s *Server) handleAddPCSyncFolder(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid sync folder payload.")
 		return
+	}
+	if body.RemoteFolderID == "" || body.RemoteFolderID == "root" || body.RemoteFolderID == vfs.NormalRootID {
+		folderName := filepath.Base(filepath.Clean(body.LocalPath))
+		if folderName == "" || folderName == "." || folderName == string(filepath.Separator) {
+			folderName = "Synced Folder"
+		}
+		var existingID string
+		qErr := s.normalDB.DB().QueryRowContext(r.Context(), `
+SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' AND is_trashed = 0 LIMIT 1`,
+			vfs.NormalRootID, folderName).Scan(&existingID)
+		if qErr == nil && existingID != "" {
+			body.RemoteFolderID = existingID
+		} else {
+			created, cErr := vfs.CreateFolder(r.Context(), s.normalDB.DB(), uuid.NewString(), vfs.NormalRootID, folderName)
+			if cErr != nil {
+				writeError(w, http.StatusInternalServerError, "PCSYNC_FOLDER_CREATE_FAILED", cErr.Error())
+				return
+			}
+			body.RemoteFolderID = created.ID
+			s.markDriveDirty("normal")
+			s.hub.Broadcast("drive.refresh", map[string]any{"drive": "normal"})
+		}
 	}
 	folder, err := s.pcSync.AddFolder(r.Context(), body.LocalPath, body.RemoteFolderID, body.Drive)
 	if err != nil {

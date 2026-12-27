@@ -56,17 +56,33 @@ export async function downloadDriveFile(
   }
 
   if (isAndroidNative()) {
+    const jobId = `dl-a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    useTransferStore.getState().addJob({
+      id: jobId,
+      name: fileName,
+      drive,
+      direction: 'download',
+      bytes_done: 0,
+      bytes_total: 0,
+      speed_bps: 0,
+      parts_done: 0,
+      parts_total: 1,
+      status: 'running',
+    });
     try {
       const res = await SafTransfer.downloadToMediaStore({
         streamPath: `/api/v1/stream/${drive}/${encodeURIComponent(nodeId)}`,
         fileName,
       });
+      useTransferStore.getState().updateJobStatus(jobId, 'completed');
       return `Saved to Downloads: ${res.file_name || fileName}`;
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       if (!msg.includes('mediastore_requires_android_10_plus')) {
+        useTransferStore.getState().updateJobStatus(jobId, 'failed', msg || 'Download failed');
         throw err;
       }
+      useTransferStore.getState().updateJobStatus(jobId, 'completed');
       // Fall through to browser blob download on Android 9 and below.
     }
   }
@@ -111,6 +127,45 @@ export async function downloadBatch(
     status: 'running',
   });
   useUiStore.getState().setTransferWidgetOpen(true);
+  if (isAndroidNative()) {
+    try {
+      if (mode === 'zip') {
+        const zipFileName = label.toLowerCase().endsWith('.zip') ? label : `${label}.zip`;
+        const qs = new URLSearchParams({
+          drive,
+          ids: nodeIds.join(','),
+          name: zipFileName,
+        });
+        const res = await SafTransfer.downloadToMediaStore({
+          streamPath: `/api/v1/transfers/download-batch-zip?${qs.toString()}`,
+          fileName: zipFileName,
+          mimeType: 'application/zip',
+        });
+        useTransferStore.getState().updateJobStatus(jobId, 'completed');
+        return `Saved ZIP to Downloads: ${res.file_name || zipFileName}`;
+      }
+      const listRes = await apiRequest<{ items: { id: string; name: string; node_type: string }[] }>(
+        `/api/v1/nodes?drive=${drive}&limit=500`
+      );
+      const byId = new Map((listRes.items ?? []).map((n) => [n.id, n]));
+      let saved = 0;
+      for (const id of nodeIds) {
+        const item = byId.get(id);
+        if (!item || item.node_type === 'folder' || item.node_type === 'zip_folder') continue;
+        await SafTransfer.downloadToMediaStore({
+          streamPath: `/api/v1/stream/${drive}/${encodeURIComponent(id)}`,
+          fileName: item.name,
+        });
+        saved++;
+      }
+      useTransferStore.getState().updateJobStatus(jobId, 'completed');
+      return `Saved ${saved} file(s) to Downloads`;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Batch download failed';
+      useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
+      throw err;
+    }
+  }
   try {
     const res = await apiRequest<{ saved_path: string; name: string; files: number }>(
       '/api/v1/transfers/download-batch',

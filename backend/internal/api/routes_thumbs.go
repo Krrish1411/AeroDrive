@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"log"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -28,17 +29,25 @@ type cachedPack struct {
 }
 
 const (
-	packCacheTTL       = 45 * time.Second
-	maxPackCacheLen    = 4
-	maxThumbPackRead   = int64(1024 * 1024)
-	maxThumbSourceSize = int64(25 * 1024 * 1024)
-	thumbFetchTimeout  = 12 * time.Second
+	packCacheTTL     = 45 * time.Second
+	maxPackCacheLen  = 4
+	maxThumbPackRead = int64(1024 * 1024)
+	thumbFetchTimeout = 12 * time.Second
+	thumbNegTTL       = 10 * time.Minute
 )
+
+func maxThumbFallbackSourceSize() int64 {
+	if runtime.GOOS == "android" {
+		return 6 * 1024 * 1024
+	}
+	return 12 * 1024 * 1024
+}
 
 var (
 	thumbFlightMu sync.Mutex
 	thumbFlights  = make(map[string]*thumbCall)
-	thumbFetchSem = make(chan struct{}, 4)
+	thumbNegCache = make(map[string]time.Time)
+	thumbFetchSem = make(chan struct{}, 2)
 	packCacheMu   sync.Mutex
 	packCache     = make(map[string]cachedPack)
 	packFlights   = make(map[string]*thumbCall)
@@ -183,13 +192,21 @@ SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID)
 	}
 	node, nErr := vfs.GetNode(r.Context(), db, nodeID)
 	isImg := nErr == nil && (node.Category == "photo" || strings.HasPrefix(node.MimeType, "image/"))
-	if !isImg || node.BlobID == nil || node.SizeBytes <= 0 || node.SizeBytes > maxThumbSourceSize {
+	if !isImg || node.BlobID == nil || node.SizeBytes <= 0 || node.SizeBytes > maxThumbFallbackSourceSize() {
 		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
 		return
 	}
 
 	key := drive + ":" + nodeID
 	thumbFlightMu.Lock()
+	if exp, neg := thumbNegCache[key]; neg {
+		if time.Now().Before(exp) {
+			thumbFlightMu.Unlock()
+			writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail unavailable.")
+			return
+		}
+		delete(thumbNegCache, key)
+	}
 	if existing, busy := thumbFlights[key]; busy {
 		thumbFlightMu.Unlock()
 		<-existing.done
@@ -249,9 +266,13 @@ SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE id = ?`, nodeID)
 	if drive == "vault" {
 		clear(buf)
 	}
+	buf = nil
 	close(call.done)
 	thumbFlightMu.Lock()
 	delete(thumbFlights, key)
+	if call.err != nil || len(call.data) == 0 {
+		thumbNegCache[key] = time.Now().Add(thumbNegTTL)
+	}
 	thumbFlightMu.Unlock()
 
 	if call.err == nil && len(call.data) > 0 {

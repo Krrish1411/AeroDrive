@@ -35,6 +35,9 @@ func TestRepackFolderToBundle(t *testing.T) {
 	defer func() { _ = ndb.Close() }()
 	db := ndb.DB()
 
+	if _, err := vfs.CreateFolder(ctx, db, "sync-folder-1", vfs.NormalRootID, "MySyncFolder"); err != nil {
+		t.Fatalf("CreateFolder: %v", err)
+	}
 	blobs := map[string][]byte{
 		"b1": []byte("alpha file bytes 111"),
 		"b2": []byte("beta file bytes 2222"),
@@ -49,7 +52,7 @@ VALUES (?, 'individual', 100, 1, ?, ?, ?, 1, 0, 0, 1)`, id, i+10, len(blobs[id])
 		}
 		_, err = db.ExecContext(ctx, `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
-VALUES (?, 'root', ?, 'file', 'text/plain', 'doc', ?, ?, 0, 1, 1)`, "n-"+id, id+".txt", len(blobs[id]), id)
+VALUES (?, 'sync-folder-1', ?, 'file', 'text/plain', 'doc', ?, ?, 0, 1, 1)`, "n-"+id, id+".txt", len(blobs[id]), id)
 		if err != nil {
 			t.Fatalf("insert node %s: %v", id, err)
 		}
@@ -58,7 +61,7 @@ VALUES (?, 'root', ?, 'file', 'text/plain', 'doc', ?, ?, 0, 1, 1)`, "n-"+id, id+
 	fetcher := &repackMockFetcher{blobs: blobs}
 	var deleted []vfs.TelegramBlobRef
 	count, err := RepackFolderToBundle(
-		ctx, db, vfs.NormalRootID, fetcher,
+		ctx, db, "sync-folder-1", fetcher,
 		func(_ context.Context, _ string, r io.Reader) (CommittedBundle, error) {
 			var buf bytes.Buffer
 			if _, cpErr := io.Copy(&buf, r); cpErr != nil {

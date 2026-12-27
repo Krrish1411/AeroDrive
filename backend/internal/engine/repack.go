@@ -27,18 +27,19 @@ type RepackResult struct {
 // VolumeCommitFunc uploads the compacted volume stream and returns its permanent Telegram ref.
 type VolumeCommitFunc func(ctx context.Context, kind string, r io.Reader) (newBlobID string, chID, topicID, msgID int64, err error)
 
-// ListRepackCandidates returns all zip_volume/vault_volume blobs exceeding thresholdPct dead bytes.
+// ListRepackCandidates returns zip_volume/vault_volume blobs with dead bytes meeting thresholdPct.
+// When thresholdPct <= 0, all blobs with dead_bytes > 0 are returned with folder_name and active_files.
 func ListRepackCandidates(ctx context.Context, db *sql.DB, thresholdPct int) ([]vfs.RepackCandidate, error) {
-	if thresholdPct <= 0 {
-		thresholdPct = 30
-	}
 	rows, err := db.QueryContext(ctx, `
-SELECT id, size_bytes, dead_bytes
-FROM blobs
-WHERE kind IN ('zip_volume','vault_volume')
-  AND size_bytes > 0
-  AND (dead_bytes * 100 / size_bytes) >= ?
-ORDER BY (dead_bytes * 100 / size_bytes) DESC`, thresholdPct)
+SELECT b.id, b.size_bytes, b.dead_bytes,
+       COALESCE((SELECT n.name FROM nodes n WHERE n.blob_id = b.id AND n.node_type = 'zip_folder' LIMIT 1), ''),
+       (SELECT COUNT(1) FROM nodes n WHERE n.blob_id = b.id AND n.node_type = 'zip_entry' AND n.is_trashed = 0)
+FROM blobs b
+WHERE b.kind IN ('zip_volume','vault_volume')
+  AND b.size_bytes > 0
+  AND b.dead_bytes > 0
+  AND (? <= 0 OR (b.dead_bytes * 100 / b.size_bytes) >= ?)
+ORDER BY (b.dead_bytes * 100 / b.size_bytes) DESC`, thresholdPct, thresholdPct)
 	if err != nil {
 		return nil, fmt.Errorf("engine.repack.list: %w", err)
 	}
@@ -47,7 +48,7 @@ ORDER BY (dead_bytes * 100 / size_bytes) DESC`, thresholdPct)
 	out := make([]vfs.RepackCandidate, 0)
 	for rows.Next() {
 		var c vfs.RepackCandidate
-		if err := rows.Scan(&c.BlobID, &c.SizeBytes, &c.DeadBytes); err != nil {
+		if err := rows.Scan(&c.BlobID, &c.SizeBytes, &c.DeadBytes, &c.FolderName, &c.ActiveFiles); err != nil {
 			return nil, fmt.Errorf("engine.repack.list: scan: %w", err)
 		}
 		c.DeadPct = float64(c.DeadBytes) * 100.0 / float64(c.SizeBytes)
