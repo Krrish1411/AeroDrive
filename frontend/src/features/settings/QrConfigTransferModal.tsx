@@ -118,6 +118,8 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
       const cfg = await apiRequest<AppConfigDTO>('/api/v1/config').catch(() => null);
       if (cfg) {
         if (cfg.theme) useUiStore.getState().setTheme(cfg.theme);
+        if (cfg.accent_color) useUiStore.getState().setAccentColor(cfg.accent_color);
+        if (cfg.custom_shortcuts) useUiStore.getState().setCustomShortcuts(cfg.custom_shortcuts);
         if (cfg.default_view === 'grid' || cfg.default_view === 'list') useDriveStore.getState().setViewMode(cfg.default_view);
         if (cfg.ram_cap_mb > 0) useTransferStore.getState().setRamCapMB(cfg.ram_cap_mb);
         if (typeof cfg.vault_lock_on_blur === 'boolean') useVaultStore.getState().setLockOnBlur(cfg.vault_lock_on_blur);
@@ -131,8 +133,14 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3">
-      <div className="aero-modal rounded-2xl w-full max-w-md max-h-[96%] overflow-y-auto aero-enter">
+    <div
+      style={{ paddingBottom: 'calc(0.75rem + var(--aero-kb-inset, 0px))' }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3"
+    >
+      <div
+        style={{ maxHeight: 'calc(100dvh - var(--aero-kb-inset, 0px) - 2rem)' }}
+        className="aero-modal rounded-2xl w-full max-w-md overflow-y-auto aero-enter"
+      >
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2">
             <QrCode className="w-5 h-5 text-drive" />

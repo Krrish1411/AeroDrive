@@ -161,6 +161,12 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		if v, ok := imported.Settings["safe_gpu_fallback"].(bool); ok {
 			s.cfg.SafeGPUFallback = v
 		}
+		if v, ok := imported.Settings["transfer_mode"].(string); ok && v != "" {
+			s.cfg.TransferMode = config.TransferMode(v)
+		}
+		if v, ok := imported.Settings["max_workers"].(float64); ok && v > 0 {
+			s.cfg.MaxWorkers = int(v)
+		}
 		s.cfg.Sanitize()
 		_ = config.Save(s.paths, s.cfg)
 	}

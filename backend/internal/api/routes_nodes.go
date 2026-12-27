@@ -91,6 +91,23 @@ func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func isValidFolderColor(c string) bool {
+	switch c {
+	case "", "cyan", "blue", "indigo", "violet", "emerald", "teal", "amber", "coral", "rose", "slate":
+		return true
+	}
+	if len(c) != 7 || c[0] != '#' {
+		return false
+	}
+	for i := 1; i < 7; i++ {
+		ch := c[i]
+		if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
 		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
@@ -106,9 +123,7 @@ func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid request body.")
 		return
 	}
-	switch body.Color {
-	case "", "cyan", "blue", "violet", "emerald", "amber", "rose", "slate":
-	default:
+	if !isValidFolderColor(body.Color) {
 		writeError(w, http.StatusBadRequest, "INVALID_COLOR", "Unsupported folder color preset.")
 		return
 	}
@@ -159,9 +174,7 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Color != nil {
-		switch *body.Color {
-		case "", "cyan", "blue", "violet", "emerald", "amber", "rose", "slate":
-		default:
+		if !isValidFolderColor(*body.Color) {
 			writeError(w, http.StatusBadRequest, "INVALID_COLOR", "Unsupported folder color preset.")
 			return
 		}

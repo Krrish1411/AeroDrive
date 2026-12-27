@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"net/http"
-	"runtime"
 	"sync"
 	"time"
 
@@ -30,9 +29,6 @@ const (
 )
 
 func maxThumbFallbackSourceSize() int64 {
-	if runtime.GOOS == "android" {
-		return 6 * 1024 * 1024
-	}
 	return 12 * 1024 * 1024
 }
 

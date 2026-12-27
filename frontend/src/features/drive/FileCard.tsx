@@ -13,7 +13,7 @@ import {
   Play,
 } from 'lucide-react';
 import { buildThumbUrl, formatBytes } from '../../lib/api';
-import { folderIconColorClass } from '../../lib/folderColors';
+import { folderIconColorClass, folderIconStyle } from '../../lib/folderColors';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
 import { useDriveStore } from '../../stores/useDriveStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
@@ -50,7 +50,7 @@ const isTouchDevice =
 
 function NodeIcon({ node }: { node: NodeDTO }) {
   if (node.node_type === 'folder' || node.node_type === 'zip_folder') {
-    return <Folder className={`w-6 h-6 ${folderIconColorClass(node.color)}`} />;
+    return <Folder className={`w-6 h-6 ${folderIconColorClass(node.color)}`} style={folderIconStyle(node.color)} />;
   }
   switch (node.category) {
     case 'photo': return <ImageIcon className="w-6 h-6 text-drive" />;
@@ -145,7 +145,8 @@ export function FileCard({
     e.dataTransfer.setData('application/x-aerodrive-nodes', JSON.stringify(ids));
     const ghost = document.createElement('div');
     ghost.textContent = ids.length > 1 ? `Moving ${ids.length} items` : node.name;
-    ghost.style.cssText = 'position:fixed;top:-999px;padding:6px 12px;border-radius:999px;background:#111827;color:#38bdf8;font:600 12px sans-serif;border:1px solid #38bdf855;';
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent-drive').trim() || '#38bdf8';
+    ghost.style.cssText = `position:fixed;top:-999px;padding:6px 12px;border-radius:999px;background:#111827;color:${accent};font:600 12px sans-serif;border:1px solid ${accent}55;`;
     document.body.appendChild(ghost);
     e.dataTransfer.setDragImage(ghost, 12, 12);
     window.setTimeout(() => ghost.remove(), 0);
@@ -178,10 +179,7 @@ export function FileCard({
   const isZipFolder = node.node_type === 'zip_folder';
   const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
   const wantsThumb = !thumbFailed && (node.thumb_available || isImage) && (isImage || node.category === 'video');
-  const { src: thumbSrc, failed: thumbFetchFailed } = useAuthedMediaUrl(
-    wantsThumb ? buildThumbUrl(drive, node.id) : null,
-    node.updated_at || node.id,
-  );
+  const { src: thumbSrc, failed: thumbFetchFailed } = useAuthedMediaUrl(wantsThumb ? buildThumbUrl(drive, node.id) : null, node.updated_at || node.id);
   const showThumb = wantsThumb && Boolean(thumbSrc) && !thumbFetchFailed;
   const isThumbReady = thumbLoaded || (Boolean(thumbSrc) && loadedThumbUrls.has(thumbSrc!));
 

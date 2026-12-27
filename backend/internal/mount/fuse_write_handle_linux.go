@@ -23,6 +23,33 @@ import (
 
 const fuseRAMWriteCap = 8 * 1024 * 1024
 
+func inferMountCategory(name, mimeType string) string {
+	lm := strings.ToLower(mimeType)
+	if strings.HasPrefix(lm, "image/") {
+		return "photo"
+	}
+	if strings.HasPrefix(lm, "video/") {
+		return "video"
+	}
+	if strings.HasPrefix(lm, "audio/") {
+		return "audio"
+	}
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".avif":
+		return "photo"
+	case ".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".3gp":
+		return "video"
+	case ".mp3", ".m4a", ".wav", ".ogg", ".flac", ".aac", ".opus":
+		return "audio"
+	case ".pdf", ".doc", ".docx", ".txt", ".md", ".csv", ".xls", ".xlsx", ".ppt", ".pptx", ".rtf":
+		return "doc"
+	case ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".zst":
+		return "archive"
+	default:
+		return "other"
+	}
+}
+
 type fuseWriteHandle struct {
 	mu       sync.Mutex
 	mgr      *Manager
@@ -142,6 +169,7 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 	if mimeType == "" {
 		mimeType = "application/octet-stream"
 	}
+	cat := inferMountCategory(h.name, mimeType)
 	hasher := blake3.New()
 	tee := io.TeeReader(src, hasher)
 	if h.drive != "vault" {
@@ -149,7 +177,7 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 			return syscall.EIO
 		}
 		hashHex := hex.EncodeToString(hasher.Sum(nil))
-		if _, hit, dErr := engine.CheckAndLinkIndividualDedup(ctx, db, h.parentID, h.name, mimeType, "other", hashHex); dErr == nil && hit {
+		if _, hit, dErr := engine.CheckAndLinkIndividualDedup(ctx, db, h.parentID, h.name, mimeType, cat, hashHex); dErr == nil && hit {
 			h.flushed = true
 			h.mgr.notifyChanged(ctx, h.drive)
 			return 0
@@ -195,7 +223,7 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`, blobID, kind, chID, topicID, msgID, size, hashVal, isEnc, now); err != nil {
 		return syscall.EIO
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at) VALUES (?, ?, ?, 'file', ?, 'other', ?, ?, 0, ?, ?)`, h.nodeID, h.parentID, h.name, mimeType, size, blobID, now, now); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at) VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`, h.nodeID, h.parentID, h.name, mimeType, cat, size, blobID, now, now); err != nil {
 		return syscall.EIO
 	}
 	if err := tx.Commit(); err != nil {

@@ -123,6 +123,17 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 		var off int64
 		rem := item.node.SizeBytes
 		for rem > 0 {
+			if err := s.pauseGate.WaitIfPaused(r.Context(), jobID, func(paused bool) {
+				if paused {
+					emitProgress(idx, "paused", "paused")
+				} else {
+					emitProgress(idx, "zipping_download", "running")
+				}
+			}); err != nil {
+				emitProgress(idx, "cancelled", "cancelled")
+				_ = zw.Close()
+				return
+			}
 			cl := min(int64(engine.ChunkSize), rem)
 			chunk, rErr := engine.ReadNodeRange(r.Context(), item.node, s.blobFetcher, masterKey, off, cl)
 			if rErr != nil || len(chunk) == 0 {

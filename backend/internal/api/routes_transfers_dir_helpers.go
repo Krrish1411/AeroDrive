@@ -73,8 +73,11 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				return false
 			}
 			h := blake3.New()
+			fileCtx, fileCancel := context.WithTimeout(batchCtx, 20*time.Minute)
+			s.registerTransferCancel(jobID, fileCancel)
 			counter := &countingReader{
-				r: io.TeeReader(f, h),
+				r:          io.TeeReader(f, h),
+				waitPaused: s.pauseWaitFunc(fileCtx, jobID, name, drive, "upload", fi.Size()),
 				onTick: func(done int64, speedBps int64) {
 					var ms runtime.MemStats
 					runtime.ReadMemStats(&ms)
@@ -94,6 +97,8 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				isEnc = 1
 				encReader, encErr := crypto.NewADVCEncryptReader(counter, vaultMK)
 				if encErr != nil {
+					fileCancel()
+					s.unregisterTransferCancel(jobID)
 					_ = f.Close()
 					log.Printf("aerodrive: uploadLocalDir encrypt %s: %v", fp, encErr)
 					reportFail(jobID, name, fi.Size(), encErr.Error())
@@ -106,8 +111,6 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				"direction": "upload", "bytes_done": 0, "bytes_total": fi.Size(),
 				"parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running",
 			})
-			fileCtx, fileCancel := context.WithTimeout(batchCtx, 20*time.Minute)
-			s.registerTransferCancel(jobID, fileCancel)
 			upCtx := tg.WithUploadMeta(fileCtx, name, mime)
 			blobID, chatID, topicID, msgID, upErr := s.commitVol(upCtx, blobKind, uploadSrc)
 			fileCancel()

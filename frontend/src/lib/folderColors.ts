@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react';
+
 export interface FolderColorPreset {
   id: string;
   label: string;
@@ -18,7 +20,14 @@ export const FOLDER_COLORS: FolderColorPreset[] = [
   { id: 'coral', label: 'Coral', swatch: 'bg-orange-400', iconClass: 'text-orange-400' },
 ];
 
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
 export function folderIconColorClass(color?: string): string {
+  if (color && HEX_COLOR_RE.test(color)) return '';
   const found = FOLDER_COLORS.find((c) => c.id === (color ?? ''));
   return found ? found.iconClass : 'text-drive';
+}
+
+export function folderIconStyle(color?: string): CSSProperties | undefined {
+  return color && HEX_COLOR_RE.test(color) ? { color } : undefined;
 }
