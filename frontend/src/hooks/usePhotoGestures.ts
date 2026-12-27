@@ -130,12 +130,13 @@ export function usePhotoGestures({ onPrev, onNext, onClose, onToggleHud }: UsePh
 
     if (!s.moved && e.changedTouches.length === 1) {
       const now = Date.now();
-      if (now - lastTapRef.current < 260) {
+      if (now - lastTapRef.current < 280) {
         if (singleTapTimerRef.current !== null) {
           window.clearTimeout(singleTapTimerRef.current);
           singleTapTimerRef.current = null;
         }
         lastTapRef.current = 0;
+        e.preventDefault();
         toggleZoom();
       } else {
         lastTapRef.current = now;
@@ -143,7 +144,7 @@ export function usePhotoGestures({ onPrev, onNext, onClose, onToggleHud }: UsePh
         singleTapTimerRef.current = window.setTimeout(() => {
           singleTapTimerRef.current = null;
           onToggleHud?.();
-        }, 240);
+        }, 250);
       }
       setDismissY(0);
       setSwipeX(0);

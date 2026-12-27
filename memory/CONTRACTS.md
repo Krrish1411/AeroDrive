@@ -251,4 +251,6 @@ CREATE TABLE local_transfer_jobs (
 - `POST /api/v1/transfers/check-dedup` — 2-step pre-upload BLAKE3 dedup check for Normal drive: without `blake3_hash` returns `200 { deduped: false, size_match: bool }`; with `blake3_hash` returns `201 { deduped: true, node_id, name }` (zero bytes uploaded) or `200 { deduped: false }`.
 - `POST /api/v1/transfers/download-batch` — Streams multiple files / recursively expanded folders to `~/Downloads` as `mode: "zip" | "individual"` with live `transfer.progress` WS events.
 - `POST /api/v1/pcsync/repack` — Consolidates >=2 individual files in a watched PC sync folder into 1 `zip_volume` bundle in the background (`202 { status: "running" }` or `200 { status: "nothing_to_repack" }`).
+- `POST /api/v1/repack/folder/{nodeId}` — Repacks any `zip_folder` (removes deleted bloat) or loose Normal-drive folder (refuses drive roots).
+- `GET /api/v1/transfers/download-batch-zip` — Streams requested files/folders as `application/zip` over HTTP with zero local disk writes (Android MediaStore compatible).
 - WS `network.status`: `{ online: bool, offline_mode: bool }` emitted by `StartNetMonitor`.

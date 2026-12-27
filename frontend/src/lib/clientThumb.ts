@@ -87,8 +87,8 @@ export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
   try {
     const bmp =
       file.size > 8 * 1024 * 1024
-        ? await createImageBitmap(file, { resizeWidth: 640, resizeQuality: 'medium' })
-        : await createImageBitmap(file);
+        ? await createImageBitmap(file, { resizeWidth: 640, resizeQuality: 'medium', imageOrientation: 'from-image' })
+        : await createImageBitmap(file, { imageOrientation: 'from-image' });
     try {
       const minEdge = Math.min(bmp.width, bmp.height);
       const maxEdge = Math.max(bmp.width, bmp.height);

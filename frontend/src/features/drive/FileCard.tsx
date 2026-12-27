@@ -38,6 +38,8 @@ interface FileCardProps {
   onCardTouchCancel?: () => void;
 }
 
+const loadedThumbUrls = new Set<string>();
+
 const isTouchDevice =
   Capacitor.isNativePlatform() ||
   (typeof window !== 'undefined' &&
@@ -165,6 +167,7 @@ export function FileCard({
     node.updated_at || node.id,
   );
   const showThumb = wantsThumb && Boolean(thumbSrc) && !thumbFetchFailed;
+  const isThumbReady = thumbLoaded || (Boolean(thumbSrc) && loadedThumbUrls.has(thumbSrc!));
 
   if (listMode || isFolder) {
     return (
@@ -231,16 +234,19 @@ export function FileCard({
         )}
         {showThumb && thumbSrc ? (
           <>
-            {!thumbLoaded && <div className="absolute inset-0 aero-skeleton pointer-events-none" />}
+            {!isThumbReady && <div className="absolute inset-0 aero-skeleton pointer-events-none" />}
             <img
               src={thumbSrc}
               alt={node.name}
               draggable={false}
               loading="lazy"
               decoding="async"
-              onLoad={() => setThumbLoaded(true)}
+              onLoad={() => {
+                if (thumbSrc) loadedThumbUrls.add(thumbSrc);
+                setThumbLoaded(true);
+              }}
               onError={() => setThumbFailed(true)}
-              className={`w-full h-full object-cover pointer-events-none select-none transition-all duration-200 group-hover:scale-[1.04] ${thumbLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.03]'}`}
+              className={`w-full h-full object-cover pointer-events-none select-none transition-all duration-200 group-hover:scale-[1.04] ${isThumbReady ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.03]'}`}
             />
           </>
         ) : (

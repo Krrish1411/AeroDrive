@@ -100,13 +100,15 @@ export function VideoExternalFallback({
                 <ExternalLink className="w-4 h-4" /> Play in VLC
               </a>
             )}
-            <button
-              type="button"
-              onClick={onForceInline}
-              className="min-h-[42px] px-4 rounded-xl bg-elevated border border-[var(--border-subtle)] text-[11px] font-medium text-ink hover:bg-hover"
-            >
-              Experimental: Built-in WebKit Player
-            </button>
+            {!isLinux && (
+              <button
+                type="button"
+                onClick={onForceInline}
+                className="min-h-[42px] px-4 rounded-xl bg-elevated border border-[var(--border-subtle)] text-[11px] font-medium text-ink hover:bg-hover"
+              >
+                Built-in Web Player
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-4 pt-1 text-[11px] text-ink-2">

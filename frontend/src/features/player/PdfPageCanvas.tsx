@@ -22,6 +22,8 @@ export function PdfPageCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [inView, setInView] = useState(pageNumber <= 2);
   const [dims, setDims] = useState<{ w: number; h: number }>({ w: Math.max(280, containerWidth - 24), h: 420 });
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -54,11 +56,12 @@ export function PdfPageCanvas({
         const avail = Math.max(240, containerWidth - 24);
         const fitScale = Math.min(2.5, Math.max(0.35, avail / base.width));
         const cssScale = fitScale * zoomFactor;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
 
         const cssVp = page.getViewport({ scale: cssScale });
         const drawVp = page.getViewport({ scale: cssScale * dpr });
         setDims({ w: Math.round(cssVp.width), h: Math.round(cssVp.height) });
+        setPageError(null);
 
         const canvas = canvasRef.current;
         if (!canvas || cancelled) return;
@@ -69,10 +72,13 @@ export function PdfPageCanvas({
         canvas.style.width = `${cssVp.width}px`;
         canvas.style.height = `${cssVp.height}px`;
 
-        renderTask = page.render({ canvas, canvasContext: ctx, viewport: drawVp });
+        renderTask = page.render({ canvas, canvasContext: ctx, viewport: drawVp, intent: 'display' });
         await renderTask.promise;
-      } catch {
-        // Ignore cancelled renders during fast resize/zoom.
+      } catch (err) {
+        const name = (err as { name?: string } | null)?.name;
+        if (!cancelled && name !== 'RenderingCancelledException') {
+          setPageError(err instanceof Error ? err.message : 'Unable to render page');
+        }
       }
     };
     void render();
@@ -80,7 +86,7 @@ export function PdfPageCanvas({
       cancelled = true;
       try { renderTask?.cancel?.(); } catch { /* ignore */ }
     };
-  }, [doc, pageNumber, containerWidth, zoomFactor, inView]);
+  }, [doc, pageNumber, containerWidth, zoomFactor, inView, retryKey]);
 
   return (
     <div
@@ -88,10 +94,23 @@ export function PdfPageCanvas({
       style={{ minHeight: `${dims.h}px` }}
       className="flex justify-center w-full"
     >
-      <canvas
-        ref={canvasRef}
-        className={`rounded-md shadow-lg bg-white max-w-none ${invert ? 'invert hue-rotate-180' : ''}`}
-      />
+      {pageError ? (
+        <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-[var(--border-subtle)] bg-surface px-4 py-8 text-xs text-danger">
+          <span>Page {pageNumber} failed to render</span>
+          <button
+            type="button"
+            onClick={() => setRetryKey((k) => k + 1)}
+            className="min-h-[32px] px-3 rounded-lg bg-drive text-canvas font-semibold"
+          >
+            Retry page
+          </button>
+        </div>
+      ) : (
+        <canvas
+          ref={canvasRef}
+          className={`rounded-md shadow-lg bg-white max-w-none ${invert ? 'invert hue-rotate-180' : ''}`}
+        />
+      )}
     </div>
   );
 }

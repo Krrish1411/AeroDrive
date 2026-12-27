@@ -11,6 +11,7 @@ interface ImageLightboxProps {
   streamUrl?: string;
   rotation?: number;
   isTicketReady?: boolean;
+  hudVisible?: boolean;
   onPrev?: () => void;
   onNext?: () => void;
   onClose?: () => void;
@@ -23,6 +24,7 @@ export function ImageLightbox({
   streamUrl,
   rotation = 0,
   isTicketReady = true,
+  hudVisible = true,
   onPrev,
   onNext,
   onClose,
@@ -105,7 +107,9 @@ export function ImageLightbox({
 
       <div
         onClick={(e) => e.stopPropagation()}
-        className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2 py-1 rounded-full bg-black/65 border border-white/15 backdrop-blur-md text-white text-[11px] font-mono tabular-nums"
+        className={`absolute bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2 py-1 rounded-full bg-black/65 border border-white/15 backdrop-blur-md text-white text-[11px] font-mono tabular-nums transition-opacity duration-200 ${
+          hudVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
       >
         <button
           type="button"

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Contrast, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Contrast, Loader2, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { buildStreamUrl } from '../../lib/api';
+import { buildStreamUrl, getLaunchToken } from '../../lib/api';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { PdfPageCanvas } from './PdfPageCanvas';
 
@@ -22,6 +22,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   const [containerWidth, setContainerWidth] = useState(680);
   const [invert, setInvert] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
   const url = streamUrl || buildStreamUrl(drive, node.id);
 
   useEffect(() => {
@@ -39,6 +40,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   useEffect(() => {
     let cancelled = false;
     let activeDoc: PDFDocumentProxy | null = null;
+    const ctrl = new AbortController();
     setError(null);
     setDoc(null);
     setCurrentPage(1);
@@ -47,7 +49,26 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
       try {
         const pdfjs = await import('pdfjs-dist');
         pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-        const loaded = await pdfjs.getDocument({ url, rangeChunkSize: 65536 }).promise;
+        let loaded: PDFDocumentProxy;
+        const token = getLaunchToken();
+        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+        if (node.size_bytes <= 30 * 1024 * 1024) {
+          const resp = await fetch(url, { headers, signal: ctrl.signal });
+          if (!resp.ok) throw new Error(`Unable to fetch PDF (HTTP ${resp.status})`);
+          const buf = await resp.arrayBuffer();
+          if (cancelled) return;
+          loaded = await pdfjs.getDocument({
+            data: new Uint8Array(buf),
+            useSystemFonts: true,
+          }).promise;
+        } else {
+          loaded = await pdfjs.getDocument({
+            url,
+            httpHeaders: headers,
+            rangeChunkSize: 65536,
+            useSystemFonts: true,
+          }).promise;
+        }
         if (cancelled) {
           void loaded.destroy();
           return;
@@ -62,9 +83,10 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     void loadDoc();
     return () => {
       cancelled = true;
+      ctrl.abort();
       if (activeDoc) void activeDoc.destroy();
     };
-  }, [url]);
+  }, [url, node.size_bytes, retryKey]);
 
   const handleVisible = useCallback((p: number) => {
     setCurrentPage(p);
@@ -144,9 +166,21 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
         className="flex-1 overflow-auto p-3 bg-canvas space-y-4"
       >
         {error ? (
-          <p className="text-xs text-danger py-8 text-center">{error}</p>
+          <div className="py-12 flex flex-col items-center gap-3 text-center">
+            <p className="text-xs text-danger">{error}</p>
+            <button
+              type="button"
+              onClick={() => setRetryKey((k) => k + 1)}
+              className="min-h-[36px] px-3.5 rounded-lg bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Retry PDF
+            </button>
+          </div>
         ) : !doc ? (
-          <p className="text-xs text-ink-muted py-12 text-center">Loading PDF...</p>
+          <div className="py-12 flex flex-col items-center gap-2 text-xs text-ink-muted">
+            <Loader2 className="w-5 h-5 animate-spin text-drive" />
+            <span>Loading PDF...</span>
+          </div>
         ) : (
           Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
             <div key={p} data-pdf-page={p} className="flex justify-center">

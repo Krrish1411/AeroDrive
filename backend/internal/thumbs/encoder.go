@@ -35,12 +35,20 @@ func ValidateClientWebP(data []byte) error {
 	return nil
 }
 
-// GenerateThumbnailRAM decodes JPEG/PNG/WebP purely in RAM, resizes max edge to 320px
-// via BiLinear sampling, and encodes compact JPEG bytes with zero temp files.
+// GenerateThumbnailRAM decodes JPEG/PNG/WebP purely in RAM, applies EXIF orientation,
+// resizes max edge to MaxThumbEdge, and encodes compact JPEG bytes with zero temp files.
 func GenerateThumbnailRAM(r io.Reader) ([]byte, error) {
-	src, _, err := image.Decode(r)
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return nil, fmt.Errorf("thumbs.generate: read: %w", err)
+	}
+	orient := readJPEGExifOrientation(raw)
+	src, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, fmt.Errorf("thumbs.generate: decode: %w", err)
+	}
+	if orient > 1 {
+		src = applyExifOrientation(src, orient)
 	}
 
 	bounds := src.Bounds()
