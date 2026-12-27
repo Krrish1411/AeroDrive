@@ -10,6 +10,7 @@ interface FileCardListRowProps {
   isTouchDevice: boolean;
   selected: boolean;
   selectedCount: number;
+  focused?: boolean;
   dragOver: boolean;
   isDropTarget: boolean;
   onDragStart: (e: React.DragEvent) => void;
@@ -36,6 +37,7 @@ export function FileCardListRow({
   isTouchDevice,
   selected,
   selectedCount,
+  focused = false,
   dragOver,
   isDropTarget,
   onDragStart,
@@ -53,6 +55,7 @@ export function FileCardListRow({
   onTouchCancel,
   onContextMenu,
 }: FileCardListRowProps) {
+  const isFolderTarget = node.node_type === 'folder' || node.node_type === 'zip_folder';
   return (
     <div
       role="button"
@@ -60,7 +63,7 @@ export function FileCardListRow({
       draggable={!isTouchDevice}
       data-file-card="true"
       data-node-id={node.id}
-      data-drop-folder-id={node.node_type === 'folder' ? node.id : undefined}
+      data-drop-folder-id={isFolderTarget ? node.id : undefined}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       onDragOver={onDragOver}
@@ -79,12 +82,14 @@ export function FileCardListRow({
       onTouchEnd={onTouchEnd}
       onTouchCancel={onTouchCancel}
       onContextMenu={onContextMenu}
-      className={`w-full min-h-[52px] px-3 rounded-xl bg-surface border flex items-center gap-2.5 text-left aero-hover-lift select-none cursor-pointer touch-pan-y transition-transform duration-150 motion-reduce:transition-none ${
+      className={`w-full min-h-[48px] py-2 px-3 rounded-xl bg-surface border flex items-center gap-2.5 text-left aero-hover-lift select-none cursor-pointer touch-pan-y transition-transform duration-150 motion-reduce:transition-none ${
         dragOver || isDropTarget
           ? 'ring-2 ring-drive bg-drive/10 border-drive scale-[1.02]'
-          : selected
-            ? 'border-drive ring-1 ring-drive/40'
-            : 'border-[var(--border-subtle)]'
+          : focused
+            ? 'border-drive ring-2 ring-drive'
+            : selected
+              ? 'border-drive ring-1 ring-drive/40'
+              : 'border-[var(--border-subtle)]'
       }`}
       style={{ WebkitTouchCallout: 'none' }}
     >
@@ -100,15 +105,15 @@ export function FileCardListRow({
         </span>
       )}
       {icon}
-      <div className="min-w-0 flex-1" title={isZipFolder ? 'Packed cloud folder' : undefined}>
-        <p className="text-sm font-medium truncate text-ink">{node.name}</p>
+      <div className="min-w-0 flex-1" title={isZipFolder ? 'Packed cloud folder' : node.name}>
+        <p className="line-clamp-2 break-words leading-snug text-sm font-medium text-[var(--text-primary)]">{node.name}</p>
       </div>
       {listMode && (
         <span className="text-xs font-mono tabular-nums text-ink-2 shrink-0">
-          {node.node_type === 'folder' ? 'Folder' : formatBytes(node.size_bytes)}
+          {isFolderTarget ? 'Folder' : formatBytes(node.size_bytes)}
         </span>
       )}
-      {node.node_type === 'folder' && (dragOver || isDropTarget) && (
+      {isFolderTarget && (dragOver || isDropTarget) && (
         <span className="shrink-0 px-2 py-0.5 rounded-full bg-drive/20 border border-drive/50 text-[10px] font-semibold text-drive">
           Drop here
         </span>

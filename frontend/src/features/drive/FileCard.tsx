@@ -1,17 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import {
-  Archive,
-  Check,
-  File,
-  FileText,
-  Film,
-  Folder,
-  Image as ImageIcon,
-  MoreVertical,
-  Music,
-  Play,
-} from 'lucide-react';
+import { Archive, Check, File, FileText, Film, Folder, Image as ImageIcon, MoreVertical, Music, Play } from 'lucide-react';
 import { buildThumbUrl, formatBytes } from '../../lib/api';
 import { folderIconColorClass, folderIconStyle } from '../../lib/folderColors';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
@@ -25,6 +14,7 @@ interface FileCardProps {
   listMode?: boolean;
   selected?: boolean;
   selectedCount?: number;
+  focused?: boolean;
   onOpen: (node: NodeDTO) => void;
   onToggleSelect?: (nodeId: string, shiftKey?: boolean) => void;
   selectedIds?: string[];
@@ -68,6 +58,7 @@ export function FileCard({
   listMode,
   selected = false,
   selectedCount = 0,
+  focused = false,
   selectedIds,
   onOpen,
   onToggleSelect,
@@ -151,13 +142,14 @@ export function FileCard({
     e.dataTransfer.setDragImage(ghost, 12, 12);
     window.setTimeout(() => ghost.remove(), 0);
   };
+  const isFolder = node.node_type === 'folder' || node.node_type === 'zip_folder';
   const handleDragEnd = () => { activeDraggedIds.clear(); setDragOver(false); };
   const handleDragOver = (e: React.DragEvent) => {
-    if (node.node_type !== 'folder' || activeDraggedIds.has(node.id)) return;
+    if (!isFolder || activeDraggedIds.has(node.id)) return;
     e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDragOver(true);
   };
   const handleDrop = (e: React.DragEvent) => {
-    if (node.node_type !== 'folder' || activeDraggedIds.has(node.id)) { setDragOver(false); return; }
+    if (!isFolder || activeDraggedIds.has(node.id)) { setDragOver(false); return; }
     e.preventDefault(); setDragOver(false);
     try {
       const ids = JSON.parse(e.dataTransfer.getData('application/x-aerodrive-nodes')) as string[];
@@ -175,7 +167,6 @@ export function FileCard({
   const onTouchE = () => { clearPressTimer(); onCardTouchEnd?.(); };
   const onTouchC = () => { clearPressTimer(); onCardTouchCancel?.(); };
 
-  const isFolder = node.node_type === 'folder' || node.node_type === 'zip_folder';
   const isZipFolder = node.node_type === 'zip_folder';
   const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
   const wantsThumb = !thumbFailed && (node.thumb_available || isImage) && (isImage || node.category === 'video');
@@ -193,6 +184,7 @@ export function FileCard({
         isTouchDevice={isTouchDevice}
         selected={selected}
         selectedCount={selectedCount}
+        focused={focused}
         dragOver={dragOver}
         isDropTarget={isDropTarget}
         onDragStart={handleDragStart}
@@ -220,7 +212,7 @@ export function FileCard({
       draggable={!isTouchDevice}
       data-file-card="true"
       data-node-id={node.id}
-      data-drop-folder-id={node.node_type === 'folder' ? node.id : undefined}
+      data-drop-folder-id={isFolder ? node.id : undefined}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       onDragOver={handleDragOver}
@@ -237,7 +229,7 @@ export function FileCard({
       onContextMenu={handleContextMenu}
       className={`group w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift active:scale-[0.98] flex flex-col select-none cursor-pointer touch-pan-y transition-all duration-150 ${
         isBeingDragged ? 'opacity-40 scale-95' : ''
-      } ${dragOver ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] border-drive' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'}`}
+      } ${dragOver ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] border-drive' : focused ? 'border-drive ring-2 ring-drive' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'}`}
       style={{ WebkitTouchCallout: 'none' }}
     >
       <div className="relative aspect-[16/10] w-full bg-elevated/90 dark:bg-black/35 p-1 flex items-center justify-center overflow-hidden">

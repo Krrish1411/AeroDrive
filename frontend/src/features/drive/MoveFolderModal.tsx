@@ -108,7 +108,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
       title={`Move ${nodeIds.length} ${nodeIds.length === 1 ? 'item' : 'items'}`}
       maxWidthClass="sm:max-w-md"
     >
-      <div className="space-y-3">
+      <div className="space-y-3 min-w-0 w-full">
         <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-1.5 border-b border-[var(--border-subtle)]">
           {pathStack.length > 1 && (
             <button
@@ -143,7 +143,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
           {loading ? (
             <p className="text-xs text-ink-muted py-6 text-center">Loading folders...</p>
           ) : folders.length === 0 ? (
-            <p className="text-xs text-ink-muted py-6 text-center">
+            <p className="text-xs text-ink-muted py-6 px-2 text-center break-words">
               No subfolders here — move directly into &ldquo;{current.name}&rdquo;.
             </p>
           ) : (
@@ -178,8 +178,9 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
           <button
             type="button"
             disabled={moving}
+            title={`Move to "${current.name}"`}
             onClick={() => void handleMove()}
-            className="min-h-[40px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold disabled:opacity-50 aero-press max-w-[220px] truncate"
+            className="min-h-[40px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold disabled:opacity-50 aero-press min-w-0 max-w-full truncate"
           >
             {moving ? 'Moving...' : `Move to "${current.name}"`}
           </button>

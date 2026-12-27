@@ -18,8 +18,14 @@ export function FolderColorPicker({ value, onChange, compact }: FolderColorPicke
     }
   };
 
+  const validHex = /^#[0-9a-fA-F]{6}$/.test(hexDraft.trim())
+    ? hexDraft.trim()
+    : /^#[0-9a-fA-F]{6}$/.test(value)
+      ? value
+      : '#22d3ee';
+
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       <div className={`grid gap-1.5 ${compact ? 'grid-cols-5' : 'grid-cols-10 sm:grid-cols-10'}`}>
         {FOLDER_COLORS.map((c) => {
           const active = value === c.id;
@@ -39,27 +45,37 @@ export function FolderColorPicker({ value, onChange, compact }: FolderColorPicke
           );
         })}
       </div>
-      {!compact && (
-        <div className="flex items-center gap-1.5">
-          <input
-            type="text"
-            value={hexDraft}
-            onChange={(e) => setHexDraft(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyHex(); } }}
-            placeholder="#22d3ee (optional hex)"
-            maxLength={7}
-            className="flex-1 min-h-[30px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-[11px] font-mono text-ink focus:outline-none focus:border-drive"
-          />
-          <button
-            type="button"
-            onClick={applyHex}
-            disabled={!/^#[0-9a-fA-F]{6}$/.test(hexDraft.trim())}
-            className="min-h-[30px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-[11px] font-medium text-ink-2 hover:bg-hover disabled:opacity-40"
-          >
-            Apply
-          </button>
-        </div>
-      )}
+      <div className="flex items-center gap-1.5">
+        <input
+          type="color"
+          aria-label="Custom folder color"
+          value={validHex}
+          onChange={(e) => setHexDraft(e.target.value)}
+          className="w-6 h-6 shrink-0 rounded cursor-pointer border border-[var(--border-subtle)] bg-transparent p-0"
+        />
+        <input
+          type="text"
+          value={hexDraft}
+          onChange={(e) => setHexDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              applyHex();
+            }
+          }}
+          placeholder="#22d3ee"
+          maxLength={7}
+          className={`${compact ? 'w-20' : 'flex-1 min-w-0'} min-h-[28px] px-2 rounded-lg bg-elevated border border-[var(--border-subtle)] text-[11px] font-mono text-ink focus:outline-none focus:border-drive`}
+        />
+        <button
+          type="button"
+          onClick={applyHex}
+          disabled={!/^#[0-9a-fA-F]{6}$/.test(hexDraft.trim())}
+          className="min-h-[28px] px-2 rounded-lg bg-elevated border border-[var(--border-subtle)] text-[11px] font-medium text-ink-2 hover:bg-hover disabled:opacity-40 shrink-0"
+        >
+          Apply
+        </button>
+      </div>
     </div>
   );
 }

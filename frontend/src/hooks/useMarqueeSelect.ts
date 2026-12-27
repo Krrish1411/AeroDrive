@@ -1,4 +1,4 @@
-import { useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
+import { useCallback, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
 
 export interface MarqueeRect {
   left: number;
@@ -17,6 +17,18 @@ export function useMarqueeSelect(
   getExistingIds?: () => string[],
 ) {
   const [rect, setRect] = useState<MarqueeRect | null>(null);
+  const justDraggedRef = useRef(false);
+  const clearJustDraggedTimerRef = useRef<number | null>(null);
+
+  const consumeJustDragged = useCallback(() => {
+    const val = justDraggedRef.current;
+    justDraggedRef.current = false;
+    if (clearJustDraggedTimerRef.current !== null) {
+      window.clearTimeout(clearJustDraggedTimerRef.current);
+      clearJustDraggedTimerRef.current = null;
+    }
+    return val;
+  }, []);
 
   const onMouseDown = (e: ReactMouseEvent<HTMLElement>) => {
     if (e.button !== 0) return;
@@ -40,7 +52,7 @@ export function useMarqueeSelect(
     const onMove = (ev: MouseEvent) => {
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
-      if (!moved && Math.hypot(dx, dy) < 6) return;
+      if (!moved && Math.hypot(dx, dy) < 4) return;
       if (!moved) {
         moved = true;
         document.body.style.userSelect = 'none';
@@ -69,7 +81,15 @@ export function useMarqueeSelect(
     const onUp = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
-      if (moved) document.body.style.userSelect = prevUserSelect;
+      if (moved) {
+        document.body.style.userSelect = prevUserSelect;
+        justDraggedRef.current = true;
+        if (clearJustDraggedTimerRef.current !== null) window.clearTimeout(clearJustDraggedTimerRef.current);
+        clearJustDraggedTimerRef.current = window.setTimeout(() => {
+          justDraggedRef.current = false;
+          clearJustDraggedTimerRef.current = null;
+        }, 150);
+      }
       setRect(null);
     };
 
@@ -77,5 +97,5 @@ export function useMarqueeSelect(
     window.addEventListener('mouseup', onUp);
   };
 
-  return { rect, onMouseDown };
+  return { rect, onMouseDown, consumeJustDragged };
 }

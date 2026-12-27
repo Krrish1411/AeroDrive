@@ -61,11 +61,11 @@ export function ResponsiveSheet({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={`bg-surface border border-[var(--border-strong)] text-ink rounded-2xl p-5 shadow-2xl ${maxWidthClass}`}>
-        <DialogHeader className="pb-2 border-b border-[var(--border-subtle)]">
+      <DialogContent className={`min-w-0 overflow-hidden bg-surface border border-[var(--border-strong)] text-ink rounded-2xl p-5 shadow-2xl ${maxWidthClass}`}>
+        <DialogHeader className="min-w-0 pb-2 border-b border-[var(--border-subtle)]">
           <DialogTitle className="text-base font-semibold text-ink truncate">{title}</DialogTitle>
         </DialogHeader>
-        <div className="pt-2">{children}</div>
+        <div className="min-w-0 pt-2">{children}</div>
       </DialogContent>
     </Dialog>
   );

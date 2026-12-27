@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../lib/api';
 import type { DriveType } from '../lib/types';
 
@@ -10,8 +10,16 @@ interface UseNativeFileDropOpts {
   refreshAfter: () => void;
 }
 
+export function isExternalFileDrag(dt: DataTransfer | null): boolean {
+  if (!dt) return false;
+  const types = Array.from(dt.types ?? []);
+  if (types.includes('application/x-aerodrive-nodes')) return false;
+  return types.includes('Files') || types.length === 0;
+}
+
 /**
- * Prevents WebKitGTK/browser navigation on arbitrary dropped files (.html, .pdf, images)
+ * Prevents WebKitGTK/browser navigation on arbitrary dropped files (.html, .pdf, images),
+ * tracks window-level external drag overlay state (including Wails/GTK empty dataTransfer.types),
  * and forwards Wails native OS file drops directly to /api/v1/transfers/upload-local-paths.
  */
 export function useNativeFileDrop({
@@ -20,18 +28,50 @@ export function useNativeFileDrop({
   canDrop,
   showToast,
   refreshAfter,
-}: UseNativeFileDropOpts): void {
+}: UseNativeFileDropOpts): boolean {
+  const [fileDropActive, setFileDropActive] = useState(false);
+  const depthRef = useRef(0);
+
   useEffect(() => {
-    const prevent = (e: DragEvent) => {
+    const resetOverlay = () => {
+      depthRef.current = 0;
+      setFileDropActive(false);
+    };
+    const onEnter = (e: DragEvent) => {
+      if (!canDrop || !isExternalFileDrag(e.dataTransfer)) return;
       e.preventDefault();
+      depthRef.current += 1;
+      setFileDropActive(true);
     };
-    window.addEventListener('dragover', prevent);
-    window.addEventListener('drop', prevent);
+    const onOver = (e: DragEvent) => {
+      e.preventDefault();
+      if (canDrop && isExternalFileDrag(e.dataTransfer) && e.dataTransfer) {
+        e.dataTransfer.dropEffect = 'copy';
+        setFileDropActive(true);
+      }
+    };
+    const onLeave = (e: DragEvent) => {
+      if (!canDrop || !isExternalFileDrag(e.dataTransfer)) return;
+      depthRef.current = Math.max(0, depthRef.current - 1);
+      if (depthRef.current === 0) setFileDropActive(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      e.preventDefault();
+      resetOverlay();
+    };
+    window.addEventListener('dragenter', onEnter);
+    window.addEventListener('dragover', onOver);
+    window.addEventListener('dragleave', onLeave);
+    window.addEventListener('drop', onDrop);
+    window.addEventListener('blur', resetOverlay);
     return () => {
-      window.removeEventListener('dragover', prevent);
-      window.removeEventListener('drop', prevent);
+      window.removeEventListener('dragenter', onEnter);
+      window.removeEventListener('dragover', onOver);
+      window.removeEventListener('dragleave', onLeave);
+      window.removeEventListener('drop', onDrop);
+      window.removeEventListener('blur', resetOverlay);
     };
-  }, []);
+  }, [canDrop]);
 
   useEffect(() => {
     const rt = (window as unknown as {
@@ -42,6 +82,8 @@ export function useNativeFileDrop({
     if (typeof rt?.EventsOn !== 'function') return;
 
     return rt.EventsOn('aerodrive:native-file-drop', (payload) => {
+      depthRef.current = 0;
+      setFileDropActive(false);
       if (!canDrop) return;
       const paths = Array.isArray(payload)
         ? payload.filter((p): p is string => typeof p === 'string' && p.length > 0)
@@ -60,4 +102,6 @@ export function useNativeFileDrop({
         });
     });
   }, [drive, parentId, canDrop, showToast, refreshAfter]);
+
+  return fileDropActive;
 }

@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { apiRequest } from '../../lib/api';
+import { useDriveKeyboardNav } from '../../hooks/useDriveKeyboardNav';
 import { useMarqueeSelect } from '../../hooks/useMarqueeSelect';
 import { useTouchDrag } from '../../hooks/useTouchDrag';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { NodeDTO } from '../../lib/types';
+import { pasteClipboardNodes, type DriveClipboard } from './drivePaste';
 import { FileActionMenu } from './FileActionMenu';
 import { DriveGridHeader } from './DriveGridHeader';
 import { EmptyFolderState } from './EmptyFolderState';
@@ -31,7 +34,10 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const [menuState, setMenuState] = useState<{ node: NodeDTO; x: number; y: number } | null>(null);
   const [renameTarget, setRenameTarget] = useState<NodeDTO | null>(null);
   const [moveTargets, setMoveTargets] = useState<string[] | null>(null);
-  const [clipboard, setClipboard] = useState<{ mode: 'cut' | 'copy'; ids: string[]; drive: 'normal' | 'vault' } | null>(null);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [clipboard, setClipboard] = useState<DriveClipboard | null>(null);
+  const clipboardRef = useRef<DriveClipboard | null>(null);
+  clipboardRef.current = clipboard;
   const lastClickedIdxRef = useRef<number | null>(null);
 
   const selectedIds = useDriveStore((s) => s.selectedIds);
@@ -69,6 +75,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
 
   useEffect(() => {
     setSelectedIds([]);
+    setFocusedId(null);
     lastClickedIdxRef.current = null;
   }, [drive, currentParentId, searchQuery, setSelectedIds]);
 
@@ -95,6 +102,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const listMode = viewMode === 'list';
   const folders = useMemo(() => items.filter((n) => n.node_type === 'folder' || n.node_type === 'zip_folder'), [items]);
   const files = useMemo(() => items.filter((n) => n.node_type !== 'folder' && n.node_type !== 'zip_folder'), [items]);
+  const orderedNodes = useMemo(() => [...folders, ...files], [folders, files]);
   const cols = computeColumns(containerWidth, listMode);
   const rowCount = Math.ceil(files.length / cols);
   const estimatedRowH = listMode ? 60 : Math.ceil(((containerWidth - (cols - 1) * 12) / cols) * 0.625 + 60 + 12);
@@ -137,23 +145,14 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
     } catch (err) { showToast(err instanceof Error ? err.message : 'Failed to trash item'); }
   };
 
-  const handleCut = (ids: string[]) => { setClipboard({ mode: 'cut', ids, drive }); showToast(`Cut ${ids.length} item${ids.length === 1 ? '' : 's'} — open target folder to Paste`); };
-  const handleCopy = (ids: string[]) => { setClipboard({ mode: 'copy', ids, drive }); showToast(`Copied ${ids.length} item${ids.length === 1 ? '' : 's'} — open target folder to Paste`); };
-
+  const handleCut = (ids: string[]) => { setClipboard({ mode: 'cut', ids, drive: useDriveStore.getState().drive, sourceParentId: useDriveStore.getState().parentId }); showToast(`Cut ${ids.length} item${ids.length === 1 ? '' : 's'} — open target folder to Paste`); };
+  const handleCopy = (ids: string[]) => { setClipboard({ mode: 'copy', ids, drive: useDriveStore.getState().drive, sourceParentId: useDriveStore.getState().parentId }); showToast(`Copied ${ids.length} item${ids.length === 1 ? '' : 's'} — open target folder to Paste`); };
   const handlePaste = async () => {
-    if (!clipboard || clipboard.ids.length === 0) return;
-    try {
-      if (clipboard.mode === 'copy') {
-        await apiRequest('/api/v1/nodes/copy', { method: 'POST', body: JSON.stringify({ drive: clipboard.drive, node_ids: clipboard.ids, target_parent_id: currentParentId }) });
-      } else {
-        for (const id of clipboard.ids) await apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ drive: clipboard.drive, parent_id: currentParentId }) });
-        setClipboard(null);
-      }
-      clearSelection();
-      showToast('Pasted successfully');
-      await Promise.all([fetchNodes(), fetchStats()]);
-    } catch (err) { showToast(err instanceof Error ? err.message : 'Paste failed'); }
+    const active = clipboardRef.current;
+    if (!active) return;
+    await pasteClipboardNodes({ clipboard: active, clearClipboard: () => setClipboard(null), clearSelection, showToast, refresh: async () => { await Promise.all([fetchNodes(), fetchStats()]); } });
   };
+  useDriveKeyboardNav({ nodes: orderedNodes, focusedId, setFocusedId, selectedIds, setSelectedIds, onOpenNode: handleOpenNode, onGoUp: () => { navigateBreadcrumb(breadcrumbs.length - 2); void fetchNodes(); }, canGoUp: breadcrumbs.length > 1, containerRef: scrollRef, isListView: listMode });
 
   const handleDropSelectedHere = async (target: NodeDTO, overrideIds?: string[]) => {
     const ids = (overrideIds ?? selectedIds).filter((id) => id !== target.id);
@@ -200,14 +199,12 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
       <div
         ref={scrollRef}
         onMouseDown={marquee.onMouseDown}
-        onClick={(e) => { if ((e.target as HTMLElement).closest('[data-file-card]') === null && selectedIds.length > 0) clearSelection(); }}
+        onClick={(e) => { if (marquee.consumeJustDragged()) return; if ((e.target as HTMLElement).closest('[data-file-card]') === null && selectedIds.length > 0) clearSelection(); }}
         className={`flex-1 overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] px-3 md:px-5 pb-36 md:pb-8 ${touchDrag.drag.active ? 'touch-none select-none' : ''}`}
       >
-        {marquee.rect && (
-          <div
-            style={marquee.rect}
-            className="pointer-events-none fixed z-30 border border-drive bg-drive/15 rounded-sm"
-          />
+        {marquee.rect && createPortal(
+          <div style={marquee.rect} className="pointer-events-none fixed z-30 border border-drive bg-drive/15 rounded-sm" />,
+          document.body
         )}
         {error ? (
           <div className="rounded-xl p-6 bg-[var(--status-danger-soft)] text-danger text-sm text-center">
@@ -224,7 +221,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
                 <h2 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-2">Folders</h2>
                 <div style={listMode ? undefined : { gridTemplateColumns: `repeat(${containerWidth >= 1100 ? 4 : containerWidth >= 720 ? 3 : containerWidth >= 440 ? 2 : 1}, minmax(0, 1fr))` }} className={listMode ? 'grid grid-cols-1 gap-2' : 'grid gap-3'}>
                   {folders.map((node) => (
-                    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} selectedCount={selectedIds.length} selectedIds={selectedIds} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={touchDrag.drag.active && touchDrag.drag.ids.includes(node.id)} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
+                    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} focused={focusedId === node.id} selectedCount={selectedIds.length} selectedIds={selectedIds} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={touchDrag.drag.active && touchDrag.drag.ids.includes(node.id)} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
                   ))}
                 </div>
               </section>
@@ -240,7 +237,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
                       <div key={vRow.key} data-index={vRow.index} ref={virtualizer.measureElement} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translate3d(0, ${vRow.start - virtualizer.options.scrollMargin}px, 0)` }} className="pb-3">
                         <div style={gridStyle} className="grid gap-3">
                           {slice.map((node) => (
-                            <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} selectedCount={selectedIds.length} selectedIds={selectedIds} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={touchDrag.drag.active && touchDrag.drag.ids.includes(node.id)} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
+                            <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} focused={focusedId === node.id} selectedCount={selectedIds.length} selectedIds={selectedIds} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={touchDrag.drag.active && touchDrag.drag.ids.includes(node.id)} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
                           ))}
                         </div>
                       </div>

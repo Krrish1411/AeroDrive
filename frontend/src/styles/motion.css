@@ -92,7 +92,7 @@
 }
 
 .aero-view-enter {
-  animation: aero-view-enter 200ms var(--ease-out-quart) both;
+  animation: aero-view-enter 200ms var(--ease-out-quart);
 }
 
 .aero-shimmer {

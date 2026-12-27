@@ -172,7 +172,7 @@ export function FileActionMenu({
           <ClipboardPaste className="w-4 h-4 text-drive" /> Paste Here
         </button>
       )}
-      {node.node_type === 'folder' && onColorChange && (
+      {isFolder && onColorChange && (
         <div className="px-4 py-2 border-t border-[var(--border-subtle)] space-y-1.5">
           <p className="text-[11px] font-medium text-ink-2">Folder Color</p>
           <FolderColorPicker compact value={node.color ?? ''} onChange={(c) => { onColorChange(node, c); onClose(); }} />
