@@ -28,12 +28,10 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
   const handleAction = (id: string, action: 'pause' | 'resume' | 'cancel') => {
     if (action === 'pause') {
       updateJobStatus(id, 'paused');
-      useTransferStore.getState().setQueuePaused(true);
       return;
     }
     if (action === 'resume') {
-      updateJobStatus(id, 'running');
-      useTransferStore.getState().setQueuePaused(false);
+      updateJobStatus(id, 'queued');
       return;
     }
     updateJobStatus(id, 'cancelled');
@@ -41,19 +39,23 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
   };
 
   const activeCount = jobs.filter((j) => j.status === 'running' || j.status === 'queued').length;
+  const pausedCount = jobs.filter((j) => j.status === 'paused').length;
   const hasFailed = jobs.some((j) => j.status === 'failed');
   const [autoHidden, setAutoHidden] = useState(false);
 
   useEffect(() => {
-    if (activeCount > 0 || transferWidgetOpen) {
+    if (activeCount > 0 || pausedCount > 0) {
       setAutoHidden(false);
       return;
     }
     if (!compact && jobs.length > 0 && !hasFailed) {
-      const id = window.setTimeout(() => setAutoHidden(true), 2500);
+      const id = window.setTimeout(() => {
+        setAutoHidden(true);
+        setTransferWidgetOpen(false);
+      }, 2500);
       return () => window.clearTimeout(id);
     }
-  }, [activeCount, compact, hasFailed, jobs.length, transferWidgetOpen]);
+  }, [activeCount, pausedCount, compact, hasFailed, jobs.length, setTransferWidgetOpen]);
 
   if (!compact && activeView === 'transfers') {
     return null;

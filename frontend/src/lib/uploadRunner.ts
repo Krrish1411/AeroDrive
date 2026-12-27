@@ -101,13 +101,9 @@ export async function runUploadBatch({
     return curParent;
   };
 
-  for (const file of files) {
-    while (useTransferStore.getState().queuePaused) {
-      await new Promise((r) => window.setTimeout(r, 400));
-    }
-    const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? '';
-    const targetParentId = rel.includes('/') ? await ensureSubfolders(rel) : parentId;
-    const jobId = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  // Enqueue ALL selected files upfront so the full queue is visible immediately.
+  const queueEntries = files.map((file, idx) => {
+    const jobId = `up-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`;
     useTransferStore.getState().addJob({
       id: jobId,
       name: file.name,
@@ -118,8 +114,27 @@ export async function runUploadBatch({
       speed_bps: 0,
       parts_done: 0,
       parts_total: 1,
-      status: 'running',
+      status: 'queued',
     });
+    return { file, jobId };
+  });
+
+  for (const { file, jobId } of queueEntries) {
+    // Wait while globally paused or while this specific job is paused; allow Cancel while paused.
+    while (true) {
+      const state = useTransferStore.getState();
+      const job = state.jobs.find((j) => j.id === jobId);
+      if (job?.status === 'cancelled') break;
+      if (!state.queuePaused && job?.status !== 'paused') break;
+      await new Promise((r) => window.setTimeout(r, 300));
+    }
+    if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status === 'cancelled') {
+      continue;
+    }
+
+    const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? '';
+    const targetParentId = rel.includes('/') ? await ensureSubfolders(rel) : parentId;
+    useTransferStore.getState().updateJobStatus(jobId, 'running');
     try {
       // 2-step zero-bandwidth pre-upload dedup (Normal Drive only, <= 50 MB).
       if (drive === 'normal' && file.size > 0 && file.size <= 50 * 1024 * 1024) {
@@ -155,6 +170,7 @@ export async function runUploadBatch({
           if (hashRes.deduped) {
             useTransferStore.getState().updateJobStatus(jobId, 'deduped');
             showToast(`Saved ${formatBytes(file.size)} — instant dedup (zero upload)`);
+            void refreshAfter();
             continue;
           }
         }
@@ -187,6 +203,7 @@ export async function runUploadBatch({
         { method: 'POST', body: form }
       );
       useTransferStore.getState().updateJobStatus(jobId, res.deduped ? 'deduped' : 'completed');
+      void refreshAfter();
     } catch (err) {
       const msg = err instanceof Error ? err.message : `Upload failed: ${file.name}`;
       useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);

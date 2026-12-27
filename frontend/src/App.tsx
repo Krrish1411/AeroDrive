@@ -242,13 +242,15 @@ export default function App() {
       <main
         className="flex-1 flex flex-col min-w-0 min-h-0 relative"
         onDragEnter={(e) => { if (!canDrop || !isExtDrag(e)) return; e.preventDefault(); dropDepthRef.current += 1; setFileDropActive(true); }}
-        onDragOver={(e) => { if (!canDrop || !isExtDrag(e)) return; e.preventDefault(); }}
+        onDragOver={(e) => { if (!canDrop || !isExtDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
         onDragLeave={(e) => { if (!canDrop || !isExtDrag(e)) return; dropDepthRef.current = Math.max(0, dropDepthRef.current - 1); if (dropDepthRef.current === 0) setFileDropActive(false); }}
         onDrop={(e) => { if (!canDrop || !isExtDrag(e)) return; e.preventDefault(); dropDepthRef.current = 0; setFileDropActive(false); const d = Array.from(e.dataTransfer.files ?? []); if (d.length === 1) void handleConfirmUpload('individual', d); else if (d.length > 1) openUploadModal(d); }}
       >
         {fileDropActive && (
-          <div className="fixed inset-0 z-40 pointer-events-none flex items-center justify-center bg-canvas/80 backdrop-blur-sm">
-            <div className="border-2 border-dashed border-drive rounded-2xl px-8 py-6 text-sm font-semibold text-drive">Drop files to upload to AeroDrive</div>
+          <div className="fixed inset-0 z-40 pointer-events-none flex items-end justify-center pb-12 bg-drive/8 backdrop-blur-[2px] aero-backdrop-in">
+            <div className="rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] shadow-2xl px-6 py-4 text-sm font-semibold text-drive aero-modal-pop">
+              Drop files to upload to {drive === 'vault' ? 'Encrypted Vault' : 'AeroDrive'}
+            </div>
           </div>
         )}
         <TopCommandBar onCreateFolder={() => setNewFolderOpen(true)} />
