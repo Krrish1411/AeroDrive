@@ -8,6 +8,28 @@ interface DesktopShortcutHandlers {
   onNewFolder: () => void;
 }
 
+const DEFAULT_BINDINGS: Record<string, string> = {
+  upload: 'Ctrl+U',
+  new_folder: 'Ctrl+Shift+N',
+  normal_drive: '1',
+  vault_drive: '2',
+  grid_view: 'G',
+  list_view: 'L',
+  refresh: 'R',
+};
+
+function matchesCombo(e: KeyboardEvent, combo: string): boolean {
+  const parts = combo.split('+').map((p) => p.trim().toLowerCase());
+  const keyPart = parts[parts.length - 1];
+  const wantCtrl = parts.includes('ctrl') || parts.includes('cmd');
+  const wantShift = parts.includes('shift');
+  const wantAlt = parts.includes('alt');
+  if (Boolean(e.ctrlKey || e.metaKey) !== wantCtrl) return false;
+  if (e.shiftKey !== wantShift) return false;
+  if (e.altKey !== wantAlt) return false;
+  return e.key.toLowerCase() === keyPart;
+}
+
 export function useDesktopShortcuts({ onUpload, onNewFolder }: DesktopShortcutHandlers) {
   useEffect(() => {
     if (!isDesktopPlatform()) return;
@@ -20,83 +42,37 @@ export function useDesktopShortcuts({ onUpload, onNewFolder }: DesktopShortcutHa
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
           target.isContentEditable);
+      const modalOpen = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
+      const ui = useUiStore.getState();
+      const drive = useDriveStore.getState();
+      const bindings = { ...DEFAULT_BINDINGS, ...ui.customShortcuts };
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'u') {
+      if (!modalOpen && matchesCombo(e, bindings.upload)) {
         e.preventDefault();
         onUpload();
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'n') {
+      if (!modalOpen && matchesCombo(e, bindings.new_folder)) {
         e.preventDefault();
         onNewFolder();
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
-        const ui = useUiStore.getState();
-        if (!inField && !document.querySelector('[role="dialog"][aria-modal="true"]') && (ui.activeView === 'drive' || ui.activeView === 'vault')) {
-          e.preventDefault();
-          const drive = useDriveStore.getState();
-          drive.setSelectedIds(drive.items.map((n) => n.id));
-          return;
-        }
+      if ((e.metaKey || e.ctrlKey) && !inField && !modalOpen && (ui.activeView === 'drive' || ui.activeView === 'vault')) {
+        const key = e.key.toLowerCase();
+        if (key === 'a') { e.preventDefault(); drive.setSelectedIds(drive.items.map((n) => n.id)); return; }
+        if (key === 'c' && drive.selectedIds.length > 0) { e.preventDefault(); window.dispatchEvent(new CustomEvent('aerodrive:shortcut-copy')); return; }
+        if (key === 'x' && drive.selectedIds.length > 0) { e.preventDefault(); window.dispatchEvent(new CustomEvent('aerodrive:shortcut-cut')); return; }
+        if (key === 'v') { e.preventDefault(); window.dispatchEvent(new CustomEvent('aerodrive:shortcut-paste')); return; }
       }
-      if ((e.metaKey || e.ctrlKey) && !inField && !document.querySelector('[role="dialog"][aria-modal="true"]')) {
-        const ui = useUiStore.getState();
-        const drive = useDriveStore.getState();
-        if (ui.activeView === 'drive' || ui.activeView === 'vault') {
-          const key = e.key.toLowerCase();
-          if (key === 'c' && drive.selectedIds.length > 0) {
-            e.preventDefault();
-            window.dispatchEvent(new CustomEvent('aerodrive:shortcut-copy'));
-            return;
-          }
-          if (key === 'x' && drive.selectedIds.length > 0) {
-            e.preventDefault();
-            window.dispatchEvent(new CustomEvent('aerodrive:shortcut-cut'));
-            return;
-          }
-          if (key === 'v') {
-            e.preventDefault();
-            window.dispatchEvent(new CustomEvent('aerodrive:shortcut-paste'));
-            return;
-          }
-        }
-      }
-      if (inField || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (inField || modalOpen) return;
 
-      const drive = useDriveStore.getState();
-      const ui = useUiStore.getState();
-
-      switch (e.key.toLowerCase()) {
-        case 'delete':
-          if (drive.selectedIds.length > 0) window.dispatchEvent(new CustomEvent('aerodrive:shortcut-trash'));
-          break;
-        case 'f2':
-          if (drive.selectedIds.length === 1) window.dispatchEvent(new CustomEvent('aerodrive:shortcut-rename'));
-          break;
-        case '1':
-          drive.setDrive('normal');
-          ui.setActiveView('drive');
-          void drive.fetchNodes();
-          break;
-        case '2':
-          drive.setDrive('vault');
-          ui.setActiveView('vault');
-          void drive.fetchNodes();
-          break;
-        case 'g':
-          drive.setViewMode('grid');
-          break;
-        case 'l':
-          drive.setViewMode('list');
-          break;
-        case 'r':
-          void drive.fetchNodes();
-          break;
-        default:
-          break;
-      }
+      if (e.key === 'Delete' && drive.selectedIds.length > 0) { window.dispatchEvent(new CustomEvent('aerodrive:shortcut-trash')); return; }
+      if (e.key === 'F2' && drive.selectedIds.length === 1) { window.dispatchEvent(new CustomEvent('aerodrive:shortcut-rename')); return; }
+      if (matchesCombo(e, bindings.normal_drive)) { drive.setDrive('normal'); ui.setActiveView('drive'); void drive.fetchNodes(); return; }
+      if (matchesCombo(e, bindings.vault_drive)) { drive.setDrive('vault'); ui.setActiveView('vault'); void drive.fetchNodes(); return; }
+      if (matchesCombo(e, bindings.grid_view)) { drive.setViewMode('grid'); return; }
+      if (matchesCombo(e, bindings.list_view)) { drive.setViewMode('list'); return; }
+      if (matchesCombo(e, bindings.refresh)) { void drive.fetchNodes(); }
     };
 
     window.addEventListener('keydown', onKeyDown);

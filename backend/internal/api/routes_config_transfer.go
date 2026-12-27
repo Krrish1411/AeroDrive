@@ -36,7 +36,9 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 	s.cfgMu.RLock()
 	settings := map[string]any{
 		"theme":                     s.cfg.Theme,
+		"accent_color":              s.cfg.AccentColor,
 		"default_view":              s.cfg.DefaultView,
+		"custom_shortcuts":          s.cfg.CustomShortcuts,
 		"ram_cap_mb":                s.cfg.RAMCapMB,
 		"vault_lock_on_blur":        s.cfg.VaultLockOnBlur,
 		"vault_auto_lock_minutes":   s.cfg.VaultAutoLockMinutes,
@@ -119,6 +121,18 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 	if imported.Settings != nil {
 		if v, ok := imported.Settings["theme"].(string); ok && v != "" {
 			s.cfg.Theme = v
+		}
+		if v, ok := imported.Settings["accent_color"].(string); ok && v != "" {
+			s.cfg.AccentColor = v
+		}
+		if rawMap, ok := imported.Settings["custom_shortcuts"].(map[string]any); ok {
+			cs := make(map[string]string, len(rawMap))
+			for k, val := range rawMap {
+				if sv, ok := val.(string); ok && sv != "" {
+					cs[k] = sv
+				}
+			}
+			s.cfg.CustomShortcuts = cs
 		}
 		if v, ok := imported.Settings["default_view"].(string); ok && v != "" {
 			s.cfg.DefaultView = v

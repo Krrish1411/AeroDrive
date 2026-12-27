@@ -1,6 +1,5 @@
 import {
   Archive,
-  Database,
   FileText,
   FileUp,
   Film,
@@ -57,6 +56,8 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
   const setActiveView = useUiStore((s) => s.setActiveView);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const setTransferWidgetOpen = useUiStore((s) => s.setTransferWidgetOpen);
+  const transfersPanelOpen = useUiStore((s) => s.transfersPanelOpen);
+  const setTransfersPanelOpen = useUiStore((s) => s.setTransfersPanelOpen);
 
   const switchDrive = (target: 'normal' | 'vault') => {
     setDrive(target);
@@ -209,11 +210,11 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
           type="button"
           title="Transfers"
           onClick={() => {
-            setActiveView('transfers');
+            setTransfersPanelOpen(!transfersPanelOpen);
             setTransferWidgetOpen(false);
           }}
           className={`${align} min-h-[36px] rounded-lg text-xs flex items-center gap-2.5 relative transition-all duration-150 active:scale-[0.96] ${
-            activeView === 'transfers' ? `${DRIVE_ACTIVE_BAR} bg-elevated text-ink font-medium` : 'text-ink-2 hover:bg-hover'
+            transfersPanelOpen ? `${DRIVE_ACTIVE_BAR} bg-elevated text-ink font-medium` : 'text-ink-2 hover:bg-hover'
           }`}
         >
           <Upload className="w-3.5 h-3.5 shrink-0" />
@@ -229,15 +230,6 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
         >
           <Trash2 className="w-3.5 h-3.5 shrink-0" />
           {!sidebarCollapsed && 'Trash & Cleanup'}
-        </button>
-        <button
-          type="button"
-          title="Switch Storage Channel"
-          onClick={() => useUiStore.getState().setChannelModalOpen(true)}
-          className={`${align} min-h-[36px] rounded-lg text-xs flex items-center gap-2.5 relative transition-all duration-150 active:scale-[0.96] text-ink-2 hover:bg-hover`}
-        >
-          <Database className="w-3.5 h-3.5 shrink-0" />
-          {!sidebarCollapsed && 'Switch Storage Channel'}
         </button>
         <button
           type="button"

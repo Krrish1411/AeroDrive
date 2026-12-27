@@ -7,7 +7,7 @@ import { useUiStore } from '../../stores/useUiStore';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useVaultStore } from '../../stores/useVaultStore';
-import type { AppConfigDTO, ThemeMode } from '../../lib/types';
+import type { AccentColor, AppConfigDTO, ThemeMode } from '../../lib/types';
 import { LocalCacheResetSection } from './LocalCacheResetSection';
 import { SettingsAppearanceAndStorage } from './SettingsAppearanceAndStorage';
 import { SettingsDesktopAndShortcuts } from './SettingsDesktopAndShortcuts';
@@ -31,6 +31,8 @@ export default function SettingsView() {
   const { containerRef, registerItem, indicatorStyle } = useSlidingPill(tab);
 
   const setTheme = useUiStore((s) => s.setTheme);
+  const setAccentColor = useUiStore((s) => s.setAccentColor);
+  const setCustomShortcuts = useUiStore((s) => s.setCustomShortcuts);
   const setOffline = useUiStore((s) => s.setOffline);
   const setQrConfigOpen = useUiStore((s) => s.setQrConfigOpen);
   const showToast = useUiStore((s) => s.showToast);
@@ -47,9 +49,11 @@ export default function SettingsView() {
         if (c.default_view === 'grid' || c.default_view === 'list') {
           setViewMode(c.default_view);
         }
+        if (c.accent_color) setAccentColor(c.accent_color);
+        if (c.custom_shortcuts) setCustomShortcuts(c.custom_shortcuts);
       })
       .catch(() => undefined);
-  }, [setViewMode]);
+  }, [setAccentColor, setCustomShortcuts, setViewMode]);
 
   const isDirty = Boolean(cfg && savedSnapshot && JSON.stringify(cfg) !== savedSnapshot);
 
@@ -59,6 +63,8 @@ export default function SettingsView() {
       const prev = JSON.parse(savedSnapshot) as AppConfigDTO;
       setCfg(prev);
       setTheme(prev.theme);
+      if (prev.accent_color) setAccentColor(prev.accent_color);
+      if (prev.custom_shortcuts) setCustomShortcuts(prev.custom_shortcuts);
       setOffline(prev.offline_mode);
       if (prev.default_view === 'grid' || prev.default_view === 'list') setViewMode(prev.default_view);
       setRamCapMB(prev.ram_cap_mb);
@@ -67,7 +73,7 @@ export default function SettingsView() {
     } catch {
       // Ignore invalid snapshot JSON.
     }
-  }, [savedSnapshot, setAutoLockSec, setLockOnBlur, setOffline, setRamCapMB, setTheme, setViewMode]);
+  }, [savedSnapshot, setAccentColor, setAutoLockSec, setCustomShortcuts, setLockOnBlur, setOffline, setRamCapMB, setTheme, setViewMode]);
 
   const dirtyRef = useRef(false);
   const revertRef = useRef(revertToSaved);
@@ -81,6 +87,8 @@ export default function SettingsView() {
   const update = <K extends keyof AppConfigDTO>(key: K, value: AppConfigDTO[K]) => {
     setCfg((prev) => (prev ? { ...prev, [key]: value } : prev));
     if (key === 'theme') setTheme(value as ThemeMode);
+    if (key === 'accent_color' && value) setAccentColor(value as AccentColor);
+    if (key === 'custom_shortcuts') setCustomShortcuts((value as Record<string, string>) ?? {});
     if (key === 'default_view' && (value === 'grid' || value === 'list')) setViewMode(value);
     if (key === 'offline_mode') setOffline(Boolean(value));
     if (key === 'ram_cap_mb') setRamCapMB(Number(value));
@@ -107,7 +115,7 @@ export default function SettingsView() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto overflow-x-hidden w-full p-4 md:p-6 pb-24 md:pb-8 space-y-5 max-w-3xl">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden w-full p-4 md:p-6 pb-24 md:pb-8 space-y-5 max-w-5xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
         <h1 className="text-lg font-semibold min-w-0">Settings &amp; Safety Controls</h1>
         <div className="flex flex-wrap items-center gap-2">
@@ -143,14 +151,14 @@ export default function SettingsView() {
         </div>
       </div>
 
-      <div className="overflow-x-auto no-scrollbar">
+      <div>
         <div
           ref={containerRef}
-          className="relative inline-flex items-center p-1 rounded-xl bg-elevated border border-[var(--border-subtle)] gap-0.5 min-w-max"
+          className="relative grid grid-cols-2 sm:inline-flex items-center p-1 rounded-xl bg-elevated border border-[var(--border-subtle)] gap-1 w-full sm:w-auto"
         >
           <div
             style={indicatorStyle}
-            className="aero-pill-indicator absolute top-0 left-0 rounded-lg bg-[var(--accent-drive-soft)] border border-[var(--accent-drive-border)] pointer-events-none"
+            className="hidden sm:block aero-pill-indicator absolute top-0 left-0 rounded-lg bg-[var(--accent-drive-soft)] border border-[var(--accent-drive-border)] pointer-events-none"
           />
           {BASE_TABS.map((t) => (
             <button
@@ -158,8 +166,8 @@ export default function SettingsView() {
               ref={registerItem(t.id)}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`relative z-10 min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap ${
-                tab === t.id ? 'text-drive' : 'text-ink-2 hover:text-ink'
+              className={`relative z-10 min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap text-center ${
+                tab === t.id ? 'text-drive bg-[var(--accent-drive-soft)] sm:bg-transparent' : 'text-ink-2 hover:text-ink'
               }`}
             >
               {t.label}

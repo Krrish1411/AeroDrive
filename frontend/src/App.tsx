@@ -69,6 +69,7 @@ export default function App() {
   authStateRef.current = authState;
 
   const activeView = useUiStore((s) => s.activeView);
+  const transfersPanelOpen = useUiStore((s) => s.transfersPanelOpen);
   const pendingFiles = useUiStore((s) => s.pendingFiles);
   const pendingLocalDir = useUiStore((s) => s.pendingLocalDir);
   const openUploadModal = useUiStore((s) => s.openUploadModal);
@@ -89,6 +90,8 @@ export default function App() {
     try {
       const cfg = await apiRequest<AppConfigDTO>('/api/v1/config');
       useUiStore.getState().setTheme(cfg.theme);
+      if (cfg.accent_color) useUiStore.getState().setAccentColor(cfg.accent_color);
+      if (cfg.custom_shortcuts) useUiStore.getState().setCustomShortcuts(cfg.custom_shortcuts);
       if (cfg.default_view === 'grid' || cfg.default_view === 'list') {
         useDriveStore.getState().setViewMode(cfg.default_view);
       }
@@ -260,39 +263,17 @@ export default function App() {
 
         <div key={activeView} className="flex-1 flex flex-col min-h-0 aero-view-enter">
           <Suspense fallback={<div className="flex-1 flex items-center justify-center text-xs text-ink-muted">Loading view...</div>}>
-            {activeView === 'settings' ? (
-              <SettingsView />
-            ) : activeView === 'trash' ? (
-              <TrashAndRepackView />
-            ) : activeView === 'transfers' ? (
-              <TransferDrawer compact />
-            ) : showVaultGate ? (
-              <VaultUnlockGate />
-            ) : (
-              <VirtualFileGrid onUploadFiles={triggerUploadPicker} onNewFolder={() => setNewFolderOpen(true)} />
-            )}
+            {activeView === 'settings' ? <SettingsView /> : activeView === 'trash' ? <TrashAndRepackView /> : activeView === 'transfers' ? <TransferDrawer compact /> : showVaultGate ? <VaultUnlockGate /> : <VirtualFileGrid onUploadFiles={triggerUploadPicker} onNewFolder={() => setNewFolderOpen(true)} />}
           </Suspense>
         </div>
       </main>
-
-      <TransferDrawer />
+      {transfersPanelOpen ? <TransferDrawer panel /> : <TransferDrawer />}
       <MobileTransferBanner />
       <MobileBottomNav />
       {(activeView === 'drive' || (activeView === 'vault' && vaultUnlocked)) && (
-        <MobileUploadFab
-          onUploadFiles={triggerUploadPicker}
-          onUploadFolder={triggerFolderPicker}
-          onNewFolder={() => setNewFolderOpen(true)}
-        />
+        <MobileUploadFab onUploadFiles={triggerUploadPicker} onUploadFolder={triggerFolderPicker} onNewFolder={() => setNewFolderOpen(true)} />
       )}
-
-      <AppModals
-        newFolderOpen={newFolderOpen}
-        onCloseNewFolder={() => setNewFolderOpen(false)}
-        onCreateFolder={submitCreateFolder}
-        onConfirmUpload={handleConfirmUpload}
-      />
-
+      <AppModals newFolderOpen={newFolderOpen} onCloseNewFolder={() => setNewFolderOpen(false)} onCreateFolder={submitCreateFolder} onConfirmUpload={handleConfirmUpload} />
       <AeroToaster />
     </div>
     </TooltipProvider>

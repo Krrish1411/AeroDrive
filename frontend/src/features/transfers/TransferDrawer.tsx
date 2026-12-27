@@ -8,9 +8,10 @@ import { TransferRow } from './TransferRow';
 
 interface TransferDrawerProps {
   compact?: boolean;
+  panel?: boolean;
 }
 
-export function TransferDrawer({ compact }: TransferDrawerProps) {
+export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
   const jobs = useTransferStore((s) => s.jobs);
   const totalSpeedBps = useTransferStore((s) => s.totalSpeedBps);
   const activeBotCount = useTransferStore((s) => s.activeBotCount);
@@ -24,6 +25,7 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
   const transferWidgetMinimized = useUiStore((s) => s.transferWidgetMinimized);
   const setTransferWidgetOpen = useUiStore((s) => s.setTransferWidgetOpen);
   const setTransferWidgetMinimized = useUiStore((s) => s.setTransferWidgetMinimized);
+  const setTransfersPanelOpen = useUiStore((s) => s.setTransfersPanelOpen);
 
   const handleAction = (id: string, action: 'pause' | 'resume' | 'cancel') => {
     if (action === 'pause') {
@@ -59,19 +61,21 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
     }
   }, [activeCount, pausedCount, compact, hasFailed, jobs.length, setTransferWidgetOpen]);
 
-  if (!compact && activeView === 'transfers') {
+  if (!compact && !panel && activeView === 'transfers') {
     return null;
   }
-  if (!compact && ((jobs.length === 0 && !transferWidgetOpen) || (autoHidden && !transferWidgetOpen))) {
+  if (!compact && !panel && ((jobs.length === 0 && !transferWidgetOpen) || (autoHidden && !transferWidgetOpen))) {
     return null;
   }
 
   return (
     <section
       className={
-        compact
-          ? 'flex flex-col bg-surface w-full h-full'
-          : 'hidden md:flex flex-col fixed bottom-4 left-4 z-40 w-[356px] max-w-[calc(100vw-2rem)] rounded-2xl bg-surface/95 backdrop-blur-md border border-[var(--border-strong)] shadow-2xl overflow-hidden aero-enter'
+        panel
+          ? 'hidden md:flex flex-col w-[360px] shrink-0 border-l border-[var(--border-subtle)] bg-surface h-full'
+          : compact
+            ? 'flex flex-col bg-surface w-full h-full'
+            : 'hidden md:flex flex-col fixed bottom-4 left-4 z-40 w-[356px] max-w-[calc(100vw-2rem)] rounded-2xl bg-surface/95 backdrop-blur-md border border-[var(--border-strong)] shadow-2xl overflow-hidden aero-enter'
       }
     >
       <div className={compact ? 'p-4 border-b border-[var(--border-subtle)] space-y-2.5' : 'px-3.5 py-2.5 bg-elevated/90 border-b border-[var(--border-subtle)]'}>
@@ -107,8 +111,9 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
                   type="button"
                   aria-label="Close transfers"
                   onClick={() => {
-                    setTransferWidgetOpen(false);
-                    if (activeCount === 0) clearCompleted();
+                    if (panel) setTransfersPanelOpen(false);
+                    else setTransferWidgetOpen(false);
+                    if (activeCount === 0 && !panel) clearCompleted();
                   }}
                   className="p-1 rounded-lg hover:bg-hover text-ink-2"
                 >

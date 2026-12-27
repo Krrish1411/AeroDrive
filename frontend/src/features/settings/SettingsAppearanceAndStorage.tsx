@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Database, ShieldCheck, Trash2 } from 'lucide-react';
-import { AeroSelect } from '../../components/ui/AeroSelect';
+import { Check, Database, ShieldCheck, Trash2 } from 'lucide-react';
+import { ACCENT_PALETTES } from '../../lib/accentPalettes';
 import { apiRequest, formatBytes } from '../../lib/api';
-import type { AppConfigDTO, ThemeMode } from '../../lib/types';
+import type { AccentColor, AppConfigDTO, ThemeMode } from '../../lib/types';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 
@@ -11,10 +11,10 @@ interface SettingsAppearanceAndStorageProps {
   update: <K extends keyof AppConfigDTO>(key: K, value: AppConfigDTO[K]) => void;
 }
 
-const THEME_OPTIONS: { value: ThemeMode; label: string; description: string }[] = [
-  { value: 'dark', label: 'Dark (Obsidian)', description: 'Low-glare default dark theme' },
-  { value: 'light', label: 'Light', description: 'Crisp daylight surface' },
-  { value: 'high-contrast', label: 'High Contrast', description: 'Maximum legibility borders' },
+const THEME_CARDS: { value: ThemeMode; label: string; bg: string; bar: string; line: string }[] = [
+  { value: 'light', label: 'Light', bg: 'bg-slate-100', bar: 'bg-white border-slate-200', line: 'bg-slate-300' },
+  { value: 'dark', label: 'Dark Obsidian', bg: 'bg-[#0b1220]', bar: 'bg-[#111a2e] border-white/10', line: 'bg-white/20' },
+  { value: 'high-contrast', label: 'High Contrast', bg: 'bg-black', bar: 'bg-[#0a0a0a] border-white/40', line: 'bg-white/50' },
 ];
 
 export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearanceAndStorageProps) {
@@ -24,6 +24,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
   const viewMode = useDriveStore((s) => s.viewMode);
   const setViewMode = useDriveStore((s) => s.setViewMode);
   const setActiveView = useUiStore((s) => s.setActiveView);
+  const activeAccent: AccentColor = cfg.accent_color ?? 'cyan';
 
   const handleVerifyChannel = async () => {
     setVerifying(true);
@@ -54,96 +55,128 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
   }, []);
 
   return (
-    <div className="space-y-4 w-full min-w-0 overflow-x-hidden">
-      <div className="rounded-xl bg-surface border border-[var(--border-subtle)] p-4 space-y-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Appearance &amp; Layout</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-          <div className="space-y-1">
-            <span className="block text-xs text-ink font-medium">Theme</span>
-            <AeroSelect
-              ariaLabel="Theme"
-              value={cfg.theme}
-              options={THEME_OPTIONS}
-              onChange={(v) => update('theme', v)}
-            />
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full min-w-0">
+      <div className="rounded-xl bg-surface border border-[var(--border-subtle)] p-4 space-y-4">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Appearance &amp; Theme</h2>
+        <div className="grid grid-cols-3 gap-2">
+          {THEME_CARDS.map((t) => {
+            const active = cfg.theme === t.value;
+            return (
+              <button
+                key={t.value}
+                type="button"
+                onClick={() => update('theme', t.value)}
+                className={`rounded-xl p-2 border text-left space-y-2 transition-all aero-press ${
+                  active ? 'border-drive ring-2 ring-drive/40 bg-[var(--accent-drive-soft)]' : 'border-[var(--border-subtle)] bg-elevated hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <div className={`h-12 rounded-lg p-1.5 flex flex-col gap-1 border border-black/10 ${t.bg}`}>
+                  <div className={`h-2.5 w-full rounded border ${t.bar}`} />
+                  <div className={`h-1.5 w-3/4 rounded ${t.line}`} />
+                  <div className="h-1.5 w-1/2 rounded bg-drive/80" />
+                </div>
+                <span className="block text-[11px] font-medium text-ink truncate">{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="space-y-1.5">
+          <span className="block text-xs text-ink font-medium">Accent Color</span>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {ACCENT_PALETTES.map((p) => {
+              const active = activeAccent === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-label={p.label}
+                  title={p.label}
+                  onClick={() => update('accent_color', p.id)}
+                  style={{ backgroundColor: p.swatch }}
+                  className={`w-7 h-7 rounded-full inline-flex items-center justify-center transition-transform hover:scale-110 ${
+                    active ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface' : ''
+                  }`}
+                >
+                  {active && <Check className="w-3.5 h-3.5 text-black/80 stroke-[3]" />}
+                </button>
+              );
+            })}
           </div>
-          <div className="space-y-1">
-            <span className="block text-xs text-ink font-medium">Default View</span>
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated border border-[var(--border-subtle)]">
-              <button
-                type="button"
-                onClick={() => {
-                  update('default_view', 'grid');
-                  setViewMode('grid');
-                }}
-                className={`min-h-[32px] rounded-lg text-xs font-medium aero-press ${
-                  (cfg.default_view ?? viewMode) === 'grid' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
-                }`}
-              >
-                Grid
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  update('default_view', 'list');
-                  setViewMode('list');
-                }}
-                className={`min-h-[32px] rounded-lg text-xs font-medium aero-press ${
-                  (cfg.default_view ?? viewMode) === 'list' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
-                }`}
-              >
-                List
-              </button>
-            </div>
+        </div>
+
+        <div className="space-y-1">
+          <span className="block text-xs text-ink font-medium">Default View</span>
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated border border-[var(--border-subtle)]">
+            <button
+              type="button"
+              onClick={() => { update('default_view', 'grid'); setViewMode('grid'); }}
+              className={`min-h-[32px] rounded-lg text-xs font-medium aero-press ${
+                (cfg.default_view ?? viewMode) === 'grid' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
+              }`}
+            >
+              Grid
+            </button>
+            <button
+              type="button"
+              onClick={() => { update('default_view', 'list'); setViewMode('list'); }}
+              className={`min-h-[32px] rounded-lg text-xs font-medium aero-press ${
+                (cfg.default_view ?? viewMode) === 'list' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
+              }`}
+            >
+              List
+            </button>
           </div>
         </div>
       </div>
 
-      <div className="rounded-xl bg-surface border border-[var(--border-subtle)] p-4 space-y-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Storage &amp; Telegram Channel</h2>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div>
-            <span className="text-ink-muted block">Active Storage Channel</span>
-            <span className="font-medium text-ink">{channelTitle}</span>
+      <div className="rounded-xl bg-surface border border-[var(--border-subtle)] p-4 space-y-3 flex flex-col justify-between">
+        <div className="space-y-3">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Storage &amp; Telegram Channel</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div>
+              <span className="text-ink-muted block">Active Storage Channel</span>
+              <span className="font-medium text-ink">{channelTitle}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={verifying}
+                onClick={() => void handleVerifyChannel()}
+                className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press disabled:opacity-50"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-vault" /> {verifying ? 'Checking...' : 'Verify Channel'}
+              </button>
+              <button
+                type="button"
+                onClick={() => useUiStore.getState().setChannelModalOpen(true)}
+                className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
+              >
+                <Database className="w-3.5 h-3.5 text-drive" /> Switch / Manage Channel
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={verifying}
-              onClick={() => void handleVerifyChannel()}
-              className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press disabled:opacity-50"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-vault" /> {verifying ? 'Checking...' : 'Verify Channel'}
-            </button>
-            <button
-              type="button"
-              onClick={() => useUiStore.getState().setChannelModalOpen(true)}
-              className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
-            >
-              <Database className="w-3.5 h-3.5 text-drive" /> Switch / Manage Channel
-            </button>
-          </div>
-        </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-          <div className="rounded-lg bg-elevated border border-[var(--border-subtle)] p-2.5">
-            <span className="text-ink-muted block">Cloud Used</span>
-            <span className="font-mono font-semibold text-ink">{formatBytes(stats?.total_bytes ?? 0)}</span>
-          </div>
-          <div className="rounded-lg bg-elevated border border-[var(--border-subtle)] p-2.5">
-            <span className="text-ink-muted block">Files</span>
-            <span className="font-mono font-semibold text-ink">{stats?.total_files ?? 0}</span>
-          </div>
-          <div className="rounded-lg bg-elevated border border-[var(--border-subtle)] p-2.5 col-span-2 sm:col-span-1">
-            <span className="text-ink-muted block">Dedup Saved</span>
-            <span className="font-mono font-semibold text-vault">{formatBytes(stats?.dedup_saved_bytes ?? 0)}</span>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+            <div className="rounded-lg bg-elevated border border-[var(--border-subtle)] p-2.5">
+              <span className="text-ink-muted block">Cloud Used</span>
+              <span className="font-mono font-semibold text-ink">{formatBytes(stats?.total_bytes ?? 0)}</span>
+            </div>
+            <div className="rounded-lg bg-elevated border border-[var(--border-subtle)] p-2.5">
+              <span className="text-ink-muted block">Files</span>
+              <span className="font-mono font-semibold text-ink">{stats?.total_files ?? 0}</span>
+            </div>
+            <div className="rounded-lg bg-elevated border border-[var(--border-subtle)] p-2.5 col-span-2 sm:col-span-1">
+              <span className="text-ink-muted block">Dedup Saved</span>
+              <span className="font-mono font-semibold text-vault">{formatBytes(stats?.dedup_saved_bytes ?? 0)}</span>
+            </div>
           </div>
         </div>
 
         <button
           type="button"
           onClick={() => setActiveView('trash')}
-          className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
+          className="self-start min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
         >
           <Trash2 className="w-3.5 h-3.5 text-warn" /> Open Trash &amp; Cleanup
         </button>

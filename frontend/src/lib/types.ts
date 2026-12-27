@@ -1,5 +1,6 @@
 export type DriveType = 'normal' | 'vault';
 export type ThemeMode = 'dark' | 'light' | 'high-contrast';
+export type AccentColor = 'cyan' | 'indigo' | 'emerald' | 'violet' | 'rose' | 'amber';
 export type TransferMode = 'single_user' | 'hybrid_bot';
 export type FileCategory = 'all' | 'photo' | 'video' | 'doc' | 'archive' | 'audio' | 'other';
 
@@ -40,8 +41,10 @@ export interface AppConfigDTO {
   mount_lru_cache_mb: number;
   safe_gpu_fallback: boolean;
   theme: ThemeMode;
+  accent_color?: AccentColor;
   default_view?: 'grid' | 'list';
   offline_mode: boolean;
+  custom_shortcuts?: Record<string, string>;
 }
 
 export interface StorageStatsDTO {

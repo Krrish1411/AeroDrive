@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { toast as sonnerToast } from 'sonner';
-import type { ConflictDTO, NodeDTO, ThemeMode, UpdateCheckDTO } from '../lib/types';
+import { applyAccentPalette } from '../lib/accentPalettes';
+import type { AccentColor, ConflictDTO, NodeDTO, ThemeMode, UpdateCheckDTO } from '../lib/types';
 
 export interface ToastOptions {
   actionLabel?: string;
@@ -12,6 +13,9 @@ export type ActiveView = 'drive' | 'vault' | 'transfers' | 'trash' | 'settings';
 interface UiState {
   activeView: ActiveView;
   theme: ThemeMode;
+  accentColor: AccentColor;
+  customShortcuts: Record<string, string>;
+  transfersPanelOpen: boolean;
   offline: boolean;
   syncState: string;
   syncError: string | null;
@@ -40,6 +44,9 @@ interface UiState {
   setTransferWidgetMinimized: (min: boolean) => void;
   setCloudMismatch: (v: boolean) => void;
   setTheme: (theme: ThemeMode) => void;
+  setAccentColor: (accent: AccentColor) => void;
+  setCustomShortcuts: (shortcuts: Record<string, string>) => void;
+  setTransfersPanelOpen: (open: boolean) => void;
   setOffline: (offline: boolean) => void;
   setSyncState: (state: string) => void;
   setSyncMeta: (meta: { state?: string; error?: string | null; lastSyncAt?: number | null; lastVfsMsgId?: number | null }) => void;
@@ -62,6 +69,9 @@ interface UiState {
 export const useUiStore = create<UiState>((set) => ({
   activeView: 'drive',
   theme: 'dark',
+  accentColor: 'cyan',
+  customShortcuts: {},
+  transfersPanelOpen: false,
   offline: false,
   syncState: 'synced',
   syncError: null,
@@ -97,8 +107,19 @@ export const useUiStore = create<UiState>((set) => ({
   setCloudMismatch: (cloudMismatch) => set({ cloudMismatch }),
   setTheme: (theme) => {
     document.documentElement.setAttribute('data-theme', theme);
-    set({ theme });
+    set((s) => {
+      applyAccentPalette(s.accentColor, theme);
+      return { theme };
+    });
   },
+  setAccentColor: (accentColor) => {
+    set((s) => {
+      applyAccentPalette(accentColor, s.theme);
+      return { accentColor };
+    });
+  },
+  setCustomShortcuts: (customShortcuts) => set({ customShortcuts }),
+  setTransfersPanelOpen: (transfersPanelOpen) => set({ transfersPanelOpen }),
   setOffline: (offline) => set({ offline }),
   setSyncState: (syncState) => set({ syncState }),
   setSyncMeta: (meta) =>
