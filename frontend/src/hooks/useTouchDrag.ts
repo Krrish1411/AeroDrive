@@ -44,7 +44,7 @@ export function useTouchDrag(onDropToFolder: (targetFolderId: string, ids: strin
       activeRef.current = true;
       try { navigator.vibrate?.(15); } catch { /* ignore */ }
       setDrag({ active: true, x, y, ids, label, hoveredFolderId: null });
-    }, 520);
+    }, 260);
   }, []);
 
   const move = useCallback((x: number, y: number) => {

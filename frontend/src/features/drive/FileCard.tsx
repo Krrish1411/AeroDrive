@@ -167,8 +167,8 @@ export function FileCard({
     onOpenMenu?.(node, e);
   };
 
-  const onTouchS = (e: React.TouchEvent) => { handleTouchStart(e); if (!isTouchDevice && selected) onCardTouchStart?.(e); };
-  const onTouchM = (e: React.TouchEvent) => { handleTouchMove(e); if (!isTouchDevice && selected) onCardTouchMove?.(e); };
+  const onTouchS = (e: React.TouchEvent) => { handleTouchStart(e); if (selected) onCardTouchStart?.(e); };
+  const onTouchM = (e: React.TouchEvent) => { handleTouchMove(e); if (selected) onCardTouchMove?.(e); };
   const onTouchE = () => { clearPressTimer(); onCardTouchEnd?.(); };
   const onTouchC = () => { clearPressTimer(); onCardTouchCancel?.(); };
 

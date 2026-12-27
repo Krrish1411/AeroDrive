@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { apiRequest } from '../../lib/api';
 import { useMarqueeSelect } from '../../hooks/useMarqueeSelect';
@@ -166,9 +165,8 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
     const target = items.find((n) => n.id === folderId);
     if (target) void handleDropSelectedHere(target, ids);
   });
-  const isTouchDevice = Capacitor.isNativePlatform() || (typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window));
-  const cardTouch = (node: NodeDTO) => (isTouchDevice ? {} : {
-    onCardTouchStart: (e: React.TouchEvent) => { if (e.touches.length === 1) touchDrag.startPending(e.touches[0].clientX, e.touches[0].clientY, selectedIds.includes(node.id) ? selectedIds : [node.id], node.name); },
+  const cardTouch = (node: NodeDTO) => ({
+    onCardTouchStart: (e: React.TouchEvent) => { if (e.touches.length === 1 && selectedIds.includes(node.id)) touchDrag.startPending(e.touches[0].clientX, e.touches[0].clientY, selectedIds, node.name); },
     onCardTouchMove: (e: React.TouchEvent) => { if (e.touches.length === 1) touchDrag.move(e.touches[0].clientX, e.touches[0].clientY); },
     onCardTouchEnd: touchDrag.end,
     onCardTouchCancel: touchDrag.cancel,
