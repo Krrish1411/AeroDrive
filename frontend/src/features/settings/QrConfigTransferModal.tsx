@@ -142,7 +142,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
   return (
     <div
       style={{ paddingBottom: 'calc(0.75rem + var(--aero-kb-inset, 0px))' }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3"
+      className="fixed inset-0 z-50 flex items-center justify-center aero-modal-backdrop p-3"
     >
       <div
         style={{ maxHeight: 'calc(100dvh - var(--aero-kb-inset, 0px) - 2rem)' }}

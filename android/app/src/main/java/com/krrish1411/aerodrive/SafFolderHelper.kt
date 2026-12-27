@@ -190,7 +190,8 @@ object SafFolderHelper {
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             if (conn.responseCode in 200..299) {
                 val txt = conn.inputStream.bufferedReader().use { it.readText() }
-                JSONObject(txt).optString("id").ifEmpty { null }
+                val obj = JSONObject(txt)
+                (obj.optJSONObject("node")?.optString("id") ?: obj.optString("id")).ifEmpty { null }
             } else null
         } finally {
             conn.disconnect()
