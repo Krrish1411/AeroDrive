@@ -21,6 +21,13 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [showBots, setShowBots] = useState(false);
   const [bioEnrolled, setBioEnrolled] = useState(false);
+  const [cacheUsedBytes, setCacheUsedBytes] = useState(0);
+
+  useEffect(() => {
+    void apiRequest<{ local_cache_used_bytes?: number }>('/api/v1/health')
+      .then((res) => setCacheUsedBytes(Number(res.local_cache_used_bytes ?? 0)))
+      .catch(() => undefined);
+  }, [cfg.local_cache_cap_mb]);
 
   useEffect(() => {
     if (!isAndroidNative()) return;
@@ -53,6 +60,37 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
           hint={isAndroidNative() ? 'Recommended: 64 MB' : 'Recommended: 256 MB'}
           onChange={(v) => update('ram_cap_mb', v)}
         />
+        <div className="space-y-2">
+          <AeroSlider
+            label="Local Thumbnail Cache Cap"
+            value={cfg.local_cache_cap_mb ?? 64}
+            min={32}
+            max={256}
+            step={16}
+            unit="MB"
+            hint={`Hash-matched Normal Drive thumbnails (Vault stays RAM-only). Used: ${(cacheUsedBytes / (1024 * 1024)).toFixed(1)} MB / ${cfg.local_cache_cap_mb ?? 64} MB`}
+            onChange={(v) => update('local_cache_cap_mb', v)}
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {[32, 64, 128, 256].map((mb) => {
+              const active = (cfg.local_cache_cap_mb ?? 64) === mb;
+              return (
+                <button
+                  key={mb}
+                  type="button"
+                  onClick={() => update('local_cache_cap_mb', mb)}
+                  className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-mono border transition-colors ${
+                    active
+                      ? 'bg-[var(--accent-drive-soft)] border-[var(--accent-drive-border)] text-drive font-semibold'
+                      : 'bg-elevated border-[var(--border-subtle)] text-ink-2 hover:bg-hover'
+                  }`}
+                >
+                  {mb} MB
+                </button>
+              );
+            })}
+          </div>
+        </div>
         <AeroSlider
           label="Auto-Clean Wasted Space Threshold"
           value={cfg.repack_dead_threshold_pct}

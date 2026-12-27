@@ -89,7 +89,7 @@ export default function SettingsView() {
     if (key === 'theme') setTheme(value as ThemeMode);
     if (key === 'accent_color' && value) setAccentColor(value as AccentColor);
     if (key === 'custom_shortcuts') setCustomShortcuts((value as Record<string, string>) ?? {});
-    if (key === 'default_view' && (value === 'grid' || value === 'list')) setViewMode(value);
+    if (key === 'default_view' && (value === 'grid' || value === 'list')) setViewMode(value as 'grid' | 'list');
     if (key === 'offline_mode') setOffline(Boolean(value));
     if (key === 'ram_cap_mb') setRamCapMB(Number(value));
     if (key === 'vault_lock_on_blur') setLockOnBlur(Boolean(value));

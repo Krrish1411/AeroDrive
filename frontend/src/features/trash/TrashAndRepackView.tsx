@@ -109,7 +109,7 @@ export default function TrashAndRepackView() {
         </div>
 
         {tab === 'trash' && trashed.length > 0 && (
-          <HoldToConfirmButton label="Hold to Empty Trash" onConfirmed={() => void emptyTrash()} />
+          <HoldToConfirmButton label="Hold to Empty Trash" onConfirmed={() => emptyTrash()} />
         )}
       </div>
 
@@ -143,7 +143,7 @@ export default function TrashAndRepackView() {
                     label="Hold to Delete"
                     holdMs={1200}
                     className="min-h-[34px] px-2.5 text-[11px]"
-                    onConfirmed={() => void deleteSingle(n.id, n.name)}
+                    onConfirmed={() => deleteSingle(n.id, n.name)}
                   />
                 </div>
               </div>

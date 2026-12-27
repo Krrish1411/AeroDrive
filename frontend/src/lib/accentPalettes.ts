@@ -67,12 +67,47 @@ export const ACCENT_PALETTES: AccentPalette[] = [
   },
 ];
 
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const [r, g, b] = hexToRgb(hex);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function darkenHex(hex: string, pct: number): string {
+  const [r, g, b] = hexToRgb(hex);
+  const f = Math.max(0, 1 - pct / 100);
+  const toHex = (v: number) => Math.round(v * f).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+export function resolveAccentPalette(accent: string, theme: ThemeMode): AccentTokens {
+  const preset = ACCENT_PALETTES.find((p) => p.id === accent);
+  if (preset) return preset[theme] ?? preset.dark;
+  if (HEX_RE.test(accent)) {
+    const clean = accent.toLowerCase();
+    const drive = theme === 'light' ? darkenHex(clean, 14) : clean;
+    return {
+      drive,
+      hover: darkenHex(drive, 12),
+      soft: hexToRgba(clean, theme === 'light' ? 0.12 : 0.15),
+      border: hexToRgba(clean, 0.36),
+    };
+  }
+  return ACCENT_PALETTES[0][theme] ?? ACCENT_PALETTES[0].dark;
+}
+
 export function applyAccentPalette(accent: AccentColor, theme: ThemeMode): void {
   if (typeof document === 'undefined') return;
-  const palette = ACCENT_PALETTES.find((p) => p.id === accent) ?? ACCENT_PALETTES[0];
-  const tokens = palette[theme] ?? palette.dark;
+  const preset = ACCENT_PALETTES.find((p) => p.id === accent);
+  const tokens = resolveAccentPalette(accent, theme);
   const root = document.documentElement;
-  root.setAttribute('data-accent', palette.id);
+  root.setAttribute('data-accent', preset ? preset.id : HEX_RE.test(accent) ? 'custom' : 'cyan');
   root.style.setProperty('--accent-drive', tokens.drive);
   root.style.setProperty('--accent-drive-hover', tokens.hover);
   root.style.setProperty('--accent-drive-soft', tokens.soft);

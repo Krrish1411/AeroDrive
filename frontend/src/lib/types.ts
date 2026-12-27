@@ -1,6 +1,7 @@
 export type DriveType = 'normal' | 'vault';
 export type ThemeMode = 'dark' | 'light' | 'high-contrast';
-export type AccentColor = 'cyan' | 'indigo' | 'emerald' | 'violet' | 'rose' | 'amber';
+export type AccentPreset = 'cyan' | 'indigo' | 'emerald' | 'violet' | 'rose' | 'amber';
+export type AccentColor = AccentPreset | (string & {});
 export type TransferMode = 'single_user' | 'hybrid_bot';
 export type FileCategory = 'all' | 'photo' | 'video' | 'doc' | 'archive' | 'audio' | 'other';
 

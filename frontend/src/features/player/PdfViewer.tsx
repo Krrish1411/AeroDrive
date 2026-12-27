@@ -19,6 +19,9 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageInput, setPageInput] = useState('1');
   const [zoomFactor, setZoomFactor] = useState(1);
+  const [pinchPreview, setPinchPreview] = useState(1);
+  const pinchStartDistRef = useRef<number | null>(null);
+  const pinchStartZoomRef = useRef(1);
   const [containerWidth, setContainerWidth] = useState(680);
   const [invert, setInvert] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -103,8 +106,32 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const handlePinchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 2) return;
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    pinchStartDistRef.current = Math.hypot(dx, dy);
+    pinchStartZoomRef.current = zoomFactor;
+  };
+  const handlePinchMove = (e: React.TouchEvent) => {
+    if (e.touches.length !== 2 || !pinchStartDistRef.current) return;
+    e.preventDefault();
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const ratio = Math.hypot(dx, dy) / pinchStartDistRef.current;
+    const targetZoom = Math.min(2.5, Math.max(0.75, pinchStartZoomRef.current * ratio));
+    setPinchPreview(targetZoom / pinchStartZoomRef.current);
+  };
+  const handlePinchEnd = () => {
+    if (!pinchStartDistRef.current) return;
+    const committed = Math.min(2.5, Math.max(0.75, +(pinchStartZoomRef.current * pinchPreview).toFixed(2)));
+    pinchStartDistRef.current = null;
+    setPinchPreview(1);
+    setZoomFactor(committed);
+  };
+
   return (
-    <div className="flex flex-col h-full min-h-[60vh]">
+    <div className="flex flex-col h-full min-h-0">
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-surface border-b border-[var(--border-subtle)] sticky top-0 z-20">
         <form
           onSubmit={(e) => {
@@ -163,7 +190,12 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
       <div
         ref={scrollRef}
         data-current-page={currentPage}
-        className="flex-1 overflow-auto p-3 bg-canvas space-y-4"
+        onTouchStart={handlePinchStart}
+        onTouchMove={handlePinchMove}
+        onTouchEnd={handlePinchEnd}
+        onTouchCancel={handlePinchEnd}
+        style={{ touchAction: 'pan-x pan-y' }}
+        className="flex-1 overflow-auto p-3 pb-20 bg-canvas space-y-4"
       >
         {error ? (
           <div className="py-12 flex flex-col items-center gap-3 text-center">
@@ -182,18 +214,23 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
             <span>Loading PDF...</span>
           </div>
         ) : (
-          Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-            <div key={p} data-pdf-page={p} className="flex justify-center">
-              <PdfPageCanvas
-                doc={doc}
-                pageNumber={p}
-                containerWidth={containerWidth}
-                zoomFactor={zoomFactor}
-                invert={invert}
-                onVisible={handleVisible}
-              />
-            </div>
-          ))
+          <div
+            style={pinchPreview !== 1 ? { transform: `scale(${pinchPreview})`, transformOrigin: 'top center', willChange: 'transform' } : undefined}
+            className="space-y-4"
+          >
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+              <div key={p} data-pdf-page={p} className="flex justify-center">
+                <PdfPageCanvas
+                  doc={doc}
+                  pageNumber={p}
+                  containerWidth={containerWidth}
+                  zoomFactor={zoomFactor}
+                  invert={invert}
+                  onVisible={handleVisible}
+                />
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </div>

@@ -6,7 +6,12 @@ import type { AccentColor, ConflictDTO, NodeDTO, ThemeMode, UpdateCheckDTO } fro
 export interface ToastOptions {
   actionLabel?: string;
   onAction?: () => void;
+  type?: 'info' | 'success' | 'error';
+  duration?: number;
 }
+
+const activeToastTimers = new Map<string | number, number>();
+let lastToastMeta: { msg: string; at: number } = { msg: '', at: 0 };
 
 export type ActiveView = 'drive' | 'vault' | 'transfers' | 'trash' | 'settings';
 
@@ -147,12 +152,23 @@ export const useUiStore = create<UiState>((set) => ({
   setChannelModalOpen: (channelModalOpen) => set({ channelModalOpen }),
   setUpdateModalInfo: (updateModalInfo) => set({ updateModalInfo }),
   showToast: (msg, opts) => {
+    const now = Date.now();
+    if (msg === lastToastMeta.msg && now - lastToastMeta.at < 1200) return;
+    lastToastMeta = { msg, at: now };
+    const isErr = opts?.type === 'error' || /fail|error|invalid|cannot/i.test(msg);
+    const duration = opts?.duration ?? (isErr ? 3800 : 2600);
     set({ toast: msg });
-    sonnerToast(msg, opts?.onAction ? {
-      action: {
-        label: opts.actionLabel ?? 'Undo',
-        onClick: opts.onAction,
-      },
-    } : undefined);
+    const toastOpts = {
+      duration,
+      ...(opts?.onAction ? { action: { label: opts.actionLabel ?? 'Undo', onClick: opts.onAction } } : {}),
+    };
+    const id = isErr ? sonnerToast.error(msg, toastOpts) : sonnerToast(msg, toastOpts);
+    const existing = activeToastTimers.get(id);
+    if (existing !== undefined) window.clearTimeout(existing);
+    const timer = window.setTimeout(() => {
+      sonnerToast.dismiss(id);
+      activeToastTimers.delete(id);
+    }, duration + 500);
+    activeToastTimers.set(id, timer);
   },
 }));

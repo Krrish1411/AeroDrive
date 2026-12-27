@@ -25,6 +25,13 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
   const setViewMode = useDriveStore((s) => s.setViewMode);
   const setActiveView = useUiStore((s) => s.setActiveView);
   const activeAccent: AccentColor = cfg.accent_color ?? 'cyan';
+  const [hexDraft, setHexDraft] = useState(
+    /^#[0-9a-fA-F]{6}$/.test(activeAccent) ? activeAccent : '#38bdf8'
+  );
+  useEffect(() => {
+    if (/^#[0-9a-fA-F]{6}$/.test(activeAccent)) setHexDraft(activeAccent);
+  }, [activeAccent]);
+  const validHexDraft = /^#[0-9a-fA-F]{6}$/.test(hexDraft.trim());
 
   const handleVerifyChannel = async () => {
     setVerifying(true);
@@ -102,6 +109,37 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
                 </button>
               );
             })}
+          </div>
+          <div className="flex items-center gap-2 pt-1">
+            <input
+              type="color"
+              aria-label="Custom accent color"
+              value={validHexDraft ? hexDraft.trim() : '#38bdf8'}
+              onChange={(e) => setHexDraft(e.target.value)}
+              className="w-7 h-7 rounded-lg cursor-pointer border border-[var(--border-subtle)] bg-transparent p-0 shrink-0"
+            />
+            <input
+              type="text"
+              value={hexDraft}
+              maxLength={7}
+              onChange={(e) => setHexDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && validHexDraft) {
+                  e.preventDefault();
+                  update('accent_color', hexDraft.trim().toLowerCase());
+                }
+              }}
+              placeholder="#38bdf8"
+              className="w-28 min-h-[32px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-mono text-ink focus:outline-none focus:border-drive"
+            />
+            <button
+              type="button"
+              disabled={!validHexDraft}
+              onClick={() => update('accent_color', hexDraft.trim().toLowerCase())}
+              className="min-h-[32px] px-3 rounded-lg bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink disabled:opacity-40"
+            >
+              Apply
+            </button>
           </div>
         </div>
 

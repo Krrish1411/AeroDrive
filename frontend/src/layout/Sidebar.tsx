@@ -1,20 +1,4 @@
-import {
-  Archive,
-  FileText,
-  FileUp,
-  Film,
-  FolderUp,
-  HardDrive,
-  Image as ImageIcon,
-  Layers,
-  Lock,
-  LockOpen,
-  Music,
-  MoreHorizontal,
-  Settings,
-  Trash2,
-  Upload,
-} from 'lucide-react';
+import { Archive, FileText, FileUp, Film, FolderUp, HardDrive, Image as ImageIcon, Layers, Lock, LockOpen, MoreHorizontal, Music, Settings, Trash2, Upload } from 'lucide-react';
 import { Badge } from '../components/ui/badge';
 import { AnimatedCounter } from '../components/ui/AnimatedCounter';
 import { formatBytes } from '../lib/api';
@@ -39,11 +23,6 @@ const CATEGORIES: { id: FileCategory | 'all'; label: string; icon: typeof ImageI
   { id: 'other', label: 'Others', icon: MoreHorizontal },
 ];
 
-const DRIVE_ACTIVE_BAR =
-  "aero-nav-active before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-drive";
-const VAULT_ACTIVE_BAR =
-  "aero-nav-active before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-vault";
-
 export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps) {
   const drive = useDriveStore((s) => s.drive);
   const category = useDriveStore((s) => s.category);
@@ -55,6 +34,8 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
   const activeView = useUiStore((s) => s.activeView);
   const setActiveView = useUiStore((s) => s.setActiveView);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
+  const syncState = useUiStore((s) => s.syncState);
+  const offline = useUiStore((s) => s.offline);
   const setTransferWidgetOpen = useUiStore((s) => s.setTransferWidgetOpen);
   const transfersPanelOpen = useUiStore((s) => s.transfersPanelOpen);
   const setTransfersPanelOpen = useUiStore((s) => s.setTransfersPanelOpen);
@@ -72,40 +53,56 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
     void fetchNodes();
   };
 
-  const align = sidebarCollapsed ? 'w-10 h-10 justify-center px-0 mx-auto' : 'w-full px-2.5';
+  const itemBase = sidebarCollapsed
+    ? 'w-10 h-10 justify-center px-0 mx-auto rounded-xl'
+    : 'w-full px-3 py-2 rounded-xl';
   const isNormalActive = activeView === 'drive' && drive === 'normal';
   const isVaultActive = activeView === 'vault' || drive === 'vault';
+  const usedBytes = stats?.total_bytes ?? 0;
+  const usedLabel = usedBytes >= 1024 ** 3
+    ? { val: usedBytes / 1024 ** 3, suffix: ' GB', digits: 2 }
+    : { val: usedBytes / 1024 ** 2, suffix: ' MB', digits: 1 };
+  const statusColor = offline ? 'bg-warn' : syncState === 'error' ? 'bg-danger' : 'bg-vault';
+  const statusLabel = offline ? 'Offline' : syncState === 'pulling' ? 'Syncing' : syncState === 'error' ? 'Sync error' : 'Synced';
 
   return (
     <aside
-      className={`hidden md:flex flex-col shrink-0 bg-surface border-r border-[var(--border-subtle)] gap-4 transition-[width] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] overflow-hidden ${
-        sidebarCollapsed ? 'w-[68px] px-2 py-4 items-center' : 'w-[240px] p-4'
+      className={`hidden md:flex flex-col shrink-0 bg-surface border-r border-[var(--border-subtle)] transition-[width] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] overflow-hidden ${
+        sidebarCollapsed ? 'w-[70px] px-2 py-4 items-center gap-4' : 'w-[248px] px-3.5 py-4 gap-4'
       }`}
     >
-      <div className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'justify-between px-1'}`}>
-        <div className="flex items-center gap-2" title="AeroDrive">
-          <div className="w-7 h-7 rounded-lg bg-[var(--accent-drive-soft)] border border-[var(--accent-drive-border)] flex items-center justify-center shrink-0">
+      {/* Brand header */}
+      <div className={`flex items-center ${sidebarCollapsed ? 'justify-center' : 'justify-between px-1.5'}`}>
+        <div className="flex items-center gap-2.5" title="AeroDrive">
+          <div className="w-8 h-8 rounded-xl bg-[var(--accent-drive-soft)] border border-[var(--accent-drive-border)] flex items-center justify-center shrink-0">
             <HardDrive className="w-4 h-4 text-drive" />
           </div>
-          {!sidebarCollapsed && <span className="font-semibold text-sm tracking-tight">AeroDrive</span>}
+          {!sidebarCollapsed && (
+            <div className="leading-tight">
+              <span className="font-semibold text-sm tracking-tight text-ink block">AeroDrive</span>
+              <span className="text-[10px] font-mono text-ink-muted">v{APP_VERSION}</span>
+            </div>
+          )}
         </div>
         {!sidebarCollapsed && (
-          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-elevated text-ink-2">
-            v{APP_VERSION}
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-elevated border border-[var(--border-subtle)] text-[10px] font-medium text-ink-2">
+            <span className={`w-1.5 h-1.5 rounded-full ${statusColor}`} />
+            {statusLabel}
           </span>
         )}
       </div>
 
-      <div className={sidebarCollapsed ? 'flex flex-col gap-1.5 items-center' : 'grid grid-cols-2 gap-1.5 w-full'}>
+      {/* Primary Upload Actions */}
+      <div className={sidebarCollapsed ? 'flex flex-col gap-2 items-center' : 'space-y-1.5 w-full'}>
         <button
           type="button"
           onClick={onTriggerUpload}
           title="Upload Files"
           className={`${
-            sidebarCollapsed ? 'w-10 h-10 rounded-xl' : 'min-h-[40px] px-2 rounded-xl gap-1.5'
-          } bg-drive text-canvas font-semibold text-[11px] flex items-center justify-center hover:opacity-95 active:scale-[0.96] transition-all duration-150`}
+            sidebarCollapsed ? 'w-10 h-10 rounded-xl' : 'w-full min-h-[40px] px-3 rounded-xl gap-2'
+          } bg-drive text-canvas font-semibold text-xs flex items-center justify-center shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150`}
         >
-          <FileUp className="w-3.5 h-3.5 shrink-0" />
+          <FileUp className="w-4 h-4 shrink-0" />
           {!sidebarCollapsed && 'Upload Files'}
         </button>
         <button
@@ -113,170 +110,163 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
           onClick={onTriggerFolderUpload ?? onTriggerUpload}
           title="Upload Folder"
           className={`${
-            sidebarCollapsed ? 'w-10 h-10 rounded-xl' : 'min-h-[40px] px-2 rounded-xl gap-1.5'
-          } bg-elevated border border-[var(--border-subtle)] text-ink font-medium text-[11px] flex items-center justify-center hover:bg-hover active:scale-[0.96] transition-all duration-150`}
+            sidebarCollapsed ? 'w-10 h-10 rounded-xl' : 'w-full min-h-[34px] px-3 rounded-xl gap-2'
+          } bg-elevated/80 border border-[var(--border-subtle)] text-ink-2 hover:text-ink hover:bg-hover font-medium text-[11px] flex items-center justify-center active:scale-[0.98] transition-all duration-150`}
         >
           <FolderUp className="w-3.5 h-3.5 shrink-0" />
           {!sidebarCollapsed && 'Upload Folder'}
         </button>
       </div>
 
-      <div className="space-y-1 w-full">
-        {!sidebarCollapsed && (
-          <p className="px-2 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-            Drives
-          </p>
-        )}
-        <button
-          type="button"
-          title="Normal Drive"
-          onClick={() => switchDrive('normal')}
-          className={`${align} min-h-[40px] rounded-xl text-xs font-medium flex items-center gap-2.5 relative transition-all duration-150 active:scale-[0.96] ${
-            isNormalActive
-              ? `${DRIVE_ACTIVE_BAR} bg-[var(--accent-drive-soft)] text-drive border border-[var(--accent-drive-border)]`
-              : 'text-ink-2 hover:bg-hover'
-          }`}
-        >
-          <HardDrive className="w-4 h-4 shrink-0" />
-          {!sidebarCollapsed && 'Normal Drive'}
-        </button>
-        <button
-          type="button"
-          title="Encrypted Vault"
-          onClick={() => switchDrive('vault')}
-          className={`${align} min-h-[40px] rounded-xl text-xs font-medium flex items-center relative transition-all duration-150 active:scale-[0.96] ${
-            sidebarCollapsed ? '' : 'justify-between'
-          } ${
-            isVaultActive
-              ? `${VAULT_ACTIVE_BAR} bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)]`
-              : 'text-ink-2 hover:bg-hover'
-          }`}
-        >
-          <span className="flex items-center gap-2 min-w-0">
-            {vaultUnlocked ? <LockOpen className="w-4 h-4 shrink-0" /> : <Lock className="w-4 h-4 shrink-0" />}
-            {!sidebarCollapsed && (
-              <>
-                <span className="truncate">Encrypted Vault</span>
-                <Badge variant="outline" className="px-1.5 py-0 h-auto text-[9px] font-mono font-semibold uppercase tracking-wider bg-[var(--accent-vault-soft)] text-vault border-[var(--accent-vault-border)]">
-                  Beta
-                </Badge>
-              </>
-            )}
-          </span>
+      {/* Scrollable Navigation Groups */}
+      <nav className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-4 w-full">
+        <div className="space-y-1">
           {!sidebarCollapsed && (
-            <span
-              className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                vaultUnlocked ? 'bg-[var(--accent-vault-soft)] text-vault' : 'bg-elevated text-ink-muted'
-              }`}
-            >
-              {vaultUnlocked ? 'Open' : 'Lock'}
-            </span>
+            <p className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-muted">
+              Drive
+            </p>
           )}
-        </button>
-      </div>
+          <button
+            type="button"
+            title="Normal Drive"
+            onClick={() => switchDrive('normal')}
+            className={`${itemBase} min-h-[38px] text-xs font-medium flex items-center gap-2.5 relative transition-all duration-150 ${
+              isNormalActive
+                ? 'bg-[var(--accent-drive-soft)] text-drive border border-[var(--accent-drive-border)] before:content-[""] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-drive'
+                : 'text-ink-2 border border-transparent hover:bg-hover hover:text-ink'
+            }`}
+          >
+            <HardDrive className="w-4 h-4 shrink-0" />
+            {!sidebarCollapsed && 'Normal Drive'}
+          </button>
+          <button
+            type="button"
+            title="Encrypted Vault"
+            onClick={() => switchDrive('vault')}
+            className={`${itemBase} min-h-[38px] text-xs font-medium flex items-center relative transition-all duration-150 ${
+              sidebarCollapsed ? '' : 'justify-between'
+            } ${
+              isVaultActive
+                ? 'bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)] before:content-[""] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-vault'
+                : 'text-ink-2 border border-transparent hover:bg-hover hover:text-ink'
+            }`}
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              {vaultUnlocked ? <LockOpen className="w-4 h-4 shrink-0" /> : <Lock className="w-4 h-4 shrink-0" />}
+              {!sidebarCollapsed && (
+                <>
+                  <span className="truncate">Vault</span>
+                  <Badge variant="outline" className="px-1.5 py-0 h-auto text-[9px] font-mono font-semibold uppercase bg-[var(--accent-vault-soft)] text-vault border-[var(--accent-vault-border)]">
+                    Beta
+                  </Badge>
+                </>
+              )}
+            </span>
+            {!sidebarCollapsed && (
+              <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md ${vaultUnlocked ? 'bg-[var(--accent-vault-soft)] text-vault' : 'bg-elevated text-ink-muted'}`}>
+                {vaultUnlocked ? 'Open' : 'Locked'}
+              </span>
+            )}
+          </button>
+        </div>
 
-      <div className="space-y-1 w-full">
-        {!sidebarCollapsed && (
-          <p className="px-2 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-            Categories
-          </p>
-        )}
-        {CATEGORIES.map(({ id, label, icon: Icon }) => {
-          const active = category === id && (activeView === 'drive' || activeView === 'vault');
-          return (
-            <button
-              key={id}
-              type="button"
-              title={label}
-              onClick={() => selectCategory(id)}
-              className={`${align} min-h-[36px] rounded-lg text-xs flex items-center gap-2.5 relative transition-all duration-150 active:scale-[0.96] ${
-                active ? `${DRIVE_ACTIVE_BAR} bg-elevated text-ink font-medium` : 'text-ink-2 hover:bg-hover'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
-              {!sidebarCollapsed && label}
-            </button>
-          );
-        })}
-      </div>
+        <div className="space-y-0.5">
+          {!sidebarCollapsed && (
+            <p className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-muted">
+              Browse
+            </p>
+          )}
+          {CATEGORIES.map(({ id, label, icon: Icon }) => {
+            const active = category === id && (activeView === 'drive' || activeView === 'vault');
+            return (
+              <button
+                key={id}
+                type="button"
+                title={label}
+                onClick={() => selectCategory(id)}
+                className={`${itemBase} min-h-[34px] text-xs flex items-center gap-2.5 relative transition-all duration-150 ${
+                  active
+                    ? 'bg-elevated text-ink font-medium before:content-[""] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-drive'
+                    : 'text-ink-2 hover:bg-hover hover:text-ink'
+                }`}
+              >
+                <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-drive' : ''}`} />
+                {!sidebarCollapsed && label}
+              </button>
+            );
+          })}
+        </div>
 
-      <div className="space-y-1 w-full">
+        <div className="space-y-0.5">
+          {!sidebarCollapsed && (
+            <p className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-muted">
+              Tools
+            </p>
+          )}
+          <button
+            type="button"
+            title="Transfers"
+            onClick={() => {
+              setTransfersPanelOpen(!transfersPanelOpen);
+              setTransferWidgetOpen(false);
+            }}
+            className={`${itemBase} min-h-[34px] text-xs flex items-center gap-2.5 relative transition-all duration-150 ${
+              transfersPanelOpen
+                ? 'bg-elevated text-ink font-medium before:content-[""] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-drive'
+                : 'text-ink-2 hover:bg-hover hover:text-ink'
+            }`}
+          >
+            <Upload className={`w-3.5 h-3.5 shrink-0 ${transfersPanelOpen ? 'text-drive' : ''}`} />
+            {!sidebarCollapsed && 'Transfers'}
+          </button>
+          <button
+            type="button"
+            title="Trash & Cleanup"
+            onClick={() => setActiveView('trash')}
+            className={`${itemBase} min-h-[34px] text-xs flex items-center gap-2.5 relative transition-all duration-150 ${
+              activeView === 'trash'
+                ? 'bg-elevated text-ink font-medium before:content-[""] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-drive'
+                : 'text-ink-2 hover:bg-hover hover:text-ink'
+            }`}
+          >
+            <Trash2 className={`w-3.5 h-3.5 shrink-0 ${activeView === 'trash' ? 'text-drive' : ''}`} />
+            {!sidebarCollapsed && 'Trash & Cleanup'}
+          </button>
+        </div>
+      </nav>
+
+      {/* Bottom Storage & Settings Card */}
+      <div className={sidebarCollapsed ? 'pt-1' : 'pt-2 border-t border-[var(--border-subtle)] space-y-2.5'}>
         {!sidebarCollapsed && (
-          <p className="px-2 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-            System
-          </p>
+          <div className="rounded-2xl bg-elevated/70 border border-[var(--border-subtle)] p-3 space-y-2">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-medium text-ink-2">Storage</span>
+              <span className="font-mono text-[10px] text-vault">Unlimited</span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-hover overflow-hidden">
+              <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-drive to-vault opacity-80" />
+            </div>
+            <div className="flex items-baseline justify-between text-[11px] font-mono tabular-nums">
+              <span className="text-ink font-semibold"><AnimatedCounter value={usedLabel.val} format={{ maximumFractionDigits: usedLabel.digits }} suffix={`${usedLabel.suffix} used`} /></span>
+              <span className="text-ink-muted"><AnimatedCounter value={stats?.total_files ?? 0} suffix=" files" /></span>
+            </div>
+            {(stats?.dedup_saved_bytes ?? 0) > 0 && (
+              <p className="text-[10px] font-mono text-vault tabular-nums">
+                Saved {formatBytes(stats!.dedup_saved_bytes)} via dedup
+              </p>
+            )}
+          </div>
         )}
-        <button
-          type="button"
-          title="Transfers"
-          onClick={() => {
-            setTransfersPanelOpen(!transfersPanelOpen);
-            setTransferWidgetOpen(false);
-          }}
-          className={`${align} min-h-[36px] rounded-lg text-xs flex items-center gap-2.5 relative transition-all duration-150 active:scale-[0.96] ${
-            transfersPanelOpen ? `${DRIVE_ACTIVE_BAR} bg-elevated text-ink font-medium` : 'text-ink-2 hover:bg-hover'
-          }`}
-        >
-          <Upload className="w-3.5 h-3.5 shrink-0" />
-          {!sidebarCollapsed && 'Transfers'}
-        </button>
-        <button
-          type="button"
-          title="Trash & Cleanup"
-          onClick={() => setActiveView('trash')}
-          className={`${align} min-h-[36px] rounded-lg text-xs flex items-center gap-2.5 relative transition-all duration-150 active:scale-[0.96] ${
-            activeView === 'trash' ? `${DRIVE_ACTIVE_BAR} bg-elevated text-ink font-medium` : 'text-ink-2 hover:bg-hover'
-          }`}
-        >
-          <Trash2 className="w-3.5 h-3.5 shrink-0" />
-          {!sidebarCollapsed && 'Trash & Cleanup'}
-        </button>
         <button
           type="button"
           title="Settings"
           onClick={() => setActiveView('settings')}
-          className={`${align} min-h-[36px] rounded-lg text-xs flex items-center gap-2.5 relative transition-all duration-150 active:scale-[0.96] ${
-            activeView === 'settings' ? `${DRIVE_ACTIVE_BAR} bg-elevated text-ink font-medium` : 'text-ink-2 hover:bg-hover'
-          }`}
+          className={`${itemBase} min-h-[36px] text-xs font-medium flex items-center gap-2.5 relative transition-all duration-150 ${activeView === 'settings' ? 'bg-[var(--accent-drive-soft)] text-drive border border-[var(--accent-drive-border)]' : 'text-ink-2 border border-transparent hover:bg-hover hover:text-ink'}`}
         >
-          <Settings className="w-3.5 h-3.5 shrink-0" />
+          <Settings className="w-4 h-4 shrink-0" />
           {!sidebarCollapsed && 'Settings'}
         </button>
       </div>
-
-      {!sidebarCollapsed && (
-        <div className="mt-auto rounded-xl bg-elevated border border-[var(--border-subtle)] p-3 space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-ink-2">Cloud Storage</span>
-            <span className="font-mono text-vault">Unlimited</span>
-          </div>
-          <p className="text-xs font-mono font-medium tabular-nums text-ink flex items-center justify-between gap-1">
-            <span>
-              {(stats?.total_bytes ?? 0) >= 1024 * 1024 * 1024 ? (
-                <AnimatedCounter
-                  value={(stats?.total_bytes ?? 0) / (1024 * 1024 * 1024)}
-                  format={{ maximumFractionDigits: 2 }}
-                  suffix=" GB used"
-                />
-              ) : (
-                <AnimatedCounter
-                  value={(stats?.total_bytes ?? 0) / (1024 * 1024)}
-                  format={{ maximumFractionDigits: 1 }}
-                  suffix=" MB used"
-                />
-              )}
-            </span>
-            <span className="text-[10px] text-ink-muted">
-              <AnimatedCounter value={stats?.total_files ?? 0} suffix=" files" />
-            </span>
-          </p>
-          {(stats?.dedup_saved_bytes ?? 0) > 0 && (
-            <p className="text-[10px] font-mono text-vault tabular-nums">
-              Saved {formatBytes(stats!.dedup_saved_bytes)} by skipping duplicates
-            </p>
-          )}
-        </div>
-      )}
     </aside>
   );
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, RotateCw, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Music, RotateCw, Trash2 } from 'lucide-react';
 import { apiRequest, buildStreamUrl, formatBytes } from '../../lib/api';
 import { buildTicketedStreamUrl, fetchStreamTicket } from '../../lib/streamTickets';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -160,21 +160,24 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
 
   return (
     <div className="fixed inset-0 z-50 bg-black flex flex-col select-none aero-backdrop-in">
-      <div className="absolute top-0 inset-x-0 z-20 flex items-center gap-2 px-3 pt-[max(2rem,calc(0.65rem+env(safe-area-inset-top,0px)))] pb-6 bg-gradient-to-b from-black/80 to-transparent pointer-events-none">
+      <div className={isPdf
+        ? 'relative shrink-0 z-20 flex items-center gap-2 px-4 py-3 bg-black/95 border-b border-white/10'
+        : 'absolute top-0 inset-x-0 z-20 flex items-center gap-2 px-3 pt-[max(2rem,calc(0.65rem+env(safe-area-inset-top,0px)))] pb-6 bg-gradient-to-b from-black/80 to-transparent pointer-events-none'
+      }>
         <button
           type="button"
           onClick={onClose}
           aria-label="Back"
-          className={`pointer-events-auto h-10 w-10 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 backdrop-blur-md inline-flex items-center justify-center text-white shrink-0 transition-opacity duration-200 ${hudVisible ? 'opacity-100' : 'opacity-85'}`}
+          className={`pointer-events-auto h-10 w-10 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 backdrop-blur-md inline-flex items-center justify-center text-white shrink-0 transition-opacity duration-200 ${hudVisible || isPdf ? 'opacity-100' : 'opacity-85'}`}
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <div className={`min-w-0 flex-1 transition-opacity duration-200 ${hudVisible ? 'opacity-100' : 'opacity-0'}`}>
+        <div className={`min-w-0 flex-1 transition-opacity duration-200 ${hudVisible || isPdf ? 'opacity-100' : 'opacity-0'}`}>
           <p className="text-sm font-medium text-white truncate">{node.name}</p>
           <p className="text-[11px] font-mono text-white/70">{formatBytes(node.size_bytes)}</p>
         </div>
         {idx >= 0 && gallery.length > 1 && (
-          <span className={`text-[11px] font-mono px-2.5 py-1 rounded-full bg-white/15 text-white shrink-0 transition-opacity duration-200 ${hudVisible ? 'opacity-100' : 'opacity-0'}`}>
+          <span className={`text-[11px] font-mono px-2.5 py-1 rounded-full bg-white/15 text-white shrink-0 transition-opacity duration-200 ${hudVisible || isPdf ? 'opacity-100' : 'opacity-0'}`}>
             {idx + 1} / {gallery.length}
           </span>
         )}
@@ -188,12 +191,36 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
             <div className="text-xs text-white/70">Loading video stream...</div>
           )
         ) : isAudio ? (
-          <div className="w-full max-w-md rounded-2xl bg-surface border border-[var(--border-subtle)] p-6 space-y-4 text-center">
-            <p className="text-sm font-semibold text-ink truncate">{node.name}</p>
-            <audio controls autoPlay src={streamUrl} className="w-full" />
+          <div className="w-full max-w-md mx-4 rounded-2xl bg-surface border border-[var(--border-subtle)] p-6 space-y-4 text-center shadow-2xl">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-[var(--accent-drive-soft)] border border-[var(--accent-drive-border)] flex items-center justify-center">
+              <Music className="w-7 h-7 text-drive" />
+            </div>
+            <div className="space-y-1 min-w-0">
+              <p className="text-sm font-semibold text-ink break-words">{node.name}</p>
+              <p className="text-[11px] font-mono text-ink-muted">{formatBytes(node.size_bytes)}</p>
+            </div>
+            <p className="text-xs text-ink-2">
+              Audio preview is disabled to prevent stream freezes. Download to play locally.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => void handleDownload()}
+                className="min-h-[40px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <Download className="w-4 h-4" /> Download
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleOpenExternal()}
+                className="hidden md:inline-flex min-h-[40px] px-4 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-ink text-xs font-medium items-center gap-1.5"
+              >
+                <ExternalLink className="w-4 h-4" /> Play in VLC
+              </button>
+            </div>
           </div>
         ) : isPdf ? (
-          <div className="w-full h-full overflow-y-auto pt-[max(4rem,calc(3rem+env(safe-area-inset-top,0px)))] pb-20"><PdfViewer key={node.id} node={node} drive={drive} streamUrl={streamUrl} /></div>
+          <div className="w-full h-full flex-1 min-h-0 overflow-hidden"><PdfViewer key={node.id} node={node} drive={drive} streamUrl={streamUrl} /></div>
         ) : isImage ? (
           <ImageLightbox key={node.id} node={node} drive={drive} streamUrl={streamUrl} rotation={rotation} isTicketReady={isTicketReady} hudVisible={hudVisible} onPrev={hasPrev ? goPrev : undefined} onNext={hasNext ? goNext : undefined} onClose={onClose} onToggleHud={() => setHudVisible((v) => !v)} />
         ) : (

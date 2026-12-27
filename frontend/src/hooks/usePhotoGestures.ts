@@ -60,6 +60,18 @@ export function usePhotoGestures({ onPrev, onNext, onClose, onToggleHud }: UsePh
     if (clamped <= 1.01) setOffset({ x: 0, y: 0 });
   }, []);
 
+  const zoomIn = useCallback(() => {
+    setZoom((z) => Math.min(4, Math.round((z + 0.5) * 100) / 100));
+  }, []);
+
+  const zoomOut = useCallback(() => {
+    setZoom((z) => {
+      const next = Math.max(1, Math.round((z - 0.5) * 100) / 100);
+      if (next <= 1.01) setOffset({ x: 0, y: 0 });
+      return next;
+    });
+  }, []);
+
   const onTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 2) {
       if (singleTapTimerRef.current !== null) {
@@ -206,8 +218,8 @@ export function usePhotoGestures({ onPrev, onNext, onClose, onToggleHud }: UsePh
     toggleZoom,
     fitZoom: () => setZoomClamped(1),
     zoom100: () => setZoomClamped(2),
-    zoomIn: () => setZoomClamped(zoom + 0.5),
-    zoomOut: () => setZoomClamped(zoom - 0.5),
+    zoomIn,
+    zoomOut,
     handlers: {
       onTouchStart,
       onTouchMove,

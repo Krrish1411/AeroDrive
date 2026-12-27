@@ -1,30 +1,42 @@
 import { useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 
 interface HoldToConfirmButtonProps {
   label: string;
-  onConfirmed: () => void;
+  confirmingLabel?: string;
+  onConfirmed: () => void | Promise<void>;
   holdMs?: number;
   className?: string;
 }
 
 export function HoldToConfirmButton({
   label,
+  confirmingLabel = 'Deleting...',
   onConfirmed,
   holdMs = 1100,
   className = '',
 }: HoldToConfirmButtonProps) {
   const [holding, setHolding] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const timerRef = useRef<number | null>(null);
 
   const startHold = () => {
+    if (confirming) return;
     setHolding(true);
     timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
       setHolding(false);
-      onConfirmed();
+      setConfirming(true);
+      void Promise.resolve()
+        .then(() => onConfirmed())
+        .finally(() => {
+          setConfirming(false);
+        });
     }, holdMs);
   };
 
   const cancelHold = () => {
+    if (confirming) return;
     setHolding(false);
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
@@ -36,6 +48,7 @@ export function HoldToConfirmButton({
     <button
       type="button"
       aria-label={label}
+      disabled={confirming}
       onPointerDown={startHold}
       onPointerUp={cancelHold}
       onPointerLeave={cancelHold}
@@ -53,16 +66,21 @@ export function HoldToConfirmButton({
           cancelHold();
         }
       }}
-      className={`relative overflow-hidden min-h-[42px] px-4 rounded-xl bg-[var(--status-danger-soft)] border border-danger/40 text-xs font-semibold text-danger select-none ${className}`}
+      className={`relative overflow-hidden min-h-[42px] px-4 rounded-xl bg-[var(--status-danger-soft)] border border-danger/40 text-xs font-semibold text-danger select-none ${
+        confirming ? 'pointer-events-none opacity-90' : ''
+      } ${className}`}
     >
       <span
         style={{
-          transform: holding ? 'scaleX(1)' : 'scaleX(0)',
-          transitionDuration: holding ? `${holdMs}ms` : '120ms',
+          transform: holding || confirming ? 'scaleX(1)' : 'scaleX(0)',
+          transitionDuration: holding ? `${holdMs}ms` : confirming ? '0ms' : '120ms',
         }}
-        className="absolute inset-0 bg-danger/30 origin-left transition-transform ease-linear pointer-events-none"
+        className="absolute inset-0 bg-danger/35 origin-left transition-transform ease-linear pointer-events-none"
       />
-      <span className="relative z-10">{holding ? 'Keep holding...' : label}</span>
+      <span className="relative z-10 inline-flex items-center gap-1.5">
+        {confirming && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+        {confirming ? confirmingLabel : holding ? 'Keep holding...' : label}
+      </span>
     </button>
   );
 }
