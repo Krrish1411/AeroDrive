@@ -200,10 +200,13 @@ func TestWSHubAuthAndProgressThrottle(t *testing.T) {
 
 	_ = conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
 	var received []WSEvent
-	for i := 0; i < 2; i++ {
+	for len(received) < 2 {
 		var ev WSEvent
 		if err := conn.ReadJSON(&ev); err != nil {
-			t.Fatalf("read ws event %d failed: %v", i, err)
+			t.Fatalf("read ws event %d failed: %v", len(received), err)
+		}
+		if ev.Type == "network.status" {
+			continue
 		}
 		received = append(received, ev)
 	}

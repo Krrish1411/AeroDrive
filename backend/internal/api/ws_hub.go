@@ -31,8 +31,28 @@ type WSHub struct {
 	mu               sync.RWMutex
 	clients          map[*wsClient]struct{}
 	lastProgressByJob map[string]time.Time
-	upgrader         websocket.Upgrader
-	closed           bool
+	upgrader          websocket.Upgrader
+	onConnect         func(c *wsClient)
+	closed            bool
+}
+
+// SetOnConnect registers an optional callback invoked when a new WS client connects.
+func (h *WSHub) SetOnConnect(fn func(c *wsClient)) {
+	h.mu.Lock()
+	h.onConnect = fn
+	h.mu.Unlock()
+}
+
+// SendToClient delivers a single JSON event frame to one connected WS client.
+func (h *WSHub) SendToClient(c *wsClient, eventType string, payload any) {
+	frame, err := json.Marshal(WSEvent{Type: eventType, TS: time.Now().UnixMilli(), Payload: payload})
+	if err != nil {
+		return
+	}
+	select {
+	case c.send <- frame:
+	default:
+	}
 }
 
 // NewWSHub creates a new event hub restricted to loopback origins.
@@ -70,9 +90,13 @@ func (h *WSHub) ServeWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.clients[c] = struct{}{}
+	onConn := h.onConnect
 	h.mu.Unlock()
 
 	go h.writePump(c)
+	if onConn != nil {
+		onConn(c)
+	}
 	h.readPump(c)
 }
 

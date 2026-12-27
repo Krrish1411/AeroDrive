@@ -1,4 +1,4 @@
-import { getApiBaseUrl, getLaunchToken } from './api';
+import { apiRequest, getApiBaseUrl, getLaunchToken } from './api';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useTransferStore } from '../stores/useTransferStore';
 import { useVaultStore } from '../stores/useVaultStore';
@@ -17,8 +17,16 @@ let closedManually = false;
 let netListenersBound = false;
 
 function handleBrowserOnline(): void {
-  useUiStore.getState().setOffline(false);
-  void useDriveStore.getState().fetchNodes();
+  void apiRequest<{ online: boolean; offline_mode: boolean }>('/api/v1/system/net-check', { method: 'POST' })
+    .then((res) => {
+      const off = res.offline_mode === true || res.online === false;
+      useUiStore.getState().setOffline(off);
+      if (!off) {
+        void useDriveStore.getState().fetchNodes();
+        void useDriveStore.getState().fetchStats();
+      }
+    })
+    .catch(() => { /* wait for net_monitor WS update */ });
 }
 
 function handleBrowserOffline(): void {

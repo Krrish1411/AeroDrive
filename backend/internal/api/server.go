@@ -79,6 +79,7 @@ type Server struct {
 	baseCtx     context.Context
 	baseCancel  context.CancelFunc
 	netOffline      atomic.Bool
+	pauseGate       *transferPauseGate
 	transfersMu     sync.Mutex
 	activeTransfers map[string]context.CancelFunc
 }
@@ -118,9 +119,14 @@ func NewServer(deps Deps) (*Server, error) {
 		mountMgr:    deps.MountMgr,
 		channelMgr:  deps.ChannelMgr,
 		hub:         NewWSHub(),
+		pauseGate:   newTransferPauseGate(),
 		baseCtx:     baseCtx,
 		baseCancel:  baseCancel,
 	}
+	s.hub.SetOnConnect(func(c *wsClient) {
+		online, offlineMode := s.CurrentNetworkStatus()
+		s.hub.SendToClient(c, "network.status", map[string]any{"online": online, "offline_mode": offlineMode})
+	})
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", s.handleHealth)
@@ -128,6 +134,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("PATCH /api/v1/config", s.handlePatchConfig)
 	mux.HandleFunc("GET /api/v1/stats", s.handleGetStats)
 	mux.HandleFunc("GET /api/v1/system/update-check", s.handleUpdateCheck)
+	mux.HandleFunc("POST /api/v1/system/net-check", s.handleNetCheck)
 
 	mux.HandleFunc("GET /api/v1/auth/status", s.handleAuthStatus)
 	mux.HandleFunc("POST /api/v1/auth/credentials", s.handleAuthCredentials)
@@ -155,6 +162,10 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/transfers/upload-local-dir", s.handleUploadLocalDir)
 	mux.HandleFunc("POST /api/v1/transfers/inspect-local-dir", s.handleInspectLocalDir)
 	mux.HandleFunc("POST /api/v1/transfers/{jobId}/cancel", s.handleCancelTransfer)
+	mux.HandleFunc("POST /api/v1/transfers/{id}/pause", s.handlePauseTransfer)
+	mux.HandleFunc("POST /api/v1/transfers/{id}/resume", s.handleResumeTransfer)
+	mux.HandleFunc("POST /api/v1/transfers/pause-all", s.handlePauseAllTransfers)
+	mux.HandleFunc("POST /api/v1/transfers/resume-all", s.handleResumeAllTransfers)
 	mux.HandleFunc("POST /api/v1/transfers/download", s.handleDownloadToDisk)
 	mux.HandleFunc("POST /api/v1/transfers/download-batch", s.handleDownloadBatch)
 	mux.HandleFunc("GET /api/v1/transfers/download-batch-zip", s.handleDownloadBatchZip)

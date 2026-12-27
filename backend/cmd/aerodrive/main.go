@@ -232,7 +232,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("main.run: start server: %w", err)
 	}
-	srv.StartNetMonitor(ctx, 15*time.Second)
+	srv.StartNetMonitor(ctx, 8*time.Second)
 	startBackgroundJobs(ctx, &cfg, normalDB.DB(), channelMgr, blobStore, userClient, cloudSync, srv, syncPullFn)
 
 	tcpAddr, _ := addr.(*net.TCPAddr)

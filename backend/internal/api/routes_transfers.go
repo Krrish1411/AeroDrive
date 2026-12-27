@@ -167,7 +167,8 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 				hasher := blake3.New()
 				emitID := jobID
 				counter := &countingReader{
-					r: io.TeeReader(srcReader, hasher),
+					r:          io.TeeReader(srcReader, hasher),
+					waitPaused: s.pauseWaitFunc(upCtxBase, emitID, fileName, drive, "upload", hintTotal),
 					onTick: func(done int64, speedBps int64) {
 						if emitID == "" {
 							return

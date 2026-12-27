@@ -9,15 +9,21 @@ import (
 )
 
 type countingReader struct {
-	r         io.Reader
-	n         int64
-	startAt   time.Time
-	lastEmit  time.Time
-	lastBytes int64
-	onTick    func(bytesDone int64, speedBps int64)
+	r          io.Reader
+	n          int64
+	startAt    time.Time
+	lastEmit   time.Time
+	lastBytes  int64
+	waitPaused func() error
+	onTick     func(bytesDone int64, speedBps int64)
 }
 
 func (c *countingReader) Read(p []byte) (int, error) {
+	if c.waitPaused != nil {
+		if err := c.waitPaused(); err != nil {
+			return 0, err
+		}
+	}
 	n, err := c.r.Read(p)
 	if n > 0 {
 		c.n += int64(n)

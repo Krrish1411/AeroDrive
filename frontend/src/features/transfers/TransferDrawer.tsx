@@ -28,10 +28,12 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
   const handleAction = (id: string, action: 'pause' | 'resume' | 'cancel') => {
     if (action === 'pause') {
       updateJobStatus(id, 'paused');
+      void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/pause`, { method: 'POST' }).catch(() => {});
       return;
     }
     if (action === 'resume') {
       updateJobStatus(id, 'queued');
+      void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/resume`, { method: 'POST' }).catch(() => {});
       return;
     }
     updateJobStatus(id, 'cancelled');
@@ -159,7 +161,11 @@ export function TransferDrawer({ compact }: TransferDrawerProps) {
           <div className="p-2.5 border-t border-[var(--border-subtle)] flex items-center justify-end gap-1.5">
             <button
               type="button"
-              onClick={() => setQueuePaused(!queuePaused)}
+              onClick={() => {
+                const nextPaused = !queuePaused;
+                setQueuePaused(nextPaused);
+                void apiRequest(nextPaused ? '/api/v1/transfers/pause-all' : '/api/v1/transfers/resume-all', { method: 'POST' }).catch(() => {});
+              }}
               className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-ink-2 inline-flex items-center justify-center gap-1"
             >
               {queuePaused ? 'Resume Queue' : 'Pause Queue'}

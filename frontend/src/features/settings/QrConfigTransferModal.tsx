@@ -2,7 +2,11 @@ import { useState } from 'react';
 import QRCode from 'qrcode';
 import { Download, QrCode, Upload, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useDriveStore } from '../../stores/useDriveStore';
+import { useTransferStore } from '../../stores/useTransferStore';
+import { useUiStore } from '../../stores/useUiStore';
 import { useVaultStore } from '../../stores/useVaultStore';
+import type { AppConfigDTO } from '../../lib/types';
 
 interface QrConfigTransferModalProps {
   onClose: () => void;
@@ -107,10 +111,18 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
       const buf = new Uint8Array(await file.arrayBuffer());
       let bin = '';
       for (const byte of buf) bin += String.fromCharCode(byte);
-      await apiRequest('/api/v1/config/import', {
+      await apiRequest<{ imported: boolean; settings?: Record<string, unknown> }>('/api/v1/config/import', {
         method: 'POST',
         body: JSON.stringify({ passphrase, payload_b64: btoa(bin) }),
       });
+      const cfg = await apiRequest<AppConfigDTO>('/api/v1/config').catch(() => null);
+      if (cfg) {
+        if (cfg.theme) useUiStore.getState().setTheme(cfg.theme);
+        if (cfg.default_view === 'grid' || cfg.default_view === 'list') useDriveStore.getState().setViewMode(cfg.default_view);
+        if (cfg.ram_cap_mb > 0) useTransferStore.getState().setRamCapMB(cfg.ram_cap_mb);
+        if (typeof cfg.vault_lock_on_blur === 'boolean') useVaultStore.getState().setLockOnBlur(cfg.vault_lock_on_blur);
+        if (typeof cfg.vault_auto_lock_minutes === 'number') useVaultStore.getState().setAutoLockSec(cfg.vault_auto_lock_minutes * 60);
+      }
       setStatus('Imported local bot tokens & settings successfully.');
       setError(null);
     } catch (err) {

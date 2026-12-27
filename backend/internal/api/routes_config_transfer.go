@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 )
 
@@ -34,8 +35,18 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 
 	s.cfgMu.RLock()
 	settings := map[string]any{
-		"theme":      s.cfg.Theme,
-		"ram_cap_mb": s.cfg.RAMCapMB,
+		"theme":                     s.cfg.Theme,
+		"default_view":              s.cfg.DefaultView,
+		"ram_cap_mb":                s.cfg.RAMCapMB,
+		"vault_lock_on_blur":        s.cfg.VaultLockOnBlur,
+		"vault_auto_lock_minutes":   s.cfg.VaultAutoLockMinutes,
+		"repack_dead_threshold_pct": s.cfg.RepackDeadThresholdPct,
+		"transfer_mode":             s.cfg.TransferMode,
+		"max_workers":               s.cfg.MaxWorkers,
+		"mount_in_place_cap_mb":     s.cfg.MountInPlaceCapMB,
+		"show_mount_edit_warning":   s.cfg.ShowMountEditWarning,
+		"mount_lru_cache_mb":        s.cfg.MountLRUCacheMB,
+		"safe_gpu_fallback":         s.cfg.SafeGPUFallback,
 	}
 	s.cfgMu.RUnlock()
 
@@ -105,9 +116,43 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "SECRETS_SAVE_FAILED", err.Error())
 		return
 	}
+	if imported.Settings != nil {
+		if v, ok := imported.Settings["theme"].(string); ok && v != "" {
+			s.cfg.Theme = v
+		}
+		if v, ok := imported.Settings["default_view"].(string); ok && v != "" {
+			s.cfg.DefaultView = v
+		}
+		if v, ok := imported.Settings["ram_cap_mb"].(float64); ok && v > 0 {
+			s.cfg.RAMCapMB = int(v)
+		}
+		if v, ok := imported.Settings["vault_lock_on_blur"].(bool); ok {
+			s.cfg.VaultLockOnBlur = v
+		}
+		if v, ok := imported.Settings["vault_auto_lock_minutes"].(float64); ok && v >= 0 {
+			s.cfg.VaultAutoLockMinutes = int(v)
+		}
+		if v, ok := imported.Settings["repack_dead_threshold_pct"].(float64); ok && v > 0 {
+			s.cfg.RepackDeadThresholdPct = int(v)
+		}
+		if v, ok := imported.Settings["mount_in_place_cap_mb"].(float64); ok && v > 0 {
+			s.cfg.MountInPlaceCapMB = int(v)
+		}
+		if v, ok := imported.Settings["show_mount_edit_warning"].(bool); ok {
+			s.cfg.ShowMountEditWarning = v
+		}
+		if v, ok := imported.Settings["mount_lru_cache_mb"].(float64); ok && v >= 0 {
+			s.cfg.MountLRUCacheMB = int(v)
+		}
+		if v, ok := imported.Settings["safe_gpu_fallback"].(bool); ok {
+			s.cfg.SafeGPUFallback = v
+		}
+		s.cfg.Sanitize()
+		_ = config.Save(s.paths, s.cfg)
+	}
 	s.cfgMu.Unlock()
 	if apiChanged && s.vaultHolder != nil {
 		s.vaultHolder.Lock("config_import")
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"imported": true, "session_reset": apiChanged})
+	writeJSON(w, http.StatusOK, map[string]any{"imported": true, "session_reset": apiChanged, "settings": imported.Settings})
 }

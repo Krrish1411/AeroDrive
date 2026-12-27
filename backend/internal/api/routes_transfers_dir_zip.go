@@ -181,7 +181,8 @@ func (s *Server) runLocalDirZipUpload(
 	blobKind := "zip_volume"
 	isEnc := 0
 	counter := &countingReader{
-		r: tmpZip,
+		r:          tmpZip,
+		waitPaused: s.pauseWaitFunc(ctx, jobID, bundleName, drive, "upload", zipFileSize),
 		onTick: func(done, speedBps int64) {
 			broadcast("uploading", "running", done, zipFileSize, speedBps, "")
 		},
