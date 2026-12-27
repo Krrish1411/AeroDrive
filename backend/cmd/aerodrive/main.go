@@ -96,7 +96,7 @@ func run() error {
 		return fmt.Errorf("main.run: launch token: %w", err)
 	}
 
-	thumbCache := thumbs.NewThumbCache(paths.ThumbCacheDir(), thumbs.DefaultDiskCacheBytes, thumbs.DefaultVaultRAMBytes)
+	thumbCache := thumbs.NewThumbCache(paths.ThumbCacheDir(), int64(cfg.LocalCacheCapMB)<<20, thumbs.DefaultVaultRAMBytes)
 	var srv *api.Server
 	vaultHolder := crypto.NewVaultKeyHolder(time.Duration(cfg.VaultAutoLockMinutes)*time.Minute, func(reason string) {
 		_ = vaultDB.Lock()

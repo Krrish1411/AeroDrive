@@ -102,3 +102,22 @@ func fetchNormalPackCached(ctx context.Context, fetcher engine.BlobRangeFetcher,
 	packCacheMu.Unlock()
 	return data, err
 }
+
+func purgeIdlePackCache() {
+	packCacheMu.Lock()
+	clear(packCache)
+	packCacheMu.Unlock()
+}
+
+func normalThumbContentKey(drive, blake3Hash, blobID string) string {
+	if drive != "normal" {
+		return ""
+	}
+	if blake3Hash != "" {
+		return "h_" + blake3Hash
+	}
+	if blobID != "" {
+		return "b_" + blobID
+	}
+	return ""
+}

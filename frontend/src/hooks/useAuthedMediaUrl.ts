@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { getLaunchToken } from '../lib/api';
 
-const MAX_CACHE = 150;
+const MAX_CACHE = 120;
 const blobCache = new Map<string, string>();
 const blobRefCounts = new Map<string, number>();
 

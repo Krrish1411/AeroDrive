@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"strings"
 )
 
 // TransferMode selects the MTProto upload/download worker strategy.
@@ -42,6 +43,10 @@ const (
 
 	DefaultMountLRUCacheMB = 64
 
+	DefaultLocalCacheCapMB = 64
+	MinLocalCacheCapMB     = 16
+	MaxLocalCacheCapMB     = 512
+
 	ThemeDark         = "dark"
 	ThemeLight        = "light"
 	ThemeHighContrast = "high-contrast"
@@ -61,10 +66,11 @@ type AppConfig struct {
 	VaultLockOnBlur        bool         `json:"vault_lock_on_blur"`        // default true
 	MountInPlaceCapMB      int          `json:"mount_in_place_cap_mb"`     // default 25 (10..50)
 	ShowMountEditWarning   bool         `json:"show_mount_edit_warning"`   // default true (every time until disabled)
-	MountLRUCacheMB        int          `json:"mount_lru_cache_mb"`        // default 64 (0MB when idle)
-	SafeGPUFallback        bool         `json:"safe_gpu_fallback"`         // default false
+	MountLRUCacheMB        int               `json:"mount_lru_cache_mb"`        // default 64 (0MB when idle)
+	LocalCacheCapMB        int               `json:"local_cache_cap_mb"`        // default 64 (16..512 MB Normal thumb disk LRU)
+	SafeGPUFallback        bool              `json:"safe_gpu_fallback"`         // default false
 	Theme                  string            `json:"theme"`                     // dark | light | high-contrast
-	AccentColor            string            `json:"accent_color"`              // cyan | indigo | emerald | violet | rose | amber
+	AccentColor            string            `json:"accent_color"`              // preset or #RRGGBB hex
 	DefaultView            string            `json:"default_view"`              // grid | list
 	OfflineMode            bool              `json:"offline_mode"`              // default false
 	CustomShortcuts        map[string]string `json:"custom_shortcuts,omitempty"`
@@ -88,6 +94,7 @@ func DefaultConfig(dataDir string) AppConfig {
 		MountInPlaceCapMB:      DefaultMountInPlaceCapMB,
 		ShowMountEditWarning:   true,
 		MountLRUCacheMB:        DefaultMountLRUCacheMB,
+		LocalCacheCapMB:        DefaultLocalCacheCapMB,
 		SafeGPUFallback:        false,
 		Theme:                  ThemeDark,
 		AccentColor:            "cyan",
@@ -152,19 +159,45 @@ func (c *AppConfig) Sanitize() {
 		c.MountLRUCacheMB = 0
 	}
 
+	if c.LocalCacheCapMB <= 0 {
+		c.LocalCacheCapMB = DefaultLocalCacheCapMB
+	} else if c.LocalCacheCapMB < MinLocalCacheCapMB {
+		c.LocalCacheCapMB = MinLocalCacheCapMB
+	} else if c.LocalCacheCapMB > MaxLocalCacheCapMB {
+		c.LocalCacheCapMB = MaxLocalCacheCapMB
+	}
+
 	switch c.Theme {
 	case ThemeDark, ThemeLight, ThemeHighContrast:
 	default:
 		c.Theme = ThemeDark
 	}
 	switch c.AccentColor {
-	case "cyan", "indigo", "emerald", "violet", "rose", "amber":
+	case "cyan", "indigo", "emerald", "violet", "rose", "amber", "blue", "slate":
 	default:
-		c.AccentColor = "cyan"
+		if isValidHexColor(c.AccentColor) {
+			c.AccentColor = strings.ToLower(c.AccentColor)
+		} else {
+			c.AccentColor = "cyan"
+		}
 	}
 	if c.DefaultView != "list" {
 		c.DefaultView = "grid"
 	}
+}
+
+func isValidHexColor(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for i := 1; i < 7; i++ {
+		ch := s[i]
+		isHex := (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')
+		if !isHex {
+			return false
+		}
+	}
+	return true
 }
 
 // Load reads config.json from paths, returning sanitized defaults if absent.

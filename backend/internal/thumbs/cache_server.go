@@ -4,8 +4,6 @@ import (
 	"container/list"
 	"os"
 	"path/filepath"
-	"sort"
-	"strings"
 	"sync"
 	"time"
 )
@@ -82,13 +80,17 @@ func (c *ThumbCache) Get(drive, nodeID string) ([]byte, bool) {
 		return out, true
 	}
 
-	if el, ok := c.diskIndex[nodeID]; ok {
+	key := sanitizeKey(nodeID)
+	if el, ok := c.diskIndex[key]; ok {
 		c.diskOrder.MoveToFront(el)
 	}
-	data, err := os.ReadFile(filepath.Join(c.diskDir, safeFileName(nodeID)))
+	path := filepath.Join(c.diskDir, key+".thumb")
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, false
 	}
+	now := time.Now()
+	_ = os.Chtimes(path, now, now)
 	return data, true
 }
 
@@ -141,86 +143,4 @@ func (c *ThumbCache) putVaultRAMLocked(nodeID string, data []byte) {
 		c.vaultOrder.Remove(tail)
 		delete(c.vaultIndex, ent.key)
 	}
-}
-
-func (c *ThumbCache) putDiskLocked(nodeID string, data []byte) {
-	path := filepath.Join(c.diskDir, safeFileName(nodeID))
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		return
-	}
-	if el, ok := c.diskIndex[nodeID]; ok {
-		c.diskUsed -= el.Value.(*diskEntry).size
-		c.diskOrder.Remove(el)
-	}
-	el := c.diskOrder.PushFront(&diskEntry{nodeID: nodeID, size: int64(len(data))})
-	c.diskIndex[nodeID] = el
-	c.diskUsed += int64(len(data))
-
-	for c.diskUsed > c.maxDiskBytes && c.diskOrder.Len() > 0 {
-		tail := c.diskOrder.Back()
-		ent := tail.Value.(*diskEntry)
-		c.diskUsed -= ent.size
-		_ = os.Remove(filepath.Join(c.diskDir, safeFileName(ent.nodeID)))
-		c.diskOrder.Remove(tail)
-		delete(c.diskIndex, ent.nodeID)
-	}
-}
-
-func (c *ThumbCache) hydrateDiskLocked() {
-	entries, err := os.ReadDir(c.diskDir)
-	if err != nil {
-		return
-	}
-	type diskMeta struct {
-		nodeID  string
-		size    int64
-		modTime time.Time
-	}
-	var found []diskMeta
-	for _, ent := range entries {
-		if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".thumb") {
-			continue
-		}
-		info, err := ent.Info()
-		if err != nil {
-			continue
-		}
-		found = append(found, diskMeta{
-			nodeID:  strings.TrimSuffix(ent.Name(), ".thumb"),
-			size:    info.Size(),
-			modTime: info.ModTime(),
-		})
-	}
-	sort.Slice(found, func(i, j int) bool {
-		return found[i].modTime.After(found[j].modTime)
-	})
-	for _, item := range found {
-		el := c.diskOrder.PushBack(&diskEntry{nodeID: item.nodeID, size: item.size})
-		c.diskIndex[item.nodeID] = el
-		c.diskUsed += item.size
-	}
-	for c.diskUsed > c.maxDiskBytes && c.diskOrder.Len() > 0 {
-		tail := c.diskOrder.Back()
-		ent := tail.Value.(*diskEntry)
-		c.diskUsed -= ent.size
-		_ = os.Remove(filepath.Join(c.diskDir, ent.nodeID+".thumb"))
-		c.diskOrder.Remove(tail)
-		delete(c.diskIndex, ent.nodeID)
-	}
-}
-
-func safeFileName(nodeID string) string {
-	var b strings.Builder
-	b.Grow(len(nodeID) + 6)
-	for i := 0; i < len(nodeID); i++ {
-		ch := nodeID[i]
-		isAlphaNum := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
-		if isAlphaNum || ch == '_' || ch == '-' {
-			b.WriteByte(ch)
-		} else {
-			b.WriteByte('_')
-		}
-	}
-	b.WriteString(".thumb")
-	return b.String()
 }

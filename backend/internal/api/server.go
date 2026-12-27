@@ -80,6 +80,7 @@ type Server struct {
 	baseCancel  context.CancelFunc
 	netOffline      atomic.Bool
 	pauseGate       *transferPauseGate
+	ramPurger       *ramPurger
 	transfersMu     sync.Mutex
 	activeTransfers map[string]context.CancelFunc
 }
@@ -120,6 +121,7 @@ func NewServer(deps Deps) (*Server, error) {
 		channelMgr:  deps.ChannelMgr,
 		hub:         NewWSHub(),
 		pauseGate:   newTransferPauseGate(),
+		ramPurger:   newRAMPurger(purgeIdlePackCache),
 		baseCtx:     baseCtx,
 		baseCancel:  baseCancel,
 	}
@@ -135,6 +137,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/stats", s.handleGetStats)
 	mux.HandleFunc("GET /api/v1/system/update-check", s.handleUpdateCheck)
 	mux.HandleFunc("POST /api/v1/system/net-check", s.handleNetCheck)
+	mux.HandleFunc("POST /api/v1/system/purge-ram", s.handlePurgeRAM)
 
 	mux.HandleFunc("GET /api/v1/auth/status", s.handleAuthStatus)
 	mux.HandleFunc("POST /api/v1/auth/credentials", s.handleAuthCredentials)
@@ -256,6 +259,7 @@ func (s *Server) Start(port int) (net.Addr, error) {
 			capMB = s.cfg.RAMCapMB
 		}
 		s.startRAMTelemetryTicker(s.baseCtx, capMB)
+		go s.ramPurger.StartIdleLoop(s.baseCtx.Done())
 	}
 	go func() {
 		_ = s.httpSrv.Serve(ln)

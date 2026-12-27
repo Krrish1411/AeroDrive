@@ -26,6 +26,8 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "STREAM_NOT_CONFIGURED", "Blob range fetcher is not configured.")
 		return
 	}
+	s.ramPurger.Touch()
+	defer s.ramPurger.PurgeNow(false)
 	drive := r.PathValue("drive")
 	nodeID := r.PathValue("nodeId")
 	isVault := drive == "vault"

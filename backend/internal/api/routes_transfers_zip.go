@@ -52,7 +52,8 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	zipCtx, zipCancel := context.WithCancel(r.Context())
 	s.registerTransferCancel(jobID, zipCancel)
-	defer func() { zipCancel(); s.unregisterTransferCancel(jobID) }()
+	s.ramPurger.Touch()
+	defer func() { zipCancel(); s.unregisterTransferCancel(jobID); s.ramPurger.PurgeNow(false) }()
 
 	var vaultMK []byte
 	if drive == "vault" {

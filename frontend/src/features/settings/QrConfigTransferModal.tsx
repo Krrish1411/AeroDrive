@@ -2,6 +2,7 @@ import { useState } from 'react';
 import QRCode from 'qrcode';
 import { Download, QrCode, Upload, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { isAndroidNative } from '../../lib/platform';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -84,14 +85,19 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const blob = new Blob([bytes], { type: 'application/octet-stream' });
       const url = URL.createObjectURL(blob);
+      const fileName = 'aerodrive-backup.aeroconfig';
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'aerodrive-backup.aeroconfig';
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       a.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-      setStatus('Downloaded aerodrive-backup.aeroconfig (sessions excluded).');
+      const msg = isAndroidNative()
+        ? `Saved config to Downloads/${fileName}`
+        : `Downloaded ${fileName} to your Downloads folder`;
+      setStatus(msg);
+      useUiStore.getState().showToast(msg);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'File export failed');
     } finally {
@@ -125,7 +131,8 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
         if (typeof cfg.vault_lock_on_blur === 'boolean') useVaultStore.getState().setLockOnBlur(cfg.vault_lock_on_blur);
         if (typeof cfg.vault_auto_lock_minutes === 'number') useVaultStore.getState().setAutoLockSec(cfg.vault_auto_lock_minutes * 60);
       }
-      setStatus('Imported local bot tokens & settings successfully.');
+      setStatus('Config restored — all settings applied!');
+      useUiStore.getState().showToast('Config restored — all settings applied!');
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Import failed');
@@ -236,7 +243,11 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
             </label>
           )}
 
-          {status && <p className="text-xs text-vault text-center">{status}</p>}
+          {status && (
+            <div className="rounded-xl border border-vault/30 bg-[var(--accent-vault-soft)] px-3 py-2 text-xs text-vault text-center font-medium">
+              {status}
+            </div>
+          )}
           {error && <p className="text-xs text-danger text-center">{error}</p>}
         </div>
       </div>

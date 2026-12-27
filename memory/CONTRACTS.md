@@ -254,3 +254,8 @@ CREATE TABLE local_transfer_jobs (
 - `POST /api/v1/repack/folder/{nodeId}` — Repacks any `zip_folder` (removes deleted bloat) or loose Normal-drive folder (refuses drive roots).
 - `GET /api/v1/transfers/download-batch-zip` — Streams requested files/folders as `application/zip` over HTTP with zero local disk writes (Android MediaStore compatible).
 - WS `network.status`: `{ online: bool, offline_mode: bool }` emitted by `StartNetMonitor`.
+
+## v0.9.0-rc15 Phase 2 Additions
+- `AppConfig.local_cache_cap_mb` (`int`, default `64`, clamped `16..512`) — Configurable Normal-Drive-only thumbnail disk LRU cache cap; live-applied on `PATCH /api/v1/config` and included in `.aeroconfig` export/import. `GET /api/v1/health` exposes `local_cache_cap_mb` and `local_cache_used_bytes`.
+- `AppConfig.accent_color` — Accepts preset names (`cyan`, `indigo`, `emerald`, `violet`, `rose`, `amber`, `blue`, `slate`) OR any valid `#RRGGBB` hex string (normalized to lowercase).
+- `POST /api/v1/system/purge-ram` — Authed endpoint that triggers immediate `packCache` cleanup + `runtime.GC()` + `debug.FreeOSMemory()` and returns `{ "ok": true }`.

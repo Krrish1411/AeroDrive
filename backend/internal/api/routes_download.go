@@ -59,6 +59,7 @@ func (s *Server) handleCancelTransfer(w http.ResponseWriter, r *http.Request) {
 		"phase":  "cancelled",
 		"status": "cancelled",
 	})
+	s.ramPurger.PurgeNow(false)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"cancelled": true,
 		"active":    ok,
@@ -72,6 +73,8 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "DOWNLOAD_NOT_CONFIGURED", "Blob fetcher is not configured.")
 		return
 	}
+	s.ramPurger.Touch()
+	defer s.ramPurger.PurgeNow(false)
 	var body struct {
 		Drive  string `json:"drive"`
 		NodeID string `json:"node_id"`

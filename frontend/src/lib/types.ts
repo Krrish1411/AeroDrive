@@ -39,6 +39,7 @@ export interface AppConfigDTO {
   mount_in_place_cap_mb: number;
   show_mount_edit_warning: boolean;
   mount_lru_cache_mb: number;
+  local_cache_cap_mb?: number;
   safe_gpu_fallback: boolean;
   theme: ThemeMode;
   accent_color?: AccentColor;

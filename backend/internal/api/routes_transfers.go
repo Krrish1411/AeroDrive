@@ -53,6 +53,8 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Disable offline mode to upload files.")
 		return
 	}
+	s.ramPurger.Touch()
+	defer s.ramPurger.PurgeNow(false)
 	if r.ContentLength > maxSingleUploadBytes {
 		writeError(w, http.StatusRequestEntityTooLarge, "ERR_FILE_TOO_LARGE", "Files larger than 1.9 GB are not yet supported (multi-part splitting coming in a future release).")
 		return

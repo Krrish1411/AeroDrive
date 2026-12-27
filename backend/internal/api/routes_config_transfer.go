@@ -48,6 +48,7 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 		"mount_in_place_cap_mb":     s.cfg.MountInPlaceCapMB,
 		"show_mount_edit_warning":   s.cfg.ShowMountEditWarning,
 		"mount_lru_cache_mb":        s.cfg.MountLRUCacheMB,
+		"local_cache_cap_mb":        s.cfg.LocalCacheCapMB,
 		"safe_gpu_fallback":         s.cfg.SafeGPUFallback,
 	}
 	s.cfgMu.RUnlock()
@@ -158,6 +159,9 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		if v, ok := imported.Settings["mount_lru_cache_mb"].(float64); ok && v >= 0 {
 			s.cfg.MountLRUCacheMB = int(v)
 		}
+		if v, ok := imported.Settings["local_cache_cap_mb"].(float64); ok && v > 0 {
+			s.cfg.LocalCacheCapMB = int(v)
+		}
 		if v, ok := imported.Settings["safe_gpu_fallback"].(bool); ok {
 			s.cfg.SafeGPUFallback = v
 		}
@@ -169,6 +173,9 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		}
 		s.cfg.Sanitize()
 		_ = config.Save(s.paths, s.cfg)
+		if s.thumbCache != nil && s.cfg.LocalCacheCapMB > 0 {
+			s.thumbCache.SetMaxDiskBytes(int64(s.cfg.LocalCacheCapMB) << 20)
+		}
 	}
 	s.cfgMu.Unlock()
 	if apiChanged && s.vaultHolder != nil {

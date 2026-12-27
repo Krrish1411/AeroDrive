@@ -71,16 +71,24 @@ func (s *Server) handleGetThumb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var blobID, nodeBlobID, blake3Hash sql.NullString
+	var offset, size int64
+	err = db.QueryRowContext(r.Context(), `
+SELECT n.thumb_blob_id, n.thumb_offset, n.thumb_size, n.blob_id, b.blake3_hash
+FROM nodes n LEFT JOIN blobs b ON b.id = n.blob_id WHERE n.id = ?`, nodeID).
+		Scan(&blobID, &offset, &size, &nodeBlobID, &blake3Hash)
+	contentKey := normalThumbContentKey(drive, blake3Hash.String, nodeBlobID.String)
+	if drive == "normal" && contentKey != "" && s.thumbCache != nil {
+		if cached, _, hit := s.thumbCache.GetByKey(contentKey); hit {
+			writeThumbResponse(w, drive, cached)
+			return
+		}
+	}
+
 	if s.IsOffline() {
 		writeError(w, http.StatusNotFound, "THUMB_NOT_CACHED_OFFLINE", "Thumbnail not cached offline.")
 		return
 	}
-
-	var blobID, nodeBlobID sql.NullString
-	var offset, size int64
-	err = db.QueryRowContext(r.Context(), `
-SELECT thumb_blob_id, thumb_offset, thumb_size, blob_id FROM nodes WHERE id = ?`, nodeID).
-		Scan(&blobID, &offset, &size, &nodeBlobID)
 	if (!blobID.Valid || blobID.String == "" || size <= 0) && nodeBlobID.Valid && nodeBlobID.String != "" {
 		_ = db.QueryRowContext(r.Context(), `
 SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes
@@ -104,7 +112,11 @@ WHERE blob_id = ? AND thumb_blob_id IS NOT NULL AND thumb_size > 0 LIMIT 1`, nod
 		}
 		if err == nil && len(data) > 0 {
 			if s.thumbCache != nil {
-				s.thumbCache.Put(drive, nodeID, data)
+				if contentKey != "" {
+					s.thumbCache.PutByKey(contentKey, data, sniffThumbMIME(data))
+				} else {
+					s.thumbCache.Put(drive, nodeID, data)
+				}
 			}
 			writeThumbResponse(w, drive, data)
 			if drive == "vault" {
@@ -186,7 +198,11 @@ WHERE blob_id = ? AND thumb_blob_id IS NOT NULL AND thumb_size > 0 LIMIT 1`, nod
 		if gErr == nil && len(thumbBytes) > 0 {
 			call.data = thumbBytes
 			if drive == "normal" && s.thumbCache != nil {
-				s.thumbCache.Put(drive, nodeID, call.data)
+				if contentKey != "" {
+					s.thumbCache.PutByKey(contentKey, call.data, sniffThumbMIME(call.data))
+				} else {
+					s.thumbCache.Put(drive, nodeID, call.data)
+				}
 			}
 		} else if len(buf) <= 2*1024*1024 {
 			call.data = buf

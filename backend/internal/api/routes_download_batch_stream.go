@@ -20,6 +20,8 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusServiceUnavailable, "DOWNLOAD_NOT_CONFIGURED", "Blob fetcher is not configured.")
 		return
 	}
+	s.ramPurger.Touch()
+	defer s.ramPurger.PurgeNow(false)
 	q := r.URL.Query()
 	drive := q.Get("drive")
 	if drive == "" {

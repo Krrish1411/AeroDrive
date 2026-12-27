@@ -22,6 +22,8 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "DOWNLOAD_NOT_CONFIGURED", "Blob fetcher is not configured.")
 		return
 	}
+	s.ramPurger.Touch()
+	defer s.ramPurger.PurgeNow(false)
 	var body struct {
 		Drive   string   `json:"drive"`
 		NodeIDs []string `json:"node_ids"`

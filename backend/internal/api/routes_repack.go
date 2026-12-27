@@ -71,6 +71,8 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "REPACK_NOT_CONFIGURED", "Volume repack fetcher/committer not configured.")
 		return
 	}
+	s.ramPurger.Touch()
+	defer s.ramPurger.PurgeNow(false)
 
 	res, err := engine.RepackVolume(r.Context(), db, blobID, s.blobFetcher, masterKey, s.commitVol)
 	if err != nil {
@@ -106,6 +108,8 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "REPACK_NOT_CONFIGURED", "Volume repack fetcher/committer not configured.")
 		return
 	}
+	s.ramPurger.Touch()
+	defer s.ramPurger.PurgeNow(false)
 
 	var nodeType string
 	if err := db.QueryRowContext(r.Context(), `SELECT node_type FROM nodes WHERE id = ? AND is_trashed = 0`, nodeID).Scan(&nodeType); err != nil {
