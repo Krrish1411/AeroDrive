@@ -1,9 +1,9 @@
-# CURRENT_TASK.md — Phase Handoff (`v0.9.0-rc11` Complete)
+# CURRENT_TASK.md — Phase Handoff (`v0.9.0-rc13` Ready on `main`)
 
-**Completed:** `v0.9.0-rc11` (Android `versionCode 30`) — Phases 1–4 complete.
-**Status:** `RELEASED_BETA` (`v0.9.0-rc11` tagged on `main`)
+**Completed:** `v0.9.0-rc13` Phases 1–5 + Mini Polish Patch (`9850947`, Android `versionCode 32`).
+**Status:** `PUSHED_MAIN` — waiting for user confirmation before tagging `v0.9.0-rc13`.
 
 ## Next Manual Device QA Checks
-1. Test physical Android 10+ `SafTransfer.downloadToMediaStore` streaming and `BIOMETRIC_STRONG` prompt/enrollment/invalidation.
-2. Test Desktop Wails `~/Downloads` saving, `PcSyncSection` `DesktopBridge.PickFolder()`, and `fsnotify` folder watching.
-3. Test live Telegram `Verify Channel` and `BotPoolSection` connection test.
+1. Test physical Android IME/keyboard clearance on `ResponsiveSheet` (Rename/New Folder) and smooth touch-drag on already-selected cards.
+2. Test selectable PDF text copy on Desktop & Android, and empty-space click-to-deselect on Desktop.
+3. Test Linux multipart `<1s` video upload thumbnail fallback (`ffmpeg` frame 0) and live Telegram uploads/downloads.
