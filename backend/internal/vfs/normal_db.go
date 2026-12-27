@@ -49,6 +49,7 @@ func OpenNormalDB(ctx context.Context, dbPath string) (*NormalDB, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("vfs.openNormalDB: %w", err)
 	}
+	_, _ = db.ExecContext(ctx, `UPDATE nodes SET category = 'other' WHERE node_type = 'zip_folder' AND category = 'archive'`)
 
 	return &NormalDB{path: dbPath, db: db}, nil
 }

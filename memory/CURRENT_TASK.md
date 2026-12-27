@@ -1,9 +1,11 @@
-# CURRENT_TASK.md — Phase Handoff (`v0.9.0-rc13` Ready on `main`)
+# CURRENT_TASK.md — Phase Handoff (`v0.9.0-rc14` Phase 1 Complete)
 
-**Completed:** `v0.9.0-rc13` Phases 1–5 + Mini Polish Patch (`9850947`, Android `versionCode 32`).
-**Status:** `PUSHED_MAIN` — waiting for user confirmation before tagging `v0.9.0-rc13`.
+**Completed:** `v0.9.0-rc14` Phase 1 of 9 (committed locally on `main`; **do NOT push until Phase 9**).
+**Status:** `AWAITING_NEXT_PHASE` (`Continue Phase 2`)
 
-## Next Manual Device QA Checks
-1. Test physical Android IME/keyboard clearance on `ResponsiveSheet` (Rename/New Folder) and smooth touch-drag on already-selected cards.
-2. Test selectable PDF text copy on Desktop & Android, and empty-space click-to-deselect on Desktop.
-3. Test Linux multipart `<1s` video upload thumbnail fallback (`ffmpeg` frame 0) and live Telegram uploads/downloads.
+## Summary of Phase 1 Changes
+- `engine/repack.go`, `engine/repack_folder.go`, `engine/repack_folder_helpers.go`, `engine/repack_test.go`, `api/routes_repack.go`
+- `api/routes_transfers_dir.go`, `api/routes_transfers_dir_zip.go`, `api/routes_transfers_zip.go`, `api/routes_transfers_zip_helpers.go`, `api/routes_transfers_dir_zip_test.go`
+- `pcsync/watcher.go`, `cmd/aerodrive/pcsync_wire.go`, `cmd/aerodrive/main.go`
+- `vfs/normal_db.go`, `vfs/repo_nodes.go`
+- `frontend/src/layout/Sidebar.tsx`, `frontend/src/features/drive/CategoryFilterDropdown.tsx`, `frontend/src/lib/ws.ts`

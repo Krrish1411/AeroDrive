@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, FileText, Film, Image, Layers, SlidersHorizontal } from 'lucide-react';
+import { Archive, Check, ChevronDown, FileText, Film, Image, Layers, MoreHorizontal, Music, SlidersHorizontal } from 'lucide-react';
 import { useDriveStore } from '../../stores/useDriveStore';
+import type { FileCategory } from '../../lib/types';
 
-type CategoryFilter = 'all' | 'photo' | 'video' | 'doc';
-
-const FILTER_OPTIONS: { id: CategoryFilter; label: string; shortLabel: string; Icon: typeof Layers }[] = [
+const FILTER_OPTIONS: { id: FileCategory; label: string; shortLabel: string; Icon: typeof Layers }[] = [
   { id: 'all', label: 'All Files', shortLabel: 'All', Icon: Layers },
   { id: 'photo', label: 'Photos', shortLabel: 'Photos', Icon: Image },
   { id: 'video', label: 'Videos', shortLabel: 'Videos', Icon: Film },
   { id: 'doc', label: 'Documents', shortLabel: 'Docs', Icon: FileText },
+  { id: 'audio', label: 'Audio', shortLabel: 'Audio', Icon: Music },
+  { id: 'archive', label: 'Archives', shortLabel: 'Archives', Icon: Archive },
+  { id: 'other', label: 'Others', shortLabel: 'Others', Icon: MoreHorizontal },
 ];
 
 export function CategoryFilterDropdown() {
@@ -37,7 +39,7 @@ export function CategoryFilterDropdown() {
     };
   }, [open]);
 
-  const handleSelect = (next: CategoryFilter) => {
+  const handleSelect = (next: FileCategory) => {
     setOpen(false);
     if (next === category) return;
     setCategory(next);

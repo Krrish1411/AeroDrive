@@ -116,18 +116,36 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Mode == "zip_folder" {
 		var zipFiles []string
+		var allDirs []string
+		hasFileDir := map[string]bool{}
 		_ = filepath.WalkDir(dirPath, func(p string, d fs.DirEntry, wErr error) error {
-			if wErr == nil && !d.IsDir() {
-				zipFiles = append(zipFiles, p)
+			if wErr != nil || p == dirPath {
+				return nil
+			}
+			if d.IsDir() {
+				allDirs = append(allDirs, p)
+				return nil
+			}
+			zipFiles = append(zipFiles, p)
+			for cur := filepath.Dir(p); cur != dirPath && strings.HasPrefix(cur, dirPath); cur = filepath.Dir(cur) {
+				hasFileDir[cur] = true
 			}
 			return nil
 		})
-		if len(zipFiles) == 0 {
+		var emptyDirs []string
+		for _, dp := range allDirs {
+			if !hasFileDir[dp] {
+				if rel, rErr := filepath.Rel(dirPath, dp); rErr == nil && !strings.HasPrefix(rel, "..") {
+					emptyDirs = append(emptyDirs, filepath.ToSlash(rel))
+				}
+			}
+		}
+		if len(zipFiles) == 0 && len(emptyDirs) == 0 {
 			clear(vaultMK)
-			writeError(w, http.StatusBadRequest, "EMPTY_DIRECTORY", "Selected folder contains no files to zip.")
+			writeError(w, http.StatusBadRequest, "EMPTY_DIRECTORY", "Selected folder contains no files or subfolders to zip.")
 			return
 		}
-		zipNodeID := s.startLocalDirZipUpload(drive, parentID, dirPath, folderName, db, vaultMK, zipFiles)
+		zipNodeID := s.startLocalDirZipUpload(drive, parentID, dirPath, folderName, db, vaultMK, zipFiles, emptyDirs)
 		writeJSON(w, http.StatusAccepted, map[string]any{
 			"ok":             true,
 			"root_folder_id": zipNodeID,
@@ -177,6 +195,7 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 		defer batchCancel()
 		uploadedAny := false
 		uploadedCount := 0
+		dedupedCount := 0
 		var failedFiles []string
 		reportFail := func(jobID, name string, size int64, reason string) {
 			failedFiles = append(failedFiles, name)
@@ -227,11 +246,11 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 									nodeID, pID, name, mime, cat, fi.Size(), existingBlobID, ts, ts)
 								if rErr == nil && nErr == nil && tx.Commit() == nil {
 									uploadedAny = true
-									uploadedCount++
+									dedupedCount++
 									s.hub.Broadcast("transfer.progress", map[string]any{
 										"job_id": jobID, "name": name, "drive": drive,
 										"direction": "upload", "bytes_done": fi.Size(), "bytes_total": fi.Size(),
-										"parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed",
+										"parts_done": 1, "parts_total": 1, "phase": "deduped", "status": "deduped", "deduped": true,
 									})
 									continue
 								}
@@ -250,10 +269,11 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 				uploadedCount++
 			}
 		}
-		if len(failedFiles) > 0 || uploadedCount > 0 {
+		if len(failedFiles) > 0 || uploadedCount > 0 || dedupedCount > 0 {
 			s.hub.Broadcast("transfer.dir_summary", map[string]any{
 				"drive":          drive,
 				"uploaded_count": uploadedCount,
+				"deduped_count":  dedupedCount,
 				"failed_count":   len(failedFiles),
 				"failed_files":   failedFiles,
 			})

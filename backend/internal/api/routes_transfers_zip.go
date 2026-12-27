@@ -261,7 +261,7 @@ VALUES (?, ?, ?, ?, ?, ?, NULL, 1, 0, ?, ?)`,
 	zipFolderID := uuid.NewString()
 	if _, err := tx.ExecContext(r.Context(), `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'zip_folder', 'application/zip', 'archive', ?, ?, 0, ?, ?)`,
+VALUES (?, ?, ?, 'zip_folder', 'application/zip', 'other', ?, ?, 0, ?, ?)`,
 		zipFolderID, parentID, bundleName, totalSize, nullableBlob, now, now); err != nil {
 		writeError(w, http.StatusInternalServerError, "ZIP_FOLDER_INSERT_FAILED", err.Error())
 		return

@@ -80,7 +80,7 @@ func ListNodes(ctx context.Context, db *sql.DB, opts ListOptions) ([]Node, int, 
 		args = append(args, opts.ParentID)
 	}
 	if opts.Category != "" && opts.Category != "all" {
-		conds = append(conds, "category = ?")
+		conds = append(conds, "category = ? AND node_type NOT IN ('folder','zip_folder')")
 		args = append(args, opts.Category)
 	}
 	if q := strings.TrimSpace(opts.SearchQuery); q != "" {

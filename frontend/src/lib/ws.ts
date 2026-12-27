@@ -124,12 +124,13 @@ function dispatchFrame(frame: WSFrame): void {
       break;
     }
     case 'transfer.dir_summary': {
-      const uploaded = typeof p.uploaded === 'number' ? p.uploaded : 0;
-      const failed = typeof p.failed === 'number' ? p.failed : 0;
-      const msg =
-        failed > 0
-          ? `Folder upload finished: ${uploaded} uploaded, ${failed} failed.`
-          : `Folder upload complete (${uploaded} file${uploaded === 1 ? '' : 's'}).`;
+      const uploaded = typeof p.uploaded_count === 'number' ? p.uploaded_count : (typeof p.uploaded === 'number' ? p.uploaded : 0);
+      const deduped = typeof p.deduped_count === 'number' ? p.deduped_count : 0;
+      const failed = typeof p.failed_count === 'number' ? p.failed_count : (typeof p.failed === 'number' ? p.failed : 0);
+      const parts = [`${uploaded} uploaded`];
+      if (deduped > 0) parts.push(`${deduped} instant dedup`);
+      if (failed > 0) parts.push(`${failed} failed`);
+      const msg = failed > 0 ? `Folder upload finished: ${parts.join(', ')}.` : `Folder upload complete (${parts.join(', ')}).`;
       useUiStore.getState().showToast(msg);
       void useDriveStore.getState().fetchNodes();
       void useDriveStore.getState().fetchStats();

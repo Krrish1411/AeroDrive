@@ -11,6 +11,7 @@ import {
   Lock,
   LockOpen,
   Music,
+  MoreHorizontal,
   Settings,
   Trash2,
   Upload,
@@ -36,6 +37,7 @@ const CATEGORIES: { id: FileCategory | 'all'; label: string; icon: typeof ImageI
   { id: 'doc', label: 'Documents', icon: FileText },
   { id: 'audio', label: 'Audio', icon: Music },
   { id: 'archive', label: 'Archives', icon: Archive },
+  { id: 'other', label: 'Others', icon: MoreHorizontal },
 ];
 
 const DRIVE_ACTIVE_BAR =

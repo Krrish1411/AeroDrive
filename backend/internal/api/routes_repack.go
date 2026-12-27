@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"database/sql"
 	"io"
 	"net/http"
 	"strconv"
@@ -109,12 +108,11 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var nodeType string
-	var blobID sql.NullString
-	if err := db.QueryRowContext(r.Context(), `SELECT node_type, blob_id FROM nodes WHERE id = ? AND is_trashed = 0`, nodeID).Scan(&nodeType, &blobID); err != nil {
+	if err := db.QueryRowContext(r.Context(), `SELECT node_type FROM nodes WHERE id = ? AND is_trashed = 0`, nodeID).Scan(&nodeType); err != nil {
 		writeError(w, http.StatusNotFound, "NODE_NOT_FOUND", "Folder not found.")
 		return
 	}
-	if nodeType == "zip_folder" && blobID.Valid && blobID.String != "" {
+	if nodeType == "zip_folder" {
 		var masterKey []byte
 		if drive == "vault" {
 			if s.vaultKeyFn == nil {
@@ -129,7 +127,9 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 			}
 			defer clear(masterKey)
 		}
-		res, err := engine.RepackVolume(r.Context(), db, blobID.String, s.blobFetcher, masterKey, s.commitVol)
+		res, err := engine.RepackFolderTree(r.Context(), db, nodeID, drive, s.blobFetcher, masterKey, s.commitVol, func(ev string, payload any) {
+			s.hub.Broadcast(ev, payload)
+		})
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "REPACK_FAILED", err.Error())
 			return
@@ -137,8 +137,8 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 		if drive == "vault" {
 			s.persistVaultIfUnlocked(r.Context())
 		}
-		if res.OldTelegramRef.MessageID > 0 {
-			s.deleteTelegramBlobs(r.Context(), []vfs.TelegramBlobRef{res.OldTelegramRef})
+		if len(res.OldTelegramRefs) > 0 {
+			s.deleteTelegramBlobs(r.Context(), res.OldTelegramRefs)
 		}
 		s.markDriveDirty(drive)
 		s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})

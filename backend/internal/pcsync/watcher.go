@@ -23,8 +23,9 @@ var ErrFolderNotFound = errors.New("ERR_SYNC_FOLDER_NOT_FOUND")
 type FolderWatcher struct {
 	db      *sql.DB
 	watcher *fsnotify.Watcher
-	settle  time.Duration
-	onReady func(folder SyncFolder, filePath string)
+	settle     time.Duration
+	onReady    func(folder SyncFolder, filePath string)
+	onDirReady func(folder SyncFolder, dirPath string)
 
 	mu      sync.Mutex
 	timers  map[string]*time.Timer
@@ -52,6 +53,13 @@ func NewFolderWatcher(db *sql.DB, settle time.Duration, onReady func(folder Sync
 	}, nil
 }
 
+// SetOnDirReady registers an optional callback invoked for non-ignored subdirectories during scan/watch.
+func (fw *FolderWatcher) SetOnDirReady(fn func(folder SyncFolder, dirPath string)) {
+	fw.mu.Lock()
+	fw.onDirReady = fn
+	fw.mu.Unlock()
+}
+
 // ScanNow walks all configured folders and queues non-ignored files through the settle check.
 func (fw *FolderWatcher) ScanNow(ctx context.Context) (int, error) {
 	folders, err := fw.ListFolders(ctx)
@@ -73,10 +81,19 @@ func (fw *FolderWatcher) ScanNow(ctx context.Context) (int, error) {
 				}
 				return nil
 			}
-			if !d.IsDir() {
-				fw.scheduleSettle(f, p)
-				queued++
+			if d.IsDir() {
+				if p != f.LocalPath {
+					fw.mu.Lock()
+					fn := fw.onDirReady
+					fw.mu.Unlock()
+					if fn != nil {
+						fn(f, p)
+					}
+				}
+				return nil
 			}
+			fw.scheduleSettle(f, p)
+			queued++
 			return nil
 		})
 		_, _ = fw.db.ExecContext(ctx, `UPDATE sync_folders SET last_scan_at = ? WHERE id = ?`, time.Now().Unix(), f.ID)
@@ -120,6 +137,14 @@ func (fw *FolderWatcher) Start() {
 				}
 				if info, err := os.Stat(ev.Name); err == nil && info.IsDir() {
 					_ = fw.watchTree(ev.Name)
+					if f, ok := fw.matchFolder(ev.Name); ok && ev.Name != f.LocalPath {
+						fw.mu.Lock()
+						fn := fw.onDirReady
+						fw.mu.Unlock()
+						if fn != nil {
+							fn(f, ev.Name)
+						}
+					}
 					continue
 				}
 				if f, ok := fw.matchFolder(ev.Name); ok {

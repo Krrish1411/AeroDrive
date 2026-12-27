@@ -21,7 +21,7 @@ import (
 
 func (s *Server) startLocalDirZipUpload(
 	drive, parentID, dirPath, folderName string,
-	db *sql.DB, vaultMK []byte, filePaths []string,
+	db *sql.DB, vaultMK []byte, filePaths []string, emptyDirs []string,
 ) string {
 	zipNodeID := uuid.NewString()
 	cleanName := strings.TrimSpace(folderName)
@@ -33,13 +33,13 @@ func (s *Server) startLocalDirZipUpload(
 	if uName, uErr := vfs.UniqueChildName(s.baseCtx, db, parentID, cleanName, true); uErr == nil {
 		cleanName = uName
 	}
-	go s.runLocalDirZipUpload(zipNodeID, drive, parentID, dirPath, cleanName, db, vaultMK, filePaths)
+	go s.runLocalDirZipUpload(zipNodeID, drive, parentID, dirPath, cleanName, db, vaultMK, filePaths, emptyDirs)
 	return zipNodeID
 }
 
 func (s *Server) runLocalDirZipUpload(
 	zipNodeID, drive, parentID, dirPath, bundleName string,
-	db *sql.DB, vaultMK []byte, filePaths []string,
+	db *sql.DB, vaultMK []byte, filePaths []string, emptyDirs []string,
 ) {
 	defer clear(vaultMK)
 	jobID := uuid.NewString()
@@ -121,8 +121,25 @@ func (s *Server) runLocalDirZipUpload(
 		totalRawSize += n
 		writtenFiles++
 	}
-	if writtenFiles == 0 {
+	if writtenFiles == 0 && len(emptyDirs) == 0 {
 		fail(0, "no readable files in selected folder")
+		return
+	}
+	if writtenFiles == 0 {
+		_ = zw.Close()
+		if err := commitLocalDirZipTx(ctx, db, localDirZipCommit{
+			zipNodeID: zipNodeID, parentID: parentID, bundleName: bundleName,
+			isEnc: 0, emptyDirs: emptyDirs,
+		}); err != nil {
+			fail(0, "database commit: "+err.Error())
+			return
+		}
+		if drive == "vault" {
+			s.persistVaultIfUnlocked(ctx)
+		}
+		s.markDriveDirty(drive)
+		broadcast("completed", "completed", 0, 0, 0, "")
+		s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})
 		return
 	}
 	if err := zw.Close(); err != nil {
@@ -193,7 +210,7 @@ func (s *Server) runLocalDirZipUpload(
 		zipNodeID: zipNodeID, parentID: parentID, bundleName: bundleName,
 		blobID: blobID, blobKind: blobKind, chatID: chatID, topicID: topicID,
 		msgID: msgID, zipBytes: zipFileSize, totalSize: totalRawSize,
-		isEnc: isEnc, entries: entries,
+		isEnc: isEnc, entries: entries, emptyDirs: emptyDirs,
 	}); err != nil {
 		fail(zipFileSize, "database commit: "+err.Error())
 		return
@@ -214,6 +231,7 @@ type localDirZipCommit struct {
 	zipBytes, totalSize             int64
 	isEnc                           int
 	entries                         []zipEntryMeta
+	emptyDirs                       []string
 }
 
 func commitLocalDirZipTx(ctx context.Context, db *sql.DB, c localDirZipCommit) error {
@@ -234,14 +252,23 @@ VALUES (?, ?, ?, ?, ?, ?, NULL, 1, 0, ?, ?)`,
 		}
 		nullableBlob = sql.NullString{String: c.blobID, Valid: true}
 	}
+	nodeType := "zip_folder"
+	mimeType := "application/zip"
+	if c.blobID == "" {
+		nodeType = "folder"
+		mimeType = "inode/directory"
+	}
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'zip_folder', 'application/zip', 'archive', ?, ?, 0, ?, ?)`,
-		c.zipNodeID, c.parentID, c.bundleName, c.totalSize, nullableBlob, now, now); err != nil {
+VALUES (?, ?, ?, ?, ?, 'other', ?, ?, 0, ?, ?)`,
+		c.zipNodeID, c.parentID, c.bundleName, nodeType, mimeType, c.totalSize, nullableBlob, now, now); err != nil {
 		return fmt.Errorf("insert zip_folder: %w", err)
 	}
 	if err := insertNestedZipEntries(ctx, tx, c.zipNodeID, nullableBlob, c.entries, now); err != nil {
 		return fmt.Errorf("insert nested zip entries: %w", err)
+	}
+	if err := insertEmptySubfolders(ctx, tx, c.zipNodeID, c.emptyDirs, now); err != nil {
+		return fmt.Errorf("insert empty subfolders: %w", err)
 	}
 	return tx.Commit()
 }

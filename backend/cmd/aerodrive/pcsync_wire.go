@@ -171,3 +171,50 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 	}
 	return pcsync.NewSyncUploader(db, uploadFn, notify)
 }
+
+func makePCSyncDirHandler(
+	normalDB *vfs.NormalDB,
+	cloudSync *syncer.CloudSync,
+	getSrv func() *api.Server,
+) func(folder pcsync.SyncFolder, dirPath string) {
+	db := normalDB.DB()
+	return func(folder pcsync.SyncFolder, dirPath string) {
+		if folder.Drive == "vault" {
+			return
+		}
+		rel, err := filepath.Rel(folder.LocalPath, dirPath)
+		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+			return
+		}
+		parentID := folder.RemoteFolderID
+		if parentID == "" {
+			parentID = vfs.NormalRootID
+		}
+		ctx := context.Background()
+		createdAny := false
+		for _, seg := range strings.Split(filepath.ToSlash(rel), "/") {
+			if seg == "" || seg == "." || seg == ".." {
+				continue
+			}
+			var existing string
+			if qErr := db.QueryRowContext(ctx, `
+SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' AND is_trashed = 0 LIMIT 1`,
+				parentID, seg).Scan(&existing); qErr == nil && existing != "" {
+				parentID = existing
+				continue
+			}
+			if f, cErr := vfs.CreateFolder(ctx, db, uuid.NewString(), parentID, seg); cErr == nil {
+				parentID = f.ID
+				createdAny = true
+			}
+		}
+		if createdAny {
+			if cloudSync != nil {
+				cloudSync.MarkDirty("normal")
+			}
+			if srv := getSrv(); srv != nil {
+				srv.Hub().Broadcast("drive.refresh", map[string]any{"drive": "normal"})
+			}
+		}
+	}
+}

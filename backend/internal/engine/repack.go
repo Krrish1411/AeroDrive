@@ -260,6 +260,23 @@ WHERE id = ?`, newBlobID, e.DataOffset, e.CompSize, e.Method, now, nodeID); err 
 		}
 	}
 
+	if _, err := tx.ExecContext(ctx, `
+UPDATE nodes SET blob_id = ?, size_bytes = ?, updated_at = ?
+WHERE blob_id = ? AND node_type = 'zip_folder'`, newBlobID, blobSize, now, oldBlobID); err != nil {
+		return RepackResult{}, fmt.Errorf("engine.repack: update zip_folder: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+DELETE FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND is_trashed = 1`, oldBlobID); err != nil {
+		return RepackResult{}, fmt.Errorf("engine.repack: delete trashed entries: %w", err)
+	}
+	var refsLeft int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ?`, oldBlobID).Scan(&refsLeft); err != nil {
+		return RepackResult{}, fmt.Errorf("engine.repack: check remaining refs: %w", err)
+	}
+	if refsLeft > 0 {
+		return RepackResult{}, fmt.Errorf("engine.repack: %d nodes still reference blob %s", refsLeft, oldBlobID)
+	}
+
 	if _, err := tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, oldBlobID); err != nil {
 		return RepackResult{}, fmt.Errorf("engine.repack: delete old blob: %w", err)
 	}

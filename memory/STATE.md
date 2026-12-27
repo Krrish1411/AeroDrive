@@ -1,26 +1,21 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** Beta Release Ready (`v0.9.0-rc13`)
-**Active Branch:** `main` (Android `versionCode 32`, pushed at `9850947`; tag not pushed yet)
+**Current Phase:** `v0.9.0-rc14` — Phase 1 of 9 Complete (Local Commit)
+**Active Branch:** `main` (base `v0.9.0-rc13` / `2b0bae1`, target `v0.9.0-rc14` `versionCode 33`; push only in Phase 9)
 
 ## Phase Roadmap
-- **Phase 1 — Foundation, Dual VFS & Telegram Core:** `[x]` `backend/` + `frontend/`, OS-encrypted secrets, Dual SQLite (`normal_vfs.db` WAL + `vault_vfs.db` `.vdb`/`:memory:` + Zstd), local HTTP/WS server.
-- **Phase 2 — MTProto & Workers:** `[x]` `gotd/td` OTP/2FA/QR login, Supergroup 4-Topic bootstrap, Bot Pool, per-worker ref cache, `FLOOD_WAIT` limiter.
-- **Phase 3 — RAM Ring Pipeline, `.zip`/Split & Vault:** `[x]` `512 KB` `sync.Pool`, 3 upload intakes, `> 20` auto-ZIP, 1.9 GB split/join, RAM Master Key + `memzero`, Argon2id + BIP-39, 64 KB AES-256-GCM `.vault`.
-- **Phase 4 — Thumbnails & Sync:** `[x]` `.atp`/`.vatp` Thumbnail Packs, `VACUUM`+Zstd Delta+Snapshot sync, Conflict Diff modal, 30d Trash + Cleanup.
-- **Phase 5 — UI, Media & Vault UX:** `[x]` Virtualized 10k+ `frontend/`, Offline Read-Only mode, Rich Video/PDF/Image player, local QR/`.aeroconfig` transfer.
-- **Phase 6 — PC Sync & Android:** `[x]` `fsnotify` sync UI (`PcSyncSection`), Linux Pure-Go `hanwen/go-fuse/v2` + WinFsp probe, Capacitor + `libaerodrive.so`, `BIOMETRIC_STRONG`, `SafTransfer.downloadToMediaStore`.
-- **Phase 7 — CI/CD & Beta Release:** `[x]` Smart AppImage GPU wrapper, GitHub Actions CI (`.deb`, `.rpm`, Arch, `AppImage`, Windows, signed APK).
+- **Phase 1–7 (`v0.9.0-rc13`):** `[x]` Tagged & pushed at `2b0bae1` (Dual VFS, MTProto, RAM ring, Vault, Thumbs, Sync, PC Sync, FUSE, Android, CI/CD).
 
-## `v0.9.0-rc13` Complete Checklist (Pushed to `main`)
-1. `[x]` **Phase 1 — Bundles, Sync & Re-Pack:** Clean dir ZIP names + nested subfolders, scoped PC Auto-Sync, all-folder Re-Pack (`POST /api/v1/repack/folder/{nodeId}`), 10m negative thumb cache, Android streaming batch ZIP endpoint.
-2. `[x]` **Phase 2 — Media Engine:** Pure-Go JPEG EXIF orientation, `loadedThumbUrls`, unified Lightbox HUD, auth-fetched PDF viewer with per-page retry, removed Linux WebKit player button.
-3. `[x]` **Phase 3 — Transfers & Drag-Drop:** Full upfront `queued` visibility, Pause/Resume/Cancel, per-file live Drive refresh, auto-dismiss drawer, Drive-style drag-drop overlay.
-4. `[x]` **Phase 4 — Navigation & Touch:** Desktop single-click select / double-click open, hierarchical `MoveFolderModal`, touch-drag fix, 2-line grid filenames.
-5. `[x]` **Phase 5 — Polish & Version Bump:** 6-digit OTP, strict 32-char hex API validation, swipeable `AeroToaster`, 3-dots `getBoundingClientRect` anchor, 400ms tooltips, `AeroSelect` PC Sync, `ResponsiveSheet` `RenameModal`, bumped all 6 manifests to `0.9.0-rc13` (`versionCode 32`).
-6. `[x]` **Mini Polish Patch (`9850947`):** `--aero-kb-inset` on `ResponsiveSheet`, fixed Android long-press vs touch-drag clash, selectable PDF `TextLayer`, empty-space click-to-deselect, Pause button on `queued` rows, bounded 100 MB `ffmpeg` frame-0 fallback video thumbs for Linux multipart uploads, client-side 32-char hex hash check.
+## `v0.9.0-rc14` Progress (1 of 9 Done — Local Only)
+1. `[x]` **Phase 1 — Backend Re-Pack, Empty Folders, Archive Filter & Folder Dedup:**
+   - Fixed `RepackVolume` FK cleanup (`zip_folder` + trashed `zip_entry` purge + remaining-refs guard).
+   - Added `engine.RepackFolderTree` (`repack_folder.go` + `repack_folder_helpers.go`) for mixed loose+zip & empty-folder downgrade + unit tests.
+   - Preserved empty nested subfolders in ZIP upload (`routes_transfers_dir.go`, `routes_transfers_dir_zip.go`, `routes_transfers_zip_helpers.go`) & PC Auto-Sync (`onDirReady` in `watcher.go`, `pcsync_wire.go`, `main.go`).
+   - Moved `zip_folder` category from `'archive'` to `'other'` (idempotent DB fixup in `normal_db.go`), excluded folders from category filter (`repo_nodes.go`), added `Others` filter in `Sidebar.tsx` & `CategoryFilterDropdown.tsx`.
+   - Fixed folder upload `deduped` WS event & `transfer.dir_summary` field names (`uploaded_count`/`deduped_count`/`failed_count`) in `routes_transfers_dir.go` & `ws.ts`.
+2. `[ ]` **Phase 2–9:** Pending user prompt (`Continue Phase 2`).
 
 ## Recent Milestones
-- `[x] v0.9.0-rc13 (polish)` — Committed & pushed to `main` (`9850947`); awaiting user approval to tag `v0.9.0-rc13`.
-- `[x] v0.9.0-rc12` — Tagged on `main` (`442815e`) after UI Phases A–C (`shadcn`, `sonner`, `vaul`, `cmdk`, `@number-flow/react`).
-- `[x] v0.9.0-rc11` — Tagged on `main` (`versionCode 30`).
+- `[x] v0.9.0-rc14 (phase 1)` — Local commit only (no push until Phase 9).
+- `[x] v0.9.0-rc13` — Tagged & pushed on `origin` (`2b0bae1`, Android `versionCode 32`).
+- `[x] v0.9.0-rc12` — Tagged on `main` (`442815e`).

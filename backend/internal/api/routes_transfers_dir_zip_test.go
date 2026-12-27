@@ -37,7 +37,7 @@ func TestLocalDirZipUploadCommitsValidOffsets(t *testing.T) {
 		filepath.Join(srcDir, "hello.txt"),
 		filepath.Join(subDir, "nested.txt"),
 	}
-	srv.runLocalDirZipUpload("zip-node-1", "normal", vfs.NormalRootID, srcDir, "myfolder.zip", srv.normalDB.DB(), nil, filePaths)
+	srv.runLocalDirZipUpload("zip-node-1", "normal", vfs.NormalRootID, srcDir, "myfolder.zip", srv.normalDB.DB(), nil, filePaths, nil)
 
 	var blobID, blobKind string
 	var blobSize int64

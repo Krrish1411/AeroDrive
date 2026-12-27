@@ -98,3 +98,34 @@ VALUES (?, ?, ?, 'zip_entry', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 	}
 	return nil
 }
+
+func insertEmptySubfolders(ctx context.Context, tx *sql.Tx, rootFolderID string, emptyDirs []string, now int64) error {
+	for _, rel := range emptyDirs {
+		clean := sanitizeZipRelPath(rel)
+		if clean == "" {
+			continue
+		}
+		curParent := rootFolderID
+		for _, seg := range strings.Split(clean, "/") {
+			if seg == "" {
+				continue
+			}
+			var existing string
+			if err := tx.QueryRowContext(ctx, `
+SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' AND is_trashed = 0 LIMIT 1`,
+				curParent, seg).Scan(&existing); err == nil && existing != "" {
+				curParent = existing
+				continue
+			}
+			newDirID := uuid.NewString()
+			if _, err := tx.ExecContext(ctx, `
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
+VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, NULL, 0, ?, ?)`,
+				newDirID, curParent, seg, now, now); err != nil {
+				return err
+			}
+			curParent = newDirID
+		}
+	}
+	return nil
+}
