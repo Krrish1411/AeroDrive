@@ -58,7 +58,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	items, _, firstLabel, err := expandDownloadNodes(r.Context(), db, nodeIDs)
+	items, totalBytes, firstLabel, err := expandDownloadNodes(r.Context(), db, nodeIDs)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "DOWNLOAD_EXPAND_FAILED", err.Error())
 		return
@@ -67,6 +67,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "EMPTY_FOLDER", "Selected folder(s) contain no files.")
 		return
 	}
+	jobID := strings.TrimSpace(q.Get("job_id"))
 
 	zipName := strings.TrimSpace(q.Get("name"))
 	if zipName == "" {
@@ -88,7 +89,26 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 	}
 
 	zw := zip.NewWriter(w)
-	for _, item := range items {
+	var doneBytes int64
+	startedAt := time.Now()
+	lastEmit := time.Time{}
+	emitProgress := func(partsDone int, phase, status string) {
+		if jobID == "" {
+			return
+		}
+		var speed int64
+		if elapsed := time.Since(startedAt).Seconds(); elapsed > 0.05 && status == "running" {
+			speed = int64(float64(doneBytes) / elapsed)
+		}
+		s.hub.Broadcast("transfer.progress", map[string]any{
+			"job_id": jobID, "name": safeName, "drive": drive,
+			"direction": "download", "bytes_done": doneBytes, "bytes_total": totalBytes,
+			"speed_bps": speed, "parts_done": partsDone, "parts_total": len(items),
+			"phase": phase, "status": status,
+		})
+	}
+	emitProgress(0, "zipping_download", "running")
+	for idx, item := range items {
 		hdr := &zip.FileHeader{
 			Name:     filepath.ToSlash(item.relPath),
 			Method:   zipMethodForCategory(item.node.Category),
@@ -96,6 +116,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 		}
 		fw, cErr := zw.CreateHeader(hdr)
 		if cErr != nil {
+			emitProgress(idx, "failed", "failed")
 			_ = zw.Close()
 			return
 		}
@@ -109,6 +130,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 					rErr = errors.New("empty chunk")
 				}
 				_ = rErr
+				emitProgress(idx, "failed", "failed")
 				_ = zw.Close()
 				return
 			}
@@ -116,12 +138,19 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 			n := int64(len(chunk))
 			clear(chunk)
 			if wErr != nil {
+				emitProgress(idx, "failed", "failed")
 				_ = zw.Close()
 				return
 			}
 			off += n
 			rem -= n
+			doneBytes += n
+			if time.Since(lastEmit) >= 250*time.Millisecond {
+				emitProgress(idx, "zipping_download", "running")
+				lastEmit = time.Now()
+			}
 		}
 	}
 	_ = zw.Close()
+	emitProgress(len(items), "completed", "completed")
 }

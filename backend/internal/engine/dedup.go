@@ -43,8 +43,19 @@ func CheckAndLinkIndividualDedup(
 	db *sql.DB,
 	parentID, name, mimeType, category, blake3Hash string,
 ) (nodeID string, hit bool, err error) {
+	nodeID, _, hit, err = CheckAndLinkIndividualDedupWithSource(ctx, db, parentID, name, mimeType, category, blake3Hash)
+	return nodeID, hit, err
+}
+
+// CheckAndLinkIndividualDedupWithSource behaves like CheckAndLinkIndividualDedup and also copies
+// thumbnail metadata from an existing node sharing blob_id, returning that source node ID for cache copy.
+func CheckAndLinkIndividualDedupWithSource(
+	ctx context.Context,
+	db *sql.DB,
+	parentID, name, mimeType, category, blake3Hash string,
+) (nodeID string, sourceNodeID string, hit bool, err error) {
 	if blake3Hash == "" {
-		return "", false, nil
+		return "", "", false, nil
 	}
 	if category == "" {
 		category = "other"
@@ -55,7 +66,7 @@ func CheckAndLinkIndividualDedup(
 
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return "", false, fmt.Errorf("engine.dedup: begin tx: %w", err)
+		return "", "", false, fmt.Errorf("engine.dedup: begin tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -66,13 +77,20 @@ SELECT id, size_bytes FROM blobs
 WHERE kind = 'individual' AND blake3_hash = ?`, blake3Hash).Scan(&blobID, &sizeBytes)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return "", false, nil
+			return "", "", false, nil
 		}
-		return "", false, fmt.Errorf("engine.dedup: lookup: %w", err)
+		return "", "", false, fmt.Errorf("engine.dedup: lookup: %w", err)
 	}
 
+	var srcThumbBlob sql.NullString
+	var srcThumbOff, srcThumbSize int64
+	_ = tx.QueryRowContext(ctx, `
+SELECT id, thumb_blob_id, thumb_offset, thumb_size FROM nodes
+WHERE blob_id = ? AND (thumb_blob_id IS NOT NULL OR thumb_size > 0) LIMIT 1`,
+		blobID).Scan(&sourceNodeID, &srcThumbBlob, &srcThumbOff, &srcThumbSize)
+
 	if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, blobID); err != nil {
-		return "", false, fmt.Errorf("engine.dedup: inc ref_count: %w", err)
+		return "", "", false, fmt.Errorf("engine.dedup: inc ref_count: %w", err)
 	}
 
 	newID := uuid.NewString()
@@ -84,14 +102,14 @@ WHERE kind = 'individual' AND blake3_hash = ?`, blake3Hash).Scan(&blobID, &sizeB
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO nodes (
     id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id,
-    is_trashed, created_at, updated_at
-) VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
-		newID, p, name, mimeType, category, sizeBytes, blobID, now, now); err != nil {
-		return "", false, fmt.Errorf("engine.dedup: insert node: %w", err)
+    thumb_blob_id, thumb_offset, thumb_size, is_trashed, created_at, updated_at
+) VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+		newID, p, name, mimeType, category, sizeBytes, blobID, srcThumbBlob, srcThumbOff, srcThumbSize, now, now); err != nil {
+		return "", "", false, fmt.Errorf("engine.dedup: insert node: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
-		return "", false, fmt.Errorf("engine.dedup: commit: %w", err)
+		return "", "", false, fmt.Errorf("engine.dedup: commit: %w", err)
 	}
-	return newID, true, nil
+	return newID, sourceNodeID, true, nil
 }

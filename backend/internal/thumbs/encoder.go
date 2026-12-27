@@ -44,6 +44,7 @@ func GenerateThumbnailRAM(r io.Reader) ([]byte, error) {
 	}
 	orient := readJPEGExifOrientation(raw)
 	src, _, err := image.Decode(bytes.NewReader(raw))
+	raw = nil
 	if err != nil {
 		return nil, fmt.Errorf("thumbs.generate: decode: %w", err)
 	}
@@ -59,7 +60,8 @@ func GenerateThumbnailRAM(r io.Reader) ([]byte, error) {
 
 	dstW, dstH := fitWithinMaxEdge(w, h, MaxThumbEdge)
 	dst := image.NewRGBA(image.Rect(0, 0, dstW, dstH))
-	draw.CatmullRom.Scale(dst, dst.Bounds(), src, bounds, draw.Over, nil)
+	draw.BiLinear.Scale(dst, dst.Bounds(), src, bounds, draw.Over, nil)
+	src = nil
 
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: TargetJPEGQuality}); err != nil {

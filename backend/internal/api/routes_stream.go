@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
@@ -17,7 +18,7 @@ import (
 
 const (
 	streamBlockSize   = int64(512 * 1024)
-	maxOpenRangeBytes = int64(4 * 1024 * 1024)
+	maxOpenRangeBytes = int64(8 * 1024 * 1024)
 )
 
 func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
@@ -110,6 +111,14 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		firstLen := min(totalLen, streamBlockSize)
 		var readErr error
 		firstChunk, readErr = readAligned(r.Context(), start, firstLen)
+		if (readErr != nil || len(firstChunk) == 0) && !errors.Is(readErr, tg.ErrSessionExpired) && r.Context().Err() == nil {
+			select {
+			case <-time.After(250 * time.Millisecond):
+				firstChunk, readErr = readAligned(r.Context(), start, firstLen)
+			case <-r.Context().Done():
+				readErr = r.Context().Err()
+			}
+		}
 		if readErr != nil || len(firstChunk) == 0 {
 			if errors.Is(readErr, tg.ErrSessionExpired) {
 				writeError(w, http.StatusUnauthorized, "SESSION_EXPIRED", "Telegram session expired. Please sign in again.")
@@ -143,10 +152,16 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		remaining -= n
 		if useCache && offset < node.SizeBytes {
 			nextOff := (offset / streamBlockSize) * streamBlockSize
-			nextLen := min(streamBlockSize, node.SizeBytes-nextOff)
-			s.streamCache.PrefetchAsync(s.baseCtx, *node.BlobID, nextOff, isVault, func(fCtx context.Context) ([]byte, error) {
-				return engine.ReadNodeRange(fCtx, node, s.blobFetcher, masterKey, nextOff, nextLen)
-			})
+			for step := int64(0); step < 2; step++ {
+				pOff := nextOff + step*streamBlockSize
+				if pOff >= node.SizeBytes {
+					break
+				}
+				pLen := min(streamBlockSize, node.SizeBytes-pOff)
+				s.streamCache.PrefetchAsync(s.baseCtx, *node.BlobID, pOff, isVault, func(fCtx context.Context) ([]byte, error) {
+					return engine.ReadNodeRange(fCtx, node, s.blobFetcher, masterKey, pOff, pLen)
+				})
+			}
 		}
 	}
 

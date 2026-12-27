@@ -11,9 +11,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
+	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 	"github.com/zeebo/blake3"
 )
@@ -233,29 +233,20 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 					_ = hf.Close()
 					if hCopyErr == nil {
 						preHex := hex.EncodeToString(preH.Sum(nil))
-						var existingBlobID string
-						if db.QueryRowContext(batchCtx, `SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? LIMIT 1`, preHex).Scan(&existingBlobID) == nil && existingBlobID != "" {
-							nodeID := uuid.NewString()
-							ts := time.Now().Unix()
-							tx, txErr := db.BeginTx(batchCtx, nil)
-							if txErr == nil {
-								_, rErr := tx.ExecContext(batchCtx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingBlobID)
-								_, nErr := tx.ExecContext(batchCtx, `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
-									nodeID, pID, name, mime, cat, fi.Size(), existingBlobID, ts, ts)
-								if rErr == nil && nErr == nil && tx.Commit() == nil {
-									uploadedAny = true
-									dedupedCount++
-									s.hub.Broadcast("transfer.progress", map[string]any{
-										"job_id": jobID, "name": name, "drive": drive,
-										"direction": "upload", "bytes_done": fi.Size(), "bytes_total": fi.Size(),
-										"parts_done": 1, "parts_total": 1, "phase": "deduped", "status": "deduped", "deduped": true,
-									})
-									continue
+						if nodeID, srcNodeID, hit, dErr := engine.CheckAndLinkIndividualDedupWithSource(batchCtx, db, pID, name, mime, cat, preHex); dErr == nil && hit {
+							if s.thumbCache != nil && srcNodeID != "" {
+								if cached, ok := s.thumbCache.Get(drive, srcNodeID); ok && len(cached) > 0 {
+									s.thumbCache.Put(drive, nodeID, cached)
 								}
-								_ = tx.Rollback()
 							}
+							uploadedAny = true
+							dedupedCount++
+							s.hub.Broadcast("transfer.progress", map[string]any{
+								"job_id": jobID, "name": name, "drive": drive,
+								"direction": "upload", "bytes_done": fi.Size(), "bytes_total": fi.Size(),
+								"parts_done": 1, "parts_total": 1, "phase": "deduped", "status": "deduped", "deduped": true,
+							})
+							continue
 						}
 					}
 				}

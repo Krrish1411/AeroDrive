@@ -49,7 +49,12 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 			_ = hf.Close()
 			if cpErr == nil {
 				preHash := hex.EncodeToString(hPre.Sum(nil))
-				if _, hit, dErr := engine.CheckAndLinkIndividualDedup(batchCtx, db, pID, name, mime, cat, preHash); dErr == nil && hit {
+				if newID, srcID, hit, dErr := engine.CheckAndLinkIndividualDedupWithSource(batchCtx, db, pID, name, mime, cat, preHash); dErr == nil && hit {
+					if s.thumbCache != nil && srcID != "" {
+						if cached, ok := s.thumbCache.Get(drive, srcID); ok && len(cached) > 0 {
+							s.thumbCache.Put(drive, newID, cached)
+						}
+					}
 					s.markDriveDirty(drive)
 					s.hub.Broadcast("transfer.progress", map[string]any{
 						"job_id": jobID, "name": name, "drive": drive,
@@ -170,7 +175,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 				s.persistVaultIfUnlocked(batchCtx)
 			}
 			s.markDriveDirty(drive)
-			if cat == "photo" || strings.HasPrefix(mime, "image/") {
+			if (cat == "photo" || strings.HasPrefix(mime, "image/")) && fi.Size() <= 15*1024*1024 {
 				if tf, tErr := os.Open(fp); tErr == nil {
 					if thumb, gErr := thumbs.GenerateThumbnailRAM(tf); gErr == nil && len(thumb) > 0 {
 						if s.thumbCache != nil {
@@ -182,7 +187,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 					}
 					_ = tf.Close()
 				}
-			} else if cat == "video" || strings.HasPrefix(mime, "video/") {
+			} else if (cat == "video" || strings.HasPrefix(mime, "video/")) && fi.Size() <= 100*1024*1024 {
 				go func(localPath, d, nid string) {
 					if thumb, gErr := thumbs.ExtractVideoThumbFFmpeg(s.baseCtx, localPath); gErr == nil && len(thumb) > 0 {
 						if s.thumbCache != nil {

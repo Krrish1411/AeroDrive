@@ -68,7 +68,7 @@ func (s *Server) handleCheckDedup(w http.ResponseWriter, r *http.Request) {
 		mimeType = inferMimeType(uniqueName)
 	}
 	cat := inferCategory(uniqueName)
-	nodeID, hit, err := engine.CheckAndLinkIndividualDedup(
+	nodeID, srcNodeID, hit, err := engine.CheckAndLinkIndividualDedupWithSource(
 		r.Context(), db, parentID, uniqueName, mimeType, cat, body.Blake3Hash,
 	)
 	if err != nil {
@@ -79,7 +79,13 @@ func (s *Server) handleCheckDedup(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"deduped": false})
 		return
 	}
+	if s.thumbCache != nil && srcNodeID != "" {
+		if cached, ok := s.thumbCache.Get(body.Drive, srcNodeID); ok && len(cached) > 0 {
+			s.thumbCache.Put(body.Drive, nodeID, cached)
+		}
+	}
 	s.markDriveDirty(body.Drive)
+	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"deduped": true,
 		"node_id": nodeID,

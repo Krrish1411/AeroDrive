@@ -135,6 +135,7 @@ export async function downloadBatch(
           drive,
           ids: nodeIds.join(','),
           name: zipFileName,
+          job_id: jobId,
         });
         const res = await SafTransfer.downloadToMediaStore({
           streamPath: `/api/v1/transfers/download-batch-zip?${qs.toString()}`,
