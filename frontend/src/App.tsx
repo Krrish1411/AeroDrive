@@ -6,6 +6,8 @@ import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { useDesktopShortcuts } from './hooks/useDesktopShortcuts';
 import { useNativeFileDrop, isExternalFileDrag } from './hooks/useNativeFileDrop';
 import { connectAndroidEngine, reconnectAndroidEngine } from './lib/androidBridge';
+import { SafTransfer, runAndroidSafFolderUpload } from './lib/download';
+import { isAndroidNative } from './lib/platform';
 import { bindAndroidBackNavigation } from './lib/androidBackNav';
 import { runUploadBatch } from './lib/uploadRunner';
 import { connectWebSocket, disconnectWebSocket } from './lib/ws';
@@ -91,6 +93,7 @@ export default function App() {
 
   const drive = useDriveStore((s) => s.drive);
   const parentId = useDriveStore((s) => s.parentId);
+  const selectedIds = useDriveStore((s) => s.selectedIds);
   const fetchNodes = useDriveStore((s) => s.fetchNodes);
   const fetchStats = useDriveStore((s) => s.fetchStats);
   const vaultUnlocked = useVaultStore((s) => s.unlocked);
@@ -103,9 +106,7 @@ export default function App() {
       useUiStore.getState().setTheme(cfg.theme);
       if (cfg.accent_color) useUiStore.getState().setAccentColor(cfg.accent_color);
       if (cfg.custom_shortcuts) useUiStore.getState().setCustomShortcuts(cfg.custom_shortcuts);
-      if (cfg.default_view === 'grid' || cfg.default_view === 'list') {
-        useDriveStore.getState().setViewMode(cfg.default_view);
-      }
+      if (cfg.default_view === 'grid' || cfg.default_view === 'list') useDriveStore.getState().setViewMode(cfg.default_view);
       useUiStore.getState().setOffline(cfg.offline_mode);
       useTransferStore.getState().setRamCapMB(cfg.ram_cap_mb);
       useVaultStore.getState().setLockOnBlur(cfg.vault_lock_on_blur);
@@ -183,6 +184,14 @@ export default function App() {
   }, [drive, activeView]);
 
   const triggerFolderPicker = useCallback(() => {
+    if (isAndroidNative()) {
+      markFilePickerOpened();
+      void SafTransfer.pickFolderWithSummary()
+        .then((res) => { if (res?.treeUri) openLocalDirUploadModal({ path: res.treeUri, name: res.name, fileCount: res.fileCount, totalBytes: res.totalBytes }); })
+        .catch((err) => { const m = err instanceof Error ? err.message : ''; if (!/cancel/i.test(m)) showToast(m || 'Folder pick failed'); })
+        .finally(() => markFilePickerClosed());
+      return;
+    }
     const wailsPick = (window as unknown as { go?: { main?: { DesktopBridge?: { PickFolder?: () => Promise<string> } } } }).go?.main?.DesktopBridge?.PickFolder;
     if (typeof wailsPick === 'function') {
       markFilePickerOpened();
@@ -201,24 +210,22 @@ export default function App() {
     folderInputRef.current?.click();
   }, [openLocalDirUploadModal, showToast, markFilePickerOpened, markFilePickerClosed]);
 
-  useDesktopShortcuts({
-    onUpload: triggerUploadPicker,
-    onNewFolder: () => setNewFolderOpen(true),
-  });
+  useDesktopShortcuts({ onUpload: triggerUploadPicker, onNewFolder: () => setNewFolderOpen(true) });
 
   const submitCreateFolder = async (name: string, color = '') => {
-    await apiRequest('/api/v1/nodes/folder', {
-      method: 'POST',
-      body: JSON.stringify({ drive, parent_id: parentId, name, color }),
-    });
-    await fetchNodes();
-    showToast(`Created "${name}"`);
+    await apiRequest('/api/v1/nodes/folder', { method: 'POST', body: JSON.stringify({ drive, parent_id: parentId, name, color }) });
+    await fetchNodes(); showToast(`Created "${name}"`);
   };
 
   const handleConfirmUpload = async (mode: 'individual' | 'zip_folder', overrideFiles?: File[]) => {
     if (!overrideFiles && pendingLocalDir) {
       const dir = pendingLocalDir; closeUploadModal();
       try {
+        if (dir.path.startsWith('content://') && isAndroidNative()) {
+          await runAndroidSafFolderUpload(dir, drive, parentId, mode, showToast);
+          await Promise.all([fetchNodes(), fetchStats()]);
+          return;
+        }
         await apiRequest('/api/v1/transfers/upload-local-dir', { method: 'POST', body: JSON.stringify({ drive, parent_id: parentId, dir_path: dir.path, mode }) });
         showToast(mode === 'zip_folder' ? 'Bundling folder as Virtual ZIP...' : `Uploading ${dir.fileCount} files from folder`);
         void fetchNodes();
@@ -227,16 +234,7 @@ export default function App() {
     }
     const files = overrideFiles ? [...overrideFiles] : [...pendingFiles];
     if (!overrideFiles) closeUploadModal();
-    await runUploadBatch({
-      mode,
-      files,
-      drive,
-      parentId,
-      showToast,
-      refreshAfter: async () => {
-        await Promise.all([fetchNodes(), fetchStats()]);
-      },
-    });
+    await runUploadBatch({ mode, files, drive, parentId, showToast, refreshAfter: async () => { await Promise.all([fetchNodes(), fetchStats()]); } });
   };
 
   const canDrop = activeView === 'drive' || (activeView === 'vault' && vaultUnlocked);
@@ -277,7 +275,7 @@ export default function App() {
       {transfersPanelOpen ? <TransferDrawer panel /> : <TransferDrawer />}
       <MobileTransferBanner />
       <MobileBottomNav />
-      {(activeView === 'drive' || (activeView === 'vault' && vaultUnlocked)) && (
+      {(activeView === 'drive' || (activeView === 'vault' && vaultUnlocked)) && selectedIds.length === 0 && (
         <MobileUploadFab onUploadFiles={triggerUploadPicker} onUploadFolder={triggerFolderPicker} onNewFolder={() => setNewFolderOpen(true)} />
       )}
       <AppModals newFolderOpen={newFolderOpen} onCloseNewFolder={() => setNewFolderOpen(false)} onCreateFolder={submitCreateFolder} onConfirmUpload={handleConfirmUpload} />

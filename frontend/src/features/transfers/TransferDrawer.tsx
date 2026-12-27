@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { apiRequest, formatBytes } from '../../lib/api';
+import { cancelNativeDownload } from '../../lib/download';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { TransferRow } from './TransferRow';
@@ -38,8 +39,12 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
       void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/resume`, { method: 'POST' }).catch(() => {});
       return;
     }
+    const job = useTransferStore.getState().jobs.find((j) => j.id === id);
     updateJobStatus(id, 'cancelled');
     void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/cancel`, { method: 'POST' }).catch(() => {});
+    if (job?.direction === 'download') {
+      void cancelNativeDownload(id);
+    }
   };
 
   const activeCount = jobs.filter((j) => j.status === 'running' || j.status === 'queued').length;

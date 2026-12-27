@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
 interface TouchDragState {
   active: boolean;
@@ -9,7 +9,13 @@ interface TouchDragState {
   hoveredFolderId: string | null;
 }
 
-export function useTouchDrag(onDropToFolder: (targetFolderId: string, ids: string[]) => void) {
+const EDGE_ZONE_PX = 72;
+const MAX_SCROLL_PX = 14;
+
+export function useTouchDrag(
+  onDropToFolder: (targetFolderId: string, ids: string[]) => void,
+  scrollRef?: RefObject<HTMLElement | null>
+) {
   const [drag, setDrag] = useState<TouchDragState>({
     active: false,
     x: 0,
@@ -19,25 +25,43 @@ export function useTouchDrag(onDropToFolder: (targetFolderId: string, ids: strin
     hoveredFolderId: null,
   });
   const timerRef = useRef<number | null>(null);
+  const rafRef = useRef<number | null>(null);
   const activeRef = useRef(false);
   const idsRef = useRef<string[]>([]);
   const hoveredRef = useRef<string | null>(null);
+  const pointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
+
+  const stopAutoScroll = useCallback(() => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  }, []);
+
+  const hitTestFolder = useCallback((x: number, y: number): string | null => {
+    const el = document.elementFromPoint(x, y) as HTMLElement | null;
+    const folderEl = el?.closest('[data-drop-folder-id]') as HTMLElement | null;
+    const fid = folderEl?.getAttribute('data-drop-folder-id') ?? null;
+    return fid && !idsRef.current.includes(fid) ? fid : null;
+  }, []);
 
   const cancel = useCallback(() => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    stopAutoScroll();
     activeRef.current = false;
     hoveredRef.current = null;
     startPosRef.current = null;
     setDrag({ active: false, x: 0, y: 0, ids: [], label: '', hoveredFolderId: null });
-  }, []);
+  }, [stopAutoScroll]);
 
   const startPending = useCallback((x: number, y: number, ids: string[], label: string) => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     idsRef.current = ids;
+    pointerRef.current = { x, y };
     startPosRef.current = { x, y };
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
@@ -48,6 +72,7 @@ export function useTouchDrag(onDropToFolder: (targetFolderId: string, ids: strin
   }, []);
 
   const move = useCallback((x: number, y: number) => {
+    pointerRef.current = { x, y };
     if (!activeRef.current && startPosRef.current) {
       if (Math.hypot(x - startPosRef.current.x, y - startPosRef.current.y) > 8) {
         cancel();
@@ -55,28 +80,58 @@ export function useTouchDrag(onDropToFolder: (targetFolderId: string, ids: strin
       }
     }
     if (!activeRef.current) return;
-    const el = document.elementFromPoint(x, y) as HTMLElement | null;
-    const folderEl = el?.closest('[data-drop-folder-id]') as HTMLElement | null;
-    const fid = folderEl?.getAttribute('data-drop-folder-id') ?? null;
-    const validFid = fid && !idsRef.current.includes(fid) ? fid : null;
+    const validFid = hitTestFolder(x, y);
     hoveredRef.current = validFid;
     setDrag((prev) => ({ ...prev, x, y, hoveredFolderId: validFid }));
-  }, [cancel]);
+  }, [cancel, hitTestFolder]);
 
   const end = useCallback(() => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    stopAutoScroll();
     if (activeRef.current && hoveredRef.current && idsRef.current.length > 0) {
       try { navigator.vibrate?.(15); } catch { /* ignore */ }
       onDropToFolder(hoveredRef.current, idsRef.current);
     }
     cancel();
-  }, [cancel, onDropToFolder]);
+  }, [cancel, onDropToFolder, stopAutoScroll]);
 
   useEffect(() => {
-    if (!drag.active) return;
+    if (!drag.active) {
+      stopAutoScroll();
+      return;
+    }
+    const tick = () => {
+      const container = scrollRef?.current;
+      if (container && activeRef.current) {
+        const rect = container.getBoundingClientRect();
+        const py = pointerRef.current.y;
+        let delta = 0;
+        if (py < rect.top + EDGE_ZONE_PX) {
+          const ratio = Math.min(1, Math.max(0, (rect.top + EDGE_ZONE_PX - py) / EDGE_ZONE_PX));
+          delta = -Math.ceil(ratio * MAX_SCROLL_PX);
+        } else if (py > rect.bottom - EDGE_ZONE_PX) {
+          const ratio = Math.min(1, Math.max(0, (py - (rect.bottom - EDGE_ZONE_PX)) / EDGE_ZONE_PX));
+          delta = Math.ceil(ratio * MAX_SCROLL_PX);
+        }
+        if (delta !== 0) {
+          const prev = container.scrollTop;
+          container.scrollTop += delta;
+          if (container.scrollTop !== prev) {
+            const validFid = hitTestFolder(pointerRef.current.x, pointerRef.current.y);
+            if (validFid !== hoveredRef.current) {
+              hoveredRef.current = validFid;
+              setDrag((s) => ({ ...s, hoveredFolderId: validFid }));
+            }
+          }
+        }
+      }
+      rafRef.current = window.requestAnimationFrame(tick);
+    };
+    rafRef.current = window.requestAnimationFrame(tick);
+
     const onTouchMove = (e: TouchEvent) => {
       if (e.touches.length === 1) {
         e.preventDefault();
@@ -90,12 +145,13 @@ export function useTouchDrag(onDropToFolder: (targetFolderId: string, ids: strin
     window.addEventListener('touchcancel', onCancel, { passive: true });
     window.addEventListener('blur', onCancel);
     return () => {
+      stopAutoScroll();
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onCancel);
       window.removeEventListener('blur', onCancel);
     };
-  }, [cancel, drag.active, end, move]);
+  }, [cancel, drag.active, end, hitTestFolder, move, scrollRef, stopAutoScroll]);
 
   return { drag, startPending, move, end, cancel };
 }

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { File, Folder } from 'lucide-react';
 
 interface TouchDragGhostProps {
@@ -10,12 +11,14 @@ interface TouchDragGhostProps {
 }
 
 export function TouchDragGhost({ active, x, y, label, count, isFolder }: TouchDragGhostProps) {
-  if (!active) return null;
-  return (
+  if (!active || typeof document === 'undefined') return null;
+  const clampedX = Math.max(12, Math.min(x - 40, window.innerWidth - 180));
+  const clampedY = Math.max(16, y - 56);
+  return createPortal(
     <div
       aria-hidden="true"
-      className="fixed top-0 left-0 z-50 pointer-events-none flex items-center gap-2 max-w-[220px] rounded-xl border border-drive/60 bg-slate-900/95 px-3 py-2 text-xs font-medium text-white shadow-2xl shadow-black/60 backdrop-blur-md will-change-transform motion-reduce:transition-none"
-      style={{ transform: `translate3d(${Math.round(x - 40)}px, ${Math.round(y - 56)}px, 0)` }}
+      className="fixed top-0 left-0 z-[9999] pointer-events-none flex items-center gap-2 max-w-[220px] rounded-xl border border-drive/60 bg-slate-900/95 px-3 py-2 text-xs font-medium text-white shadow-2xl shadow-black/60 backdrop-blur-md will-change-transform motion-reduce:transition-none"
+      style={{ transform: `translate3d(${Math.round(clampedX)}px, ${Math.round(clampedY)}px, 0)` }}
     >
       {isFolder ? (
         <Folder className="h-4 w-4 shrink-0 text-drive" />
@@ -28,6 +31,7 @@ export function TouchDragGhost({ active, x, y, label, count, isFolder }: TouchDr
           {count}
         </span>
       )}
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -166,7 +166,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const touchDrag = useTouchDrag((folderId, ids) => {
     const target = items.find((n) => n.id === folderId);
     if (target) void handleDropSelectedHere(target, ids);
-  });
+  }, scrollRef);
   const cardTouch = (node: NodeDTO) => ({
     onCardTouchStart: (e: React.TouchEvent) => { if (e.touches.length === 1 && selectedIds.includes(node.id)) touchDrag.startPending(e.touches[0].clientX, e.touches[0].clientY, selectedIds, node.name); },
     onCardTouchMove: (e: React.TouchEvent) => { if (e.touches.length === 1) touchDrag.move(e.touches[0].clientX, e.touches[0].clientY); },

@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import android.provider.OpenableColumns
 import androidx.activity.result.ActivityResult
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -15,10 +14,10 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
-import java.io.DataOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 @CapacitorPlugin(name = "SafTransfer")
@@ -29,9 +28,21 @@ class SafTransferPlugin : Plugin() {
         private const val DEFAULT_UPLOAD_PATH = "/api/v1/transfers/upload"
     }
 
+    private data class ActiveDownload(
+        @Volatile var conn: HttpURLConnection? = null,
+        @Volatile var itemUri: Uri? = null,
+        @Volatile var cancelled: Boolean = false
+    )
+
     private val ioPool = Executors.newCachedThreadPool()
+    private val activeDownloads = ConcurrentHashMap<String, ActiveDownload>()
 
     override fun handleOnDestroy() {
+        activeDownloads.values.forEach { entry ->
+            entry.cancelled = true
+            try { entry.conn?.disconnect() } catch (_: Exception) {}
+        }
+        activeDownloads.clear()
         ioPool.shutdownNow()
         super.handleOnDestroy()
     }
@@ -54,16 +65,19 @@ class SafTransferPlugin : Plugin() {
         startActivityForResult(call, intent, "onFolderPicked")
     }
 
-    @ActivityCallback
-    private fun onFilePicked(call: PluginCall?, result: ActivityResult) {
-        if (call == null) return
-        if (result.resultCode != Activity.RESULT_OK) {
-            call.reject("cancelled")
-            return
+    @PluginMethod
+    fun pickFolderWithSummary(call: PluginCall) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
-        val uri = result.data?.data
-        if (uri == null) {
-            call.reject("no_file_selected")
+        startActivityForResult(call, intent, "handlePickFolderSummary")
+    }
+
+    @PluginMethod
+    fun uploadFolderFromTreeUri(call: PluginCall) {
+        val treeUriStr = call.getString("treeUri")
+        if (treeUriStr.isNullOrBlank()) {
+            call.reject("treeUri_required")
             return
         }
         val endpoint = AeroDriveService.currentEndpoint()
@@ -73,33 +87,74 @@ class SafTransferPlugin : Plugin() {
         }
         val drive = call.getString("drive") ?: "normal"
         val parentId = call.getString("parentId") ?: ""
+        val mode = call.getString("mode") ?: "zip_folder"
+        val jobId = call.getString("jobId") ?: "saf-dir-${UUID.randomUUID()}"
+
+        ioPool.execute {
+            try {
+                SafFolderHelper.uploadFolderTree(
+                    context = context,
+                    endpointUrl = endpoint.url,
+                    token = endpoint.token,
+                    treeUri = Uri.parse(treeUriStr),
+                    drive = drive,
+                    parentId = parentId,
+                    mode = mode,
+                    jobId = jobId
+                )
+                call.resolve(JSObject().apply { put("ok", true) })
+            } catch (e: Exception) {
+                call.reject("folder_upload_error: ${e.message}", e)
+            }
+        }
+    }
+
+    @PluginMethod
+    fun cancelDownload(call: PluginCall) {
+        val jobId = call.getString("jobId")
+        if (jobId.isNullOrBlank()) {
+            call.resolve(JSObject().apply { put("cancelled", false) })
+            return
+        }
+        val entry = activeDownloads[jobId]
+        if (entry != null) {
+            entry.cancelled = true
+            try { entry.conn?.disconnect() } catch (_: Exception) {}
+            val uri = entry.itemUri
+            if (uri != null) {
+                try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
+            }
+            call.resolve(JSObject().apply { put("cancelled", true) })
+            return
+        }
+        call.resolve(JSObject().apply { put("cancelled", false) })
+    }
+
+    @ActivityCallback
+    private fun onFilePicked(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        if (result.resultCode != Activity.RESULT_OK) { call.reject("cancelled"); return }
+        val uri = result.data?.data ?: run { call.reject("no_file_selected"); return }
+        val endpoint = AeroDriveService.currentEndpoint() ?: run { call.reject("engine_not_ready"); return }
+        val drive = call.getString("drive") ?: "normal"
+        val parentId = call.getString("parentId") ?: ""
         val uploadPath = call.getString("uploadPath") ?: DEFAULT_UPLOAD_PATH
 
         ioPool.execute {
             try {
-                val (fileName, fileSize) = queryMeta(uri)
+                val (fileName, fileSize) = SafFolderHelper.queryMeta(context, uri)
                 val qs = buildString {
                     append("?drive=").append(Uri.encode(drive))
                     if (parentId.isNotEmpty()) append("&parent_id=").append(Uri.encode(parentId))
                     append("&name=").append(Uri.encode(fileName))
                     append("&size_bytes=").append(fileSize)
                 }
-                val status = streamUploadMultipart(
-                    urlStr = "${endpoint.url}$uploadPath$qs",
-                    token = endpoint.token,
-                    uri = uri,
-                    fileName = fileName,
-                    drive = drive,
-                    parentId = parentId
+                val status = SafFolderHelper.streamSingleMultipart(
+                    context, "${endpoint.url}$uploadPath$qs", endpoint.token, uri, fileName, drive, parentId, CHUNK_SIZE
                 )
-                if (status !in 200..299) {
-                    call.reject("upload_failed_http_$status")
-                    return@execute
-                }
+                if (status !in 200..299) { call.reject("upload_failed_http_$status"); return@execute }
                 call.resolve(JSObject().apply {
-                    put("name", fileName)
-                    put("sizeBytes", fileSize)
-                    put("status", status)
+                    put("name", fileName); put("sizeBytes", fileSize); put("status", status)
                 })
             } catch (e: Exception) {
                 call.reject("upload_error: ${e.message}", e)
@@ -110,27 +165,39 @@ class SafTransferPlugin : Plugin() {
     @ActivityCallback
     private fun onFolderPicked(call: PluginCall?, result: ActivityResult) {
         if (call == null) return
-        if (result.resultCode != Activity.RESULT_OK) {
-            call.reject("cancelled")
-            return
+        if (result.resultCode != Activity.RESULT_OK) { call.reject("cancelled"); return }
+        val uri = result.data?.data ?: run { call.reject("no_folder_selected"); return }
+        takePersistableRead(uri, result.data?.flags ?: 0)
+        call.resolve(JSObject().apply { put("uri", uri.toString()) })
+    }
+
+    @ActivityCallback
+    private fun handlePickFolderSummary(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        if (result.resultCode != Activity.RESULT_OK) { call.reject("cancelled"); return }
+        val uri = result.data?.data ?: run { call.reject("no_folder_selected"); return }
+        takePersistableRead(uri, result.data?.flags ?: 0)
+        ioPool.execute {
+            try {
+                val (name, entries, totalBytes) = SafFolderHelper.scanTree(context, uri)
+                call.resolve(JSObject().apply {
+                    put("treeUri", uri.toString())
+                    put("name", name)
+                    put("fileCount", entries.size)
+                    put("totalBytes", totalBytes)
+                })
+            } catch (e: Exception) {
+                call.reject("folder_scan_error: ${e.message}", e)
+            }
         }
-        val uri = result.data?.data
-        if (uri == null) {
-            call.reject("no_folder_selected")
-            return
-        }
+    }
+
+    private fun takePersistableRead(uri: Uri, flags: Int) {
         try {
-            val flags = result.data?.flags ?: 0
-            context.contentResolver.takePersistableUriPermission(
-                uri,
-                flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
+            context.contentResolver.takePersistableUriPermission(uri, flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (_: Exception) {
             // Non-fatal on providers that omit persistable grants.
         }
-        call.resolve(JSObject().apply {
-            put("uri", uri.toString())
-        })
     }
 
     @PluginMethod
@@ -138,15 +205,12 @@ class SafTransferPlugin : Plugin() {
         val streamPath = call.getString("streamPath")
         val fileName = call.getString("fileName")
         val mimeType = call.getString("mimeType") ?: "application/octet-stream"
+        val jobId = call.getString("jobId") ?: UUID.randomUUID().toString()
         if (streamPath.isNullOrBlank() || fileName.isNullOrBlank()) {
             call.reject("streamPath_and_fileName_required")
             return
         }
-        val endpoint = AeroDriveService.currentEndpoint()
-        if (endpoint == null) {
-            call.reject("engine_not_ready")
-            return
-        }
+        val endpoint = AeroDriveService.currentEndpoint() ?: run { call.reject("engine_not_ready"); return }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             call.reject("mediastore_requires_android_10_plus")
             return
@@ -154,6 +218,8 @@ class SafTransferPlugin : Plugin() {
 
         ioPool.execute {
             val resolver = context.contentResolver
+            val entry = ActiveDownload()
+            activeDownloads[jobId] = entry
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, fileName)
                 put(MediaStore.Downloads.MIME_TYPE, mimeType)
@@ -162,9 +228,11 @@ class SafTransferPlugin : Plugin() {
             }
             val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             if (itemUri == null) {
+                activeDownloads.remove(jobId)
                 call.reject("mediastore_insert_failed")
                 return@execute
             }
+            entry.itemUri = itemUri
             var conn: HttpURLConnection? = null
             try {
                 conn = (URL("${endpoint.url}$streamPath").openConnection() as HttpURLConnection).apply {
@@ -172,6 +240,12 @@ class SafTransferPlugin : Plugin() {
                     setRequestProperty("Authorization", "Bearer ${endpoint.token}")
                     connectTimeout = 10_000
                     readTimeout = 30_000
+                }
+                entry.conn = conn
+                if (entry.cancelled) {
+                    resolver.delete(itemUri, null, null)
+                    call.reject("cancelled", "CANCELLED")
+                    return@execute
                 }
                 if (conn.responseCode !in 200..299) {
                     resolver.delete(itemUri, null, null)
@@ -182,96 +256,35 @@ class SafTransferPlugin : Plugin() {
                 var total = 0L
                 conn.inputStream.use { input ->
                     resolver.openOutputStream(itemUri)?.use { output ->
-                        while (true) {
+                        while (!entry.cancelled) {
                             val n = input.read(buf)
                             if (n <= 0) break
                             output.write(buf, 0, n)
                             total += n
                         }
-                        output.flush()
+                        if (!entry.cancelled) output.flush()
                     } ?: throw IllegalStateException("mediastore_output_stream_null")
                 }
-                val doneValues = ContentValues().apply {
-                    put(MediaStore.Downloads.IS_PENDING, 0)
+                if (entry.cancelled) {
+                    resolver.delete(itemUri, null, null)
+                    call.reject("cancelled", "CANCELLED")
+                    return@execute
                 }
+                val doneValues = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
                 resolver.update(itemUri, doneValues, null, null)
                 call.resolve(JSObject().apply {
                     put("uri", itemUri.toString())
+                    put("file_name", fileName)
                     put("bytesWritten", total)
                 })
             } catch (e: Exception) {
-                resolver.delete(itemUri, null, null)
-                call.reject("download_error: ${e.message}", e)
+                try { resolver.delete(itemUri, null, null) } catch (_: Exception) {}
+                if (entry.cancelled) call.reject("cancelled", "CANCELLED")
+                else call.reject("download_error: ${e.message}", e)
             } finally {
-                conn?.disconnect()
+                activeDownloads.remove(jobId)
+                try { conn?.disconnect() } catch (_: Exception) {}
             }
         }
     }
-
-    private fun streamUploadMultipart(
-        urlStr: String,
-        token: String,
-        uri: Uri,
-        fileName: String,
-        drive: String,
-        parentId: String
-    ): Int {
-        val boundary = "----AeroDrive${UUID.randomUUID()}"
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            doOutput = true
-            setChunkedStreamingMode(CHUNK_SIZE)
-            setRequestProperty("Authorization", "Bearer $token")
-            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-            connectTimeout = 10_000
-            readTimeout = 60_000
-        }
-        try {
-            DataOutputStream(conn.outputStream).use { out ->
-                writeFormField(out, boundary, "drive", drive)
-                if (parentId.isNotEmpty()) {
-                    writeFormField(out, boundary, "parent_id", parentId)
-                }
-                out.writeBytes("--$boundary\r\n")
-                out.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"${sanitizeName(fileName)}\"\r\n")
-                out.writeBytes("Content-Type: application/octet-stream\r\n\r\n")
-                val buf = ByteArray(CHUNK_SIZE)
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        out.write(buf, 0, n)
-                    }
-                } ?: throw IllegalStateException("content_stream_null")
-                out.writeBytes("\r\n--$boundary--\r\n")
-                out.flush()
-            }
-            return conn.responseCode
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    private fun writeFormField(out: DataOutputStream, boundary: String, name: String, value: String) {
-        out.writeBytes("--$boundary\r\n")
-        out.writeBytes("Content-Disposition: form-data; name=\"$name\"\r\n\r\n")
-        out.write(value.toByteArray(Charsets.UTF_8))
-        out.writeBytes("\r\n")
-    }
-
-    private fun queryMeta(uri: Uri): Pair<String, Long> {
-        var name = "upload.bin"
-        var size = 0L
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-            if (c.moveToFirst()) {
-                val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
-                if (nameIdx >= 0 && !c.isNull(nameIdx)) name = c.getString(nameIdx)
-                if (sizeIdx >= 0 && !c.isNull(sizeIdx)) size = c.getLong(sizeIdx)
-            }
-        }
-        return name to size
-    }
-
-    private fun sanitizeName(raw: String): String = raw.replace("\"", "_").replace("\r", "").replace("\n", "")
 }
