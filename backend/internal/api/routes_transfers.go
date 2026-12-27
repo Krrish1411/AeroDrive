@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -20,7 +21,32 @@ import (
 
 // handleStreamUpload processes multipart uploads STRICTLY via r.MultipartReader()
 // (zero r.ParseMultipartForm, zero /tmp SSD spill).
-const maxSingleUploadBytes = 1900 * 1024 * 1024 // 1.9 GB cap until multi-part splitting is implemented (Finding #25)
+const (
+	maxSingleUploadBytes   = 1900 * 1024 * 1024 // 1.9 GB cap until multi-part splitting is implemented (Finding #25)
+	maxFfmpegThumbSrcBytes = 100 * 1024 * 1024
+)
+
+type cappedTempWriter struct {
+	f        *os.File
+	written  int64
+	limit    int64
+	overflow bool
+}
+
+func (c *cappedTempWriter) Write(p []byte) (int, error) {
+	if c.f == nil || c.overflow {
+		return len(p), nil
+	}
+	if c.written+int64(len(p)) > c.limit {
+		c.overflow = true
+		_ = c.f.Close()
+		c.f = nil
+		return len(p), nil
+	}
+	n, err := c.f.Write(p)
+	c.written += int64(n)
+	return len(p), err
+}
 
 func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
@@ -125,10 +151,23 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 				fileName = filepath.Base(part.FileName())
 			}
 			if s.commitVol != nil {
+				var (
+					tmpVidPath string
+					tmpVidW    *cappedTempWriter
+					srcReader  io.Reader = part
+				)
+				if drive == "normal" && inferCategory(fileName) == "video" && len(thumbWebP) == 0 && hintTotal <= maxFfmpegThumbSrcBytes {
+					if tf, tfErr := os.CreateTemp("", "aerodrive-vthumb-*"+filepath.Ext(fileName)); tfErr == nil {
+						tmpVidPath = tf.Name()
+						tmpVidW = &cappedTempWriter{f: tf, limit: maxFfmpegThumbSrcBytes}
+						srcReader = io.TeeReader(part, tmpVidW)
+						defer func(p string) { _ = os.Remove(p) }(tmpVidPath)
+					}
+				}
 				hasher := blake3.New()
 				emitID := jobID
 				counter := &countingReader{
-					r: io.TeeReader(part, hasher),
+					r: io.TeeReader(srcReader, hasher),
 					onTick: func(done int64, speedBps int64) {
 						if emitID == "" {
 							return
@@ -174,6 +213,17 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 				hashHex = hex.EncodeToString(sum)
 				sizeBytes = counter.n
 				blobID, chatID, topicID, msgID = bID, cID, tID, mID
+				if tmpVidW != nil {
+					if tmpVidW.f != nil {
+						_ = tmpVidW.f.Close()
+						tmpVidW.f = nil
+					}
+					if !tmpVidW.overflow && tmpVidW.written > 0 && len(thumbWebP) == 0 {
+						if fb, fErr := thumbs.ExtractVideoThumbFFmpeg(r.Context(), tmpVidPath); fErr == nil && len(fb) > 0 {
+							thumbWebP = fb
+						}
+					}
+				}
 			} else {
 				hashHex, sizeBytes, err = engine.ComputeBLAKE3Stream(part)
 				_ = part.Close()

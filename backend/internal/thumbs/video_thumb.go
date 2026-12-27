@@ -20,22 +20,22 @@ func ExtractVideoThumbFFmpeg(ctx context.Context, inputPath string) ([]byte, err
 	tCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(tCtx, bin,
-		"-nostdin",
-		"-loglevel", "error",
-		"-ss", "00:00:01",
-		"-i", inputPath,
-		"-frames:v", "1",
-		"-vf", "scale=560:-2",
-		"-f", "image2pipe",
-		"-vcodec", "mjpeg",
-		"-q:v", "5",
-		"pipe:1",
-	)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	if err := cmd.Run(); err != nil || out.Len() == 0 {
-		return nil, nil
+	runAt := func(seek string) []byte {
+		args := []string{"-nostdin", "-loglevel", "error"}
+		if seek != "" {
+			args = append(args, "-ss", seek)
+		}
+		args = append(args, "-i", inputPath, "-frames:v", "1", "-vf", "scale=560:-2", "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "5", "pipe:1")
+		cmd := exec.CommandContext(tCtx, bin, args...)
+		var out bytes.Buffer
+		cmd.Stdout = &out
+		if err := cmd.Run(); err != nil || out.Len() == 0 {
+			return nil
+		}
+		return out.Bytes()
 	}
-	return out.Bytes(), nil
+	if b := runAt("00:00:01"); len(b) > 0 {
+		return b, nil
+	}
+	return runAt(""), nil
 }

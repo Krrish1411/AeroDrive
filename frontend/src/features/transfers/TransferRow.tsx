@@ -29,7 +29,7 @@ export function TransferRow({ job, onAction }: TransferRowProps) {
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          {job.status === 'running' && (
+          {(job.status === 'running' || job.status === 'queued') && (
             <button
               type="button"
               onClick={() => onAction(job.id, 'pause')}

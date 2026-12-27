@@ -102,6 +102,7 @@ export function FileCard({
     clearPressTimer();
     startPosRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     didLongPressRef.current = false;
+    if (selectedCount > 0 && selected) return;
     pressTimerRef.current = window.setTimeout(() => {
       didLongPressRef.current = true;
       pressTimerRef.current = null;
@@ -111,9 +112,7 @@ export function FileCard({
   };
   const handleTouchMove = (e: React.TouchEvent) => {
     if (!startPosRef.current || e.touches.length !== 1) return;
-    if (Math.hypot(e.touches[0].clientX - startPosRef.current.x, e.touches[0].clientY - startPosRef.current.y) > 8) {
-      clearPressTimer();
-    }
+    if (Math.hypot(e.touches[0].clientX - startPosRef.current.x, e.touches[0].clientY - startPosRef.current.y) > 8) clearPressTimer();
   };
   const handleClick = (e: React.MouseEvent) => {
     if (didLongPressRef.current) { didLongPressRef.current = false; e.preventDefault(); e.stopPropagation(); return; }

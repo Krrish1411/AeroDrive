@@ -21,8 +21,8 @@ export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) 
       setError('Enter a valid numeric Telegram API ID.');
       return;
     }
-    if (hash.length < 16) {
-      setError('Enter your full 32-character Telegram API Hash.');
+    if (!/^[0-9a-fA-F]{32}$/.test(hash)) {
+      setError('API Hash must be exactly 32 hex characters (0-9, a-f).');
       return;
     }
     setBusy(true);

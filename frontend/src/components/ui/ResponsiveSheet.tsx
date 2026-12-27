@@ -41,7 +41,13 @@ export function ResponsiveSheet({
       <Drawer.Root open={open} onOpenChange={onOpenChange}>
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-50 bg-black/65" />
-          <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 flex flex-col max-h-[88%] rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,env(safe-area-inset-bottom))]">
+          <Drawer.Content
+            style={{
+              bottom: 'var(--aero-kb-inset, 0px)',
+              maxHeight: 'calc(100dvh - var(--aero-kb-inset, 0px) - 24px)',
+            }}
+            className="fixed inset-x-0 z-50 flex flex-col rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,env(safe-area-inset-bottom))]"
+          >
             <div className="mx-auto my-2.5 h-1.5 w-10 shrink-0 rounded-full bg-ink-muted/35" />
             <Drawer.Title className="px-5 pb-3 text-base font-semibold text-ink truncate border-b border-[var(--border-subtle)]">
               {title}

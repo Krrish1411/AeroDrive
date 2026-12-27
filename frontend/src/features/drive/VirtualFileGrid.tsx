@@ -190,22 +190,18 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
         onCancelClipboard={() => setClipboard(null)}
       />
       <SelectionActionBar
-        selectedCount={selectedIds.length}
-        drive={drive}
-        selectedIds={selectedIds}
-        onRename={() => {
-          const target = items.find((n) => n.id === selectedIds[0]);
-          if (target) setRenameTarget(target);
-        }}
-        onMove={() => setMoveTargets(selectedIds)}
-        onCopy={() => handleCopy(selectedIds)}
-        onCut={() => handleCut(selectedIds)}
-        onTrash={() => void handleTrash(selectedIds)}
-        onSelectAll={selectAll}
-        onClear={clearSelection}
+        selectedCount={selectedIds.length} drive={drive} selectedIds={selectedIds}
+        onRename={() => { const t = items.find((n) => n.id === selectedIds[0]); if (t) setRenameTarget(t); }}
+        onMove={() => setMoveTargets(selectedIds)} onCopy={() => handleCopy(selectedIds)} onCut={() => handleCut(selectedIds)}
+        onTrash={() => void handleTrash(selectedIds)} onSelectAll={selectAll} onClear={clearSelection}
       />
 
-      <div ref={scrollRef} onMouseDown={marquee.onMouseDown} className={`flex-1 overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] px-3 md:px-5 pb-36 md:pb-8 ${touchDrag.drag.active ? 'touch-none select-none' : ''}`}>
+      <div
+        ref={scrollRef}
+        onMouseDown={marquee.onMouseDown}
+        onClick={(e) => { if ((e.target as HTMLElement).closest('[data-file-card]') === null && selectedIds.length > 0) clearSelection(); }}
+        className={`flex-1 overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] px-3 md:px-5 pb-36 md:pb-8 ${touchDrag.drag.active ? 'touch-none select-none' : ''}`}
+      >
         {marquee.rect && (
           <div
             style={marquee.rect}

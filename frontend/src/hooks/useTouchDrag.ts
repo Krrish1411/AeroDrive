@@ -77,17 +77,25 @@ export function useTouchDrag(onDropToFolder: (targetFolderId: string, ids: strin
 
   useEffect(() => {
     if (!drag.active) return;
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 1) {
+        e.preventDefault();
+        move(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    };
     const onTouchEnd = () => end();
     const onCancel = () => cancel();
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
     window.addEventListener('touchcancel', onCancel, { passive: true });
     window.addEventListener('blur', onCancel);
     return () => {
+      window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onCancel);
       window.removeEventListener('blur', onCancel);
     };
-  }, [cancel, drag.active, end]);
+  }, [cancel, drag.active, end, move]);
 
   return { drag, startPending, move, end, cancel };
 }

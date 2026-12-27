@@ -20,6 +20,7 @@ export function PdfPageCanvas({
 }: PdfPageCanvasProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const textLayerRef = useRef<HTMLDivElement | null>(null);
   const [inView, setInView] = useState(pageNumber <= 2);
   const [dims, setDims] = useState<{ w: number; h: number }>({ w: Math.max(280, containerWidth - 24), h: 420 });
   const [pageError, setPageError] = useState<string | null>(null);
@@ -74,6 +75,23 @@ export function PdfPageCanvas({
 
         renderTask = page.render({ canvas, canvasContext: ctx, viewport: drawVp, intent: 'display' });
         await renderTask.promise;
+        if (!cancelled && textLayerRef.current) {
+          const pdfjs = await import('pdfjs-dist');
+          const tc = await page.getTextContent();
+          if (cancelled || !textLayerRef.current) return;
+          const layer = textLayerRef.current;
+          layer.innerHTML = '';
+          for (const raw of tc.items) {
+            const it = raw as { str?: string; transform?: number[]; height?: number };
+            if (!it.str || !it.transform) continue;
+            const tx = pdfjs.Util.transform(cssVp.transform, it.transform);
+            const span = document.createElement('span');
+            span.textContent = it.str;
+            const fs = Math.max(6, Math.hypot(tx[2], tx[3]) || (it.height ?? 10) * cssScale);
+            span.style.cssText = `position:absolute;left:${tx[4]}px;top:${tx[5] - fs}px;font-size:${fs}px;white-space:pre;transform-origin:0 0;`;
+            layer.appendChild(span);
+          }
+        }
       } catch (err) {
         const name = (err as { name?: string } | null)?.name;
         if (!cancelled && name !== 'RenderingCancelledException') {
@@ -106,10 +124,16 @@ export function PdfPageCanvas({
           </button>
         </div>
       ) : (
-        <canvas
-          ref={canvasRef}
-          className={`rounded-md shadow-lg bg-white max-w-none ${invert ? 'invert hue-rotate-180' : ''}`}
-        />
+        <div className="relative" style={{ width: `${dims.w}px`, height: `${dims.h}px` }}>
+          <canvas
+            ref={canvasRef}
+            className={`rounded-md shadow-lg bg-white max-w-none block ${invert ? 'invert hue-rotate-180' : ''}`}
+          />
+          <div
+            ref={textLayerRef}
+            className="absolute inset-0 overflow-hidden select-text text-transparent leading-none pointer-events-auto"
+          />
+        </div>
       )}
     </div>
   );
