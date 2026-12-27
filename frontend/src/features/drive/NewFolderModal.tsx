@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '../../components/ui/button';
+import { FolderColorPicker } from '../../components/ui/FolderColorPicker';
 import { Input } from '../../components/ui/input';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
-import { FOLDER_COLORS } from '../../lib/folderColors';
 
 interface NewFolderModalProps {
   open: boolean;
@@ -68,20 +68,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
           maxLength={128}
           className="min-h-[44px] h-auto rounded-[8px] border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 text-sm text-[var(--text-primary)]"
         />
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {FOLDER_COLORS.map((c) => (
-            <button
-              key={c.id || 'default'}
-              type="button"
-              aria-label={c.label}
-              title={c.label}
-              onClick={() => setColor(c.id)}
-              className={`w-6 h-6 rounded-full ${c.swatch} transition-transform hover:scale-110 ${
-                color === c.id ? 'ring-2 ring-[var(--text-primary)] ring-offset-2 ring-offset-[var(--bg-surface)]' : ''
-              }`}
-            />
-          ))}
-        </div>
+        <FolderColorPicker value={color} onChange={setColor} />
         {error && <p className="text-xs text-[var(--status-danger)]">{error}</p>}
         <div className="flex items-center justify-end gap-2 pt-1">
           <Button

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { apiRequest } from '../../lib/api';
 import type { DriveType, NodeDTO } from '../../lib/types';
@@ -11,9 +12,31 @@ interface RenameModalProps {
   onError: (msg: string) => void;
 }
 
+function getExt(name: string): string {
+  const idx = name.lastIndexOf('.');
+  return idx > 0 ? name.slice(idx).toLowerCase() : '';
+}
+
 export function RenameModal({ node, drive, onClose, onRenamed, onError }: RenameModalProps) {
   const [name, setName] = useState(node.name);
   const [saving, setSaving] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const isFile = node.node_type !== 'folder' && node.node_type !== 'zip_folder';
+  const origExt = isFile ? getExt(node.name) : '';
+  const newExt = isFile ? getExt(name.trim()) : '';
+  const extChanged = Boolean(isFile && origExt && name.trim() && newExt !== origExt);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      const dotIdx = isFile ? node.name.lastIndexOf('.') : -1;
+      if (dotIdx > 0) el.setSelectionRange(0, dotIdx);
+      else el.select();
+    }, 30);
+    return () => window.clearTimeout(id);
+  }, [isFile, node.name]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,16 +67,25 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
       title="Rename Item"
       maxWidthClass="sm:max-w-sm"
     >
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
         <input
+          ref={inputRef}
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
           enterKeyHint="done"
-          autoFocus
           onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
           className="w-full min-h-[44px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:outline-none focus:border-drive"
         />
+
+        {extChanged && (
+          <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 px-3 py-2 flex items-start gap-2 text-[11px] text-amber-400">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <span>
+              Changing the file extension ({origExt} &rarr; {newExt || 'none'}) may make the file unusable after download.
+            </span>
+          </div>
+        )}
 
         <div className="flex justify-end gap-2">
           <button

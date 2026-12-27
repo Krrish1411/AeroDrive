@@ -40,6 +40,7 @@ interface FileCardProps {
 }
 
 const loadedThumbUrls = new Set<string>();
+const activeDraggedIds = new Set<string>();
 
 const isTouchDevice =
   Capacitor.isNativePlatform() ||
@@ -90,10 +91,7 @@ export function FileCard({
   useEffect(() => () => { if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current); }, []);
 
   const clearPressTimer = () => {
-    if (pressTimerRef.current !== null) {
-      window.clearTimeout(pressTimerRef.current);
-      pressTimerRef.current = null;
-    }
+    if (pressTimerRef.current !== null) { window.clearTimeout(pressTimerRef.current); pressTimerRef.current = null; }
     startPosRef.current = null;
   };
 
@@ -138,27 +136,29 @@ export function FileCard({
     onOpen(node);
   };
   const handleDragStart = (e: React.DragEvent) => {
-    if (!isTouchDevice && Date.now() - mouseDownAtRef.current < 140) {
-      e.preventDefault();
-      return;
-    }
+    if (!isTouchDevice && Date.now() - mouseDownAtRef.current < 140) { e.preventDefault(); return; }
     e.dataTransfer.effectAllowed = 'move';
     const ids = selected && selectedIds && selectedIds.length > 0 ? selectedIds : [node.id];
+    activeDraggedIds.clear(); ids.forEach((id) => activeDraggedIds.add(id));
     e.dataTransfer.setData('application/x-aerodrive-nodes', JSON.stringify(ids));
+    const ghost = document.createElement('div');
+    ghost.textContent = ids.length > 1 ? `Moving ${ids.length} items` : node.name;
+    ghost.style.cssText = 'position:fixed;top:-999px;padding:6px 12px;border-radius:999px;background:#111827;color:#38bdf8;font:600 12px sans-serif;border:1px solid #38bdf855;';
+    document.body.appendChild(ghost);
+    e.dataTransfer.setDragImage(ghost, 12, 12);
+    window.setTimeout(() => ghost.remove(), 0);
   };
+  const handleDragEnd = () => { activeDraggedIds.clear(); setDragOver(false); };
   const handleDragOver = (e: React.DragEvent) => {
-    if (node.node_type !== 'folder') return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    setDragOver(true);
+    if (node.node_type !== 'folder' || activeDraggedIds.has(node.id)) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDragOver(true);
   };
   const handleDrop = (e: React.DragEvent) => {
-    if (node.node_type !== 'folder') return;
-    e.preventDefault();
-    setDragOver(false);
+    if (node.node_type !== 'folder' || activeDraggedIds.has(node.id)) { setDragOver(false); return; }
+    e.preventDefault(); setDragOver(false);
     try {
       const ids = JSON.parse(e.dataTransfer.getData('application/x-aerodrive-nodes')) as string[];
-      if (Array.isArray(ids) && ids.length > 0) onDropIdsOnFolder?.(node, ids);
+      if (Array.isArray(ids) && ids.length > 0 && !ids.includes(node.id)) onDropIdsOnFolder?.(node, ids);
     } catch { /* ignore invalid drag data */ }
   };
   const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
@@ -196,6 +196,7 @@ export function FileCard({
         dragOver={dragOver}
         isDropTarget={isDropTarget}
         onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
         onDragOver={handleDragOver}
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
@@ -221,6 +222,7 @@ export function FileCard({
       data-node-id={node.id}
       data-drop-folder-id={node.node_type === 'folder' ? node.id : undefined}
       onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
       onDragOver={handleDragOver}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
@@ -257,10 +259,7 @@ export function FileCard({
               draggable={false}
               loading="lazy"
               decoding="async"
-              onLoad={() => {
-                if (thumbSrc) loadedThumbUrls.add(thumbSrc);
-                setThumbLoaded(true);
-              }}
+              onLoad={() => { if (thumbSrc) loadedThumbUrls.add(thumbSrc); setThumbLoaded(true); }}
               onError={() => setThumbFailed(true)}
               className={`w-full h-full object-contain pointer-events-none select-none transition-all duration-200 group-hover:scale-[1.02] ${isThumbReady ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.01]'}`}
             />

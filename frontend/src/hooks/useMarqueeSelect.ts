@@ -1,4 +1,4 @@
-import { useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
 
 export interface MarqueeRect {
   left: number;
@@ -8,25 +8,43 @@ export interface MarqueeRect {
 }
 
 /**
- * Desktop mouse rubber-band marquee selection for [data-file-card="true"] items.
+ * Desktop mouse rubber-band marquee selection scoped to containerRef.
+ * Supports Ctrl/Shift additive selection and 2px any-touch edge intersection.
  */
-export function useMarqueeSelect(onSelectIds: (ids: string[]) => void) {
+export function useMarqueeSelect(
+  onSelectIds: (ids: string[]) => void,
+  containerRef?: RefObject<HTMLElement | null>,
+  getExistingIds?: () => string[],
+) {
   const [rect, setRect] = useState<MarqueeRect | null>(null);
 
   const onMouseDown = (e: ReactMouseEvent<HTMLElement>) => {
     if (e.button !== 0) return;
-    if ((e.target as HTMLElement | null)?.closest('[data-file-card="true"], button, input, a')) return;
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    const container = containerRef?.current;
+    if (container) {
+      if (!container.contains(target)) return;
+      const cRect = container.getBoundingClientRect();
+      if (e.clientX >= cRect.right - 12) return;
+    }
+    if (target.closest('[data-file-card="true"], button, input, a, [role="menu"], [role="dialog"]')) return;
 
+    const additive = e.ctrlKey || e.metaKey || e.shiftKey;
+    const baseIds = additive ? (getExistingIds?.() ?? []) : [];
     const startX = e.clientX;
     const startY = e.clientY;
+    const prevUserSelect = document.body.style.userSelect;
     let moved = false;
 
     const onMove = (ev: MouseEvent) => {
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
       if (!moved && Math.hypot(dx, dy) < 6) return;
-      moved = true;
-
+      if (!moved) {
+        moved = true;
+        document.body.style.userSelect = 'none';
+      }
       const left = Math.min(startX, ev.clientX);
       const top = Math.min(startY, ev.clientY);
       const width = Math.abs(dx);
@@ -35,20 +53,23 @@ export function useMarqueeSelect(onSelectIds: (ids: string[]) => void) {
 
       const right = left + width;
       const bottom = top + height;
-      const hit: string[] = [];
-      document.querySelectorAll<HTMLElement>('[data-file-card="true"][data-node-id]').forEach((el) => {
+      const tol = 2;
+      const hit = new Set<string>(baseIds);
+      const scope = container ?? document;
+      scope.querySelectorAll<HTMLElement>('[data-file-card="true"][data-node-id]').forEach((el) => {
         const b = el.getBoundingClientRect();
-        if (b.left < right && b.right > left && b.top < bottom && b.bottom > top) {
+        if (b.left - tol < right && b.right + tol > left && b.top - tol < bottom && b.bottom + tol > top) {
           const id = el.getAttribute('data-node-id');
-          if (id) hit.push(id);
+          if (id) hit.add(id);
         }
       });
-      onSelectIds(hit);
+      onSelectIds(Array.from(hit));
     };
 
     const onUp = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      if (moved) document.body.style.userSelect = prevUserSelect;
       setRect(null);
     };
 

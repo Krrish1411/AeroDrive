@@ -12,12 +12,12 @@ import {
   Scissors,
   Trash2,
 } from 'lucide-react';
+import { FolderColorPicker } from '../../components/ui/FolderColorPicker';
 import { useIsMobile } from '../../components/ui/ResponsiveSheet';
 import { apiRequest } from '../../lib/api';
 import { downloadDriveFile } from '../../lib/download';
 import { DownloadChoiceModal } from './DownloadChoiceModal';
 import { useUiStore } from '../../stores/useUiStore';
-import { FOLDER_COLORS } from '../../lib/folderColors';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
 interface FileActionMenuProps {
@@ -175,23 +175,7 @@ export function FileActionMenu({
       {node.node_type === 'folder' && onColorChange && (
         <div className="px-4 py-2 border-t border-[var(--border-subtle)] space-y-1.5">
           <p className="text-[11px] font-medium text-ink-2">Folder Color</p>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {FOLDER_COLORS.map((c) => (
-              <button
-                key={c.id || 'default'}
-                type="button"
-                aria-label={c.label}
-                title={c.label}
-                onClick={() => {
-                  onColorChange(node, c.id);
-                  onClose();
-                }}
-                className={`w-6 h-6 rounded-full ${c.swatch} transition-transform hover:scale-110 ${
-                  (node.color ?? '') === c.id ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface' : ''
-                }`}
-              />
-            ))}
-          </div>
+          <FolderColorPicker compact value={node.color ?? ''} onChange={(c) => { onColorChange(node, c); onClose(); }} />
         </div>
       )}
       <div className="my-1 border-t border-[var(--border-subtle)]" />

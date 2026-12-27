@@ -13,6 +13,7 @@ interface FileCardListRowProps {
   dragOver: boolean;
   isDropTarget: boolean;
   onDragStart: (e: React.DragEvent) => void;
+  onDragEnd?: () => void;
   onDragOver: (e: React.DragEvent) => void;
   onDragLeave: () => void;
   onDrop: (e: React.DragEvent) => void;
@@ -38,6 +39,7 @@ export function FileCardListRow({
   dragOver,
   isDropTarget,
   onDragStart,
+  onDragEnd,
   onDragOver,
   onDragLeave,
   onDrop,
@@ -60,6 +62,7 @@ export function FileCardListRow({
       data-node-id={node.id}
       data-drop-folder-id={node.node_type === 'folder' ? node.id : undefined}
       onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}

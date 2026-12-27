@@ -36,10 +36,11 @@ export function SelectionActionBar({
   if (selectedCount === 0) return null;
 
   return (
-    <div className="mx-3 md:mx-5 mb-2 px-3 py-2 rounded-xl bg-elevated border border-[var(--accent-drive-border)] flex items-center justify-between gap-2 overflow-x-auto">
+    <div className="fixed bottom-[76px] md:bottom-4 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100vw-1.5rem)] px-3 py-2 rounded-2xl bg-surface/95 backdrop-blur-md border border-[var(--accent-drive-border)] shadow-2xl flex items-center justify-between gap-2.5 overflow-x-auto aero-enter">
       <div className="flex items-center gap-2 shrink-0">
-        <span className="text-xs font-mono font-semibold text-drive tabular-nums">
-          <AnimatedCounter value={selectedCount} suffix=" selected" />
+        <span className="text-xs font-mono font-semibold text-drive tabular-nums inline-flex items-center gap-1">
+          <AnimatedCounter value={selectedCount} />
+          <span>selected</span>
         </span>
         <button
           type="button"

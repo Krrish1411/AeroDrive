@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ChevronRight, Folder } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Folder, HardDrive, Lock } from 'lucide-react';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { apiRequest } from '../../lib/api';
 import type { DriveType, NodeDTO } from '../../lib/types';
@@ -22,6 +22,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
   const rootName = drive === 'vault' ? 'Encrypted Vault' : 'Normal Drive';
   const [pathStack, setPathStack] = useState<Crumb[]>([{ id: rootId, name: rootName }]);
   const [folders, setFolders] = useState<NodeDTO[]>([]);
+  const [focusedIdx, setFocusedIdx] = useState(-1);
   const [loading, setLoading] = useState(true);
   const [moving, setMoving] = useState(false);
 
@@ -31,6 +32,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setFocusedIdx(-1);
     apiRequest<{ items: NodeDTO[] }>(
       `/api/v1/nodes?drive=${drive}&parent_id=${encodeURIComponent(current.id)}&limit=200`
     )
@@ -71,6 +73,34 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
     }
   };
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (moving) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setFocusedIdx((i) => (folders.length === 0 ? -1 : Math.min(folders.length - 1, i + 1)));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setFocusedIdx((i) => Math.max(-1, i - 1));
+      } else if (e.key === 'Backspace' && pathStack.length > 1) {
+        e.preventDefault();
+        setPathStack((s) => s.slice(0, -1));
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (!e.ctrlKey && !e.metaKey && focusedIdx >= 0 && folders[focusedIdx]) {
+          const f = folders[focusedIdx];
+          setPathStack((s) => [...s, { id: f.id, name: f.name }]);
+        } else {
+          void handleMove();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const RootIcon = drive === 'vault' ? Lock : HardDrive;
+
   return (
     <ResponsiveSheet
       open
@@ -79,13 +109,13 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
       maxWidthClass="sm:max-w-md"
     >
       <div className="space-y-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 border-b border-[var(--border-subtle)]">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-1.5 border-b border-[var(--border-subtle)]">
           {pathStack.length > 1 && (
             <button
               type="button"
               onClick={() => setPathStack((s) => s.slice(0, -1))}
               aria-label="Go back"
-              className="min-h-[30px] min-w-[30px] rounded-lg bg-elevated hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0 aero-press"
+              className="min-h-[30px] min-w-[30px] rounded-lg bg-elevated hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0 aero-press mr-0.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
             </button>
@@ -96,13 +126,14 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
               <button
                 type="button"
                 onClick={() => setPathStack((s) => s.slice(0, idx + 1))}
-                className={`px-2 py-1 rounded-md text-xs font-medium truncate max-w-[140px] ${
+                className={`px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1.5 truncate max-w-[150px] transition-colors ${
                   idx === pathStack.length - 1
                     ? 'bg-[var(--accent-drive-soft)] text-drive'
                     : 'text-ink-2 hover:bg-hover'
                 }`}
               >
-                {crumb.name}
+                {idx === 0 && <RootIcon className="w-3 h-3 shrink-0" />}
+                <span className="truncate">{crumb.name}</span>
               </button>
             </div>
           ))}
@@ -116,12 +147,15 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
               No subfolders here — move directly into &ldquo;{current.name}&rdquo;.
             </p>
           ) : (
-            folders.map((f) => (
+            folders.map((f, idx) => (
               <button
                 key={f.id}
                 type="button"
+                onMouseEnter={() => setFocusedIdx(idx)}
                 onClick={() => setPathStack((s) => [...s, { id: f.id, name: f.name }])}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-elevated hover:bg-hover flex items-center justify-between gap-2 text-sm text-left text-ink aero-press"
+                className={`w-full min-h-[44px] px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-sm text-left text-ink aero-press ${
+                  idx === focusedIdx ? 'bg-[var(--accent-drive-soft)] ring-1 ring-drive/40' : 'bg-elevated hover:bg-hover'
+                }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
                   <Folder className="w-4 h-4 text-drive shrink-0" />

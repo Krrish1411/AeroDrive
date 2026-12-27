@@ -65,7 +65,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
     if (idx >= 0) lastClickedIdxRef.current = idx;
   };
   const selectAll = () => setSelectedIds(items.map((n) => n.id));
-  const marquee = useMarqueeSelect(setSelectedIds);
+  const marquee = useMarqueeSelect(setSelectedIds, scrollRef, () => useDriveStore.getState().selectedIds);
 
   useEffect(() => {
     setSelectedIds([]);
@@ -79,9 +79,12 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
     };
     const onTrash = () => { const ids = useDriveStore.getState().selectedIds; if (ids.length > 0) void handleTrash(ids); };
     const onRename = () => { const { selectedIds: ids, items: list } = useDriveStore.getState(); const t = ids.length === 1 ? list.find((n) => n.id === ids[0]) : undefined; if (t) setRenameTarget(t); };
-    window.addEventListener('aerodrive:close-local-overlays', onClose); window.addEventListener('keydown', onKey); window.addEventListener('aerodrive:shortcut-trash', onTrash); window.addEventListener('aerodrive:shortcut-rename', onRename);
-    return () => { window.removeEventListener('aerodrive:close-local-overlays', onClose); window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:shortcut-trash', onTrash); window.removeEventListener('aerodrive:shortcut-rename', onRename); };
-  }, [setSelectedIds, menuState, renameTarget, moveTargets]); // eslint-disable-line react-hooks/exhaustive-deps
+    const onCopyEv = () => { const ids = useDriveStore.getState().selectedIds; if (ids.length > 0) handleCopy(ids); };
+    const onCutEv = () => { const ids = useDriveStore.getState().selectedIds; if (ids.length > 0) handleCut(ids); };
+    const onPasteEv = () => { void handlePaste(); };
+    window.addEventListener('aerodrive:close-local-overlays', onClose); window.addEventListener('keydown', onKey); window.addEventListener('aerodrive:shortcut-trash', onTrash); window.addEventListener('aerodrive:shortcut-rename', onRename); window.addEventListener('aerodrive:shortcut-copy', onCopyEv); window.addEventListener('aerodrive:shortcut-cut', onCutEv); window.addEventListener('aerodrive:shortcut-paste', onPasteEv);
+    return () => { window.removeEventListener('aerodrive:close-local-overlays', onClose); window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:shortcut-trash', onTrash); window.removeEventListener('aerodrive:shortcut-rename', onRename); window.removeEventListener('aerodrive:shortcut-copy', onCopyEv); window.removeEventListener('aerodrive:shortcut-cut', onCutEv); window.removeEventListener('aerodrive:shortcut-paste', onPasteEv); };
+  }, [setSelectedIds, menuState, renameTarget, moveTargets, clipboard]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = scrollRef.current; if (!el) return;
@@ -219,7 +222,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
             {folders.length > 0 && (
               <section>
                 <h2 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-2">Folders</h2>
-                <div className={listMode ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3'}>
+                <div style={listMode ? undefined : { gridTemplateColumns: `repeat(${containerWidth >= 1100 ? 4 : containerWidth >= 720 ? 3 : containerWidth >= 440 ? 2 : 1}, minmax(0, 1fr))` }} className={listMode ? 'grid grid-cols-1 gap-2' : 'grid gap-3'}>
                   {folders.map((node) => (
                     <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} selectedCount={selectedIds.length} selectedIds={selectedIds} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
                   ))}
