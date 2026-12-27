@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X } from 'lucide-react';
+import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { apiRequest } from '../../lib/api';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
@@ -38,28 +38,13 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 aero-modal-backdrop"
-      onClick={onClose}
-      role="presentation"
+    <ResponsiveSheet
+      open
+      onOpenChange={(v) => { if (!v && !saving) onClose(); }}
+      title="Rename Item"
+      maxWidthClass="sm:max-w-sm"
     >
-      <form
-        onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-surface border border-[var(--border-subtle)] p-5 space-y-4 shadow-2xl"
-      >
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-semibold text-ink">Rename Item</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         <input
           type="text"
           value={name}
@@ -67,26 +52,26 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
           enterKeyHint="done"
           autoFocus
           onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-          className="w-full h-11 px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:outline-none focus:border-drive"
+          className="w-full min-h-[44px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:outline-none focus:border-drive"
         />
 
         <div className="flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-xl bg-elevated text-xs font-medium text-ink-2 hover:bg-hover"
+            className="min-h-[40px] px-4 rounded-xl bg-elevated text-xs font-medium text-ink-2 hover:bg-hover aero-press"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={saving || !name.trim()}
-            className="min-h-[40px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold disabled:opacity-50"
+            className="min-h-[40px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold disabled:opacity-50 aero-press"
           >
             {saving ? 'Saving...' : 'Rename'}
           </button>
         </div>
       </form>
-    </div>
+    </ResponsiveSheet>
   );
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FolderPlus, FolderSync, RefreshCw, Trash2 } from 'lucide-react';
+import { AeroSelect } from '../../components/ui/AeroSelect';
 import { ApiError, apiRequest } from '../../lib/api';
 import { useUiStore } from '../../stores/useUiStore';
 
@@ -129,15 +130,17 @@ export function PcSyncSection() {
           </h2>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="PC sync mode"
-            value={syncMode}
-            onChange={(e) => setSyncMode(e.target.value as 'individual' | 'initial_bundle')}
-            className="min-h-[36px] px-2 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink"
-          >
-            <option value="individual">Individual Files</option>
-            <option value="initial_bundle">Bundle Initial Scan</option>
-          </select>
+          <div className="min-w-[160px]">
+            <AeroSelect
+              ariaLabel="PC sync mode"
+              value={syncMode}
+              options={[
+                { value: 'individual', label: 'Individual Files', description: 'Upload each new file directly' },
+                { value: 'initial_bundle', label: 'Bundle Initial Scan', description: 'Pack existing files into 1 bundle' },
+              ]}
+              onChange={(v) => setSyncMode(v as 'individual' | 'initial_bundle')}
+            />
+          </div>
           <button
             type="button"
             disabled={scanning}

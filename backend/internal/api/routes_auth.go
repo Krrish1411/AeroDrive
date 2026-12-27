@@ -37,6 +37,16 @@ func (s *Server) handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid credentials payload.")
 		return
 	}
+	if body.APIID <= 0 || len(body.APIHash) != 32 {
+		writeError(w, http.StatusBadRequest, "ERR_INVALID_API_CREDENTIALS", "API ID must be a positive number and API Hash must be exactly 32 hex characters.")
+		return
+	}
+	for _, ch := range body.APIHash {
+		if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')) {
+			writeError(w, http.StatusBadRequest, "ERR_INVALID_API_CREDENTIALS", "API Hash must contain only hex characters (0-9, a-f).")
+			return
+		}
+	}
 	if err := s.authMgr.SaveCredentials(body.APIID, body.APIHash); err != nil {
 		if errors.Is(err, tg.ErrInvalidAPICredentials) {
 			writeError(w, http.StatusBadRequest, "ERR_INVALID_API_CREDENTIALS", "Invalid api_id or api_hash.")

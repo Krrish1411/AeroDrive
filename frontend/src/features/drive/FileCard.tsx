@@ -285,7 +285,11 @@ export function FileCard({
         <button
           type="button"
           aria-label="Actions"
-          onClick={(e) => { e.stopPropagation(); onOpenMenu?.(node, e); }}
+          onClick={(e) => {
+            e.stopPropagation();
+            const r = e.currentTarget.getBoundingClientRect();
+            onOpenMenu?.(node, { ...e, clientX: r.right, clientY: r.bottom + 6 } as React.MouseEvent<HTMLElement>);
+          }}
           className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0"
         >
           <MoreVertical className="w-4 h-4" />

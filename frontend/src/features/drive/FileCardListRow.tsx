@@ -115,7 +115,9 @@ export function FileCardListRow({
         aria-label="Actions"
         onClick={(e) => {
           e.stopPropagation();
-          onOpenMenu?.(node, e);
+          const rect = e.currentTarget.getBoundingClientRect();
+          const syn = { ...e, clientX: rect.right, clientY: rect.bottom + 6 } as React.MouseEvent<HTMLElement>;
+          onOpenMenu?.(node, syn);
         }}
         className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0"
       >
