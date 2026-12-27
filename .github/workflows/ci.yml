@@ -30,6 +30,16 @@ jobs:
             exit 1
           fi
 
+      - name: Reject Windows-illegal paths (trailing space/dot or reserved chars)
+        run: |
+          set -euo pipefail
+          BAD_WIN=$(git ls-files | grep -E '(^|/)[^/]*[ .](/|$)|[<>:"|?*]' || true)
+          if [ -n "$BAD_WIN" ]; then
+            echo "::error::Windows-illegal paths tracked in Git:"
+            echo "$BAD_WIN"
+            exit 1
+          fi
+
       - name: Verify version parity across manifests
         run: bash scripts/check-version-parity.sh
 

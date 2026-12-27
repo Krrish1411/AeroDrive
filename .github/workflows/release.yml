@@ -276,7 +276,7 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > /tmp/release.jks
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace || (echo "::warning::Gradle failed (possible transient Maven 429); retrying once after 20s..." && sleep 20 && ./gradlew assembleRelease --no-daemon --stacktrace)
           mkdir -p ../dist-release
           cp app/build/outputs/apk/release/app-release.apk "../dist-release/AeroDrive-${VER}-android-universal.apk"
 
