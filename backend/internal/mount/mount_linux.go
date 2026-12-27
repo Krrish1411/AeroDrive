@@ -30,8 +30,8 @@ type Manager struct {
 	adapter     *Adapter
 	cache       *IdleFreeingLRUCache
 	blobFetcher engine.BlobRangeFetcher
+	writeHooks  WriteHooks
 }
-
 // SetBlobFetcher attaches the live or mock Telegram blob range fetcher for FUSE reads.
 func (m *Manager) SetBlobFetcher(fetcher engine.BlobRangeFetcher) {
 	m.mu.Lock()

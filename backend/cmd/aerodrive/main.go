@@ -227,6 +227,11 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("main.run: new server: %w", err)
 	}
+	mountMgr.SetWriteHooks(mount.WriteHooks{
+		CommitVolume: blobStore.CommitVolume,
+		MarkDirty:    func(d string) { cloudSync.MarkDirty(d) },
+		RefreshUI:    func(d string) { srv.Hub().Broadcast("drive.refresh", map[string]any{"drive": d}) },
+	})
 
 	addr, err := srv.Start(*port)
 	if err != nil {

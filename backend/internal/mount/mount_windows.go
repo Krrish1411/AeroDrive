@@ -33,6 +33,9 @@ func NewManager(
 // SetBlobFetcher is a no-op on Windows until WinFsp data callbacks are mounted.
 func (m *Manager) SetBlobFetcher(_ engine.BlobRangeFetcher) {}
 
+// SetWriteHooks is a no-op on Windows until WinFsp write callbacks are mounted.
+func (m *Manager) SetWriteHooks(_ WriteHooks) {}
+
 // Status reports whether winfsp-x64.dll is installed on the host.
 func (m *Manager) Status() Status {
 	dll := syscall.NewLazyDLL("winfsp-x64.dll")

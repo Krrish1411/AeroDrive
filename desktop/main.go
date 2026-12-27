@@ -170,12 +170,23 @@ func run() error {
 		MinWidth:         380,
 		MinHeight:        560,
 		BackgroundColour: &options.RGBA{R: 11, G: 18, B: 32, A: 255},
+		DragAndDrop: &options.DragAndDrop{
+			EnableFileDrop:     true,
+			DisableWebViewDrop: false,
+			CSSDropProperty:    "--wails-drop-target",
+			CSSDropValue:       "drop",
+		},
 		AssetServer: &assetserver.Options{
 			Assets:     subFS,
 			Middleware: middleware,
 		},
 		OnStartup: func(ctx context.Context) {
 			bridge.ctx = ctx
+			wailsruntime.OnFileDrop(ctx, func(_ int, _ int, paths []string) {
+				if len(paths) > 0 {
+					wailsruntime.EventsEmit(ctx, "aerodrive:native-file-drop", paths)
+				}
+			})
 		},
 		Bind: []any{bridge},
 		OnShutdown: func(_ context.Context) {

@@ -36,5 +36,8 @@ func (m *Manager) Status() Status {
 // SetBlobFetcher is a no-op on Android (native mount is Desktop-only).
 func (m *Manager) SetBlobFetcher(_ engine.BlobRangeFetcher) {}
 
+// SetWriteHooks is a no-op on Android (native mount is Desktop-only).
+func (m *Manager) SetWriteHooks(_ WriteHooks) {}
+
 func (m *Manager) Mount(_ string) error { return ErrUnsupportedPlatform }
 func (m *Manager) Unmount() error       { return nil }

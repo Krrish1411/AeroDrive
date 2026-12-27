@@ -4,6 +4,7 @@ import { TooltipProvider } from './components/ui/tooltip';
 import { apiRequest, registerEngineReconnect } from './lib/api';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { useDesktopShortcuts } from './hooks/useDesktopShortcuts';
+import { useNativeFileDrop } from './hooks/useNativeFileDrop';
 import { connectAndroidEngine, reconnectAndroidEngine } from './lib/androidBridge';
 import { bindAndroidBackNavigation } from './lib/androidBackNav';
 import { runUploadBatch } from './lib/uploadRunner';
@@ -224,28 +225,28 @@ export default function App() {
     });
   };
 
+  const canDrop = activeView === 'drive' || (activeView === 'vault' && vaultUnlocked);
+  useNativeFileDrop({ drive, parentId, canDrop: authState === 'authenticated' && canDrop, showToast, refreshAfter: () => { void fetchNodes(); } });
+  const isExtDrag = (e: React.DragEvent) => { const t = Array.from(e.dataTransfer.types); return t.includes('Files') && !t.includes('application/x-aerodrive-nodes'); };
   if (authState === 'checking') return <div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">Connecting to AeroDrive...</div>;
   if (authState === 'unauthenticated') return <Suspense fallback={<div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">Loading login...</div>}><LoginScreen onAuthenticated={handleAuthenticated} /></Suspense>;
-
   const showVaultGate = activeView === 'vault' && !vaultUnlocked;
-  const canDrop = activeView === 'drive' || (activeView === 'vault' && vaultUnlocked);
-  const isExtDrag = (e: React.DragEvent) => { const t = Array.from(e.dataTransfer.types); return t.includes('Files') && !t.includes('application/x-aerodrive-nodes'); };
 
   return (
     <TooltipProvider>
-    <div className="h-[100dvh] w-screen overflow-hidden flex bg-canvas text-ink safe-x">
+    <div
+      className="h-[100dvh] w-screen overflow-hidden flex bg-canvas text-ink safe-x"
+      onDragEnter={(e) => { if (!canDrop || !isExtDrag(e)) return; e.preventDefault(); dropDepthRef.current += 1; setFileDropActive(true); }}
+      onDragOver={(e) => { if (!canDrop || !isExtDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
+      onDragLeave={(e) => { if (!canDrop || !isExtDrag(e)) return; dropDepthRef.current = Math.max(0, dropDepthRef.current - 1); if (dropDepthRef.current === 0) setFileDropActive(false); }}
+      onDrop={(e) => { if (!canDrop || !isExtDrag(e)) return; e.preventDefault(); dropDepthRef.current = 0; setFileDropActive(false); const d = Array.from(e.dataTransfer.files ?? []); if (d.length === 1) void handleConfirmUpload('individual', d); else if (d.length > 1) openUploadModal(d); }}
+    >
       <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length === 1) void handleConfirmUpload('individual', list); else if (list.length > 1) openUploadModal(list); e.target.value = ''; }} />
       <input ref={folderInputRef} type="file" multiple {...({ webkitdirectory: '', directory: '' } as Record<string, string>)} className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length > 0) openUploadModal(list, true); e.target.value = ''; }} />
 
       <Sidebar onTriggerUpload={triggerUploadPicker} onTriggerFolderUpload={triggerFolderPicker} />
 
-      <main
-        className="flex-1 flex flex-col min-w-0 min-h-0 relative"
-        onDragEnter={(e) => { if (!canDrop || !isExtDrag(e)) return; e.preventDefault(); dropDepthRef.current += 1; setFileDropActive(true); }}
-        onDragOver={(e) => { if (!canDrop || !isExtDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
-        onDragLeave={(e) => { if (!canDrop || !isExtDrag(e)) return; dropDepthRef.current = Math.max(0, dropDepthRef.current - 1); if (dropDepthRef.current === 0) setFileDropActive(false); }}
-        onDrop={(e) => { if (!canDrop || !isExtDrag(e)) return; e.preventDefault(); dropDepthRef.current = 0; setFileDropActive(false); const d = Array.from(e.dataTransfer.files ?? []); if (d.length === 1) void handleConfirmUpload('individual', d); else if (d.length > 1) openUploadModal(d); }}
-      >
+      <main className="flex-1 flex flex-col min-w-0 min-h-0 relative">
         {fileDropActive && (
           <div className="fixed inset-0 z-40 pointer-events-none flex items-end justify-center pb-12 bg-drive/8 backdrop-blur-[2px] aero-backdrop-in">
             <div className="rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] shadow-2xl px-6 py-4 text-sm font-semibold text-drive aero-modal-pop">
