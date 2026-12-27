@@ -17,6 +17,7 @@ interface FileCardListRowProps {
   onDragLeave: () => void;
   onDrop: (e: React.DragEvent) => void;
   onClick: (e: React.MouseEvent) => void;
+  onDoubleClick?: (e: React.MouseEvent) => void;
   onOpen: (node: NodeDTO) => void;
   onOpenMenu?: (node: NodeDTO, e: React.MouseEvent<HTMLElement>) => void;
   onTouchStart: (e: React.TouchEvent) => void;
@@ -41,6 +42,7 @@ export function FileCardListRow({
   onDragLeave,
   onDrop,
   onClick,
+  onDoubleClick,
   onOpen,
   onOpenMenu,
   onTouchStart,
@@ -62,6 +64,7 @@ export function FileCardListRow({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       onClick={onClick}
+      onDoubleClick={onDoubleClick}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();

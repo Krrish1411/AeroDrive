@@ -15,6 +15,7 @@ import {
 import { buildThumbUrl, formatBytes } from '../../lib/api';
 import { folderIconColorClass } from '../../lib/folderColors';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
+import { useDriveStore } from '../../stores/useDriveStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { FileCardListRow } from './FileCardListRow';
 
@@ -116,11 +117,25 @@ export function FileCard({
   };
   const handleClick = (e: React.MouseEvent) => {
     if (didLongPressRef.current) { didLongPressRef.current = false; e.preventDefault(); e.stopPropagation(); return; }
-    if (((e.ctrlKey || e.metaKey || e.shiftKey) || selectedCount > 0) && onToggleSelect) {
+    if (!isTouchDevice) {
+      if ((e.ctrlKey || e.metaKey || e.shiftKey) && onToggleSelect) {
+        e.preventDefault();
+        onToggleSelect(node.id, e.shiftKey);
+        return;
+      }
+      useDriveStore.getState().setSelectedIds([node.id]);
+      return;
+    }
+    if (selectedCount > 0 && onToggleSelect) {
       e.preventDefault();
       onToggleSelect(node.id, e.shiftKey);
       return;
     }
+    onOpen(node);
+  };
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    if (isTouchDevice) return;
+    e.preventDefault();
     onOpen(node);
   };
   const handleDragStart = (e: React.DragEvent) => {
@@ -186,6 +201,7 @@ export function FileCard({
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
         onClick={handleClick}
+        onDoubleClick={handleDoubleClick}
         onOpen={onOpen}
         onOpenMenu={onOpenMenu}
         onTouchStart={onTouchS}
@@ -211,6 +227,7 @@ export function FileCard({
       onDrop={handleDrop}
       onMouseDown={() => { mouseDownAtRef.current = Date.now(); }}
       onClick={handleClick}
+      onDoubleClick={handleDoubleClick}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(node); } }}
       onTouchStart={onTouchS}
       onTouchMove={onTouchM}
@@ -260,7 +277,7 @@ export function FileCard({
       </div>
       <div className="p-2.5 pr-1 flex items-center justify-between gap-1">
         <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="text-xs font-medium truncate text-ink">{node.name}</p>
+          <p className="text-xs font-medium line-clamp-2 break-words leading-snug text-ink" title={node.name}>{node.name}</p>
           <p className="text-[11px] font-mono tabular-nums text-ink-muted">
             {node.node_type === 'folder' ? 'Folder' : formatBytes(node.size_bytes)}
           </p>
