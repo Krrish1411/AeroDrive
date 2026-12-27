@@ -1,26 +1,21 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc14` — Phase 8 of 9 Complete (Local Commit)
-**Active Branch:** `main` (base `v0.9.0-rc13` / `2b0bae1`, target `v0.9.0-rc14` `versionCode 33`; push only in Phase 9)
+**Current Phase:** `v0.9.0-rc14` — All 9 Phases Complete (Pushed to `main`; Tag Pending User Approval)
+**Active Branch:** `main` (`0.9.0-rc14`, Android `versionCode 33`)
 
 ## Phase Roadmap
-- **Phase 1–7 (`v0.9.0-rc13`):** `[x]` Tagged & pushed at `2b0bae1` (Dual VFS, MTProto, RAM ring, Vault, Thumbs, Sync, PC Sync, FUSE, Android, CI/CD).
+- **Prior Releases (`v0.9.0-rc13`):** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
-## `v0.9.0-rc14` Progress (8 of 9 Done — Local Only)
-1. `[x]` **Phase 1 (`3212c72`) — Backend Re-Pack, Empty Folders, Archive Filter & Folder Dedup.**
-2. `[x]` **Phase 2 (`efd54cb`) — Dedup Thumbs, RAM Spike GC, Stream 502 Retry & Batch ZIP Progress.**
-3. `[x]` **Phase 3 (`966e7ac`) — Mid-Stream Pause/Resume, True Offline Detection & `.aeroconfig` Sync.**
-4. `[x]` **Phase 4 (`550fad6`) — Writable Linux FUSE Mount & Wails Native Drag-Drop Guard.**
-5. `[x]` **Phase 5 (`2e60223`) — Linux Backdrop CSS Fix, Non-Cropped Thumbnails & Lightbox RAM Purge.**
-6. `[x]` **Phase 6 (`574d957`) — Desktop Selection, Marquee, Copy/Cut/Paste, Smart Rename, Color Picker & Move Modal.**
-7. `[x]` **Phase 7 (`afbd30b`) — Android IME Inset, Touch-Drag Ghost, Lightbox PDF Swipe & Video Player Redesign.**
-8. `[x]` **Phase 8 — Accent Colors, Right Transfers Sidebar & Settings/Shortcuts Overhaul:**
-   - Added `accent_color` (6 palettes across Dark/Light/High-Contrast) & `custom_shortcuts` (`config.go`, `config_test.go`, `routes_config_transfer.go`, `types.ts`, `accentPalettes.ts`, `useUiStore.ts`, `App.tsx`).
-   - Made PC Transfers a collapsible right-side sidebar (`Sidebar.tsx`, `TransferDrawer.tsx`), removed duplicate channel link from Sidebar.
-   - Widened `SettingsView` (`max-w-5xl`, mobile `grid-cols-2` tabs), visual Theme cards + Accent swatches (`SettingsAppearanceAndStorage`), customizable shortcuts with Reset Defaults (`SettingsDesktopAndShortcuts`, `useDesktopShortcuts`).
-9. `[ ]` **Phase 9:** Final version bump (`0.9.0-rc14` / `versionCode 33`), full verification, push & release (`Continue Phase 9`).
+## `v0.9.0-rc14` Complete (9 of 9)
+1. `[x]` **Phase 1 (`3212c72`)** — Re-Pack FK & mixed/empty folders, empty nested subfolders + PC Auto-Sync, `zip_folder` → `other` + `Others` filter, folder `deduped` summary fix.
+2. `[x]` **Phase 2 (`efd54cb`)** — Dedup thumb reuse, `BiLinear` + debounced `FreeOSMemory`, stream 502 retry + `8 MB`/2-block prefetch, live batch ZIP progress.
+3. `[x]` **Phase 3 (`966e7ac`)** — Real mid-stream pause/resume, 8s/2s true offline detection + `net-check`, full `.aeroconfig` settings export/import.
+4. `[x]` **Phase 4 (`550fad6`)** — Wails `DragAndDrop` + `upload-local-paths` + HTML hijack guard, writable Linux Pure-Go FUSE mount.
+5. `[x]` **Phase 5 (`2e60223`)** — Linux `backdrop-blur` white-bg fix, `object-contain` thumbs, Lightbox ephemeral blob RAM purge.
+6. `[x]` **Phase 6 (`574d957`)** — Floating selection bar, responsive folder grid, marquee fix, `Ctrl+C/X/V`, smart rename, `FolderColorPicker`, Move keys & self-drop guard.
+7. `[x]` **Phase 7 (`afbd30b`)** — Native Android IME inset (`--aero-kb-inset`), touch-drag dim/ghost, PDF swipe fix, clean consumer video player.
+8. `[x]` **Phase 8 (`209a2a1`)** — 6 cross-platform accent palettes, collapsible right Transfers panel, responsive Settings & customizable shortcuts.
+9. `[x]` **Phase 9 (Release Bump)** — All 6 manifests bumped to `0.9.0-rc14` (`versionCode 33`), full gates green, pushed to `origin main` (no tag yet).
 
-## Recent Milestones
-- `[x] v0.9.0-rc14 (phase 8)` — Local commit only (no push until Phase 9).
-- `[x] v0.9.0-rc14 (phase 7)` — Local commit `afbd30b`.
-- `[x] v0.9.0-rc14 (phase 6)` — Local commit `574d957`.
+## Next Step
+- User confirms pushing tag `v0.9.0-rc14` to trigger GitHub Actions release builds.
