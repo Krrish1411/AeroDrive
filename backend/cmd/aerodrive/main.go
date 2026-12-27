@@ -193,6 +193,7 @@ func run() error {
 	pcSync, pcErr := pcsync.NewFolderWatcher(normalDB.DB(), 0, pcUploader.HandleFileReady)
 	if pcErr == nil {
 		pcSync.SetOnDirReady(makePCSyncDirHandler(normalDB, cloudSync, func() *api.Server { return srv }))
+		pcSync.SetOnRemove(makePCSyncRemoveHandler(normalDB, cloudSync, func() *api.Server { return srv }))
 		_ = pcSync.LoadAndWatch(ctx)
 		pcSync.Start()
 	} else {

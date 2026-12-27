@@ -58,7 +58,7 @@ func (d *fuseDirNode) Mkdir(ctx context.Context, name string, _ uint32, out *fus
 		return nil, syscall.EIO
 	}
 	d.mgr.notifyChanged(ctx, d.drive)
-	out.Mode = 0o700 | syscall.S_IFDIR
+	applyDirAttr(&out.Attr)
 	return d.NewInode(ctx, &fuseDirNode{mgr: d.mgr, drive: d.drive, nodeID: node.ID}, fs.StableAttr{
 		Mode: syscall.S_IFDIR,
 		Ino:  stableIno(d.drive, node.ID),
@@ -81,8 +81,7 @@ func (d *fuseDirNode) Create(ctx context.Context, name string, _ uint32, _ uint3
 		nodeID:   nodeID,
 		name:     name,
 	}
-	out.Mode = 0o600 | syscall.S_IFREG
-	out.Size = 0
+	applyFileAttr(&out.Attr, 0)
 	inode := d.NewInode(ctx, &fuseFileNode{mgr: d.mgr, drive: d.drive, nodeID: nodeID, size: 0}, fs.StableAttr{
 		Mode: syscall.S_IFREG,
 		Ino:  stableIno(d.drive, nodeID),

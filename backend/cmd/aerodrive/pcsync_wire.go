@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"log"
 	"mime"
 	"os"
 	"path/filepath"
@@ -216,5 +217,58 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' A
 				srv.Hub().Broadcast("drive.refresh", map[string]any{"drive": "normal"})
 			}
 		}
+	}
+}
+
+func makePCSyncRemoveHandler(
+	normalDB *vfs.NormalDB,
+	cloudSync *syncer.CloudSync,
+	getSrv func() *api.Server,
+) func(folder pcsync.SyncFolder, removedPath string) {
+	db := normalDB.DB()
+	return func(folder pcsync.SyncFolder, removedPath string) {
+		if folder.Drive == "vault" {
+			return
+		}
+		if srv := getSrv(); srv != nil && srv.IsOffline() {
+			return
+		}
+		rel, err := filepath.Rel(folder.LocalPath, removedPath)
+		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+			return
+		}
+		parentID := folder.RemoteFolderID
+		if parentID == "" {
+			parentID = vfs.NormalRootID
+		}
+		ctx := context.Background()
+		var targetID string
+		for _, seg := range strings.Split(filepath.ToSlash(rel), "/") {
+			if seg == "" || seg == "." || seg == ".." {
+				return
+			}
+			var id string
+			if qErr := db.QueryRowContext(ctx, `
+SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`,
+				parentID, seg).Scan(&id); qErr != nil || id == "" {
+				return
+			}
+			targetID = id
+			parentID = id
+		}
+		if targetID == "" {
+			return
+		}
+		if _, err := vfs.MoveToTrash(ctx, db, []string{targetID}); err != nil {
+			log.Printf("pcsync: failed to move deleted item to trash (%s): %v", rel, err)
+			return
+		}
+		if cloudSync != nil {
+			cloudSync.MarkDirty("normal")
+		}
+		if srv := getSrv(); srv != nil {
+			srv.Hub().Broadcast("drive.refresh", map[string]any{"drive": "normal"})
+		}
+		log.Printf("pcsync: moved locally deleted item to trash: %s", filepath.ToSlash(rel))
 	}
 }

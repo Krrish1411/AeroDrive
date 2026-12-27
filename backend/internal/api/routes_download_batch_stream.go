@@ -2,9 +2,11 @@ package api
 
 import (
 	"archive/zip"
+	"context"
 	"errors"
 	"net/http"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -58,7 +60,15 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	items, totalBytes, firstLabel, err := expandDownloadNodes(r.Context(), db, nodeIDs)
+	jobID := strings.TrimSpace(q.Get("job_id"))
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	if jobID != "" {
+		s.registerTransferCancel(jobID, cancel)
+		defer s.unregisterTransferCancel(jobID)
+	}
+
+	items, totalBytes, firstLabel, err := expandDownloadNodes(ctx, db, nodeIDs)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "DOWNLOAD_EXPAND_FAILED", err.Error())
 		return
@@ -67,7 +77,6 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "EMPTY_FOLDER", "Selected folder(s) contain no files.")
 		return
 	}
-	jobID := strings.TrimSpace(q.Get("job_id"))
 
 	zipName := strings.TrimSpace(q.Get("name"))
 	if zipName == "" {
@@ -123,7 +132,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 		var off int64
 		rem := item.node.SizeBytes
 		for rem > 0 {
-			if err := s.pauseGate.WaitIfPaused(r.Context(), jobID, func(paused bool) {
+			if err := s.pauseGate.WaitIfPaused(ctx, jobID, func(paused bool) {
 				if paused {
 					emitProgress(idx, "paused", "paused")
 				} else {
@@ -132,11 +141,18 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 			}); err != nil {
 				emitProgress(idx, "cancelled", "cancelled")
 				_ = zw.Close()
+				runtime.GC()
 				return
 			}
 			cl := min(int64(engine.ChunkSize), rem)
-			chunk, rErr := engine.ReadNodeRange(r.Context(), item.node, s.blobFetcher, masterKey, off, cl)
+			chunk, rErr := engine.ReadNodeRange(ctx, item.node, s.blobFetcher, masterKey, off, cl)
 			if rErr != nil || len(chunk) == 0 {
+				if errors.Is(rErr, context.Canceled) || ctx.Err() != nil {
+					emitProgress(idx, "cancelled", "cancelled")
+					_ = zw.Close()
+					runtime.GC()
+					return
+				}
 				if rErr == nil {
 					rErr = errors.New("empty chunk")
 				}
@@ -149,6 +165,12 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 			n := int64(len(chunk))
 			clear(chunk)
 			if wErr != nil {
+				if ctx.Err() != nil {
+					emitProgress(idx, "cancelled", "cancelled")
+					_ = zw.Close()
+					runtime.GC()
+					return
+				}
 				emitProgress(idx, "failed", "failed")
 				_ = zw.Close()
 				return

@@ -103,10 +103,9 @@ func (m *Manager) Mount(mountPoint string) error {
 
 	root := &fuseRootNode{mgr: m}
 	opts := &fs.Options{
-		MountOptions: fuse.MountOptions{
-			Name:   "aerodrive",
-			FsName: "aerodrive",
-		},
+		UID: currentUID,
+		GID: currentGID,
+		MountOptions: fuse.MountOptions{Name: "aerodrive", FsName: "aerodrive"},
 	}
 	srv, err := fs.Mount(mountPoint, root, opts)
 	if err != nil {
@@ -178,7 +177,7 @@ var _ = (fs.NodeReaddirer)((*fuseRootNode)(nil))
 var _ = (fs.NodeLookuper)((*fuseRootNode)(nil))
 
 func (r *fuseRootNode) Getattr(_ context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
-	out.Mode = 0o700 | syscall.S_IFDIR
+	applyDirAttr(&out.Attr)
 	return 0
 }
 
@@ -199,14 +198,14 @@ func (r *fuseRootNode) Lookup(ctx context.Context, name string, out *fuse.EntryO
 	switch name {
 	case NormalMountDir:
 		child := &fuseDirNode{mgr: r.mgr, drive: "normal", nodeID: vfs.NormalRootID}
-		out.Mode = 0o700 | syscall.S_IFDIR
+		applyDirAttr(&out.Attr)
 		return r.NewInode(ctx, child, fs.StableAttr{Mode: syscall.S_IFDIR, Ino: stableIno("normal", vfs.NormalRootID)}), 0
 	case VaultMountDir:
 		if !r.mgr.isVaultUnlocked() {
 			return nil, syscall.ENOENT
 		}
 		child := &fuseDirNode{mgr: r.mgr, drive: "vault", nodeID: vfs.VaultRootID}
-		out.Mode = 0o700 | syscall.S_IFDIR
+		applyDirAttr(&out.Attr)
 		return r.NewInode(ctx, child, fs.StableAttr{Mode: syscall.S_IFDIR, Ino: stableIno("vault", vfs.VaultRootID)}), 0
 	default:
 		return nil, syscall.ENOENT
@@ -225,7 +224,7 @@ var _ = (fs.NodeReaddirer)((*fuseDirNode)(nil))
 var _ = (fs.NodeLookuper)((*fuseDirNode)(nil))
 
 func (d *fuseDirNode) Getattr(_ context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
-	out.Mode = 0o700 | syscall.S_IFDIR
+	applyDirAttr(&out.Attr)
 	return 0
 }
 
@@ -286,11 +285,10 @@ func (d *fuseDirNode) Lookup(ctx context.Context, name string, out *fuse.EntryOu
 	}
 	ino := stableIno(d.drive, id)
 	if nodeType == "folder" || nodeType == "zip_folder" {
-		out.Mode = 0o700 | syscall.S_IFDIR
+		applyDirAttr(&out.Attr)
 		return d.NewInode(ctx, &fuseDirNode{mgr: d.mgr, drive: d.drive, nodeID: id}, fs.StableAttr{Mode: syscall.S_IFDIR, Ino: ino}), 0
 	}
-	out.Mode = 0o600 | syscall.S_IFREG
-	out.Size = uint64(size)
+	applyFileAttr(&out.Attr, uint64(size))
 	return d.NewInode(ctx, &fuseFileNode{
 		mgr:    d.mgr,
 		drive:  d.drive,

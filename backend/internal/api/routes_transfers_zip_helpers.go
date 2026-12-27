@@ -10,6 +10,20 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
+type zipEntryMeta struct {
+	name   string
+	size   int64
+	offset int64
+	method uint16
+}
+
+func (s *Server) emitZipStatus(jobID, name, drive, status string) {
+	s.hub.Broadcast("transfer.progress", map[string]any{
+		"job_id": jobID, "name": name, "drive": drive,
+		"direction": "upload", "phase": status, "status": status,
+	})
+}
+
 func sanitizeZipRelPath(raw string) string {
 	s := strings.ReplaceAll(strings.TrimSpace(raw), "\\", "/")
 	s = strings.TrimPrefix(s, "/")

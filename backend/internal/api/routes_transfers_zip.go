@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,15 +20,8 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
-type zipEntryMeta struct {
-	name   string
-	size   int64
-	offset int64
-	method uint16
-}
-
-// handleZipBundleUpload streams multiple multipart "file" parts into an in-memory
-// seekable ZIP archive (zero SSD temp files) and registers 1 zip_volume blob,
+// handleZipBundleUpload streams multiple multipart "file" parts into a temporary
+// seekable ZIP archive (0600, deferred remove) and registers 1 zip_volume blob,
 // 1 zip_folder node, and N zip_entry nodes in a single atomic SQLite transaction.
 func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -53,6 +47,12 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	if jobID == "" {
 		jobID = q.Get("job_id")
 	}
+	if jobID == "" {
+		jobID = uuid.NewString()
+	}
+	zipCtx, zipCancel := context.WithCancel(r.Context())
+	s.registerTransferCancel(jobID, zipCancel)
+	defer func() { zipCancel(); s.unregisterTransferCancel(jobID) }()
 
 	var vaultMK []byte
 	if drive == "vault" {
@@ -131,6 +131,11 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			_ = part.Close()
 			continue
 		}
+		if pErr := s.pauseWaitFunc(zipCtx, jobID, bundleName, drive, "upload", totalSize)(); pErr != nil {
+			_ = part.Close()
+			s.emitZipStatus(jobID, bundleName, drive, "cancelled")
+			return
+		}
 		hdr := &zip.FileHeader{Name: name, Method: zip.Store}
 		hdr.Modified = time.Now()
 		fw, cErr := zw.CreateHeader(hdr)
@@ -195,17 +200,14 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	blobKind := "zip_volume"
 	isEnc := 0
 	if s.commitVol != nil {
-		emitID := jobID
 		counter := &countingReader{
-			r: tmpZip,
+			r:          tmpZip,
+			waitPaused: s.pauseWaitFunc(zipCtx, jobID, bundleName, drive, "upload", zipBytes),
 			onTick: func(done int64, speedBps int64) {
-				if emitID == "" {
-					return
-				}
 				var ms runtime.MemStats
 				runtime.ReadMemStats(&ms)
 				s.hub.Broadcast("transfer.progress", map[string]any{
-					"job_id": emitID, "name": bundleName, "drive": drive,
+					"job_id": jobID, "name": bundleName, "drive": drive,
 					"direction": "upload", "bytes_done": done, "bytes_total": zipBytes,
 					"speed_bps": speedBps, "ram_used_bytes": ms.HeapAlloc,
 					"parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running",
@@ -223,16 +225,15 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			}
 			uploadSrc = encReader
 		}
-		zipJobID := r.URL.Query().Get("client_job_id")
-	if zipJobID == "" { zipJobID = uuid.NewString() }
-	zipCtx, zipCancel := context.WithCancel(r.Context())
-	s.registerTransferCancel(zipJobID, zipCancel)
-	defer func() { zipCancel(); s.unregisterTransferCancel(zipJobID) }()
-	_, _ = tmpZip.Seek(0, io.SeekStart)
-	upCtx := tg.WithUploadMeta(zipCtx, bundleName, "application/zip")
+		_, _ = tmpZip.Seek(0, io.SeekStart)
+		upCtx := tg.WithUploadMeta(zipCtx, bundleName, "application/zip")
 		var cErr error
 		blobID, chatID, topicID, msgID, cErr = s.commitVol(upCtx, blobKind, uploadSrc)
 		if cErr != nil {
+			if errors.Is(cErr, context.Canceled) || zipCtx.Err() == context.Canceled {
+				s.emitZipStatus(jobID, bundleName, drive, "cancelled")
+				return
+			}
 			writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", cErr.Error())
 			return
 		}
@@ -281,20 +282,10 @@ VALUES (?, ?, ?, 'zip_folder', 'application/zip', 'other', ?, ?, 0, ?, ?)`,
 	}
 	s.markDriveDirty(drive)
 
-	if jobID == "" {
-		jobID = zipFolderID
-	}
 	s.hub.Broadcast("transfer.progress", map[string]any{
-		"job_id":      jobID,
-		"name":        bundleName,
-		"drive":       drive,
-		"direction":   "upload",
-		"bytes_done":  totalSize,
-		"bytes_total": totalSize,
-		"parts_done":  1,
-		"parts_total": 1,
-		"phase":       "completed",
-		"status":      "completed",
+		"job_id": jobID, "name": bundleName, "drive": drive, "direction": "upload",
+		"bytes_done": totalSize, "bytes_total": totalSize, "parts_done": 1, "parts_total": 1,
+		"phase": "completed", "status": "completed",
 	})
 	writeJSON(w, http.StatusCreated, map[string]any{"node_id": zipFolderID, "entries": len(entries)})
 }

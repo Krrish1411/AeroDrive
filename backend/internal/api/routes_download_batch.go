@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -175,6 +176,11 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 			}
 			if sErr := streamNodeTo(item, i, filepath.Base(target), func(b []byte) error { _, we := fw.Write(b); return we }); sErr != nil {
 				_ = zw.Close(); _ = f.Close(); _ = os.Remove(tmpPath)
+				if errors.Is(sErr, context.Canceled) || dlCtx.Err() == context.Canceled {
+					emit(filepath.Base(target), i, "cancelled", "")
+					runtime.GC()
+					return
+				}
 				emit(filepath.Base(target), i, "failed", sErr.Error())
 				writeError(w, http.StatusBadGateway, "DOWNLOAD_FETCH_FAILED", sErr.Error())
 				return
@@ -216,6 +222,11 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 		_ = f.Close()
 		if sErr != nil {
 			_ = os.Remove(tmp)
+			if errors.Is(sErr, context.Canceled) || dlCtx.Err() == context.Canceled {
+				emit(filepath.Base(destRoot), i, "cancelled", "")
+				runtime.GC()
+				return
+			}
 			emit(filepath.Base(destRoot), i, "failed", sErr.Error())
 			writeError(w, http.StatusBadGateway, "DOWNLOAD_FETCH_FAILED", sErr.Error())
 			return

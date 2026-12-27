@@ -109,6 +109,55 @@ func (h *fuseWriteHandle) Write(_ context.Context, data []byte, off int64) (uint
 	return uint32(len(data)), 0
 }
 
+func (h *fuseWriteHandle) truncateTo(sz int64) syscall.Errno {
+	if sz < 0 {
+		return syscall.EINVAL
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.drive == "vault" && !h.mgr.isVaultUnlocked() {
+		return syscall.EACCES
+	}
+	if h.tmpFile != nil {
+		if err := h.tmpFile.Truncate(sz); err != nil {
+			return syscall.EIO
+		}
+		h.dirty = true
+		h.flushed = false
+		return 0
+	}
+	if sz <= int64(len(h.ramBuf)) {
+		clear(h.ramBuf[sz:])
+		h.ramBuf = h.ramBuf[:sz]
+	} else if sz <= fuseRAMWriteCap {
+		grown := make([]byte, sz)
+		copy(grown, h.ramBuf)
+		clear(h.ramBuf)
+		h.ramBuf = grown
+	} else {
+		tf, err := os.CreateTemp("", "aerodrive-fuse-*")
+		if err != nil {
+			return syscall.EIO
+		}
+		_ = os.Chmod(tf.Name(), 0o600)
+		if len(h.ramBuf) > 0 {
+			_, _ = tf.Write(h.ramBuf)
+			clear(h.ramBuf)
+			h.ramBuf = nil
+		}
+		if err := tf.Truncate(sz); err != nil {
+			_ = tf.Close()
+			_ = os.Remove(tf.Name())
+			return syscall.EIO
+		}
+		h.tmpFile = tf
+		h.tmpPath = tf.Name()
+	}
+	h.dirty = true
+	h.flushed = false
+	return 0
+}
+
 func (h *fuseWriteHandle) Flush(ctx context.Context) syscall.Errno {
 	h.mu.Lock()
 	defer h.mu.Unlock()

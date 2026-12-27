@@ -34,7 +34,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
       return;
     }
     if (action === 'resume') {
-      updateJobStatus(id, 'queued');
+      updateJobStatus(id, 'running');
       void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/resume`, { method: 'POST' }).catch(() => {});
       return;
     }

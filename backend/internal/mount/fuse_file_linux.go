@@ -26,8 +26,7 @@ var _ = (fs.NodeOpener)((*fuseFileNode)(nil))
 var _ = (fs.NodeReader)((*fuseFileNode)(nil))
 
 func (f *fuseFileNode) Getattr(_ context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
-	out.Mode = 0o600 | syscall.S_IFREG
-	out.Size = f.size
+	applyFileAttr(&out.Attr, f.size)
 	return 0
 }
 

@@ -4,6 +4,8 @@ import { apiRequest, formatBytes } from './api';
 import { extractImageThumbWebP, extractVideoThumbWebP } from './clientThumb';
 import { useTransferStore } from '../stores/useTransferStore';
 
+const activeUploadJobIds = new Set<string>();
+
 async function computeFileBlake3Hex(file: File): Promise<string> {
   const hasher = blake3.create({});
   const chunkSize = 1024 * 1024;
@@ -49,6 +51,7 @@ export async function runUploadBatch({
       parts_total: 1,
       status: 'running',
     });
+    activeUploadJobIds.add(jobId);
     try {
       const form = new FormData();
       files.forEach((f) => {
@@ -63,9 +66,13 @@ export async function runUploadBatch({
       );
       useTransferStore.getState().updateJobStatus(jobId, 'completed');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Bundle upload failed';
-      useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
-      showToast(msg);
+      if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status !== 'cancelled') {
+        const msg = err instanceof Error ? err.message : 'Bundle upload failed';
+        useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
+        showToast(msg);
+      }
+    } finally {
+      activeUploadJobIds.delete(jobId);
     }
     await refreshAfter();
     return;
@@ -132,8 +139,12 @@ export async function runUploadBatch({
       continue;
     }
 
+    if (activeUploadJobIds.has(jobId)) {
+      continue;
+    }
     const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? '';
     const targetParentId = rel.includes('/') ? await ensureSubfolders(rel) : parentId;
+    activeUploadJobIds.add(jobId);
     useTransferStore.getState().updateJobStatus(jobId, 'running');
     try {
       // 2-step zero-bandwidth pre-upload dedup (Normal Drive only, <= 50 MB).
@@ -205,9 +216,13 @@ export async function runUploadBatch({
       useTransferStore.getState().updateJobStatus(jobId, res.deduped ? 'deduped' : 'completed');
       void refreshAfter();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : `Upload failed: ${file.name}`;
-      useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
-      showToast(msg);
+      if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status !== 'cancelled') {
+        const msg = err instanceof Error ? err.message : `Upload failed: ${file.name}`;
+        useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
+        showToast(msg);
+      }
+    } finally {
+      activeUploadJobIds.delete(jobId);
     }
   }
   await refreshAfter();

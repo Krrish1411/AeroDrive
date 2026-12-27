@@ -1,0 +1,85 @@
+package pcsync
+
+import (
+	"os"
+	"time"
+)
+
+func (fw *FolderWatcher) scheduleSettle(folder SyncFolder, filePath string) {
+	info, err := os.Stat(filePath)
+	if err != nil {
+		return
+	}
+	prevSize := info.Size()
+	prevMod := info.ModTime()
+
+	fw.mu.Lock()
+	if fw.closed {
+		fw.mu.Unlock()
+		return
+	}
+	if t := fw.timers[filePath]; t != nil {
+		t.Stop()
+	}
+	if rt := fw.removeTimers[filePath]; rt != nil {
+		rt.Stop()
+		delete(fw.removeTimers, filePath)
+	}
+	fw.timers[filePath] = time.AfterFunc(fw.settle, func() {
+		fw.mu.Lock()
+		if fw.closed {
+			fw.mu.Unlock()
+			return
+		}
+		delete(fw.timers, filePath)
+		fw.mu.Unlock()
+		cur, err := os.Stat(filePath)
+		if err != nil || cur.IsDir() {
+			return
+		}
+		if cur.Size() != prevSize || !cur.ModTime().Equal(prevMod) {
+			fw.scheduleSettle(folder, filePath)
+			return
+		}
+		if fw.onReady != nil {
+			fw.onReady(folder, filePath)
+		}
+	})
+	fw.mu.Unlock()
+}
+
+func (fw *FolderWatcher) scheduleRemove(folder SyncFolder, removedPath string) {
+	fw.mu.Lock()
+	if fw.closed {
+		fw.mu.Unlock()
+		return
+	}
+	if wt := fw.timers[removedPath]; wt != nil {
+		wt.Stop()
+		delete(fw.timers, removedPath)
+	}
+	if rt := fw.removeTimers[removedPath]; rt != nil {
+		rt.Stop()
+	}
+	delay := fw.removeDebounce
+	if delay <= 0 {
+		delay = DefaultRemoveDebounce
+	}
+	fw.removeTimers[removedPath] = time.AfterFunc(delay, func() {
+		fw.mu.Lock()
+		if fw.closed {
+			fw.mu.Unlock()
+			return
+		}
+		delete(fw.removeTimers, removedPath)
+		fn := fw.onRemove
+		fw.mu.Unlock()
+		if fn == nil {
+			return
+		}
+		if _, err := os.Stat(removedPath); os.IsNotExist(err) {
+			fn(folder, removedPath)
+		}
+	})
+	fw.mu.Unlock()
+}

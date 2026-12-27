@@ -15,7 +15,10 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-const DefaultSettleDuration = 2 * time.Second
+const (
+	DefaultSettleDuration = 2 * time.Second
+	DefaultRemoveDebounce = 250 * time.Millisecond
+)
 
 var ErrFolderNotFound = errors.New("ERR_SYNC_FOLDER_NOT_FOUND")
 
@@ -23,15 +26,18 @@ var ErrFolderNotFound = errors.New("ERR_SYNC_FOLDER_NOT_FOUND")
 type FolderWatcher struct {
 	db      *sql.DB
 	watcher *fsnotify.Watcher
-	settle     time.Duration
-	onReady    func(folder SyncFolder, filePath string)
-	onDirReady func(folder SyncFolder, dirPath string)
+	settle         time.Duration
+	removeDebounce time.Duration
+	onReady        func(folder SyncFolder, filePath string)
+	onDirReady     func(folder SyncFolder, dirPath string)
+	onRemove       func(folder SyncFolder, removedPath string)
 
-	mu      sync.Mutex
-	timers  map[string]*time.Timer
-	folders []SyncFolder
-	closed  bool
-	stopCh  chan struct{}
+	mu           sync.Mutex
+	timers       map[string]*time.Timer
+	removeTimers map[string]*time.Timer
+	folders      []SyncFolder
+	closed       bool
+	stopCh       chan struct{}
 }
 
 // NewFolderWatcher constructs a FolderWatcher backed by normal_vfs.db sync_folders.
@@ -44,12 +50,14 @@ func NewFolderWatcher(db *sql.DB, settle time.Duration, onReady func(folder Sync
 		return nil, fmt.Errorf("pcsync.newWatcher: %w", err)
 	}
 	return &FolderWatcher{
-		db:      db,
-		watcher: w,
-		settle:  settle,
-		onReady: onReady,
-		timers:  make(map[string]*time.Timer),
-		stopCh:  make(chan struct{}),
+		db:             db,
+		watcher:        w,
+		settle:         settle,
+		removeDebounce: DefaultRemoveDebounce,
+		onReady:        onReady,
+		timers:         make(map[string]*time.Timer),
+		removeTimers:   make(map[string]*time.Timer),
+		stopCh:         make(chan struct{}),
 	}, nil
 }
 
@@ -57,6 +65,13 @@ func NewFolderWatcher(db *sql.DB, settle time.Duration, onReady func(folder Sync
 func (fw *FolderWatcher) SetOnDirReady(fn func(folder SyncFolder, dirPath string)) {
 	fw.mu.Lock()
 	fw.onDirReady = fn
+	fw.mu.Unlock()
+}
+
+// SetOnRemove registers an optional callback invoked after a debounced local delete/rename-away.
+func (fw *FolderWatcher) SetOnRemove(fn func(folder SyncFolder, removedPath string)) {
+	fw.mu.Lock()
+	fw.onRemove = fn
 	fw.mu.Unlock()
 }
 
@@ -132,6 +147,14 @@ func (fw *FolderWatcher) Start() {
 				if ShouldIgnorePath(ev.Name) {
 					continue
 				}
+				if ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0 {
+					if f, ok := fw.matchFolder(ev.Name); ok && ev.Name != f.LocalPath {
+						fw.scheduleRemove(f, ev.Name)
+					}
+					if ev.Op&(fsnotify.Create|fsnotify.Write) == 0 {
+						continue
+					}
+				}
 				if ev.Op&(fsnotify.Create|fsnotify.Write) == 0 {
 					continue
 				}
@@ -171,6 +194,10 @@ func (fw *FolderWatcher) Close() error {
 		t.Stop()
 		delete(fw.timers, k)
 	}
+	for k, t := range fw.removeTimers {
+		t.Stop()
+		delete(fw.removeTimers, k)
+	}
 	fw.mu.Unlock()
 	close(fw.stopCh)
 	return fw.watcher.Close()
@@ -197,43 +224,4 @@ func (fw *FolderWatcher) matchFolder(filePath string) (SyncFolder, bool) {
 		}
 	}
 	return SyncFolder{}, false
-}
-
-func (fw *FolderWatcher) scheduleSettle(folder SyncFolder, filePath string) {
-	info, err := os.Stat(filePath)
-	if err != nil {
-		return
-	}
-	prevSize := info.Size()
-	prevMod := info.ModTime()
-
-	fw.mu.Lock()
-	if fw.closed {
-		fw.mu.Unlock()
-		return
-	}
-	if t := fw.timers[filePath]; t != nil {
-		t.Stop()
-	}
-	fw.timers[filePath] = time.AfterFunc(fw.settle, func() {
-		fw.mu.Lock()
-		if fw.closed {
-			fw.mu.Unlock()
-			return
-		}
-		delete(fw.timers, filePath)
-		fw.mu.Unlock()
-		cur, err := os.Stat(filePath)
-		if err != nil || cur.IsDir() {
-			return
-		}
-		if cur.Size() != prevSize || !cur.ModTime().Equal(prevMod) {
-			fw.scheduleSettle(folder, filePath)
-			return
-		}
-		if fw.onReady != nil {
-			fw.onReady(folder, filePath)
-		}
-	})
-	fw.mu.Unlock()
 }
