@@ -15,7 +15,7 @@ export function TouchDragGhost({ active, x, y, label, count, isFolder }: TouchDr
     <div
       aria-hidden="true"
       className="fixed top-0 left-0 z-50 pointer-events-none flex items-center gap-2 max-w-[220px] rounded-xl border border-drive/60 bg-slate-900/95 px-3 py-2 text-xs font-medium text-white shadow-2xl shadow-black/60 backdrop-blur-md will-change-transform motion-reduce:transition-none"
-      style={{ transform: `translate3d(${Math.round(x - 64)}px, ${Math.round(y - 36)}px, 0)` }}
+      style={{ transform: `translate3d(${Math.round(x - 40)}px, ${Math.round(y - 56)}px, 0)` }}
     >
       {isFolder ? (
         <Folder className="h-4 w-4 shrink-0 text-drive" />

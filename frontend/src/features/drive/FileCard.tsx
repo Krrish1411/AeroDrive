@@ -33,6 +33,7 @@ interface FileCardProps {
   onDropSelectedHere?: (targetFolder: NodeDTO) => void;
   onDropIdsOnFolder?: (targetFolder: NodeDTO, ids: string[]) => void;
   isDropTarget?: boolean;
+  isBeingDragged?: boolean;
   onCardTouchStart?: (e: React.TouchEvent) => void;
   onCardTouchMove?: (e: React.TouchEvent) => void;
   onCardTouchEnd?: () => void;
@@ -74,6 +75,7 @@ export function FileCard({
   onOpenMenu,
   onDropIdsOnFolder,
   isDropTarget = false,
+  isBeingDragged = false,
   onCardTouchStart,
   onCardTouchMove,
   onCardTouchEnd,
@@ -235,9 +237,9 @@ export function FileCard({
       onTouchEnd={onTouchE}
       onTouchCancel={onTouchC}
       onContextMenu={handleContextMenu}
-      className={`group w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift active:scale-[0.98] flex flex-col select-none cursor-pointer touch-pan-y ${
-        dragOver ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] border-drive' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'
-      }`}
+      className={`group w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift active:scale-[0.98] flex flex-col select-none cursor-pointer touch-pan-y transition-all duration-150 ${
+        isBeingDragged ? 'opacity-40 scale-95' : ''
+      } ${dragOver ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] border-drive' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'}`}
       style={{ WebkitTouchCallout: 'none' }}
     >
       <div className="relative aspect-[16/10] w-full bg-elevated/90 dark:bg-black/35 p-1 flex items-center justify-center overflow-hidden">

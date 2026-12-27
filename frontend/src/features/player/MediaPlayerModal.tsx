@@ -33,9 +33,18 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
     }
   }, [drive, vaultUnlocked, onClose]);
 
+  const initialIsPdf = initialNode.mime_type === 'application/pdf' || initialNode.name.toLowerCase().endsWith('.pdf');
   const gallery = useMemo(
-    () => items.filter((n) => n.category === 'photo' || n.category === 'video' || VIDEO_EXT_RE.test(n.name) || IMAGE_EXT_RE.test(n.name) || n.mime_type === 'application/pdf' || n.name.toLowerCase().endsWith('.pdf')),
-    [items],
+    () =>
+      initialIsPdf
+        ? [initialNode]
+        : items.filter(
+            (n) =>
+              (n.category === 'photo' || n.category === 'video' || VIDEO_EXT_RE.test(n.name) || IMAGE_EXT_RE.test(n.name)) &&
+              n.mime_type !== 'application/pdf' &&
+              !n.name.toLowerCase().endsWith('.pdf')
+          ),
+    [items, initialIsPdf, initialNode],
   );
   const [currentId, setCurrentId] = useState(initialNode.id);
   const [hudVisible, setHudVisible] = useState(true);

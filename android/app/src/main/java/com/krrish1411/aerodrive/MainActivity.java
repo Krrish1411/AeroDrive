@@ -2,6 +2,8 @@ package com.krrish1411.aerodrive;
 
 import android.os.Bundle;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -14,6 +16,16 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
         }
+        ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (view, insets) -> {
+            int imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+            float density = getResources().getDisplayMetrics().density;
+            int imeCssPx = Math.round(imeBottom / Math.max(1f, density));
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                String js = "document.documentElement.style.setProperty('--aero-kb-inset','" + imeCssPx + "px')";
+                getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
+            }
+            return insets;
+        });
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {

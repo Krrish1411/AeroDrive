@@ -1,10 +1,8 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   Maximize2,
-  Pause,
+  MoreVertical,
   PictureInPicture2,
-  Play,
-  RotateCcw,
-  RotateCw,
   Subtitles,
   Volume2,
   VolumeX,
@@ -12,15 +10,13 @@ import {
 import { formatDuration } from '../../lib/api';
 
 interface VideoControlsBarProps {
-  playing: boolean;
+  visible: boolean;
   currentTime: number;
   duration: number;
   bufferedEnd: number;
   speed: number;
   muted: boolean;
   volume: number;
-  onTogglePlay: () => void;
-  onSeekBy: (delta: number) => void;
   onSeekTo: (time: number) => void;
   onToggleMute: () => void;
   onVolumeChange: (val: number) => void;
@@ -32,15 +28,13 @@ interface VideoControlsBarProps {
 }
 
 export function VideoControlsBar({
-  playing,
+  visible,
   currentTime,
   duration,
   bufferedEnd,
   speed,
   muted,
   volume,
-  onTogglePlay,
-  onSeekBy,
   onSeekTo,
   onToggleMute,
   onVolumeChange,
@@ -50,76 +44,66 @@ export function VideoControlsBar({
   onPip,
   onFullscreen,
 }: VideoControlsBarProps) {
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement | null>(null);
   const safeDuration = duration > 0 ? duration : 0;
   const bufferedPct = safeDuration > 0 ? Math.min(100, (bufferedEnd / safeDuration) * 100) : 0;
   const playedPct = safeDuration > 0 ? Math.min(100, (currentTime / safeDuration) * 100) : 0;
 
+  useEffect(() => {
+    if (!visible) setMoreOpen(false);
+  }, [visible]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [moreOpen]);
+
   return (
-    <div className="shrink-0 bg-gradient-to-t from-black/90 via-black/70 to-transparent backdrop-blur-md border-t border-white/10 px-3 py-2.5 space-y-2">
-      <div className="flex items-center gap-2 group">
-        <span className="text-[11px] font-mono text-white/75 tabular-nums w-10 text-right shrink-0">
-          {formatDuration(currentTime)}
-        </span>
-        <div className="relative flex-1 h-5 flex items-center">
-          <div className="absolute inset-x-0 h-1 group-hover:h-1.5 transition-all rounded-full bg-white/15 overflow-hidden pointer-events-none">
-            <div
-              className="h-full bg-white/35"
-              style={{ width: `${bufferedPct}%` }}
-            />
-          </div>
-          <div
-            className="absolute left-0 h-1 group-hover:h-1.5 transition-all rounded-full bg-drive pointer-events-none"
-            style={{ width: `${playedPct}%` }}
-          />
-          <div
-            className="absolute w-3 h-3 -ml-1.5 rounded-full bg-drive shadow-md scale-0 group-hover:scale-100 transition-transform pointer-events-none"
-            style={{ left: `${playedPct}%` }}
-          />
-          <input
-            type="range"
-            min={0}
-            max={safeDuration}
-            step={0.1}
-            value={Math.min(currentTime, safeDuration)}
-            onChange={(e) => onSeekTo(Number(e.target.value))}
-            aria-label="Seek video"
-            className="relative w-full h-5 opacity-0 cursor-pointer z-10"
-          />
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3.5 pt-8 pb-3 space-y-1.5 transition-opacity duration-200 ${
+        visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+      }`}
+    >
+      <div className="relative h-5 flex items-center group">
+        <div className="absolute inset-x-0 h-1 group-hover:h-1.5 transition-all rounded-full bg-white/25 overflow-hidden pointer-events-none">
+          <div className="h-full bg-white/40" style={{ width: `${bufferedPct}%` }} />
         </div>
-        <span className="text-[11px] font-mono text-white/75 tabular-nums w-10 shrink-0">
-          {formatDuration(safeDuration)}
-        </span>
+        <div
+          className="absolute left-0 h-1 group-hover:h-1.5 transition-all rounded-full bg-drive pointer-events-none"
+          style={{ width: `${playedPct}%` }}
+        />
+        <div
+          className="absolute w-3.5 h-3.5 -ml-[7px] rounded-full bg-drive shadow-md pointer-events-none transition-transform group-hover:scale-110"
+          style={{ left: `${playedPct}%` }}
+        />
+        <input
+          type="range"
+          min={0}
+          max={safeDuration}
+          step={0.1}
+          value={Math.min(currentTime, safeDuration)}
+          onChange={(e) => onSeekTo(Number(e.target.value))}
+          aria-label="Seek video"
+          className="relative w-full h-5 opacity-0 cursor-pointer z-10"
+        />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onTogglePlay}
-            aria-label={playing ? 'Pause' : 'Play'}
-            className="min-h-[38px] min-w-[38px] rounded-lg bg-drive text-canvas inline-flex items-center justify-center active:scale-95 transition-transform"
-          >
-            {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => onSeekBy(-10)}
-            className="min-h-[38px] px-2 rounded-lg bg-elevated text-xs text-ink inline-flex items-center gap-1"
-          >
-            <RotateCcw className="w-3.5 h-3.5" /> 10s
-          </button>
-          <button
-            type="button"
-            onClick={() => onSeekBy(10)}
-            className="min-h-[38px] px-2 rounded-lg bg-elevated text-xs text-ink inline-flex items-center gap-1"
-          >
-            <RotateCw className="w-3.5 h-3.5" /> 10s
-          </button>
+      <div className="flex items-center justify-between gap-2 text-white">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-xs font-mono tabular-nums text-white/90 shrink-0">
+            {formatDuration(currentTime)} <span className="text-white/50">/</span> {formatDuration(safeDuration)}
+          </span>
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={muted || volume === 0 ? 'Unmute' : 'Mute'}
-            className="min-h-[38px] min-w-[38px] rounded-lg bg-elevated text-ink inline-flex items-center justify-center"
+            className="min-h-[34px] min-w-[34px] rounded-full hover:bg-white/15 inline-flex items-center justify-center"
           >
             {muted || volume === 0 ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -131,40 +115,54 @@ export function VideoControlsBar({
             value={muted ? 0 : volume}
             onChange={(e) => onVolumeChange(Number(e.target.value))}
             aria-label="Volume"
-            className="hidden sm:block w-20 accent-drive cursor-pointer"
+            className="hidden sm:block w-16 accent-drive cursor-pointer"
           />
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onCycleSpeed}
-            className="min-h-[38px] px-2.5 rounded-lg bg-elevated text-xs font-mono text-drive tabular-nums"
-          >
-            {speed}x
-          </button>
-          <label
-            onClick={onOpenSubtitlePicker}
-            className="min-h-[38px] px-2.5 rounded-lg bg-elevated text-xs text-ink inline-flex items-center gap-1.5 cursor-pointer hover:bg-hover"
-          >
-            <Subtitles className="w-3.5 h-3.5" /> .SRT
-            <input type="file" accept=".srt,.vtt,*/*" className="hidden" onChange={onLoadSubtitle} />
-          </label>
+        <div className="flex items-center gap-1 shrink-0 relative" ref={moreRef}>
           {onPip && (
             <button
               type="button"
               onClick={onPip}
-              className="min-h-[38px] min-w-[38px] rounded-lg bg-elevated text-ink inline-flex items-center justify-center"
               aria-label="Picture in Picture"
+              className="min-h-[34px] min-w-[34px] rounded-full hover:bg-white/15 inline-flex items-center justify-center"
             >
               <PictureInPicture2 className="w-4 h-4" />
             </button>
           )}
           <button
             type="button"
+            onClick={() => setMoreOpen((v) => !v)}
+            aria-label="More options"
+            className="min-h-[34px] min-w-[34px] rounded-full hover:bg-white/15 inline-flex items-center justify-center"
+          >
+            <MoreVertical className="w-4 h-4" />
+          </button>
+          {moreOpen && (
+            <div className="absolute right-0 bottom-[calc(100%+8px)] w-48 rounded-xl bg-surface/95 border border-[var(--border-strong)] shadow-2xl p-1 text-xs text-ink z-30">
+              <button
+                type="button"
+                onClick={() => onCycleSpeed()}
+                className="w-full px-3 py-2 rounded-lg hover:bg-hover flex items-center justify-between"
+              >
+                <span>Playback speed</span>
+                <span className="font-mono text-drive font-semibold">{speed}x</span>
+              </button>
+              <label
+                onClick={() => { onOpenSubtitlePicker(); setMoreOpen(false); }}
+                className="w-full px-3 py-2 rounded-lg hover:bg-hover flex items-center justify-between cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2"><Subtitles className="w-3.5 h-3.5" /> Subtitles</span>
+                <span className="text-[11px] text-ink-muted">Load</span>
+                <input type="file" accept=".srt,.vtt,*/*" className="hidden" onChange={onLoadSubtitle} />
+              </label>
+            </div>
+          )}
+          <button
+            type="button"
             onClick={onFullscreen}
-            className="min-h-[38px] min-w-[38px] rounded-lg bg-elevated text-ink inline-flex items-center justify-center"
             aria-label="Fullscreen"
+            className="min-h-[34px] min-w-[34px] rounded-full hover:bg-white/15 inline-flex items-center justify-center"
           >
             <Maximize2 className="w-4 h-4" />
           </button>

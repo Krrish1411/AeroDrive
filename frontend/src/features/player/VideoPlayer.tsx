@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ExternalLink, Loader2 } from 'lucide-react';
+import { ExternalLink, Loader2, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
 import { apiRequest, buildStreamUrl, buildThumbUrl, formatDuration } from '../../lib/api';
 import { createVttBlobUrl } from '../../lib/srtToVtt';
 import { useVaultStore } from '../../stores/useVaultStore';
@@ -7,13 +7,7 @@ import type { DriveType, NodeDTO } from '../../lib/types';
 import { VideoControlsBar } from './VideoControlsBar';
 import { VideoExternalFallback } from './VideoExternalFallback';
 import {
-  AUTO_EXT_KEY,
-  EXT_PREF_KEY,
-  SPEEDS,
-  getCachedMediaSupport,
-  hasDesktopBridge,
-  probeMediaSupportOnce,
-  type MediaSupportInfo,
+  AUTO_EXT_KEY, EXT_PREF_KEY, SPEEDS, getCachedMediaSupport, hasDesktopBridge, probeMediaSupportOnce, type MediaSupportInfo,
 } from './videoSupport';
 
 interface VideoPlayerProps {
@@ -22,6 +16,8 @@ interface VideoPlayerProps {
 }
 export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStreamUrl, onOpenExternal, onToggleHud }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const hudTimerRef = useRef<number | null>(null);
+  const [hudOpen, setHudOpen] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [currentTime, setCurrentTime] = useState(0);
@@ -45,26 +41,27 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
   const markFilePickerOpened = useVaultStore((s) => s.markFilePickerOpened);
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
 
+  const scheduleHideHud = useCallback((isPlaying: boolean) => {
+    if (hudTimerRef.current !== null) { window.clearTimeout(hudTimerRef.current); hudTimerRef.current = null; }
+    if (isPlaying) { hudTimerRef.current = window.setTimeout(() => setHudOpen(false), 3000); }
+  }, []);
+  useEffect(() => () => { if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current); }, []);
+
   useEffect(() => {
-    if (getCachedMediaSupport()) { setProbeDone(true); return; }
-    if (!hasDesktopBridge()) { setProbeDone(true); return; }
+    if (getCachedMediaSupport() || !hasDesktopBridge()) { setProbeDone(true); return; }
     let active = true;
-    void probeMediaSupportOnce()
-      .then((info) => { if (active && info) setMediaSupport(info); })
-      .finally(() => { if (active) setProbeDone(true); });
+    void probeMediaSupportOnce().then((info) => { if (active && info) setMediaSupport(info); }).finally(() => { if (active) setProbeDone(true); });
     return () => { active = false; };
   }, []);
 
-  // On Linux Desktop (WebKitGTK), NEVER auto-mount <video> (prevents Wayland/GStreamer GTK freeze).
   const isLinuxDesktop = mediaSupport?.os === 'linux';
   const blockInline = !forceInline && (isLinuxDesktop || preferExternal);
-
   const streamUrl = propStreamUrl || buildStreamUrl(drive, node.id);
   const effectiveStreamUrl = retryNonce > 0 ? `${streamUrl}${streamUrl.includes('?') ? '&' : '?'}r=${retryNonce}` : streamUrl;
   const extUrl = externalStreamUrl || streamUrl;
 
   useEffect(() => {
-    setUnsupported(false); setBuffering(true); setStalled(false); setRetryNonce(0);
+    setUnsupported(false); setBuffering(true); setStalled(false); setRetryNonce(0); setHudOpen(true);
     setCurrentTime(0); setDuration(0); setBufferedEnd(0); setResumedBanner(node.playback_pos_sec > 5);
   }, [node.id, node.playback_pos_sec]);
 
@@ -81,8 +78,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
       const v = videoRef.current;
       if (!v || v.paused || !Number.isFinite(v.currentTime)) return;
       void apiRequest(`/api/v1/nodes/${encodeURIComponent(node.id)}/playback`, {
-        method: 'PATCH',
-        body: JSON.stringify({ drive, playback_pos_sec: Math.floor(v.currentTime) }),
+        method: 'PATCH', body: JSON.stringify({ drive, playback_pos_sec: Math.floor(v.currentTime) }),
       }).catch(() => undefined);
     }, 5000);
     return () => window.clearInterval(id);
@@ -90,14 +86,17 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
 
   const togglePlay = useCallback(() => {
     const v = videoRef.current; if (!v) return;
-    if (v.paused) { void v.play().catch(() => setPlaying(false)); setPlaying(true); }
-    else { v.pause(); setPlaying(false); }
-  }, []);
+    if (v.paused) { void v.play().catch(() => setPlaying(false)); setPlaying(true); scheduleHideHud(true); }
+    else { v.pause(); setPlaying(false); setHudOpen(true); scheduleHideHud(false); }
+  }, [scheduleHideHud]);
+
   const seekBy = useCallback((delta: number) => {
     const v = videoRef.current; if (!v) return;
     const next = Math.max(0, Math.min(v.duration || Infinity, v.currentTime + delta));
     v.currentTime = next; setCurrentTime(next);
-  }, []);
+    if (playing) scheduleHideHud(true);
+  }, [playing, scheduleHideHud]);
+
   const seekTo = (time: number) => { if (videoRef.current) { videoRef.current.currentTime = time; setCurrentTime(time); } };
   const toggleMute = useCallback(() => {
     const v = videoRef.current; if (!v) return;
@@ -121,8 +120,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
 
   const handleVideoTap = (e: React.MouseEvent<HTMLVideoElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-    const side: 'left' | 'right' = relX < 0.45 ? 'left' : 'right';
+    const side: 'left' | 'right' = (e.clientX - rect.left) / Math.max(1, rect.width) < 0.45 ? 'left' : 'right';
     const now = Date.now();
     if (now - lastVideoTapRef.current.time < 280 && lastVideoTapRef.current.side === side) {
       const delta = side === 'left' ? -10 : 10;
@@ -133,19 +131,20 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
       return;
     }
     lastVideoTapRef.current = { time: now, side };
+    setHudOpen((prev) => {
+      const next = !prev;
+      if (next && playing) scheduleHideHud(true);
+      return next;
+    });
     onToggleHud?.();
   };
 
   const handlePip = () => {
     const v = videoRef.current as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<void> }) | null;
     if (!v || typeof v.requestPictureInPicture !== 'function') return;
-    if (document.pictureInPictureElement) {
-      void document.exitPictureInPicture?.().catch(() => undefined);
-    } else {
-      void v.requestPictureInPicture().catch(() => undefined);
-    }
+    if (document.pictureInPictureElement) void document.exitPictureInPicture?.().catch(() => undefined);
+    else void v.requestPictureInPicture().catch(() => undefined);
   };
-
   const canPip = typeof document !== 'undefined' && Boolean(document.pictureInPictureEnabled);
   const cycleSpeed = () => {
     const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1;
@@ -159,15 +158,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
     setSubUrl(createVttBlobUrl(text));
   };
 
-  if (!probeDone) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-2 p-8 text-xs text-white/75">
-        <Loader2 className="w-6 h-6 animate-spin text-drive" />
-        <span>Checking desktop video player...</span>
-      </div>
-    );
-  }
-
+  if (!probeDone) return <div className="flex flex-col items-center justify-center gap-2 p-8 text-xs text-white/75"><Loader2 className="w-6 h-6 animate-spin text-drive" /><span>Checking desktop video player...</span></div>;
   if (blockInline) {
     return (
       <VideoExternalFallback
@@ -184,115 +175,84 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
       <div className="p-8 text-center space-y-4">
         <p className="text-sm font-medium text-ink">This codec (e.g. MKV / HEVC / AC3) is not supported by the built-in web player.</p>
         {onOpenExternal ? (
-          <button type="button" onClick={onOpenExternal} className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm">
-            <ExternalLink className="w-4 h-4" /> Open in VLC / External Player
-          </button>
+          <button type="button" onClick={onOpenExternal} className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm"><ExternalLink className="w-4 h-4" /> Open in VLC / External Player</button>
         ) : (
-          <a href={`vlc://${extUrl}`} className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm">
-            <ExternalLink className="w-4 h-4" /> Open in VLC / External Player
-          </a>
+          <a href={`vlc://${extUrl}`} className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm"><ExternalLink className="w-4 h-4" /> Open in VLC / External Player</a>
         )}
       </div>
     );
   }
 
   return (
-    <div className="w-full h-full flex flex-col justify-center bg-black min-h-0">
-      <div className="relative flex-1 min-h-0 w-full bg-black flex items-center justify-center">
-        {buffering && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 text-xs text-slate-300 pointer-events-none">
-            <Loader2 className="w-6 h-6 animate-spin text-drive" />
-            <span>Buffering video...</span>
-            {stalled && (
-              <div className="pointer-events-auto mt-1 flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => { setStalled(false); setBuffering(true); setRetryNonce((n) => n + 1); }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-elevated border border-[var(--border-strong)] text-ink text-xs font-semibold"
-                >
-                  Retry
-                </button>
-                {onOpenExternal && (
-                  <button
-                    type="button"
-                    onClick={onOpenExternal}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-drive text-canvas text-xs font-semibold"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" /> Open in External Player
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-        <video
-          ref={videoRef}
-          src={effectiveStreamUrl}
-          preload="auto"
-          autoPlay
-          playsInline
-          onClick={handleVideoTap}
-          onLoadStart={() => setBuffering(true)}
-          onWaiting={() => setBuffering(true)}
-          onLoadedData={() => { setBuffering(false); setStalled(false); }}
-          onCanPlay={() => { setBuffering(false); setStalled(false); }}
-          onPlaying={() => { setBuffering(false); setStalled(false); }}
-          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-          onProgress={(e) => {
-            const b = e.currentTarget.buffered;
-            if (b.length > 0) setBufferedEnd(b.end(b.length - 1));
-          }}
-          onLoadedMetadata={(e) => {
-            const v = e.currentTarget;
-            setDuration(Number.isFinite(v.duration) ? v.duration : 0);
-            if (node.playback_pos_sec > 5 && v.currentTime < 1) {
-              v.currentTime = node.playback_pos_sec;
-              setCurrentTime(node.playback_pos_sec);
-            }
-            if (v.readyState >= 2) {
-              setBuffering(false);
-              setStalled(false);
-            }
-            if (v.paused) {
-              void v.play().catch(() => {
-                // Autoplay blocked by WebView policy: stop spinner so user can tap Play.
-                setBuffering(false);
-              });
-            }
-          }}
-          onPlay={() => setPlaying(true)}
-          onPause={(e) => { setPlaying(false); if (e.currentTarget.readyState >= 2) setBuffering(false); }}
-          onError={() => {
-            setBuffering(false);
-            setUnsupported(true);
-          }}
-          className="w-full h-full max-h-[calc(100dvh-11rem)] object-contain"
-        >
-          {subUrl && <track kind="subtitles" src={subUrl} srcLang="en" label="Loaded SRT" default />}
-        </video>
+    <div className="relative w-full h-full flex items-center justify-center bg-black min-h-0 overflow-hidden">
+      {buffering && (
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 text-xs text-slate-300 pointer-events-none">
+          <Loader2 className="w-7 h-7 animate-spin text-drive" />
+          <span>Buffering video...</span>
+          {stalled && (
+            <div className="pointer-events-auto mt-1 flex flex-wrap items-center justify-center gap-2">
+              <button type="button" onClick={() => { setStalled(false); setBuffering(true); setRetryNonce((n) => n + 1); }} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-elevated border border-[var(--border-strong)] text-ink text-xs font-semibold">Retry</button>
+              {onOpenExternal && <button type="button" onClick={onOpenExternal} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-drive text-canvas text-xs font-semibold"><ExternalLink className="w-3.5 h-3.5" /> Open in External Player</button>}
+            </div>
+          )}
+        </div>
+      )}
+      <video
+        ref={videoRef} src={effectiveStreamUrl} preload="auto" autoPlay playsInline onClick={handleVideoTap}
+        onLoadStart={() => setBuffering(true)} onWaiting={() => setBuffering(true)}
+        onLoadedData={() => { setBuffering(false); setStalled(false); }}
+        onCanPlay={() => { setBuffering(false); setStalled(false); }}
+        onPlaying={() => { setBuffering(false); setStalled(false); setPlaying(true); scheduleHideHud(true); }}
+        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onProgress={(e) => { const b = e.currentTarget.buffered; if (b.length > 0) setBufferedEnd(b.end(b.length - 1)); }}
+        onLoadedMetadata={(e) => {
+          const v = e.currentTarget;
+          setDuration(Number.isFinite(v.duration) ? v.duration : 0);
+          if (node.playback_pos_sec > 5 && v.currentTime < 1) { v.currentTime = node.playback_pos_sec; setCurrentTime(node.playback_pos_sec); }
+          if (v.readyState >= 2) { setBuffering(false); setStalled(false); }
+          if (v.paused) { void v.play().catch(() => setBuffering(false)); }
+        }}
+        onPlay={() => { setPlaying(true); scheduleHideHud(true); }}
+        onPause={(e) => { setPlaying(false); setHudOpen(true); scheduleHideHud(false); if (e.currentTarget.readyState >= 2) setBuffering(false); }}
+        onError={() => { setBuffering(false); setUnsupported(true); }}
+        className="w-full h-full object-contain"
+      >
+        {subUrl && <track kind="subtitles" src={subUrl} srcLang="en" label="Loaded SRT" default />}
+      </video>
 
-        {skipBadge && (
-          <span className={`absolute top-1/2 -translate-y-1/2 ${skipBadge === '-10s' ? 'left-8' : 'right-8'} px-3.5 py-2 rounded-full bg-black/75 border border-white/20 text-white text-sm font-mono font-semibold pointer-events-none`}>
-            {skipBadge}
-          </span>
-        )}
-        {resumedBanner && (
-          <button
-            type="button"
-            onClick={() => setResumedBanner(false)}
-            className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/75 border border-[var(--accent-drive-border)] text-[11px] font-mono text-drive tabular-nums"
-          >
-            Resume at {formatDuration(node.playback_pos_sec)}
+      {!buffering && (
+        <div className={`absolute inset-0 z-10 flex items-center justify-center gap-6 sm:gap-10 pointer-events-none transition-opacity duration-200 ${hudOpen ? 'opacity-100' : 'opacity-0'}`}>
+          <button type="button" onClick={(e) => { e.stopPropagation(); seekBy(-10); }} aria-label="Back 10 seconds" className={`w-12 h-12 rounded-full bg-black/55 border border-white/15 backdrop-blur-md text-white inline-flex flex-col items-center justify-center active:scale-95 ${hudOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
+            <RotateCcw className="w-5 h-5" />
           </button>
-        )}
-      </div>
+          <button type="button" onClick={(e) => { e.stopPropagation(); togglePlay(); }} aria-label={playing ? 'Pause' : 'Play'} className={`w-16 h-16 rounded-full bg-black/65 border border-white/25 backdrop-blur-md text-white inline-flex items-center justify-center shadow-2xl active:scale-95 ${hudOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
+            {playing ? <Pause className="w-7 h-7 fill-current" /> : <Play className="w-7 h-7 fill-current ml-0.5" />}
+          </button>
+          <button type="button" onClick={(e) => { e.stopPropagation(); seekBy(10); }} aria-label="Forward 10 seconds" className={`w-12 h-12 rounded-full bg-black/55 border border-white/15 backdrop-blur-md text-white inline-flex flex-col items-center justify-center active:scale-95 ${hudOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
+            <RotateCw className="w-5 h-5" />
+          </button>
+        </div>
+      )}
+
+      {skipBadge && (
+        <span className={`absolute top-1/2 -translate-y-1/2 ${skipBadge === '-10s' ? 'left-8' : 'right-8'} z-20 px-3.5 py-2 rounded-full bg-black/75 border border-white/20 text-white text-sm font-mono font-semibold pointer-events-none`}>
+          {skipBadge}
+        </span>
+      )}
+      {resumedBanner && (
+        <button type="button" onClick={() => setResumedBanner(false)} className="absolute top-16 left-3 z-20 px-2.5 py-1 rounded-full bg-black/75 border border-[var(--accent-drive-border)] text-[11px] font-mono text-drive tabular-nums">
+          Resume at {formatDuration(node.playback_pos_sec)}
+        </button>
+      )}
 
       <VideoControlsBar
-        playing={playing} currentTime={currentTime} duration={duration} bufferedEnd={bufferedEnd}
-        speed={speed} muted={muted} volume={volume} onTogglePlay={togglePlay} onSeekBy={seekBy}
-        onSeekTo={seekTo} onToggleMute={toggleMute} onVolumeChange={(val) => { const v = videoRef.current; if (!v) return; v.volume = val; v.muted = val === 0; setVolume(val); setMuted(val === 0); }} onCycleSpeed={cycleSpeed}
+        visible={hudOpen} currentTime={currentTime} duration={duration} bufferedEnd={bufferedEnd}
+        speed={speed} muted={muted} volume={volume} onSeekTo={seekTo} onToggleMute={toggleMute}
+        onVolumeChange={(val) => { const v = videoRef.current; if (!v) return; v.volume = val; v.muted = val === 0; setVolume(val); setMuted(val === 0); }}
+        onCycleSpeed={cycleSpeed}
         onOpenSubtitlePicker={() => { markFilePickerOpened(); window.addEventListener('focus', () => markFilePickerClosed(), { once: true }); }}
-        onLoadSubtitle={loadSubtitle} onPip={canPip ? handlePip : undefined} onFullscreen={() => void videoRef.current?.requestFullscreen?.()}
+        onLoadSubtitle={loadSubtitle} onPip={canPip ? handlePip : undefined}
+        onFullscreen={() => void videoRef.current?.requestFullscreen?.()}
       />
     </div>
   );
