@@ -17,7 +17,7 @@ export function AeroToaster() {
       toastOptions={{
         classNames: {
           toast:
-            'rounded-xl bg-surface/95 backdrop-blur-md border border-[var(--border-strong)] text-ink shadow-xl px-3.5 py-3 text-xs font-medium flex items-center gap-2.5',
+            'rounded-xl bg-surface/95 backdrop-blur-md border border-[var(--border-strong)] text-ink shadow-xl px-3.5 py-3 text-xs font-medium flex items-center gap-2.5 touch-pan-x cursor-grab active:cursor-grabbing',
           actionButton:
             'rounded-lg bg-drive text-canvas px-2.5 py-1 text-[11px] font-semibold shrink-0',
           cancelButton:

@@ -238,7 +238,7 @@ export function FileCard({
       }`}
       style={{ WebkitTouchCallout: 'none' }}
     >
-      <div className="relative aspect-[16/10] w-full bg-elevated flex items-center justify-center overflow-hidden">
+      <div className="relative aspect-[16/10] w-full bg-elevated/90 dark:bg-black/35 p-1 flex items-center justify-center overflow-hidden">
         {selectedCount > 0 && (
           <span
             className={`absolute top-2 left-2 z-10 w-[22px] h-[22px] rounded-full inline-flex items-center justify-center ${
@@ -262,7 +262,7 @@ export function FileCard({
                 setThumbLoaded(true);
               }}
               onError={() => setThumbFailed(true)}
-              className={`w-full h-full object-cover pointer-events-none select-none transition-all duration-200 group-hover:scale-[1.04] ${isThumbReady ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.03]'}`}
+              className={`w-full h-full object-contain pointer-events-none select-none transition-all duration-200 group-hover:scale-[1.02] ${isThumbReady ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.01]'}`}
             />
           </>
         ) : (

@@ -38,8 +38,17 @@ export function clearAuthedMediaCache(): void {
   blobRefCounts.clear();
 }
 
-export function useAuthedMediaUrl(rawUrl: string | null, retryKey: string | number = 0): { src: string | null; failed: boolean } {
+export interface AuthedMediaUrlOptions {
+  ephemeral?: boolean;
+}
+
+export function useAuthedMediaUrl(
+  rawUrl: string | null,
+  retryKey: string | number = 0,
+  opts?: AuthedMediaUrlOptions
+): { src: string | null; failed: boolean } {
   const isNative = Capacitor.isNativePlatform();
+  const ephemeral = Boolean(opts?.ephemeral);
   const [state, setState] = useState<{ src: string | null; failed: boolean }>({ src: null, failed: false });
 
   useEffect(() => {
@@ -48,16 +57,35 @@ export function useAuthedMediaUrl(rawUrl: string | null, retryKey: string | numb
       return;
     }
     const cacheKey = `${rawUrl}#${retryKey}`;
-    retainKey(cacheKey);
-    const cached = blobCache.get(cacheKey);
-    if (cached) {
-      putCache(cacheKey, cached);
-      setState({ src: cached, failed: false });
-      return () => releaseKey(cacheKey);
+    if (!ephemeral) {
+      retainKey(cacheKey);
+      const cached = blobCache.get(cacheKey);
+      if (cached) {
+        putCache(cacheKey, cached);
+        setState({ src: cached, failed: false });
+        return () => releaseKey(cacheKey);
+      }
     }
 
     const ctrl = new AbortController();
+    let createdObjUrl: string | null = null;
+    let revokeTimer: number | null = null;
     setState({ src: null, failed: false });
+
+    const revokeNow = () => {
+      if (revokeTimer !== null) {
+        window.clearTimeout(revokeTimer);
+        revokeTimer = null;
+      }
+      if (createdObjUrl) {
+        URL.revokeObjectURL(createdObjUrl);
+        createdObjUrl = null;
+      }
+    };
+    const onVis = () => {
+      if (ephemeral && document.visibilityState === 'hidden') revokeNow();
+    };
+    if (ephemeral) document.addEventListener('visibilitychange', onVis);
 
     void fetch(rawUrl, {
       headers: { Authorization: `Bearer ${getLaunchToken()}` },
@@ -68,7 +96,8 @@ export function useAuthedMediaUrl(rawUrl: string | null, retryKey: string | numb
         const blob = await res.blob();
         if (ctrl.signal.aborted) return;
         const objUrl = URL.createObjectURL(blob);
-        putCache(cacheKey, objUrl);
+        if (ephemeral) createdObjUrl = objUrl;
+        else putCache(cacheKey, objUrl);
         setState({ src: objUrl, failed: false });
       })
       .catch(() => {
@@ -77,9 +106,18 @@ export function useAuthedMediaUrl(rawUrl: string | null, retryKey: string | numb
 
     return () => {
       ctrl.abort();
-      releaseKey(cacheKey);
+      if (ephemeral) {
+        document.removeEventListener('visibilitychange', onVis);
+        if (createdObjUrl) {
+          const target = createdObjUrl;
+          createdObjUrl = null;
+          revokeTimer = window.setTimeout(() => URL.revokeObjectURL(target), 5000);
+        }
+      } else {
+        releaseKey(cacheKey);
+      }
     };
-  }, [rawUrl, retryKey, isNative]);
+  }, [rawUrl, retryKey, isNative, ephemeral]);
 
   if (!rawUrl) return { src: null, failed: false };
   if (!isNative) return { src: rawUrl, failed: false };

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
 import { buildStreamUrl, buildThumbUrl } from '../../lib/api';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
@@ -32,9 +32,10 @@ export function ImageLightbox({
 }: ImageLightboxProps) {
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
   const [retryKey, setRetryKey] = useState(0);
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const baseUrl = streamUrl || buildStreamUrl(drive, node.id);
   const { src: thumbSrc } = useAuthedMediaUrl(buildThumbUrl(drive, node.id), 0);
-  const { src: imgSrc, failed: fetchFailed } = useAuthedMediaUrl(isTicketReady ? baseUrl : null, retryKey);
+  const { src: imgSrc, failed: fetchFailed } = useAuthedMediaUrl(isTicketReady ? baseUrl : null, retryKey, { ephemeral: true });
   const g = usePhotoGestures({ onPrev, onNext, onClose, onToggleHud });
 
   useEffect(() => {
@@ -42,6 +43,12 @@ export function ImageLightbox({
     g.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node.id, baseUrl, retryKey]);
+
+  useEffect(() => () => {
+    if (imgRef.current) {
+      imgRef.current.src = '';
+    }
+  }, []);
 
   const showError = isTicketReady && (status === 'error' || fetchFailed);
 
@@ -93,6 +100,7 @@ export function ImageLightbox({
         </div>
       ) : imgSrc ? (
         <img
+          ref={imgRef}
           src={imgSrc}
           alt={node.name}
           onLoad={() => setStatus('loaded')}
