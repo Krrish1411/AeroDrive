@@ -41,6 +41,7 @@ func normalizePhone(raw string) string {
 func isAuthRestartError(err error) bool {
 	return tgerr.Is(err, "AUTH_RESTART") ||
 		tgerr.Is(err, "AUTH_KEY_UNREGISTERED") ||
+		tgerr.Is(err, "AUTH_KEY_DUPLICATED") ||
 		tgerr.Is(err, "AUTH_KEY_INVALID") ||
 		tgerr.Is(err, "SESSION_REVOKED") ||
 		tgerr.Is(err, "SESSION_EXPIRED")

@@ -24,6 +24,7 @@ func IsSessionRevokedErr(err error) bool {
 		return false
 	}
 	if tgerr.Is(err, "AUTH_KEY_UNREGISTERED") ||
+		tgerr.Is(err, "AUTH_KEY_DUPLICATED") ||
 		tgerr.Is(err, "SESSION_REVOKED") ||
 		tgerr.Is(err, "AUTH_KEY_INVALID") ||
 		tgerr.Is(err, "USER_DEACTIVATED") ||
@@ -32,6 +33,7 @@ func IsSessionRevokedErr(err error) bool {
 	}
 	msg := err.Error()
 	return strings.Contains(msg, "AUTH_KEY_UNREGISTERED") ||
+		strings.Contains(msg, "AUTH_KEY_DUPLICATED") ||
 		strings.Contains(msg, "SESSION_REVOKED") ||
 		strings.Contains(msg, "AUTH_KEY_INVALID")
 }

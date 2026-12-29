@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -113,6 +115,22 @@ func (b *DesktopBridge) ProbeMediaSupport() MediaSupportInfo {
 }
 
 var trayHintShown atomic.Bool
+
+func shouldShowTrayHintToday() bool {
+	today := time.Now().Format("2006-01-02")
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return !trayHintShown.Swap(true)
+	}
+	path := filepath.Join(dir, "aerodrive", "tray_hint_date")
+	if raw, err := os.ReadFile(path); err == nil && strings.TrimSpace(string(raw)) == today {
+		return false
+	}
+	_ = os.MkdirAll(filepath.Dir(path), 0o700)
+	_ = os.WriteFile(path, []byte(today), 0o600)
+	trayHintShown.Store(true)
+	return true
+}
 
 //go:embed all:frontend/dist
 var embeddedAssets embed.FS
@@ -229,7 +247,7 @@ func run() error {
 			}
 			if shouldMinimizeToTray(ready) {
 				wailsruntime.WindowHide(ctx)
-				if !trayHintShown.Swap(true) && runtime.GOOS == "linux" {
+				if shouldShowTrayHintToday() && runtime.GOOS == "linux" {
 					go func() {
 						if bin, err := exec.LookPath("notify-send"); err == nil {
 							_ = exec.Command(bin, "-a", "AeroDrive", "AeroDrive is running in the System Tray", "Click the tray icon to reopen, or right-click → Quit to exit completely.").Start()

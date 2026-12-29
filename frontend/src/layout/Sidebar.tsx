@@ -60,9 +60,10 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
   const isVaultActive = activeView === 'vault' || drive === 'vault';
   const actualBytes = stats?.actual_bytes ?? Math.max(0, (stats?.total_bytes ?? 0) - (stats?.dedup_saved_bytes ?? 0));
   const totalFiles = stats?.total_files ?? 0;
-  const barPct = actualBytes <= 0 && totalFiles === 0
+  const HUNDRED_GB = 100 * 1024 * 1024 * 1024;
+  const barPct = actualBytes <= 0
     ? 0
-    : Math.min(100, Math.max(4, Math.round(Math.log10(actualBytes / (1024 * 1024) + 1) * 20)));
+    : Math.min(100, Math.max(1.5, (actualBytes / HUNDRED_GB) * 100));
   const usedLabel = actualBytes >= 1024 ** 3
     ? { val: actualBytes / 1024 ** 3, suffix: ' GB', digits: 2 }
     : { val: actualBytes / 1024 ** 2, suffix: ' MB', digits: 1 };

@@ -36,11 +36,15 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
   const handleVerifyChannel = async () => {
     setVerifying(true);
     try {
-      const res = await apiRequest<{ exists: boolean; offline?: boolean; active_channel_title?: string }>(
+      const res = await apiRequest<{ exists: boolean; offline?: boolean; reason?: string; active_channel_title?: string }>(
         '/api/v1/storage/verify'
       );
       if (res.offline) {
         useUiStore.getState().showToast('Offline mode is active — disable offline mode to verify Telegram.');
+      } else if (res.reason === 'session_expired') {
+        useUiStore.getState().showToast('Telegram session expired or duplicated (406) — please sign out and sign in again.', { type: 'error' });
+      } else if (res.reason === 'network_error') {
+        useUiStore.getState().showToast('Could not reach Telegram right now — check your connection and try again.', { type: 'error' });
       } else if (res.exists) {
         if (res.active_channel_title) setChannelTitle(res.active_channel_title);
         useUiStore.getState().showToast('Telegram storage channel verified.');

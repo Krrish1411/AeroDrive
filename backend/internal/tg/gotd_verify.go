@@ -2,6 +2,7 @@ package tg
 
 import (
 	"context"
+	"errors"
 
 	"github.com/gotd/td/telegram"
 )
@@ -30,6 +31,9 @@ func (m *ChannelManager) VerifyActiveChannel(ctx context.Context) (exists bool, 
 		return nil
 	})
 	if runErr != nil {
+		if errors.Is(runErr, ErrSessionExpired) || IsSessionRevokedErr(runErr) {
+			return false, activeID, resolvedTitle, "session_expired"
+		}
 		return true, activeID, resolvedTitle, "network_error"
 	}
 	if !found || left {

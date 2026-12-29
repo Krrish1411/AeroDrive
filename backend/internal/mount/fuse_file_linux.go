@@ -5,6 +5,7 @@ package mount
 import (
 	"context"
 	"fmt"
+	"log"
 	"sync"
 	"syscall"
 
@@ -101,6 +102,7 @@ func (f *fuseFileNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, u
 				}
 				chunk, rErr := engine.ReadNodeRange(ctx, node, fetcher, masterKey, off, length)
 				if rErr != nil {
+					log.Printf("aerodrive.fuse: open %s/%s failed: %v", f.drive, f.nodeID, rErr)
 					return nil, 0, syscall.EIO
 				}
 				if _, wErr := wfh.Write(ctx, chunk, off); wErr != 0 {
@@ -175,6 +177,7 @@ func (f *fuseFileNode) Read(ctx context.Context, _ fs.FileHandle, dest []byte, o
 	}
 	data, err := engine.ReadNodeRange(ctx, node, fetcher, masterKey, off, int64(len(dest)))
 	if err != nil {
+		log.Printf("aerodrive.fuse: read %s/%s failed: %v", f.drive, f.nodeID, err)
 		return nil, syscall.EIO
 	}
 	if f.mgr.cache != nil {

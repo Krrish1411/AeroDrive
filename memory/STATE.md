@@ -1,7 +1,10 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc17` — All 3 Phases Complete (Committed Locally; Ready to Push)
-**Active Branch:** `main` (`0.9.0-rc17`, Android `versionCode 36`)
+**Current Phase:** `v0.9.0-rc18` — Hotfix Complete (Committed Locally; Ready to Push)
+**Active Branch:** `main` (`0.9.0-rc18`, Android `versionCode 37`)
+
+## `v0.9.0-rc18` Hotfix Complete
+1. `[x]` **`AUTH_KEY_DUPLICATED` (406) & Honest Verify Channel** — Added `AUTH_KEY_DUPLICATED` to `IsSessionRevokedErr` (`user_client.go`) & `auth_helpers.go`; returned `exists: false, reason: "session_expired"` in `gotd_verify.go` & updated `SettingsAppearanceAndStorage.tsx` toast handling; persisted daily tray hint (`desktop/main.go`); switched `Sidebar.tsx` storage bar to 100 GB linear scale (no "100 GB"/"%" labels); added FUSE `Open`/`Read` `log.Printf` diagnostics (`fuse_file_linux.go`); bumped all 6 manifests to `0.9.0-rc18` (`versionCode 37`).
 
 ## `v0.9.0-rc17` Complete (3 of 3)
 1. `[x]` **Phase 1 (`6dff73e`)** — Wails `SingleInstanceLock` + 1-time Linux `notify-send` tray hint (`N16-02`/`N16-01`); `forceLazyUnmount` stale `ENOTCONN` cleanup + remove empty `~/AeroDrive` on unmount (`N16-04`/`N16-05`); `fs.FileFsyncer`/`fs.NodeFsyncer` (`R16-01`/`R16-02`); `meta.last_push_ts` + `pruneRemotelyDeletedNodes` cutoff fix + test (`R16-05`); `ActualBytes` stat (`R16-11`); `"deduped": true` + upfront `"status": "queued"` broadcasts (`R16-06`).
@@ -27,4 +30,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Push `origin main` and tag `v0.9.0-rc17` from authenticated terminal; monitor CI (`ci.yml`) & release builds (including Kotlin compile check).
+- Push `origin main` and tag `v0.9.0-rc18` from authenticated terminal; monitor CI (`ci.yml`) & release builds.
