@@ -1,45 +1,52 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Folder, PackageCheck, RotateCcw, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ChevronRight, LayoutGrid, List, PackageCheck, Trash2 } from 'lucide-react';
 import { apiRequest, formatBytes } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { HoldToConfirmButton } from '../../components/HoldToConfirmButton';
 import type { NodeDTO, RepackCandidateDTO } from '../../lib/types';
+import { TrashItemCard } from './TrashItemCard';
 
 export default function TrashAndRepackView() {
   const [tab, setTab] = useState<'trash' | 'repack'>('trash');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [trashed, setTrashed] = useState<NodeDTO[]>([]);
+  const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<RepackCandidateDTO[]>([]);
   const [repackingId, setRepackingId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const drive = useDriveStore((s) => s.drive);
   const showToast = useUiStore((s) => s.showToast);
 
-  const toggleExpand = (id: string) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoadError(null);
     try {
       const [tRes, rRes] = await Promise.all([
-        apiRequest<{ items: NodeDTO[] }>(`/api/v1/nodes?drive=${drive}&trashed=true&limit=200`),
+        apiRequest<{ items: NodeDTO[] }>(`/api/v1/nodes?drive=${drive}&trashed=true&limit=500`),
         apiRequest<{ candidates: RepackCandidateDTO[] }>(`/api/v1/repack/candidates?drive=${drive}`),
       ]);
-      setTrashed(tRes.items ?? []);
+      const items = tRes.items ?? [];
+      setTrashed(items);
       setCandidates(rRes.candidates ?? []);
+      setCurrentFolderId((cur) => (cur && items.some((n) => n.id === cur) ? cur : null));
     } catch (err) {
       setTrashed([]);
       setCandidates([]);
+      setCurrentFolderId(null);
       setLoadError(err instanceof Error ? err.message : 'Unable to load Trash right now.');
     }
-  };
+  }, [drive]);
+
+  useEffect(() => {
+    setCurrentFolderId(null);
+    void loadData();
+  }, [drive, loadData]);
+
+  useEffect(() => {
+    const onRefresh = () => { void loadData(); };
+    window.addEventListener('aerodrive:drive-refresh', onRefresh);
+    return () => window.removeEventListener('aerodrive:drive-refresh', onRefresh);
+  }, [loadData]);
 
   const deleteSingle = async (id: string, name: string) => {
     try {
@@ -53,11 +60,6 @@ export default function TrashAndRepackView() {
       showToast(err instanceof Error ? err.message : 'Permanent delete failed');
     }
   };
-
-  useEffect(() => {
-    void loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drive]);
 
   const restore = async (id: string) => {
     await apiRequest('/api/v1/nodes/restore', {
@@ -84,8 +86,8 @@ export default function TrashAndRepackView() {
     }
   };
 
-  const { topLevelTrashed, childrenByParent } = useMemo(() => {
-    const trashedIdSet = new Set(trashed.map((n) => n.id));
+  const { topLevelTrashed, childrenByParent, breadcrumbs } = useMemo(() => {
+    const byId = new Map(trashed.map((n) => [n.id, n]));
     const map = new Map<string, NodeDTO[]>();
     const sortNodes = (list: NodeDTO[]) =>
       list.sort((a, b) => {
@@ -95,70 +97,28 @@ export default function TrashAndRepackView() {
         return a.name.localeCompare(b.name);
       });
     for (const n of trashed) {
-      if (n.parent_id && trashedIdSet.has(n.parent_id)) {
+      if (n.parent_id && byId.has(n.parent_id)) {
         const list = map.get(n.parent_id) ?? [];
         list.push(n);
         map.set(n.parent_id, list);
       }
     }
     for (const list of map.values()) sortNodes(list);
-    return {
-      topLevelTrashed: sortNodes(trashed.filter((n) => !n.parent_id || !trashedIdSet.has(n.parent_id))),
-      childrenByParent: map,
-    };
-  }, [trashed]);
+    const top = sortNodes(trashed.filter((n) => !n.parent_id || !byId.has(n.parent_id)));
+    const crumbs: NodeDTO[] = [];
+    const visited = new Set<string>();
+    let curId = currentFolderId;
+    while (curId && !visited.has(curId)) {
+      visited.add(curId);
+      const node = byId.get(curId);
+      if (!node) break;
+      crumbs.unshift(node);
+      curId = node.parent_id && byId.has(node.parent_id) ? node.parent_id : null;
+    }
+    return { topLevelTrashed: top, childrenByParent: map, breadcrumbs: crumbs };
+  }, [trashed, currentFolderId]);
 
-  const renderTrashNode = (n: NodeDTO, depth: number): React.ReactNode => {
-    const children = childrenByParent.get(n.id) ?? [];
-    const isDir = n.node_type === 'folder' || n.node_type === 'zip_folder';
-    const isExpanded = expandedIds.has(n.id);
-    return (
-      <div key={n.id} className="space-y-1.5">
-        <div
-          style={{ marginLeft: `${Math.min(depth, 5) * 16}px` }}
-          className="flex items-center justify-between gap-2 p-3 rounded-xl bg-surface border border-[var(--border-subtle)]"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            {children.length > 0 ? (
-              <button
-                type="button"
-                aria-label={isExpanded ? 'Collapse folder' : 'Expand folder'}
-                onClick={() => toggleExpand(n.id)}
-                className="p-1 rounded-md hover:bg-hover text-ink-2 shrink-0"
-              >
-                {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-              </button>
-            ) : (
-              depth > 0 && <span className="w-5 shrink-0" />
-            )}
-            {isDir && <Folder className="w-4 h-4 text-drive shrink-0" />}
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-ink truncate">{n.name}</p>
-              <p className="text-[11px] font-mono text-ink-muted tabular-nums">
-                {children.length > 0 ? `${children.length} item(s) inside • Soft-deleted` : `${formatBytes(n.size_bytes)} • Soft-deleted`}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => void restore(n.id)}
-              className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover text-xs text-drive inline-flex items-center gap-1.5 aero-press"
-            >
-              <RotateCcw className="w-3.5 h-3.5" /> Restore
-            </button>
-            <HoldToConfirmButton
-              label="Hold to Delete"
-              holdMs={1200}
-              className="min-h-[34px] px-2.5 text-[11px]"
-              onConfirmed={() => deleteSingle(n.id, n.name)}
-            />
-          </div>
-        </div>
-        {isExpanded && children.map((child) => renderTrashNode(child, depth + 1))}
-      </div>
-    );
-  };
+  const visibleItems = currentFolderId ? (childrenByParent.get(currentFolderId) ?? []) : topLevelTrashed;
 
   const emptyTrash = async () => {
     if (trashed.length === 0) return;
@@ -166,12 +126,13 @@ export default function TrashAndRepackView() {
       method: 'POST',
       body: JSON.stringify({ drive, node_ids: trashed.map((n) => n.id) }),
     });
+    setCurrentFolderId(null);
     showToast('Trash permanently emptied.');
     await loadData();
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-24 md:pb-8 space-y-4 max-w-4xl">
+    <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-24 md:pb-8 space-y-4 max-w-6xl w-full">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex rounded-xl bg-surface border border-[var(--border-subtle)] p-1">
           <button
@@ -194,19 +155,94 @@ export default function TrashAndRepackView() {
           </button>
         </div>
 
-        {tab === 'trash' && trashed.length > 0 && (
-          <HoldToConfirmButton label="Hold to Empty Trash" onConfirmed={() => emptyTrash()} />
+        {tab === 'trash' && (
+          <div className="flex items-center gap-2">
+            <div className="inline-flex rounded-lg bg-surface border border-[var(--border-subtle)] p-0.5">
+              <button
+                type="button"
+                aria-label="Grid view"
+                onClick={() => setViewMode('grid')}
+                className={`p-1.5 rounded-md ${viewMode === 'grid' ? 'bg-elevated text-drive' : 'text-ink-2'}`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                aria-label="List view"
+                onClick={() => setViewMode('list')}
+                className={`p-1.5 rounded-md ${viewMode === 'list' ? 'bg-elevated text-drive' : 'text-ink-2'}`}
+              >
+                <List className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            {trashed.length > 0 && (
+              <HoldToConfirmButton label="Hold to Empty Trash" onConfirmed={() => emptyTrash()} />
+            )}
+          </div>
         )}
       </div>
 
       {tab === 'trash' ? (
-        <div className="space-y-2">
+        <div className="space-y-3">
+          {currentFolderId && (
+            <div className="flex items-center gap-1.5 text-xs overflow-x-auto no-scrollbar pb-1">
+              <button
+                type="button"
+                aria-label="Go back"
+                onClick={() => {
+                  const parent = breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2].id : null;
+                  setCurrentFolderId(parent);
+                }}
+                className="p-1.5 rounded-lg bg-elevated hover:bg-hover text-ink-2 shrink-0 sm:hidden"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrentFolderId(null)}
+                className="px-2 py-1 rounded-md hover:bg-hover text-ink-2 hover:text-ink shrink-0"
+              >
+                Trash
+              </button>
+              {breadcrumbs.map((bc, idx) => (
+                <div key={bc.id} className="flex items-center gap-1 shrink-0">
+                  <ChevronRight className="w-3.5 h-3.5 text-ink-muted" />
+                  <button
+                    type="button"
+                    onClick={() => setCurrentFolderId(bc.id)}
+                    className={`px-2 py-1 rounded-md max-w-[180px] truncate ${
+                      idx === breadcrumbs.length - 1 ? 'bg-elevated text-ink font-medium' : 'text-ink-2 hover:bg-hover hover:text-ink'
+                    }`}
+                  >
+                    {bc.name}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
           {loadError ? (
             <p className="text-xs text-danger py-10 text-center">{loadError}</p>
-          ) : topLevelTrashed.length === 0 ? (
-            <p className="text-xs text-ink-muted py-12 text-center">Trash is empty.</p>
+          ) : visibleItems.length === 0 ? (
+            <p className="text-xs text-ink-muted py-12 text-center">
+              {currentFolderId ? 'This trashed folder is empty.' : 'Trash is empty.'}
+            </p>
           ) : (
-            topLevelTrashed.map((n) => renderTrashNode(n, 0))
+            <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3' : 'space-y-2'}>
+              {visibleItems.map((n) => (
+                <TrashItemCard
+                  key={n.id}
+                  node={n}
+                  drive={drive}
+                  listMode={viewMode === 'list'}
+                  childCount={(childrenByParent.get(n.id) ?? []).length}
+                  onOpenFolder={(folder) => setCurrentFolderId(folder.id)}
+                  onPreviewFile={(file) => useUiStore.getState().openPlayer(file)}
+                  onRestore={(id) => void restore(id)}
+                  onDeletePermanent={deleteSingle}
+                />
+              ))}
+            </div>
           )}
         </div>
       ) : (
@@ -229,11 +265,8 @@ export default function TrashAndRepackView() {
                     {c.folder_name || `Archive Bundle #${idx + 1}`}
                   </p>
                   <p className="text-[11px] font-mono text-warn tabular-nums">
-                    {formatBytes(c.dead_bytes)} wasted / {formatBytes(c.size_bytes)} (
-                    {c.dead_pct.toFixed(1)}%)
-                    {typeof c.active_files === 'number' && c.active_files > 0
-                      ? ` • ${c.active_files} active`
-                      : ''}
+                    {formatBytes(c.dead_bytes)} wasted / {formatBytes(c.size_bytes)} ({c.dead_pct.toFixed(1)}%)
+                    {typeof c.active_files === 'number' && c.active_files > 0 ? ` • ${c.active_files} active` : ''}
                   </p>
                 </div>
                 <button
