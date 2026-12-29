@@ -101,6 +101,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	}()
 	zw := zip.NewWriter(tmpZip)
 	var entries []zipEntryMeta
+	var emptyDirs []string
 	var totalSize int64
 
 	var pendingRelPath string
@@ -112,6 +113,14 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		if nErr != nil {
 			writeError(w, http.StatusBadRequest, "MULTIPART_READ_ERROR", nErr.Error())
 			return
+		}
+		if part.FormName() == "empty_dir" {
+			raw, _ := io.ReadAll(io.LimitReader(part, 1024))
+			_ = part.Close()
+			if clean := sanitizeZipRelPath(string(raw)); clean != "" {
+				emptyDirs = append(emptyDirs, clean)
+			}
+			continue
 		}
 		if part.FormName() == "rel_path" {
 			raw, _ := io.ReadAll(io.LimitReader(part, 1024))
@@ -155,7 +164,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		totalSize += written
 	}
 
-	if len(entries) == 0 {
+	if len(entries) == 0 && len(emptyDirs) == 0 {
 		writeError(w, http.StatusBadRequest, "MISSING_FILES", "No 'file' parts found in bundle.")
 		return
 	}
@@ -164,31 +173,10 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Recompute exact raw DataOffset from finalized temp ZIP file (zero whole-archive RAM buffering, Finding #24).
-	zipStat, stErr := tmpZip.Stat()
-	if stErr != nil {
-		writeError(w, http.StatusInternalServerError, "ZIP_STAT_FAILED", stErr.Error())
+	var zipFileSize int64
+	if entries, zipFileSize, err = readZipStatAndOffsets(tmpZip); err != nil {
+		writeError(w, http.StatusInternalServerError, "ZIP_OFFSET_FAILED", err.Error())
 		return
-	}
-	zipFileSize := zipStat.Size()
-	zr, zErr := zip.NewReader(tmpZip, zipFileSize)
-	if zErr != nil {
-		writeError(w, http.StatusInternalServerError, "ZIP_READ_FAILED", zErr.Error())
-		return
-	}
-	entries = entries[:0]
-	for _, zf := range zr.File {
-		off, oErr := zf.DataOffset()
-		if oErr != nil {
-			writeError(w, http.StatusInternalServerError, "ZIP_OFFSET_FAILED", oErr.Error())
-			return
-		}
-		entries = append(entries, zipEntryMeta{
-			name:   zf.Name,
-			size:   int64(zf.CompressedSize64),
-			offset: off,
-			method: zf.Method,
-		})
 	}
 
 	var (
@@ -272,6 +260,12 @@ VALUES (?, ?, ?, 'zip_folder', 'application/zip', 'other', ?, ?, 0, ?, ?)`,
 	if err := insertNestedZipEntries(r.Context(), tx, zipFolderID, nullableBlob, entries, now); err != nil {
 		writeError(w, http.StatusInternalServerError, "ZIP_ENTRY_INSERT_FAILED", err.Error())
 		return
+	}
+	if len(emptyDirs) > 0 {
+		if err := insertEmptySubfolders(r.Context(), tx, zipFolderID, emptyDirs, now); err != nil {
+			writeError(w, http.StatusInternalServerError, "ZIP_EMPTY_DIR_FAILED", err.Error())
+			return
+		}
 	}
 
 	if err := tx.Commit(); err != nil {

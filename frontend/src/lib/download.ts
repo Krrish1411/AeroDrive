@@ -1,9 +1,10 @@
 import { registerPlugin } from '@capacitor/core';
 import { apiRequest, buildStreamUrl, getLaunchToken } from './api';
 import { isAndroidNative, isDesktopPlatform } from './platform';
+import { useDriveStore } from '../stores/useDriveStore';
 import { useTransferStore } from '../stores/useTransferStore';
 import { useUiStore } from '../stores/useUiStore';
-import type { DriveType } from './types';
+import type { DriveType, NodeDTO } from './types';
 
 export interface SafTransferNative {
   downloadToMediaStore(opts: {
@@ -22,9 +23,20 @@ export interface SafTransferNative {
     jobId: string;
   }): Promise<{ ok: boolean }>;
   addListener(
-    event: 'safUploadProgress',
+    event: 'safUploadProgress' | 'safDownloadProgress',
     cb: (data: Record<string, unknown>) => void
   ): Promise<{ remove: () => Promise<void> }>;
+}
+
+async function subscribeSafDownloadProgress(jobId: string): Promise<{ remove: () => Promise<void> } | null> {
+  return SafTransfer.addListener('safDownloadProgress', (data) => {
+    if (String(data?.jobId ?? data?.job_id ?? '') !== jobId) return;
+    useTransferStore.getState().upsertProgress({
+      job_id: jobId, bytes_done: Number(data?.bytesDone ?? data?.bytes_done ?? 0),
+      bytes_total: Number(data?.bytesTotal ?? data?.bytes_total ?? 0),
+      speed_bps: Number(data?.speedBps ?? data?.speed_bps ?? 0), status: 'running',
+    });
+  }).catch(() => null);
 }
 
 export const SafTransfer = registerPlugin<SafTransferNative>('SafTransfer');
@@ -196,34 +208,33 @@ export async function downloadBatch(
   });
   useUiStore.getState().setTransferWidgetOpen(true);
   if (isAndroidNative()) {
+    const dlListener = await subscribeSafDownloadProgress(jobId);
     try {
       if (mode === 'zip') {
         const zipFileName = label.toLowerCase().endsWith('.zip') ? label : `${label}.zip`;
         const qs = new URLSearchParams({ drive, ids: nodeIds.join(','), name: zipFileName, job_id: jobId });
         const res = await SafTransfer.downloadToMediaStore({
           streamPath: `/api/v1/transfers/download-batch-zip?${qs.toString()}`,
-          fileName: zipFileName,
-          mimeType: 'application/zip',
-          jobId,
+          fileName: zipFileName, mimeType: 'application/zip', jobId,
         });
         useTransferStore.getState().updateJobStatus(jobId, 'completed');
         return `Saved ZIP to Downloads: ${res.file_name || zipFileName}`;
       }
-      const listRes = await apiRequest<{ items: { id: string; name: string; node_type: string }[] }>(
-        `/api/v1/nodes?drive=${drive}&limit=500`
-      );
-      const byId = new Map((listRes.items ?? []).map((n) => [n.id, n]));
+      const byId = new Map<string, NodeDTO>(useDriveStore.getState().items.map((n) => [n.id, n]));
       let saved = 0;
       for (const id of nodeIds) {
-        if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status === 'cancelled') {
-          return 'Download cancelled';
+        while (useTransferStore.getState().queuePaused) {
+          if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status === 'cancelled') return 'Download cancelled';
+          await new Promise((r) => window.setTimeout(r, 300));
         }
-        const item = byId.get(id);
+        if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status === 'cancelled') return 'Download cancelled';
+        let item = byId.get(id);
+        if (!item) {
+          item = await apiRequest<NodeDTO>(`/api/v1/nodes/${encodeURIComponent(drive)}/${encodeURIComponent(id)}`).catch(() => undefined);
+        }
         if (!item || item.node_type === 'folder' || item.node_type === 'zip_folder') continue;
         await SafTransfer.downloadToMediaStore({
-          streamPath: `/api/v1/stream/${drive}/${encodeURIComponent(id)}`,
-          fileName: item.name,
-          jobId,
+          streamPath: `/api/v1/stream/${drive}/${encodeURIComponent(id)}`, fileName: item.name, jobId,
         });
         saved++;
       }
@@ -237,6 +248,8 @@ export async function downloadBatch(
       const msg = err instanceof Error ? err.message : 'Batch download failed';
       useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
       throw err;
+    } finally {
+      if (dlListener) await dlListener.remove().catch(() => undefined);
     }
   }
   try {

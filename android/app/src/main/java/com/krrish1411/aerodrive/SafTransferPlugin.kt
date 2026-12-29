@@ -237,7 +237,7 @@ class SafTransferPlugin : Plugin() {
                 conn = (URL("${endpoint.url}$streamPath").openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     setRequestProperty("Authorization", "Bearer ${endpoint.token}")
-                    connectTimeout = 10_000
+                    connectTimeout = 15_000
                     readTimeout = 0
                 }
                 entry.conn = conn
@@ -253,6 +253,9 @@ class SafTransferPlugin : Plugin() {
                 }
                 val buf = ByteArray(CHUNK_SIZE)
                 var total = 0L
+                val bytesTotal = conn.contentLengthLong.coerceAtLeast(0L)
+                val startMs = System.currentTimeMillis()
+                var lastEmitMs = startMs
                 conn.inputStream.use { input ->
                     resolver.openOutputStream(itemUri)?.use { output ->
                         while (!entry.cancelled) {
@@ -260,6 +263,14 @@ class SafTransferPlugin : Plugin() {
                             if (n <= 0) break
                             output.write(buf, 0, n)
                             total += n
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmitMs >= 200L) {
+                                lastEmitMs = now
+                                val speedBps = if (now > startMs) (total * 1000L) / (now - startMs) else 0L
+                                notifyListeners("safDownloadProgress", JSObject().apply {
+                                    put("jobId", jobId); put("bytesDone", total); put("bytesTotal", bytesTotal); put("speedBps", speedBps)
+                                })
+                            }
                         }
                         if (!entry.cancelled) output.flush()
                     } ?: throw IllegalStateException("mediastore_output_stream_null")

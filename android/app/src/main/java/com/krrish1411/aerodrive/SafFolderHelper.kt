@@ -71,10 +71,11 @@ object SafFolderHelper {
         onProgress: UploadProgressFn? = null
     ) {
         val scan = scanTree(context, treeUri)
-        if (scan.entries.isEmpty() && scan.dirs.isEmpty()) throw IllegalStateException("folder_empty")
+        val emptyDirs = scan.dirs.filter { d -> scan.entries.none { e -> e.relativePath.startsWith("$d/") } }
+        if (scan.entries.isEmpty() && emptyDirs.isEmpty()) throw IllegalStateException("folder_empty")
         val effMode = if (mode == "zip" || mode == "zip_folder" || scan.entries.size > 20) "zip_folder" else "individual"
-        if (effMode == "zip_folder" && scan.entries.isNotEmpty()) {
-            uploadAsZipBundle(context, endpointUrl, token, scan, drive, parentId, jobId, onProgress)
+        if (effMode == "zip_folder" && (scan.entries.isNotEmpty() || emptyDirs.isNotEmpty())) {
+            uploadAsZipBundle(context, endpointUrl, token, scan, emptyDirs, drive, parentId, jobId, onProgress)
         } else {
             uploadIndividually(context, endpointUrl, token, scan, drive, parentId, jobId, onProgress)
         }
@@ -85,6 +86,7 @@ object SafFolderHelper {
         endpointUrl: String,
         token: String,
         scan: FolderScanResult,
+        emptyDirs: List<String>,
         drive: String,
         parentId: String,
         jobId: String,
@@ -128,6 +130,9 @@ object SafFolderHelper {
                         }
                     } ?: continue
                     out.writeBytes("\r\n")
+                }
+                for (dir in emptyDirs) {
+                    writeFormField(out, boundary, "empty_dir", dir)
                 }
                 out.writeBytes("--$boundary--\r\n")
                 out.flush()

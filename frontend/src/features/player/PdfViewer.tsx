@@ -22,6 +22,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   const [pinchPreview, setPinchPreview] = useState(1);
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef(1);
+  const pinchAnchorRef = useRef<{ rx: number; ry: number; midX: number; midY: number } | null>(null);
   const panStartRef = useRef<{ x: number; y: number; sl: number; st: number } | null>(null);
   const [containerWidth, setContainerWidth] = useState(680);
   const [invert, setInvert] = useState(false);
@@ -114,6 +115,18 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       pinchStartDistRef.current = Math.hypot(dx, dy);
       pinchStartZoomRef.current = zoomFactor;
+      const el = scrollRef.current;
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
+        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top;
+        pinchAnchorRef.current = {
+          rx: (el.scrollLeft + midX) / Math.max(1, el.scrollWidth),
+          ry: (el.scrollTop + midY) / Math.max(1, el.scrollHeight),
+          midX,
+          midY,
+        };
+      }
       return;
     }
     const el = scrollRef.current;
@@ -145,6 +158,18 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     pinchStartDistRef.current = null;
     setPinchPreview(1);
     setZoomFactor(committed);
+    const a = pinchAnchorRef.current;
+    pinchAnchorRef.current = null;
+    if (a) {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          const el = scrollRef.current;
+          if (!el) return;
+          el.scrollLeft = Math.max(0, a.rx * el.scrollWidth - a.midX);
+          el.scrollTop = Math.max(0, a.ry * el.scrollHeight - a.midY);
+        });
+      });
+    }
   };
   const handleMouseDown = (e: React.MouseEvent) => {
     const el = scrollRef.current;

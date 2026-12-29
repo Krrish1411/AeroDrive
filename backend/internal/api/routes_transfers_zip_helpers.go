@@ -1,14 +1,45 @@
 package api
 
 import (
+	"archive/zip"
 	"context"
 	"database/sql"
+	"os"
 	"path"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
+
+func readZipStatAndOffsets(tmpZip *os.File) ([]zipEntryMeta, int64, error) {
+	zipStat, err := tmpZip.Stat()
+	if err != nil {
+		return nil, 0, err
+	}
+	zipFileSize := zipStat.Size()
+	if zipFileSize == 0 {
+		return nil, 0, nil
+	}
+	zr, err := zip.NewReader(tmpZip, zipFileSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	entries := make([]zipEntryMeta, 0, len(zr.File))
+	for _, zf := range zr.File {
+		off, oErr := zf.DataOffset()
+		if oErr != nil {
+			return nil, 0, oErr
+		}
+		entries = append(entries, zipEntryMeta{
+			name:   zf.Name,
+			size:   int64(zf.CompressedSize64),
+			offset: off,
+			method: zf.Method,
+		})
+	}
+	return entries, zipFileSize, nil
+}
 
 type zipEntryMeta struct {
 	name   string
