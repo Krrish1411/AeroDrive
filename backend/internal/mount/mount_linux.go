@@ -261,11 +261,11 @@ func (d *fuseDirNode) Lookup(ctx context.Context, name string, out *fuse.EntryOu
 		return nil, syscall.ENOENT
 	}
 	var id, nodeType string
-	var size int64
-	err := db.QueryRowContext(ctx, `SELECT id, node_type, size_bytes FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id, &nodeType, &size)
+	var size, updatedAt int64
+	err := db.QueryRowContext(ctx, `SELECT id, node_type, size_bytes, COALESCE(updated_at, 0) FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id, &nodeType, &size, &updatedAt)
 	if err != nil {
 		// Legacy fallback: match zip_entry rows whose stored name still contains '/'.
-		rows, qErr := db.QueryContext(ctx, `SELECT id, name, node_type, size_bytes FROM nodes WHERE parent_id = ? AND is_trashed = 0 ORDER BY name ASC`, d.nodeID)
+		rows, qErr := db.QueryContext(ctx, `SELECT id, name, node_type, size_bytes, COALESCE(updated_at, 0) FROM nodes WHERE parent_id = ? AND is_trashed = 0 ORDER BY name ASC`, d.nodeID)
 		if qErr != nil {
 			return nil, syscall.ENOENT
 		}
@@ -273,9 +273,9 @@ func (d *fuseDirNode) Lookup(ctx context.Context, name string, out *fuse.EntryOu
 		found := false
 		for rows.Next() {
 			var cid, cname, ctype string
-			var csize int64
-			if rows.Scan(&cid, &cname, &ctype, &csize) == nil && sanitizeFuseEntryName(cname) == name {
-				id, nodeType, size, found = cid, ctype, csize, true
+			var csize, cupd int64
+			if rows.Scan(&cid, &cname, &ctype, &csize, &cupd) == nil && sanitizeFuseEntryName(cname) == name {
+				id, nodeType, size, updatedAt, found = cid, ctype, csize, cupd, true
 				break
 			}
 		}
@@ -284,15 +284,14 @@ func (d *fuseDirNode) Lookup(ctx context.Context, name string, out *fuse.EntryOu
 		}
 	}
 	ino := stableIno(d.drive, id)
+	mt := uint64(0)
+	if updatedAt > 0 {
+		mt = uint64(updatedAt)
+	}
 	if nodeType == "folder" || nodeType == "zip_folder" {
-		applyDirAttr(&out.Attr)
+		applyDirAttrWithTime(&out.Attr, mt)
 		return d.NewInode(ctx, &fuseDirNode{mgr: d.mgr, drive: d.drive, nodeID: id}, fs.StableAttr{Mode: syscall.S_IFDIR, Ino: ino}), 0
 	}
-	applyFileAttr(&out.Attr, uint64(size))
-	return d.NewInode(ctx, &fuseFileNode{
-		mgr:    d.mgr,
-		drive:  d.drive,
-		nodeID: id,
-		size:   uint64(size),
-	}, fs.StableAttr{Mode: syscall.S_IFREG, Ino: ino}), 0
+	applyFileAttrWithTime(&out.Attr, uint64(size), mt)
+	return d.NewInode(ctx, &fuseFileNode{mgr: d.mgr, drive: d.drive, nodeID: id, size: uint64(size), mtime: mt}, fs.StableAttr{Mode: syscall.S_IFREG, Ino: ino}), 0
 }

@@ -121,3 +121,36 @@ func mergeTableNodes(ctx context.Context, tx *sql.Tx) error {
 	}
 	return nil
 }
+
+// pruneRemotelyDeletedNodes removes nodes permanently deleted on another device.
+// When localDirty is true, only locally-trashed rows absent from src.nodes and trashed
+// before remoteMaxUpdatedAt are pruned so unsent local edits are preserved.
+func pruneRemotelyDeletedNodes(ctx context.Context, tx *sql.Tx, localDirty bool) error {
+	if !localDirty {
+		if _, err := tx.ExecContext(ctx, `
+DELETE FROM nodes
+WHERE id NOT IN ('root', 'vault_root')
+  AND id NOT IN (SELECT id FROM src.nodes)`); err != nil {
+			return fmt.Errorf("tg.pruneRemotelyDeletedNodes(nodes): %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+DELETE FROM blobs
+WHERE id NOT IN (SELECT id FROM src.blobs)
+  AND id NOT IN (SELECT blob_id FROM nodes WHERE blob_id IS NOT NULL)
+  AND id NOT IN (SELECT thumb_blob_id FROM nodes WHERE thumb_blob_id IS NOT NULL)`); err != nil {
+			return fmt.Errorf("tg.pruneRemotelyDeletedNodes(blobs): %w", err)
+		}
+		return nil
+	}
+	var remoteMaxUpdatedAt int64
+	_ = tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(updated_at), 0) FROM src.nodes`).Scan(&remoteMaxUpdatedAt)
+	if _, err := tx.ExecContext(ctx, `
+DELETE FROM nodes
+WHERE id NOT IN ('root', 'vault_root')
+  AND is_trashed = 1
+  AND id NOT IN (SELECT id FROM src.nodes)
+  AND COALESCE(trashed_at, updated_at, 0) < ?`, remoteMaxUpdatedAt); err != nil {
+		return fmt.Errorf("tg.pruneRemotelyDeletedNodes(dirty trash): %w", err)
+	}
+	return nil
+}

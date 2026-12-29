@@ -23,7 +23,7 @@ func readMetaInt64(ctx context.Context, db *sql.DB, key string) int64 {
 }
 
 // startAutoSyncWatcher listens for real-time VFS channel messages via userClient
-// and falls back to polling #VFS-Index-Backups message headers every 15s (0 file bytes).
+// and falls back to polling #VFS-Index-Backups message headers every 60s (0 file bytes).
 func startAutoSyncWatcher(
 	ctx context.Context,
 	cfg *config.AppConfig,
@@ -68,7 +68,7 @@ func startAutoSyncWatcher(
 	}
 
 	go func() {
-		ticker := time.NewTicker(15 * time.Second)
+		ticker := time.NewTicker(60 * time.Second)
 		defer ticker.Stop()
 		for {
 			select {

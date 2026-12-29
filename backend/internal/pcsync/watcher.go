@@ -158,7 +158,12 @@ func (fw *FolderWatcher) Start() {
 				if ev.Op&(fsnotify.Create|fsnotify.Write) == 0 {
 					continue
 				}
-				if info, err := os.Stat(ev.Name); err == nil && info.IsDir() {
+				info, err := os.Stat(ev.Name)
+				if err != nil {
+					if errors.Is(err, os.ErrNotExist) {
+						continue
+					}
+				} else if info.IsDir() {
 					_ = fw.watchTree(ev.Name)
 					if f, ok := fw.matchFolder(ev.Name); ok && ev.Name != f.LocalPath {
 						fw.mu.Lock()

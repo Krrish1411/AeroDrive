@@ -5,7 +5,10 @@ package mount
 import (
 	"context"
 	"os"
+	"path/filepath"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
@@ -16,20 +19,70 @@ var (
 	currentGID = uint32(os.Getgid())
 )
 
+func inferMountCategory(name, mimeType string) string {
+	lm := strings.ToLower(mimeType)
+	if strings.HasPrefix(lm, "image/") {
+		return "photo"
+	}
+	if strings.HasPrefix(lm, "video/") {
+		return "video"
+	}
+	if strings.HasPrefix(lm, "audio/") {
+		return "audio"
+	}
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".avif":
+		return "photo"
+	case ".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".3gp":
+		return "video"
+	case ".mp3", ".m4a", ".wav", ".ogg", ".flac", ".aac", ".opus":
+		return "audio"
+	case ".pdf", ".doc", ".docx", ".txt", ".md", ".csv", ".xls", ".xlsx", ".ppt", ".pptx", ".rtf":
+		return "doc"
+	case ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".zst":
+		return "archive"
+	default:
+		return "other"
+	}
+}
+
 func applyOwner(attr *fuse.Attr) {
 	attr.Uid = currentUID
 	attr.Gid = currentGID
 }
 
+func applyTimestamps(attr *fuse.Attr, mtime uint64) {
+	mt := mtime
+	if mt == 0 {
+		mt = uint64(time.Now().Unix())
+	}
+	attr.Atime = mt
+	attr.Mtime = mt
+	attr.Ctime = mt
+}
+
 func applyDirAttr(attr *fuse.Attr) {
+	applyDirAttrWithTime(attr, 0)
+}
+
+func applyDirAttrWithTime(attr *fuse.Attr, mtime uint64) {
 	attr.Mode = syscall.S_IFDIR | 0o755
+	attr.Blksize = 4096
 	applyOwner(attr)
+	applyTimestamps(attr, mtime)
 }
 
 func applyFileAttr(attr *fuse.Attr, size uint64) {
+	applyFileAttrWithTime(attr, size, 0)
+}
+
+func applyFileAttrWithTime(attr *fuse.Attr, size, mtime uint64) {
 	attr.Mode = syscall.S_IFREG | 0o644
 	attr.Size = size
+	attr.Blksize = 4096
+	attr.Blocks = (size + 511) / 512
 	applyOwner(attr)
+	applyTimestamps(attr, mtime)
 }
 
 func fillVirtualStatfs(out *fuse.StatfsOut) {
@@ -71,20 +124,30 @@ func (d *fuseDirNode) Setattr(_ context.Context, _ fs.FileHandle, in *fuse.SetAt
 }
 
 func (f *fuseFileNode) Setattr(_ context.Context, fh fs.FileHandle, in *fuse.SetAttrIn, out *fuse.AttrOut) syscall.Errno {
-	if sz, ok := in.GetSize(); ok {
+	var sz, mt uint64
+	if newSz, ok := in.GetSize(); ok {
 		if wfh, okW := fh.(*fuseWriteHandle); okW && wfh != nil {
-			if errno := wfh.truncateTo(int64(sz)); errno != 0 {
+			if errno := wfh.truncateTo(int64(newSz)); errno != 0 {
 				return errno
 			}
 		}
-		f.size = sz
-		out.Size = sz
+		f.mu.Lock()
+		f.size = newSz
+		sz = f.size
+		mt = f.mtime
+		f.mu.Unlock()
 	} else {
-		out.Size = f.size
+		f.mu.RLock()
+		sz = f.size
+		mt = f.mtime
+		f.mu.RUnlock()
 	}
-	applyFileAttr(&out.Attr, out.Size)
 	if mtime, ok := in.GetMTime(); ok {
-		out.Mtime = uint64(mtime.Unix())
+		mt = uint64(mtime.Unix())
+		f.mu.Lock()
+		f.mtime = mt
+		f.mu.Unlock()
 	}
+	applyFileAttrWithTime(&out.Attr, sz, mt)
 	return 0
 }

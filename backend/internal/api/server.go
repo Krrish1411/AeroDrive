@@ -155,6 +155,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/stream/ticket", s.handleIssueStreamTicket)
 	mux.HandleFunc("GET /api/v1/stream/{drive}/{nodeId}", s.handleStreamNode)
 	mux.HandleFunc("GET /api/v1/thumbs/{drive}/{nodeId}", s.handleGetThumb)
+	mux.HandleFunc("POST /api/v1/thumbs/clear-cache", s.handleClearThumbCache)
 	mux.HandleFunc("PATCH /api/v1/nodes/{id}/playback", s.handleUpdatePlayback)
 	mux.HandleFunc("GET /api/v1/repack/candidates", s.handleRepackCandidates)
 	mux.HandleFunc("POST /api/v1/repack/folder/{nodeId}", s.handleRepackFolder)

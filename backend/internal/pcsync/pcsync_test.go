@@ -21,6 +21,14 @@ func TestShouldIgnorePathPatterns(t *testing.T) {
 		"/docs/~$report.docx",
 		"/pics/.DS_Store",
 		"/pics/Thumbs.db",
+		"/sync/.luciole1234",
+		"/sync/.goutputstream-XYZ",
+		"/sync/doc.txt.part",
+		"/sync/notes.md~",
+		"/sync/.fuse_hidden0001",
+		"/sync/.~lock.sheet.xlsx#",
+		"/sync/#draft#",
+		"/sync/.Trash-1000/old.txt",
 	}
 	for _, p := range ignored {
 		if !ShouldIgnorePath(p) {

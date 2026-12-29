@@ -233,3 +233,15 @@ WHERE blob_id = ? AND thumb_blob_id IS NOT NULL AND thumb_size > 0 LIMIT 1`, nod
 	}
 	writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
 }
+
+func (s *Server) handleClearThumbCache(w http.ResponseWriter, _ *http.Request) {
+	var freed int64
+	if s.thumbCache != nil {
+		freed = s.thumbCache.ClearDisk()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"cleared":                true,
+		"freed_bytes":            freed,
+		"local_cache_used_bytes": int64(0),
+	})
+}

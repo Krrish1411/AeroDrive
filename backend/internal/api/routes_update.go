@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"net/http"
 	"os"
@@ -12,7 +13,10 @@ import (
 	"time"
 )
 
-var githubReleasesAPIURL = "https://api.github.com/repos/krrish1411/AeroDrive/releases?per_page=10"
+var (
+	githubReleasesAPIURL  = "https://api.github.com/repos/krrish1411/AeroDrive/releases?per_page=10"
+	githubReleasesAtomURL = "https://github.com/krrish1411/AeroDrive/releases.atom"
+)
 
 // UpdateCheckResponse reports update availability and tailored install instructions.
 type UpdateCheckResponse struct {
@@ -29,6 +33,20 @@ type UpdateCheckResponse struct {
 	UpdateCommand   string `json:"update_command,omitempty"`
 	ReleaseNotes    string `json:"release_notes,omitempty"`
 	Offline         bool   `json:"offline,omitempty"`
+	ErrorReason     string `json:"error_reason,omitempty"`
+}
+
+type ghAtomFeed struct {
+	Entries []ghAtomEntry `xml:"entry"`
+}
+
+type ghAtomEntry struct {
+	Title string     `xml:"title"`
+	Link  ghAtomLink `xml:"link"`
+}
+
+type ghAtomLink struct {
+	Href string `xml:"href,attr"`
 }
 
 type ghReleaseAsset struct {
@@ -55,34 +73,48 @@ func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	}
 
 	includePre := r.URL.Query().Get("include_prerelease") == "1" || strings.Contains(s.version, "-")
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
+
+	client := &http.Client{Timeout: 10 * time.Second}
+	tryAtomFallback := func(apiReason string, networkErr bool) {
+		if atomRel, ok := fetchLatestReleaseFromAtom(ctx, client, s.version, includePre); ok {
+			applyReleaseToResp(&baseResp, s.version, pkgFmt, atomRel)
+			writeJSON(w, http.StatusOK, baseResp)
+			return
+		}
+		baseResp.ErrorReason = apiReason
+		if networkErr {
+			baseResp.Offline = true
+		}
+		writeJSON(w, http.StatusOK, baseResp)
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, githubReleasesAPIURL, nil)
 	if err != nil {
-		baseResp.Offline = true
-		writeJSON(w, http.StatusOK, baseResp)
+		tryAtomFallback("request_init_failed", true)
 		return
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "AeroDrive/"+s.version)
 
-	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Do(req)
-	if err != nil || resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		if resp != nil {
-			_ = resp.Body.Close()
-		}
-		baseResp.Offline = true
-		writeJSON(w, http.StatusOK, baseResp)
+	if err != nil {
+		tryAtomFallback("network_error", true)
+		return
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		code := resp.StatusCode
+		_ = resp.Body.Close()
+		isRateLimit := code == http.StatusForbidden || code == http.StatusTooManyRequests
+		tryAtomFallback(fmt.Sprintf("github_http_%d", code), !isRateLimit)
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	var releases []ghRelease
 	if err := json.NewDecoder(resp.Body).Decode(&releases); err != nil {
-		baseResp.Offline = true
-		writeJSON(w, http.StatusOK, baseResp)
+		tryAtomFallback("invalid_github_json", false)
 		return
 	}
 
@@ -101,13 +133,16 @@ func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, baseResp)
 		return
 	}
+	applyReleaseToResp(&baseResp, s.version, pkgFmt, best)
+	writeJSON(w, http.StatusOK, baseResp)
+}
 
+func applyReleaseToResp(baseResp *UpdateCheckResponse, currentVersion, pkgFmt string, best *ghRelease) {
 	baseResp.LatestVersion = strings.TrimPrefix(best.TagName, "v")
 	baseResp.IsPrerelease = best.Prerelease
 	baseResp.ReleaseURL = best.HTMLURL
 	baseResp.ReleaseNotes = best.Body
-	baseResp.UpdateAvailable = compareSemver(s.version, best.TagName) < 0
-
+	baseResp.UpdateAvailable = compareSemver(currentVersion, best.TagName) < 0
 	suffix := assetSuffixForFormat(pkgFmt)
 	for _, a := range best.Assets {
 		if suffix != "" && strings.HasSuffix(a.Name, suffix) {
@@ -117,7 +152,57 @@ func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	writeJSON(w, http.StatusOK, baseResp)
+}
+
+func fetchLatestReleaseFromAtom(ctx context.Context, client *http.Client, version string, includePre bool) (*ghRelease, bool) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, githubReleasesAtomURL, nil)
+	if err != nil {
+		return nil, false
+	}
+	req.Header.Set("User-Agent", "AeroDrive/"+version)
+	resp, err := client.Do(req)
+	if err != nil || resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		return nil, false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var feed ghAtomFeed
+	if err := xml.NewDecoder(resp.Body).Decode(&feed); err != nil {
+		return nil, false
+	}
+	var best *ghRelease
+	for _, ent := range feed.Entries {
+		tag := strings.TrimSpace(ent.Title)
+		if idx := strings.LastIndex(ent.Link.Href, "/tag/"); idx >= 0 {
+			tag = strings.TrimSpace(ent.Link.Href[idx+5:])
+		}
+		if tag == "" {
+			continue
+		}
+		isPre := strings.Contains(tag, "-")
+		if !includePre && isPre {
+			continue
+		}
+		rel := &ghRelease{
+			TagName:    tag,
+			Prerelease: isPre,
+			HTMLURL:    "https://github.com/krrish1411/AeroDrive/releases/tag/" + tag,
+			Assets: []ghReleaseAsset{
+				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + ".pkg.tar.zst", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + ".pkg.tar.zst"},
+				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + ".deb", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + ".deb"},
+				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + ".rpm", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + ".rpm"},
+				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + ".AppImage", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + ".AppImage"},
+				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + "-windows-amd64-setup.exe", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + "-windows-amd64-setup.exe"},
+				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + "-android-universal.apk", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + "-android-universal.apk"},
+			},
+		}
+		if best == nil || compareSemver(best.TagName, rel.TagName) < 0 {
+			best = rel
+		}
+	}
+	return best, best != nil
 }
 
 func assetSuffixForFormat(pkgFmt string) string {

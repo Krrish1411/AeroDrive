@@ -16,39 +16,13 @@ import (
 	"time"
 
 	"github.com/hanwen/go-fuse/v2/fs"
+	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/zeebo/blake3"
 )
 
 const fuseRAMWriteCap = 8 * 1024 * 1024
-
-func inferMountCategory(name, mimeType string) string {
-	lm := strings.ToLower(mimeType)
-	if strings.HasPrefix(lm, "image/") {
-		return "photo"
-	}
-	if strings.HasPrefix(lm, "video/") {
-		return "video"
-	}
-	if strings.HasPrefix(lm, "audio/") {
-		return "audio"
-	}
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".avif":
-		return "photo"
-	case ".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".3gp":
-		return "video"
-	case ".mp3", ".m4a", ".wav", ".ogg", ".flac", ".aac", ".opus":
-		return "audio"
-	case ".pdf", ".doc", ".docx", ".txt", ".md", ".csv", ".xls", ".xlsx", ".ppt", ".pptx", ".rtf":
-		return "doc"
-	case ".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".zst":
-		return "archive"
-	default:
-		return "other"
-	}
-}
 
 type fuseWriteHandle struct {
 	mu       sync.Mutex
@@ -57,6 +31,7 @@ type fuseWriteHandle struct {
 	parentID string
 	nodeID   string
 	name     string
+	fileNode *fuseFileNode
 	ramBuf   []byte
 	tmpFile  *os.File
 	tmpPath  string
@@ -64,9 +39,33 @@ type fuseWriteHandle struct {
 	flushed  bool
 }
 
+var _ = (fs.FileReader)((*fuseWriteHandle)(nil))
 var _ = (fs.FileWriter)((*fuseWriteHandle)(nil))
 var _ = (fs.FileFlusher)((*fuseWriteHandle)(nil))
 var _ = (fs.FileReleaser)((*fuseWriteHandle)(nil))
+
+func (h *fuseWriteHandle) Read(_ context.Context, dest []byte, off int64) (fuse.ReadResult, syscall.Errno) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.drive == "vault" && (h.mgr == nil || !h.mgr.isVaultUnlocked()) {
+		return nil, syscall.EACCES
+	}
+	if len(dest) == 0 || off < 0 {
+		return fuse.ReadResultData(nil), 0
+	}
+	if h.tmpFile != nil {
+		n, err := h.tmpFile.ReadAt(dest, off)
+		if err != nil && err != io.EOF {
+			return nil, syscall.EIO
+		}
+		return fuse.ReadResultData(dest[:n]), 0
+	}
+	if off >= int64(len(h.ramBuf)) {
+		return fuse.ReadResultData(nil), 0
+	}
+	n := copy(dest, h.ramBuf[off:])
+	return fuse.ReadResultData(dest[:n]), 0
+}
 
 func (h *fuseWriteHandle) Write(_ context.Context, data []byte, off int64) (uint32, syscall.Errno) {
 	h.mu.Lock()
@@ -277,6 +276,12 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 	}
 	if err := tx.Commit(); err != nil {
 		return syscall.EIO
+	}
+	if h.fileNode != nil {
+		h.fileNode.setSizeAndTime(uint64(size), uint64(now))
+	}
+	if h.mgr.cache != nil {
+		h.mgr.cache.InvalidatePrefix(h.drive + ":" + h.nodeID + ":")
 	}
 	h.flushed = true
 	h.mgr.notifyChanged(ctx, h.drive)

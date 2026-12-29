@@ -66,6 +66,7 @@ func restoreNormalSnapshot(ctx context.Context, dst *sql.DB, srcPath string) (in
 		// Finding #3: Safe LWW row-by-row merge by updated_at — never wipe unsent local edits.
 		if err = mergeTableBlobs(ctx, tx); err != nil { return 0, err }
 		if err = mergeTableNodes(ctx, tx); err != nil { return 0, err }
+		if err = pruneRemotelyDeletedNodes(ctx, tx, localDirty == "1"); err != nil { return 0, err }
 	} else {
 		for _, q := range []string{
 			`DELETE FROM nodes WHERE id != 'root'`,

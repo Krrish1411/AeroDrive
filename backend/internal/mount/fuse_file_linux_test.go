@@ -5,6 +5,7 @@ package mount
 import (
 	"bytes"
 	"context"
+	"io"
 	"path/filepath"
 	"sync/atomic"
 	"syscall"
@@ -196,5 +197,74 @@ func TestFuseDirNodeReaddirAndFileRead(t *testing.T) {
 	zGot, _ := zRes.Bytes(zBuf)
 	if !bytes.Equal(zGot, plain[:5]) {
 		t.Fatalf("zip_entry Read got %q want %q", zGot, plain[:5])
+	}
+}
+
+func TestFuseExistingFileWriteTruncateAndTimestamps(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	normalDB, err := vfs.OpenNormalDB(ctx, filepath.Join(dir, "normal_edit.db"))
+	if err != nil {
+		t.Fatalf("OpenNormalDB: %v", err)
+	}
+	defer func() { _ = normalDB.Close() }()
+
+	_, err = normalDB.DB().ExecContext(ctx, `INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, ref_count, dead_bytes, is_encrypted, created_at) VALUES ('b-orig', 'individual', 1, 2, 3, 5, 1, 0, 0, 1700000000)`)
+	if err != nil {
+		t.Fatalf("insert blob: %v", err)
+	}
+	_, err = normalDB.DB().ExecContext(ctx, `INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at) VALUES ('n-edit', 'root', 'note.txt', 'file', 'text/plain', 'doc', 5, 'b-orig', 0, 1700000000, 1700000000)`)
+	if err != nil {
+		t.Fatalf("insert node: %v", err)
+	}
+
+	cache := NewIdleFreeingLRUCache(8, 0, 0)
+	defer cache.Close()
+	cache.Put("normal:n-edit:0:5", []byte("hello"), false)
+
+	var committed []byte
+	mgr := NewManager(normalDB, nil, nil, NewAdapter(25, true, nil), cache)
+	mgr.SetWriteHooks(WriteHooks{
+		CommitVolume: func(_ context.Context, _ string, r io.Reader) (string, int64, int64, int64, error) {
+			committed, err = io.ReadAll(r)
+			return "b-new", 1, 2, 9, err
+		},
+	})
+
+	fNode := &fuseFileNode{mgr: mgr, drive: "normal", nodeID: "n-edit", size: 5, mtime: 1700000000}
+	var attrOut fuse.AttrOut
+	if errno := fNode.Getattr(ctx, nil, &attrOut); errno != 0 {
+		t.Fatalf("Getattr errno=%v", errno)
+	}
+	if attrOut.Mtime != 1700000000 || attrOut.Atime != 1700000000 || attrOut.Ctime != 1700000000 || attrOut.Blocks != 1 {
+		t.Fatalf("unexpected timestamps/blocks: %+v", attrOut.Attr)
+	}
+
+	fh, flags, errno := fNode.Open(ctx, uint32(syscall.O_WRONLY|syscall.O_TRUNC))
+	if errno != 0 || flags&fuse.FOPEN_DIRECT_IO == 0 {
+		t.Fatalf("Open(O_WRONLY|O_TRUNC) failed: flags=%d errno=%v", flags, errno)
+	}
+	wfh, ok := fh.(*fuseWriteHandle)
+	if !ok {
+		t.Fatalf("expected *fuseWriteHandle, got %T", fh)
+	}
+	updated := []byte("updated fuse content!")
+	if _, errno := wfh.Write(ctx, updated, 0); errno != 0 {
+		t.Fatalf("Write errno=%v", errno)
+	}
+	if errno := wfh.Flush(ctx); errno != 0 {
+		t.Fatalf("Flush errno=%v", errno)
+	}
+	if !bytes.Equal(committed, updated) {
+		t.Fatalf("committed %q want %q", committed, updated)
+	}
+	fNode.mu.RLock()
+	gotSize := fNode.size
+	fNode.mu.RUnlock()
+	if gotSize != uint64(len(updated)) {
+		t.Fatalf("fuseFileNode.size = %d, want %d", gotSize, len(updated))
+	}
+	if _, hit := cache.Get("normal:n-edit:0:5"); hit {
+		t.Fatalf("expected stale cache entry to be invalidated after commit")
 	}
 }

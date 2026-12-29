@@ -74,15 +74,17 @@ func (d *fuseDirNode) Create(ctx context.Context, name string, _ uint32, _ uint3
 		return nil, nil, 0, syscall.EACCES
 	}
 	nodeID := uuid.NewString()
+	fn := &fuseFileNode{mgr: d.mgr, drive: d.drive, nodeID: nodeID, size: 0, mtime: uint64(time.Now().Unix())}
 	fh := &fuseWriteHandle{
 		mgr:      d.mgr,
 		drive:    d.drive,
 		parentID: d.nodeID,
 		nodeID:   nodeID,
 		name:     name,
+		fileNode: fn,
 	}
-	applyFileAttr(&out.Attr, 0)
-	inode := d.NewInode(ctx, &fuseFileNode{mgr: d.mgr, drive: d.drive, nodeID: nodeID, size: 0}, fs.StableAttr{
+	applyFileAttrWithTime(&out.Attr, 0, fn.mtime)
+	inode := d.NewInode(ctx, fn, fs.StableAttr{
 		Mode: syscall.S_IFREG,
 		Ino:  stableIno(d.drive, nodeID),
 	})

@@ -5,6 +5,7 @@ package mount
 import (
 	"context"
 	"fmt"
+	"sync"
 	"syscall"
 
 	"github.com/hanwen/go-fuse/v2/fs"
@@ -15,10 +16,21 @@ import (
 
 type fuseFileNode struct {
 	fs.Inode
+	mu     sync.RWMutex
 	mgr    *Manager
 	drive  string
 	nodeID string
 	size   uint64
+	mtime  uint64
+}
+
+func (f *fuseFileNode) setSizeAndTime(size, mtime uint64) {
+	f.mu.Lock()
+	f.size = size
+	if mtime > 0 {
+		f.mtime = mtime
+	}
+	f.mu.Unlock()
 }
 
 var _ = (fs.NodeGetattrer)((*fuseFileNode)(nil))
@@ -26,15 +38,83 @@ var _ = (fs.NodeOpener)((*fuseFileNode)(nil))
 var _ = (fs.NodeReader)((*fuseFileNode)(nil))
 
 func (f *fuseFileNode) Getattr(_ context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
-	applyFileAttr(&out.Attr, f.size)
+	f.mu.RLock()
+	sz, mt := f.size, f.mtime
+	f.mu.RUnlock()
+	applyFileAttrWithTime(&out.Attr, sz, mt)
 	return 0
 }
 
-func (f *fuseFileNode) Open(_ context.Context, _ uint32) (fs.FileHandle, uint32, syscall.Errno) {
-	if f.drive == "vault" {
-		if f.mgr == nil || !f.mgr.isVaultUnlocked() {
+func (f *fuseFileNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, uint32, syscall.Errno) {
+	if f.drive == "vault" && (f.mgr == nil || !f.mgr.isVaultUnlocked()) {
+		return nil, 0, syscall.EACCES
+	}
+	isWrite := flags&(syscall.O_WRONLY|syscall.O_RDWR|syscall.O_APPEND|syscall.O_TRUNC) != 0
+	if isWrite && f.mgr != nil {
+		db := f.mgr.driveDB(f.drive)
+		if db == nil {
 			return nil, 0, syscall.EACCES
 		}
+		var parentID, name string
+		var existingSize int64
+		if err := db.QueryRowContext(ctx, `SELECT parent_id, name, size_bytes FROM nodes WHERE id = ? AND is_trashed = 0`, f.nodeID).Scan(&parentID, &name, &existingSize); err != nil {
+			return nil, 0, syscall.ENOENT
+		}
+		wfh := &fuseWriteHandle{
+			mgr:      f.mgr,
+			drive:    f.drive,
+			parentID: parentID,
+			nodeID:   f.nodeID,
+			name:     name,
+			fileNode: f,
+		}
+		if flags&syscall.O_TRUNC == 0 && existingSize > 0 {
+			node, nErr := vfs.GetNode(ctx, db, f.nodeID)
+			if nErr != nil {
+				return nil, 0, syscall.ENOENT
+			}
+			var masterKey []byte
+			if f.drive == "vault" {
+				mk, err := f.mgr.vaultHolder.CopyKey()
+				if err != nil {
+					return nil, 0, syscall.EACCES
+				}
+				masterKey = mk
+				defer clear(masterKey)
+			}
+			fetcher := f.mgr.getBlobFetcher()
+			if fetcher == nil {
+				return nil, 0, syscall.ENODEV
+			}
+			for off := int64(0); off < existingSize; {
+				length := int64(engine.ChunkSize)
+				if existingSize-off < length {
+					length = existingSize - off
+				}
+				chunk, rErr := engine.ReadNodeRange(ctx, node, fetcher, masterKey, off, length)
+				if rErr != nil {
+					return nil, 0, syscall.EIO
+				}
+				if _, wErr := wfh.Write(ctx, chunk, off); wErr != 0 {
+					clear(chunk)
+					return nil, 0, wErr
+				}
+				n := int64(len(chunk))
+				clear(chunk)
+				if n == 0 {
+					break
+				}
+				off += n
+			}
+			wfh.dirty = false
+			wfh.flushed = true
+		} else if flags&syscall.O_TRUNC != 0 {
+			wfh.dirty = true
+			wfh.flushed = false
+		}
+		return wfh, fuse.FOPEN_DIRECT_IO, 0
+	}
+	if f.drive == "vault" {
 		// Prevent Linux kernel page cache from retaining decrypted Vault plaintext after lock.
 		return nil, fuse.FOPEN_DIRECT_IO, 0
 	}
@@ -42,7 +122,10 @@ func (f *fuseFileNode) Open(_ context.Context, _ uint32) (fs.FileHandle, uint32,
 }
 
 func (f *fuseFileNode) Read(ctx context.Context, _ fs.FileHandle, dest []byte, off int64) (fuse.ReadResult, syscall.Errno) {
-	if off >= int64(f.size) || len(dest) == 0 {
+	f.mu.RLock()
+	sz := f.size
+	f.mu.RUnlock()
+	if off >= int64(sz) || len(dest) == 0 {
 		return fuse.ReadResultData(nil), 0
 	}
 	if f.mgr == nil {

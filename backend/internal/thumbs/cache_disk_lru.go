@@ -27,6 +27,28 @@ func (c *ThumbCache) DiskUsedBytes() int64 {
 	return c.diskUsed
 }
 
+// ClearDisk removes all cached Normal-Drive thumbnail files from disk and resets the LRU index.
+func (c *ThumbCache) ClearDisk() int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if entries, err := os.ReadDir(c.diskDir); err == nil {
+		for _, ent := range entries {
+			if ent.IsDir() {
+				continue
+			}
+			name := ent.Name()
+			if strings.HasSuffix(name, ".thumb") || strings.HasSuffix(name, ".tmp") {
+				_ = os.Remove(filepath.Join(c.diskDir, name))
+			}
+		}
+	}
+	c.diskOrder.Init()
+	c.diskIndex = make(map[string]*list.Element)
+	freed := c.diskUsed
+	c.diskUsed = 0
+	return freed
+}
+
 // GetByKey retrieves a Normal-Drive thumbnail by content key (e.g., h_<blake3> or b_<blob_id>)
 // and touches its mtime + LRU position on hit.
 func (c *ThumbCache) GetByKey(key string) ([]byte, string, bool) {

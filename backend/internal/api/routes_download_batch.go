@@ -129,6 +129,15 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 		var off int64
 		rem := item.node.SizeBytes
 		for rem > 0 {
+			if pErr := s.pauseGate.WaitIfPaused(dlCtx, jobID, func(paused bool) {
+				if paused {
+					emit(displayName, idx, "paused", "")
+				} else {
+					emit(displayName, idx, "running", "")
+				}
+			}); pErr != nil {
+				return pErr
+			}
 			cl := int64(engine.ChunkSize)
 			if rem < cl {
 				cl = rem
@@ -181,6 +190,7 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 				if errors.Is(sErr, context.Canceled) || dlCtx.Err() == context.Canceled {
 					emit(filepath.Base(target), i, "cancelled", "")
 					runtime.GC()
+					writeJSON(w, http.StatusOK, map[string]any{"job_id": jobID, "cancelled": true})
 					return
 				}
 				emit(filepath.Base(target), i, "failed", sErr.Error())
@@ -227,6 +237,7 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 			if errors.Is(sErr, context.Canceled) || dlCtx.Err() == context.Canceled {
 				emit(filepath.Base(destRoot), i, "cancelled", "")
 				runtime.GC()
+				writeJSON(w, http.StatusOK, map[string]any{"job_id": jobID, "cancelled": true})
 				return
 			}
 			emit(filepath.Base(destRoot), i, "failed", sErr.Error())

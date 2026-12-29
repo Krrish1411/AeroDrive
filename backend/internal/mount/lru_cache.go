@@ -2,6 +2,7 @@ package mount
 
 import (
 	"container/list"
+	"strings"
 	"sync"
 	"time"
 )
@@ -97,6 +98,23 @@ func (c *IdleFreeingLRUCache) Put(key string, data []byte, sensitive bool) {
 	for c.usedBytes > c.maxBytes && c.order.Len() > 0 {
 		c.evictElementLocked(c.order.Back())
 	}
+}
+
+// InvalidatePrefix evicts all cached entries whose key starts with prefix.
+func (c *IdleFreeingLRUCache) InvalidatePrefix(prefix string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	evicted := 0
+	for el := c.order.Back(); el != nil; {
+		prev := el.Prev()
+		ent := el.Value.(*cacheEntry)
+		if strings.HasPrefix(ent.key, prefix) {
+			c.evictElementLocked(el)
+			evicted++
+		}
+		el = prev
+	}
+	return evicted
 }
 
 // UsedBytes returns the exact RAM bytes currently occupied by cached chunks.
