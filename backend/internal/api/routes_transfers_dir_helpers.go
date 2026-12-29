@@ -234,6 +234,17 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 						}
 					}
 				}(fp, drive, nodeID)
+			} else if (mime == "application/pdf" || strings.HasSuffix(strings.ToLower(name), ".pdf")) && fi.Size() <= 25*1024*1024 {
+				go func(localPath, d, nid string) {
+					if thumb, gErr := thumbs.ExtractPdfThumbPdftoppm(s.baseCtx, localPath); gErr == nil && len(thumb) > 0 {
+						if s.thumbCache != nil {
+							s.thumbCache.Put(d, nid, thumb)
+						}
+						if d != "vault" && s.thumbSync != nil {
+							s.thumbSync(s.baseCtx, d, nid, thumb)
+						}
+					}
+				}(fp, drive, nodeID)
 			}
 			s.hub.Broadcast("transfer.progress", map[string]any{
 				"job_id": jobID, "name": name, "drive": drive,

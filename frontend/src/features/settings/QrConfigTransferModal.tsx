@@ -24,6 +24,19 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
   const passphraseValid = passphrase.length >= 8;
 
+  const switchTab = (next: 'export' | 'import') => {
+    setTab(next);
+    setPassphrase('');
+    setError(null);
+    setStatus(null);
+    setQrDataUrl(null);
+  };
+
+  const handleClose = () => {
+    setPassphrase('');
+    onClose();
+  };
+
   const requestExport = async (format: 'qr' | 'file') => {
     return apiRequest<{ envelope_b64?: string; qr_chunks?: string[] }>('/api/v1/config/export', {
       method: 'POST',
@@ -58,6 +71,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
       }
       setQrDataUrl(await QRCode.toDataURL(chunk, { width: 220, margin: 1 }));
       setStatus('Local-only config QR generated (sessions strictly excluded).');
+      setPassphrase('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Export failed');
     } finally {
@@ -98,6 +112,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
         : `Downloaded ${fileName} to your Downloads folder`;
       setStatus(msg);
       useUiStore.getState().showToast(msg);
+      setPassphrase('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'File export failed');
     } finally {
@@ -134,6 +149,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
       setStatus('Config restored — all settings applied!');
       useUiStore.getState().showToast('Config restored — all settings applied!');
       setError(null);
+      setPassphrase('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Import failed');
     }
@@ -155,7 +171,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close"
             className="min-h-[40px] min-w-[40px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
           >
@@ -167,7 +183,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
           <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated">
             <button
               type="button"
-              onClick={() => setTab('export')}
+              onClick={() => switchTab('export')}
               className={`min-h-[38px] rounded-lg text-xs font-medium ${
                 tab === 'export' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
               }`}
@@ -176,7 +192,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
             </button>
             <button
               type="button"
-              onClick={() => setTab('import')}
+              onClick={() => switchTab('import')}
               className={`min-h-[38px] rounded-lg text-xs font-medium ${
                 tab === 'import' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
               }`}

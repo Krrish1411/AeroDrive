@@ -156,7 +156,7 @@ export async function extractPdfThumbWebP(file: File): Promise<Blob | null> {
       );
     })();
     const timeout = new Promise<null>((resolve) => {
-      timer = window.setTimeout(() => resolve(null), 3500);
+      timer = window.setTimeout(() => resolve(null), 6500);
     });
     return await Promise.race([task, timeout]);
   } catch {

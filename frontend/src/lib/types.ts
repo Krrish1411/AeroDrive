@@ -54,6 +54,7 @@ export interface AppConfigDTO {
 
 export interface StorageStatsDTO {
   total_bytes: number;
+  actual_bytes?: number;
   total_files: number;
   total_folders: number;
   trash_bytes: number;

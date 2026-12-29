@@ -77,12 +77,14 @@ export function useNativeFileDrop({
     window.addEventListener('dragover', onOver);
     window.addEventListener('dragleave', onLeave);
     window.addEventListener('drop', onDrop);
+    window.addEventListener('dragend', resetOverlay);
     window.addEventListener('blur', resetOverlay);
     return () => {
       window.removeEventListener('dragenter', onEnter);
       window.removeEventListener('dragover', onOver);
       window.removeEventListener('dragleave', onLeave);
       window.removeEventListener('drop', onDrop);
+      window.removeEventListener('dragend', resetOverlay);
       window.removeEventListener('blur', resetOverlay);
     };
   }, [canDrop]);

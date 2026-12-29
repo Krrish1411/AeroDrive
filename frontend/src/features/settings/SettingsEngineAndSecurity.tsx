@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ChevronDown, Fingerprint, KeyRound, LogOut } from 'lucide-react';
+import { ChevronDown, Fingerprint, ImageOff, KeyRound, LogOut } from 'lucide-react';
 import { Badge } from '../../components/ui/badge';
 import { AeroSlider } from '../../components/ui/AeroSlider';
 import { AeroToggle } from '../../components/ui/AeroToggle';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, formatBytes } from '../../lib/api';
 import { isAndroidNative } from '../../lib/platform';
 import { getVaultBiometricStatus, wipeVaultBiometric } from '../../lib/vaultBiometric';
 import { useUiStore } from '../../stores/useUiStore';
@@ -22,12 +22,31 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
   const [showBots, setShowBots] = useState(false);
   const [bioEnrolled, setBioEnrolled] = useState(false);
   const [cacheUsedBytes, setCacheUsedBytes] = useState(0);
+  const [clearingThumbs, setClearingThumbs] = useState(false);
 
-  useEffect(() => {
+  const refreshCacheStats = () => {
     void apiRequest<{ local_cache_used_bytes?: number }>('/api/v1/health')
       .then((res) => setCacheUsedBytes(Number(res.local_cache_used_bytes ?? 0)))
       .catch(() => undefined);
+  };
+
+  useEffect(() => {
+    refreshCacheStats();
   }, [cfg.local_cache_cap_mb]);
+
+  const handleClearThumbs = async () => {
+    setClearingThumbs(true);
+    try {
+      await apiRequest('/api/v1/thumbs/clear-cache', { method: 'POST' });
+      useUiStore.getState().bumpThumbCacheVersion();
+      refreshCacheStats();
+      useUiStore.getState().showToast('Thumbnail cache cleared — thumbnails will regenerate as you browse.');
+    } catch (err) {
+      useUiStore.getState().showToast(err instanceof Error ? err.message : 'Failed to clear thumbnail cache.');
+    } finally {
+      setClearingThumbs(false);
+    }
+  };
 
   useEffect(() => {
     if (!isAndroidNative()) return;
@@ -71,24 +90,35 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
             hint={`Hash-matched Normal Drive thumbnails (Vault stays RAM-only). Used: ${(cacheUsedBytes / (1024 * 1024)).toFixed(1)} MB / ${cfg.local_cache_cap_mb ?? 64} MB`}
             onChange={(v) => update('local_cache_cap_mb', v)}
           />
-          <div className="flex flex-wrap gap-1.5">
-            {[32, 64, 128, 256].map((mb) => {
-              const active = (cfg.local_cache_cap_mb ?? 64) === mb;
-              return (
-                <button
-                  key={mb}
-                  type="button"
-                  onClick={() => update('local_cache_cap_mb', mb)}
-                  className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-mono border transition-colors ${
-                    active
-                      ? 'bg-[var(--accent-drive-soft)] border-[var(--accent-drive-border)] text-drive font-semibold'
-                      : 'bg-elevated border-[var(--border-subtle)] text-ink-2 hover:bg-hover'
-                  }`}
-                >
-                  {mb} MB
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {[32, 64, 128, 256].map((mb) => {
+                const active = (cfg.local_cache_cap_mb ?? 64) === mb;
+                return (
+                  <button
+                    key={mb}
+                    type="button"
+                    onClick={() => update('local_cache_cap_mb', mb)}
+                    className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-mono border transition-colors ${
+                      active
+                        ? 'bg-[var(--accent-drive-soft)] border-[var(--accent-drive-border)] text-drive font-semibold'
+                        : 'bg-elevated border-[var(--border-subtle)] text-ink-2 hover:bg-hover'
+                    }`}
+                  >
+                    {mb} MB
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              disabled={clearingThumbs}
+              onClick={() => void handleClearThumbs()}
+              className="min-h-[30px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-[11px] font-medium text-drive inline-flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <ImageOff className="w-3.5 h-3.5" />
+              {clearingThumbs ? 'Clearing...' : `Clear Thumbnail Cache (${formatBytes(cacheUsedBytes)})`}
+            </button>
           </div>
         </div>
         <AeroSlider

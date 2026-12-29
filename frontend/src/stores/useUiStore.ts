@@ -42,12 +42,14 @@ interface UiState {
   transferWidgetOpen: boolean;
   transferWidgetMinimized: boolean;
   cloudMismatch: boolean;
+  thumbCacheVersion: number;
   toast: string | null;
   setActiveView: (view: ActiveView) => void;
   toggleSidebarCollapsed: () => void;
   setTransferWidgetOpen: (open: boolean) => void;
   setTransferWidgetMinimized: (min: boolean) => void;
   setCloudMismatch: (v: boolean) => void;
+  bumpThumbCacheVersion: () => void;
   setTheme: (theme: ThemeMode) => void;
   setAccentColor: (accent: AccentColor) => void;
   setCustomShortcuts: (shortcuts: Record<string, string>) => void;
@@ -98,6 +100,7 @@ export const useUiStore = create<UiState>((set) => ({
   transferWidgetOpen: false,
   transferWidgetMinimized: false,
   cloudMismatch: false,
+  thumbCacheVersion: 0,
   toast: null,
 
   setActiveView: (activeView) => set({ activeView }),
@@ -110,6 +113,7 @@ export const useUiStore = create<UiState>((set) => ({
   setTransferWidgetOpen: (transferWidgetOpen) => set({ transferWidgetOpen }),
   setTransferWidgetMinimized: (transferWidgetMinimized) => set({ transferWidgetMinimized }),
   setCloudMismatch: (cloudMismatch) => set({ cloudMismatch }),
+  bumpThumbCacheVersion: () => set((s) => ({ thumbCacheVersion: s.thumbCacheVersion + 1 })),
   setTheme: (theme) => {
     document.documentElement.setAttribute('data-theme', theme);
     set((s) => {

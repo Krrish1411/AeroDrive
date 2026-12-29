@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Archive, Check, File, FileText, Film, Folder, Image as ImageIcon, MoreVertical, Music, Play } from 'lucide-react';
 import { buildThumbUrl, formatBytes } from '../../lib/api';
+import { createDragGhostCanvas } from '../../lib/dragGhost';
 import { folderIconColorClass, folderIconStyle } from '../../lib/folderColors';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
 import { useDriveStore } from '../../stores/useDriveStore';
+import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { FileCardListRow } from './FileCardListRow';
 
@@ -33,6 +35,7 @@ interface FileCardProps {
 
 const loadedThumbUrls = new Set<string>();
 const activeDraggedIds = new Set<string>();
+let lastThumbCacheVersion = 0;
 
 const isTouchDevice =
   Capacitor.isNativePlatform() ||
@@ -137,18 +140,11 @@ export function FileCard({
     activeDraggedIds.clear(); ids.forEach((id) => activeDraggedIds.add(id));
     e.dataTransfer.setData('application/x-aerodrive-nodes', JSON.stringify(ids));
     const isDir = node.node_type === 'folder' || node.node_type === 'zip_folder';
-    const ghost = document.createElement('div');
-    const cs = getComputedStyle(document.documentElement);
-    const accent = cs.getPropertyValue('--accent-drive').trim() || '#38bdf8';
-    const surface = cs.getPropertyValue('--bg-surface').trim() || '#111827';
-    const ink = cs.getPropertyValue('--text-primary').trim() || '#f8fafc';
-    const svgPath = isDir ? '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>' : '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>';
-    const title = (ids.length > 1 ? `Moving ${ids.length} items` : `${isDir ? 'Moving folder' : 'Moving'}: ${node.name}`).replace(/</g, '&lt;');
-    ghost.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${accent}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${svgPath}</svg><span style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${title}</span>`;
-    ghost.style.cssText = `position:fixed;top:-999px;left:-999px;display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:12px;background:${surface};color:${ink};font:600 12px/1.2 Inter,sans-serif;border:1.5px solid ${accent};box-shadow:0 10px 24px rgba(0,0,0,0.35);`;
-    document.body.appendChild(ghost);
-    e.dataTransfer.setDragImage(ghost, -16, -16);
-    window.setTimeout(() => ghost.remove(), 0);
+    const title = ids.length > 1 ? `Moving ${ids.length} items` : `${isDir ? 'Folder' : 'File'}: ${node.name}`;
+    const canvas = createDragGhostCanvas(title, isDir);
+    document.body.appendChild(canvas);
+    e.dataTransfer.setDragImage(canvas, -16, -16);
+    window.requestAnimationFrame(() => canvas.remove());
   };
   const isFolder = node.node_type === 'folder' || node.node_type === 'zip_folder';
   const handleDragEnd = () => { activeDraggedIds.clear(); setDragOver(false); };
@@ -175,11 +171,17 @@ export function FileCard({
   const onTouchE = () => { clearPressTimer(); onCardTouchEnd?.(); };
   const onTouchC = () => { clearPressTimer(); onCardTouchCancel?.(); };
 
+  const thumbCacheVersion = useUiStore((s) => s.thumbCacheVersion);
+  if (thumbCacheVersion !== lastThumbCacheVersion) {
+    loadedThumbUrls.clear();
+    lastThumbCacheVersion = thumbCacheVersion;
+  }
   const isZipFolder = node.node_type === 'zip_folder';
   const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
   const isPdf = node.mime_type === 'application/pdf' || /\.pdf$/i.test(node.name);
   const wantsThumb = !thumbFailed && ((node.thumb_available && (isImage || node.category === 'video' || isPdf)) || isImage);
-  const { src: thumbSrc, failed: thumbFetchFailed } = useAuthedMediaUrl(wantsThumb ? buildThumbUrl(drive, node.id) : null, node.updated_at || node.id);
+  const thumbUrl = wantsThumb ? `${buildThumbUrl(drive, node.id)}${thumbCacheVersion > 0 ? `&v=${thumbCacheVersion}` : ''}` : null;
+  const { src: thumbSrc, failed: thumbFetchFailed } = useAuthedMediaUrl(thumbUrl, `${node.updated_at || node.id}:${thumbCacheVersion}`);
   const showThumb = wantsThumb && Boolean(thumbSrc) && !thumbFetchFailed;
   const isThumbReady = thumbLoaded || (Boolean(thumbSrc) && loadedThumbUrls.has(thumbSrc!));
 

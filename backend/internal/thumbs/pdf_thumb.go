@@ -1,0 +1,44 @@
+package thumbs
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"time"
+)
+
+// ExtractPdfThumbPdftoppm renders page 1 of a local PDF into a 560px thumbnail using pdftoppm.
+// If pdftoppm is unavailable or times out (5s limit), it returns (nil, nil) so uploads never block.
+func ExtractPdfThumbPdftoppm(ctx context.Context, inputPath string) ([]byte, error) {
+	if inputPath == "" {
+		return nil, nil
+	}
+	bin, err := exec.LookPath("pdftoppm")
+	if err != nil {
+		return nil, nil
+	}
+	tmpDir, err := os.MkdirTemp("", "ad-pdfthumb-*")
+	if err != nil {
+		return nil, nil
+	}
+	defer func() { _ = os.RemoveAll(tmpDir) }()
+
+	prefix := filepath.Join(tmpDir, "page")
+	tCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(tCtx, bin, "-f", "1", "-l", "1", "-scale-to", "560", "-png", "-singlefile", inputPath, prefix)
+	if err := cmd.Run(); err != nil {
+		return nil, nil
+	}
+	raw, err := os.ReadFile(prefix + ".png")
+	if err != nil || len(raw) == 0 {
+		return nil, nil
+	}
+	if enc, gErr := GenerateThumbnailRAM(bytes.NewReader(raw)); gErr == nil && len(enc) > 0 {
+		return enc, nil
+	}
+	return raw, nil
+}

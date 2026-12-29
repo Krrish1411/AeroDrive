@@ -1,10 +1,11 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc17` — Phase 1 Complete (Local Commit Only; Waiting for Phase 2)
+**Current Phase:** `v0.9.0-rc17` — Phase 2 Complete (Local Commit Only; Waiting for Phase 3)
 **Active Branch:** `main` (`0.9.0-rc16`, target `0.9.0-rc17` / Android `versionCode 36` in Phase 3)
 
-## `v0.9.0-rc17` Progress (1 of 3)
-1. `[x]` **Phase 1 (Desktop Tray, FUSE Fsync/Cleanup, Trash Delete Sync & Folder Queue)** — Wails `SingleInstanceLock` + 1-time Linux `notify-send` tray hint (`desktop/main.go`, `N16-02`/`N16-01`); `forceLazyUnmount` stale `ENOTCONN` cleanup + remove empty `~/AeroDrive` on unmount (`mount_linux.go`, `N16-04`/`N16-05`); `fs.FileFsyncer`/`fs.NodeFsyncer` (`fuse_write_handle_linux.go`, `fuse_file_linux.go`, `R16-01`/`R16-02`); `meta.last_push_ts` + `pruneRemotelyDeletedNodes` cutoff fix + test (`sync_wire.go`, `vfs_pull_merge.go`, `vfs_pull_merge_test.go`, `R16-05`); `ActualBytes` stat (`repo_stats.go`, `R16-11`); `"deduped": true` + upfront `"status": "queued"` broadcasts (`routes_transfers_dir*.go`, `routes_transfers_paths.go`, `R16-06`).
+## `v0.9.0-rc17` Progress (2 of 3)
+1. `[x]` **Phase 1 (`6dff73e`)** — Wails `SingleInstanceLock` + 1-time Linux `notify-send` tray hint (`N16-02`/`N16-01`); `forceLazyUnmount` stale `ENOTCONN` cleanup + remove empty `~/AeroDrive` on unmount (`N16-04`/`N16-05`); `fs.FileFsyncer`/`fs.NodeFsyncer` (`R16-01`/`R16-02`); `meta.last_push_ts` + `pruneRemotelyDeletedNodes` cutoff fix + test (`R16-05`); `ActualBytes` stat (`R16-11`); `"deduped": true` + upfront `"status": "queued"` broadcasts (`R16-06`).
+2. `[x]` **Phase 2 (PC Drive UX, Storage Bar, Canvas Drag Ghost, Thumb Cache & Trash Tree)** — Dynamic `actual_bytes` storage bar + `0 files` space (`Sidebar.tsx`, `types.ts`, `UX-01`/`R16-11`); transparent DPR-scaled `<canvas>` drag ghost (`dragGhost.ts`, `FileCard.tsx`, `R16-08`); `thumbCacheVersion` cache-bust + moved **Clear Thumbnail Cache** into `SettingsEngineAndSecurity.tsx` (`R16-16`); cleared `.aeroconfig` passphrase across tabs (`QrConfigTransferModal.tsx`, `R16-13`); collapsible n-level Trash tree (`TrashAndRepackView.tsx`, `R16-04`); `dragend`/`blur` drop fallback (`useNativeFileDrop.ts`, `R16-06`); PDF thumb timeout `6500ms` + `ExtractPdfThumbPdftoppm` (`clientThumb.ts`, `thumbs/pdf_thumb.go`, `routes_transfers_dir_helpers.go`, `N16-06`).
 
 ## `v0.9.0-rc16` Complete (5 of 5)
 1. `[x]` **Phase 1 (`50c7232`)** — Linux FUSE in-place edit/save & real timestamps (`F-20`, `F-19`); hardened `pcsync/ignore.go` + silent `ErrNotExist` (`F-21`); cross-device Trash delete pruning (`P-10`); batch download pause & cancel JSON (`F-12`, `F-29`); `POST /api/v1/thumbs/clear-cache` (`P-05`), GitHub Atom fallback (`UX-04`), 60s fallback poll (`F-33`).
@@ -25,4 +26,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- `v0.9.0-rc17` Phase 1 verified (`backend` vet/test + `desktop` vet/build green) and committed locally. Wait for Phase 2 prompt.
+- `v0.9.0-rc17` Phase 2 verified (`frontend` tsc/build + `backend` vet/test green) and committed locally. Wait for Phase 3 prompt.

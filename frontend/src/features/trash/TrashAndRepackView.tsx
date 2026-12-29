@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { PackageCheck, RotateCcw, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Folder, PackageCheck, RotateCcw, Trash2 } from 'lucide-react';
 import { apiRequest, formatBytes } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -12,8 +12,18 @@ export default function TrashAndRepackView() {
   const [candidates, setCandidates] = useState<RepackCandidateDTO[]>([]);
   const [repackingId, setRepackingId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const drive = useDriveStore((s) => s.drive);
   const showToast = useUiStore((s) => s.showToast);
+
+  const toggleExpand = (id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const loadData = async () => {
     setLoadError(null);
@@ -74,19 +84,81 @@ export default function TrashAndRepackView() {
     }
   };
 
-  const { topLevelTrashed, childCountByParent } = useMemo(() => {
+  const { topLevelTrashed, childrenByParent } = useMemo(() => {
     const trashedIdSet = new Set(trashed.map((n) => n.id));
-    const counts = new Map<string, number>();
+    const map = new Map<string, NodeDTO[]>();
+    const sortNodes = (list: NodeDTO[]) =>
+      list.sort((a, b) => {
+        const aDir = a.node_type === 'folder' || a.node_type === 'zip_folder' ? 0 : 1;
+        const bDir = b.node_type === 'folder' || b.node_type === 'zip_folder' ? 0 : 1;
+        if (aDir !== bDir) return aDir - bDir;
+        return a.name.localeCompare(b.name);
+      });
     for (const n of trashed) {
       if (n.parent_id && trashedIdSet.has(n.parent_id)) {
-        counts.set(n.parent_id, (counts.get(n.parent_id) ?? 0) + 1);
+        const list = map.get(n.parent_id) ?? [];
+        list.push(n);
+        map.set(n.parent_id, list);
       }
     }
+    for (const list of map.values()) sortNodes(list);
     return {
-      topLevelTrashed: trashed.filter((n) => !n.parent_id || !trashedIdSet.has(n.parent_id)),
-      childCountByParent: counts,
+      topLevelTrashed: sortNodes(trashed.filter((n) => !n.parent_id || !trashedIdSet.has(n.parent_id))),
+      childrenByParent: map,
     };
   }, [trashed]);
+
+  const renderTrashNode = (n: NodeDTO, depth: number): React.ReactNode => {
+    const children = childrenByParent.get(n.id) ?? [];
+    const isDir = n.node_type === 'folder' || n.node_type === 'zip_folder';
+    const isExpanded = expandedIds.has(n.id);
+    return (
+      <div key={n.id} className="space-y-1.5">
+        <div
+          style={{ marginLeft: `${Math.min(depth, 5) * 16}px` }}
+          className="flex items-center justify-between gap-2 p-3 rounded-xl bg-surface border border-[var(--border-subtle)]"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {children.length > 0 ? (
+              <button
+                type="button"
+                aria-label={isExpanded ? 'Collapse folder' : 'Expand folder'}
+                onClick={() => toggleExpand(n.id)}
+                className="p-1 rounded-md hover:bg-hover text-ink-2 shrink-0"
+              >
+                {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              </button>
+            ) : (
+              depth > 0 && <span className="w-5 shrink-0" />
+            )}
+            {isDir && <Folder className="w-4 h-4 text-drive shrink-0" />}
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-ink truncate">{n.name}</p>
+              <p className="text-[11px] font-mono text-ink-muted tabular-nums">
+                {children.length > 0 ? `${children.length} item(s) inside • Soft-deleted` : `${formatBytes(n.size_bytes)} • Soft-deleted`}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void restore(n.id)}
+              className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover text-xs text-drive inline-flex items-center gap-1.5 aero-press"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Restore
+            </button>
+            <HoldToConfirmButton
+              label="Hold to Delete"
+              holdMs={1200}
+              className="min-h-[34px] px-2.5 text-[11px]"
+              onConfirmed={() => deleteSingle(n.id, n.name)}
+            />
+          </div>
+        </div>
+        {isExpanded && children.map((child) => renderTrashNode(child, depth + 1))}
+      </div>
+    );
+  };
 
   const emptyTrash = async () => {
     if (trashed.length === 0) return;
@@ -134,37 +206,7 @@ export default function TrashAndRepackView() {
           ) : topLevelTrashed.length === 0 ? (
             <p className="text-xs text-ink-muted py-12 text-center">Trash is empty.</p>
           ) : (
-            topLevelTrashed.map((n) => {
-              const childCount = childCountByParent.get(n.id) ?? 0;
-              return (
-              <div
-                key={n.id}
-                className="flex items-center justify-between gap-3 p-3 rounded-xl bg-surface border border-[var(--border-subtle)]"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-ink truncate">{n.name}</p>
-                  <p className="text-[11px] font-mono text-ink-muted tabular-nums">
-                    {childCount > 0 ? `${childCount} item(s) inside • Soft-deleted` : `${formatBytes(n.size_bytes)} • Soft-deleted`}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => void restore(n.id)}
-                    className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover text-xs text-drive inline-flex items-center gap-1.5 aero-press"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" /> Restore
-                  </button>
-                  <HoldToConfirmButton
-                    label="Hold to Delete"
-                    holdMs={1200}
-                    className="min-h-[34px] px-2.5 text-[11px]"
-                    onConfirmed={() => deleteSingle(n.id, n.name)}
-                  />
-                </div>
-              </div>
-              );
-            })
+            topLevelTrashed.map((n) => renderTrashNode(n, 0))
           )}
         </div>
       ) : (

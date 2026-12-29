@@ -58,10 +58,14 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
     : 'w-full px-3 py-2 rounded-xl';
   const isNormalActive = activeView === 'drive' && drive === 'normal';
   const isVaultActive = activeView === 'vault' || drive === 'vault';
-  const usedBytes = stats?.total_bytes ?? 0;
-  const usedLabel = usedBytes >= 1024 ** 3
-    ? { val: usedBytes / 1024 ** 3, suffix: ' GB', digits: 2 }
-    : { val: usedBytes / 1024 ** 2, suffix: ' MB', digits: 1 };
+  const actualBytes = stats?.actual_bytes ?? Math.max(0, (stats?.total_bytes ?? 0) - (stats?.dedup_saved_bytes ?? 0));
+  const totalFiles = stats?.total_files ?? 0;
+  const barPct = actualBytes <= 0 && totalFiles === 0
+    ? 0
+    : Math.min(100, Math.max(4, Math.round(Math.log10(actualBytes / (1024 * 1024) + 1) * 20)));
+  const usedLabel = actualBytes >= 1024 ** 3
+    ? { val: actualBytes / 1024 ** 3, suffix: ' GB', digits: 2 }
+    : { val: actualBytes / 1024 ** 2, suffix: ' MB', digits: 1 };
   const statusColor = offline ? 'bg-warn' : syncState === 'error' ? 'bg-danger' : 'bg-vault';
   const statusLabel = offline ? 'Offline' : syncState === 'pulling' ? 'Syncing' : syncState === 'error' ? 'Sync error' : 'Synced';
 
@@ -244,11 +248,19 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
               <span className="font-mono text-[10px] text-vault">Unlimited</span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-hover overflow-hidden">
-              <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-drive to-vault opacity-80" />
+              <div
+                style={{ width: `${barPct}%` }}
+                className="h-full rounded-full bg-gradient-to-r from-drive to-vault opacity-80 transition-[width] duration-300"
+              />
             </div>
             <div className="flex items-baseline justify-between text-[11px] font-mono tabular-nums">
-              <span className="text-ink font-semibold"><AnimatedCounter value={usedLabel.val} format={{ maximumFractionDigits: usedLabel.digits }} suffix={`${usedLabel.suffix} used`} /></span>
-              <span className="text-ink-muted"><AnimatedCounter value={stats?.total_files ?? 0} suffix=" files" /></span>
+              <span
+                className="text-ink font-semibold"
+                title={(stats?.dedup_saved_bytes ?? 0) > 0 ? `Saved ${formatBytes(stats!.dedup_saved_bytes)} via dedup` : undefined}
+              >
+                <AnimatedCounter value={usedLabel.val} format={{ maximumFractionDigits: usedLabel.digits }} suffix={`${usedLabel.suffix} used`} />
+              </span>
+              <span className="text-ink-muted"><AnimatedCounter value={totalFiles} />{'\u00A0'}files</span>
             </div>
             {(stats?.dedup_saved_bytes ?? 0) > 0 && (
               <p className="text-[10px] font-mono text-vault tabular-nums">
