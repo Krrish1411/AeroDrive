@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/pcsync"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -167,19 +166,15 @@ func (s *Server) handleUploadLocalPaths(w http.ResponseWriter, r *http.Request) 
 				"phase": "failed", "status": "failed", "error_msg": reason,
 			})
 		}
-		for _, fp := range files {
+		queuedItems := s.buildAndBroadcastQueuedItems(drive, files, func(_ string) string { return parentID })
+		for _, item := range queuedItems {
 			if batchCtx.Err() != nil {
 				return
 			}
-			fi, err := os.Stat(fp)
-			if err != nil || fi.IsDir() {
-				continue
-			}
-			name := filepath.Base(fp)
 			if s.uploadSingleDirFile(batchCtx, dirFileUploadParams{
-				drive: drive, db: db, fp: fp, fi: fi, pID: parentID,
-				name: name, mime: inferMimeType(name), cat: inferCategory(name),
-				jobID: uuid.NewString(), vaultMK: vaultMK, reportFail: reportFail,
+				drive: drive, db: db, fp: item.fp, fi: item.fi, pID: item.pID,
+				name: item.name, mime: inferMimeType(item.name), cat: inferCategory(item.name),
+				jobID: item.jobID, vaultMK: vaultMK, reportFail: reportFail,
 			}) {
 				uploadedAny = true
 			}

@@ -142,14 +142,19 @@ WHERE id NOT IN (SELECT id FROM src.blobs)
 		}
 		return nil
 	}
-	var remoteMaxUpdatedAt int64
+	var remoteMaxUpdatedAt, remotePushTs int64
 	_ = tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(updated_at), 0) FROM src.nodes`).Scan(&remoteMaxUpdatedAt)
+	_ = tx.QueryRowContext(ctx, `SELECT CAST(value AS INTEGER) FROM src.meta WHERE key = 'last_push_ts' LIMIT 1`).Scan(&remotePushTs)
+	cutoffTs := remoteMaxUpdatedAt
+	if remotePushTs > cutoffTs {
+		cutoffTs = remotePushTs
+	}
 	if _, err := tx.ExecContext(ctx, `
 DELETE FROM nodes
 WHERE id NOT IN ('root', 'vault_root')
   AND is_trashed = 1
   AND id NOT IN (SELECT id FROM src.nodes)
-  AND COALESCE(trashed_at, updated_at, 0) < ?`, remoteMaxUpdatedAt); err != nil {
+  AND COALESCE(trashed_at, updated_at, 0) < ?`, cutoffTs); err != nil {
 		return fmt.Errorf("tg.pruneRemotelyDeletedNodes(dirty trash): %w", err)
 	}
 	return nil

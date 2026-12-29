@@ -205,24 +205,22 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 				"phase": "failed", "status": "failed", "error_msg": reason,
 			})
 		}
-		for _, fp := range filePaths {
+		queuedItems := s.buildAndBroadcastQueuedItems(drive, filePaths, func(fp string) string {
+			pID := folderIDs[filepath.Dir(fp)]
+			if pID == "" {
+				return rootID
+			}
+			return pID
+		})
+		for _, item := range queuedItems {
 			select {
 			case <-batchCtx.Done():
 				return
 			default:
 			}
-			fi, statErr := os.Stat(fp)
-			if statErr != nil || fi.IsDir() {
-				continue
-			}
-			name := filepath.Base(fp)
+			fp, fi, name, jobID, pID := item.fp, item.fi, item.name, item.jobID, item.pID
 			mime := inferMimeType(name)
 			cat := inferCategory(name)
-			jobID := uuid.NewString()
-			pID := folderIDs[filepath.Dir(fp)]
-			if pID == "" {
-				pID = rootID
-			}
 
 			// Finding #6: Pre-hash normal-drive files so identical content reuses the existing blob
 			// (incrementing ref_count) instead of failing the idx_blobs_dedup unique index.

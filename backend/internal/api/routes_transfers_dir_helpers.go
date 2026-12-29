@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -20,6 +21,38 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
+
+type queuedUploadItem struct {
+	fp    string
+	name  string
+	fi    os.FileInfo
+	jobID string
+	pID   string
+}
+
+func (s *Server) buildAndBroadcastQueuedItems(drive string, filePaths []string, resolveParent func(fp string) string) []queuedUploadItem {
+	items := make([]queuedUploadItem, 0, len(filePaths))
+	for _, fp := range filePaths {
+		fi, err := os.Stat(fp)
+		if err != nil || fi.IsDir() {
+			continue
+		}
+		item := queuedUploadItem{
+			fp:    fp,
+			name:  filepath.Base(fp),
+			fi:    fi,
+			jobID: uuid.NewString(),
+			pID:   resolveParent(fp),
+		}
+		items = append(items, item)
+		s.hub.Broadcast("transfer.progress", map[string]any{
+			"job_id": item.jobID, "name": item.name, "drive": drive,
+			"direction": "upload", "bytes_done": 0, "bytes_total": fi.Size(),
+			"parts_done": 0, "parts_total": 1, "phase": "queued", "status": "queued",
+		})
+	}
+	return items
+}
 
 type dirFileUploadParams struct {
 	drive      string
@@ -59,7 +92,7 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 					s.hub.Broadcast("transfer.progress", map[string]any{
 						"job_id": jobID, "name": name, "drive": drive,
 						"direction": "upload", "bytes_done": fi.Size(), "bytes_total": fi.Size(),
-						"parts_done": 1, "parts_total": 1, "phase": "deduped", "status": "deduped",
+						"parts_done": 1, "parts_total": 1, "phase": "deduped", "status": "deduped", "deduped": true,
 					})
 					return true
 				}

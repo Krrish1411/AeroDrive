@@ -36,6 +36,14 @@ func (f *fuseFileNode) setSizeAndTime(size, mtime uint64) {
 var _ = (fs.NodeGetattrer)((*fuseFileNode)(nil))
 var _ = (fs.NodeOpener)((*fuseFileNode)(nil))
 var _ = (fs.NodeReader)((*fuseFileNode)(nil))
+var _ = (fs.NodeFsyncer)((*fuseFileNode)(nil))
+
+func (f *fuseFileNode) Fsync(ctx context.Context, fh fs.FileHandle, flags uint32) syscall.Errno {
+	if wh, ok := fh.(*fuseWriteHandle); ok && wh != nil {
+		return wh.Fsync(ctx, flags)
+	}
+	return 0
+}
 
 func (f *fuseFileNode) Getattr(_ context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
 	f.mu.RLock()

@@ -9,6 +9,7 @@ import (
 // StorageStats aggregates logical size, deduplication savings, trash usage, and repackable dead bytes.
 type StorageStats struct {
 	TotalBytes       int64            `json:"total_bytes"`
+	ActualBytes      int64            `json:"actual_bytes"`
 	TotalFiles       int              `json:"total_files"`
 	TotalFolders     int              `json:"total_folders"`
 	TrashBytes       int64            `json:"trash_bytes"`
@@ -77,6 +78,11 @@ SELECT COALESCE(SUM((ref_count - 1) * size_bytes), 0)
 FROM blobs WHERE kind = 'individual' AND ref_count > 1`).
 		Scan(&stats.DedupSavedBytes); err != nil {
 		return stats, fmt.Errorf("vfs.getStorageStats: dedup saved: %w", err)
+	}
+
+	stats.ActualBytes = stats.TotalBytes - stats.DedupSavedBytes
+	if stats.ActualBytes < 0 {
+		stats.ActualBytes = 0
 	}
 
 	return stats, nil

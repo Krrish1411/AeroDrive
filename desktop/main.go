@@ -112,6 +112,8 @@ func (b *DesktopBridge) ProbeMediaSupport() MediaSupportInfo {
 	return info
 }
 
+var trayHintShown atomic.Bool
+
 //go:embed all:frontend/dist
 var embeddedAssets embed.FS
 
@@ -189,6 +191,15 @@ func run() error {
 		MinWidth:         380,
 		MinHeight:        560,
 		StartHidden:      startMinimized,
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId: "com.krrish1411.aerodrive",
+			OnSecondInstanceLaunch: func(_ options.SecondInstanceData) {
+				if bridge.ctx != nil {
+					wailsruntime.WindowShow(bridge.ctx)
+					wailsruntime.WindowUnminimise(bridge.ctx)
+				}
+			},
+		},
 		BackgroundColour: &options.RGBA{R: 11, G: 18, B: 32, A: 255},
 		DragAndDrop: &options.DragAndDrop{
 			EnableFileDrop:     true,
@@ -218,6 +229,13 @@ func run() error {
 			}
 			if shouldMinimizeToTray(ready) {
 				wailsruntime.WindowHide(ctx)
+				if !trayHintShown.Swap(true) && runtime.GOOS == "linux" {
+					go func() {
+						if bin, err := exec.LookPath("notify-send"); err == nil {
+							_ = exec.Command(bin, "-a", "AeroDrive", "AeroDrive is running in the System Tray", "Click the tray icon to reopen, or right-click → Quit to exit completely.").Start()
+						}
+					}()
+				}
 				return true
 			}
 			return false

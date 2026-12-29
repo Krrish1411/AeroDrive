@@ -85,6 +85,21 @@ func (m *Manager) Status() Status {
 	}
 }
 
+func forceLazyUnmount(mp string) error {
+	if mp == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if bin, err := exec.LookPath("fusermount3"); err == nil {
+		return exec.CommandContext(ctx, bin, "-uz", mp).Run()
+	}
+	if bin, err := exec.LookPath("fusermount"); err == nil {
+		return exec.CommandContext(ctx, bin, "-uz", mp).Run()
+	}
+	return nil
+}
+
 // Mount attaches a pure-Go FUSE root exposing Normal Drive and (when unlocked) Encrypted Vault.
 func (m *Manager) Mount(mountPoint string) error {
 	m.mu.Lock()
@@ -98,6 +113,9 @@ func (m *Manager) Mount(mountPoint string) error {
 			return fmt.Errorf("mount.linux: home dir: %w", err)
 		}
 		mountPoint = filepath.Join(home, "AeroDrive")
+	}
+	if _, statErr := os.Stat(mountPoint); statErr != nil && !os.IsNotExist(statErr) {
+		_ = forceLazyUnmount(mountPoint)
 	}
 	if err := os.MkdirAll(mountPoint, 0o700); err != nil {
 		return fmt.Errorf("mount.linux: mkdir: %w", err)
@@ -135,22 +153,22 @@ func (m *Manager) Unmount() error {
 	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Unmount() }()
+	var unmountErr error
 	select {
 	case err := <-done:
-		if err == nil || !errors.Is(err, syscall.EBUSY) {
-			return err
+		unmountErr = err
+		if err != nil && errors.Is(err, syscall.EBUSY) {
+			unmountErr = forceLazyUnmount(mp)
+		} else if err != nil {
+			_ = forceLazyUnmount(mp)
 		}
 	case <-time.After(700 * time.Millisecond):
+		unmountErr = forceLazyUnmount(mp)
 	}
 	if mp != "" {
-		if bin, err := exec.LookPath("fusermount3"); err == nil {
-			return exec.Command(bin, "-uz", mp).Run()
-		}
-		if bin, err := exec.LookPath("fusermount"); err == nil {
-			return exec.Command(bin, "-uz", mp).Run()
-		}
+		_ = os.Remove(mp)
 	}
-	return nil
+	return unmountErr
 }
 
 func (m *Manager) isVaultUnlocked() bool {

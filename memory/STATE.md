@@ -1,7 +1,10 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc16` — All 5 Phases Complete (Pushed to `origin main`; Tag Pending)
-**Active Branch:** `main` (`0.9.0-rc16`, Android `versionCode 35`)
+**Current Phase:** `v0.9.0-rc17` — Phase 1 Complete (Local Commit Only; Waiting for Phase 2)
+**Active Branch:** `main` (`0.9.0-rc16`, target `0.9.0-rc17` / Android `versionCode 36` in Phase 3)
+
+## `v0.9.0-rc17` Progress (1 of 3)
+1. `[x]` **Phase 1 (Desktop Tray, FUSE Fsync/Cleanup, Trash Delete Sync & Folder Queue)** — Wails `SingleInstanceLock` + 1-time Linux `notify-send` tray hint (`desktop/main.go`, `N16-02`/`N16-01`); `forceLazyUnmount` stale `ENOTCONN` cleanup + remove empty `~/AeroDrive` on unmount (`mount_linux.go`, `N16-04`/`N16-05`); `fs.FileFsyncer`/`fs.NodeFsyncer` (`fuse_write_handle_linux.go`, `fuse_file_linux.go`, `R16-01`/`R16-02`); `meta.last_push_ts` + `pruneRemotelyDeletedNodes` cutoff fix + test (`sync_wire.go`, `vfs_pull_merge.go`, `vfs_pull_merge_test.go`, `R16-05`); `ActualBytes` stat (`repo_stats.go`, `R16-11`); `"deduped": true` + upfront `"status": "queued"` broadcasts (`routes_transfers_dir*.go`, `routes_transfers_paths.go`, `R16-06`).
 
 ## `v0.9.0-rc16` Complete (5 of 5)
 1. `[x]` **Phase 1 (`50c7232`)** — Linux FUSE in-place edit/save & real timestamps (`F-20`, `F-19`); hardened `pcsync/ignore.go` + silent `ErrNotExist` (`F-21`); cross-device Trash delete pruning (`P-10`); batch download pause & cancel JSON (`F-12`, `F-29`); `POST /api/v1/thumbs/clear-cache` (`P-05`), GitHub Atom fallback (`UX-04`), 60s fallback poll (`F-33`).
@@ -22,4 +25,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Monitor GitHub Actions CI (`ci.yml`) and push tag `v0.9.0-rc16` when ready to cut release builds.
+- `v0.9.0-rc17` Phase 1 verified (`backend` vet/test + `desktop` vet/build green) and committed locally. Wait for Phase 2 prompt.

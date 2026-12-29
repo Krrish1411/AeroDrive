@@ -115,6 +115,7 @@ func newCloudSyncWire(
 				if nodeCount > 0 {
 					_, _ = ndb.ExecContext(syncCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('has_ever_synced_non_empty', '1')`)
 				}
+				_, _ = ndb.ExecContext(syncCtx, `INSERT INTO meta (key, value) VALUES ('last_push_ts', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, strconv.FormatInt(time.Now().Unix(), 10))
 				_, _ = ndb.ExecContext(syncCtx, "PRAGMA wal_checkpoint(TRUNCATE);")
 			}
 			raw, rErr := os.ReadFile(paths.NormalDBPath())

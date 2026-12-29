@@ -42,7 +42,12 @@ type fuseWriteHandle struct {
 var _ = (fs.FileReader)((*fuseWriteHandle)(nil))
 var _ = (fs.FileWriter)((*fuseWriteHandle)(nil))
 var _ = (fs.FileFlusher)((*fuseWriteHandle)(nil))
+var _ = (fs.FileFsyncer)((*fuseWriteHandle)(nil))
 var _ = (fs.FileReleaser)((*fuseWriteHandle)(nil))
+
+func (h *fuseWriteHandle) Fsync(ctx context.Context, _ uint32) syscall.Errno {
+	return h.Flush(ctx)
+}
 
 func (h *fuseWriteHandle) Read(_ context.Context, dest []byte, off int64) (fuse.ReadResult, syscall.Errno) {
 	h.mu.Lock()
