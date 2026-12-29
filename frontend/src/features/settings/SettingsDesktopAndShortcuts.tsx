@@ -1,11 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { Power, RotateCcw } from 'lucide-react';
 import { AeroSlider } from '../../components/ui/AeroSlider';
 import { AeroToggle } from '../../components/ui/AeroToggle';
 import { isDesktopPlatform, isLinuxDesktop } from '../../lib/platform';
 import type { AppConfigDTO } from '../../lib/types';
 import { MountStatusSection } from './MountStatusSection';
 import { PcSyncSection } from './PcSyncSection';
+
+type DesktopBridgeLifecycle = {
+  SetAutostart?: (enabled: boolean) => Promise<void>;
+  QuitApp?: () => Promise<void>;
+};
+
+function getDesktopBridge(): DesktopBridgeLifecycle | undefined {
+  return (window as unknown as { go?: { main?: { DesktopBridge?: DesktopBridgeLifecycle } } }).go?.main?.DesktopBridge;
+}
 
 interface SettingsDesktopAndShortcutsProps {
   cfg: AppConfigDTO;
@@ -69,6 +78,35 @@ export function SettingsDesktopAndShortcuts({ cfg, update }: SettingsDesktopAndS
           </>
         )}
         <MountStatusSection />
+      </div>
+
+      <div className="rounded-xl bg-surface border border-[var(--border-subtle)] p-4 space-y-4">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Desktop Background &amp; Startup</h2>
+        <AeroToggle
+          label="Keep running in System Tray on close"
+          description="Closing the window hides it to the system tray so Mounted FUSE Drive & PC Auto-Sync stay active."
+          checked={cfg.minimize_to_tray_on_close ?? true}
+          onChange={(v) => update('minimize_to_tray_on_close', v)}
+        />
+        <AeroToggle
+          label="Launch minimized on system startup"
+          description="Starts AeroDrive silently in the background when you log in to your desktop."
+          checked={Boolean(cfg.launch_on_system_startup)}
+          onChange={(v) => {
+            update('launch_on_system_startup', v);
+            void getDesktopBridge()?.SetAutostart?.(v);
+          }}
+        />
+        <div className="pt-1 border-t border-[var(--border-subtle)]">
+          <button
+            type="button"
+            onClick={() => void getDesktopBridge()?.QuitApp?.()}
+            className="min-h-[36px] inline-flex items-center gap-2 rounded-lg border border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 px-3 text-xs font-medium text-[var(--status-danger)] hover:bg-[var(--status-danger)]/20 transition-colors"
+          >
+            <Power className="w-3.5 h-3.5" />
+            Quit AeroDrive Completely
+          </button>
+        </div>
       </div>
 
       <PcSyncSection />

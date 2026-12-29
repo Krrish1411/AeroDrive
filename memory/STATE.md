@@ -1,10 +1,11 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc16` — Phase 1 Complete (Local Commit Only; Waiting for `"Continue Phase 2"`)
+**Current Phase:** `v0.9.0-rc16` — Phase 2 Complete (Local Commit Only; Waiting for `"Continue Phase 3"`)
 **Active Branch:** `main` (`0.9.0-rc15`, target `0.9.0-rc16` / Android `versionCode 35` in Phase 5)
 
-## `v0.9.0-rc16` Progress (1 of 5)
-1. `[x]` **Phase 1 (Backend Core, FUSE, Auto-Sync, Trash Sync & Update Checker)** — Linux FUSE in-place edit/save (`Open` write handle + `FileReader` + `InvalidatePrefix`) & real `Mtime`/`Atime`/`Ctime`/`Blocks` (`F-20`, `F-19`); hardened `pcsync/ignore.go` + silent `ErrNotExist` (`F-21`); cross-device Trash permanent delete pruning in `vfs_pull_merge.go` (`P-10`); batch download `pauseGate.WaitIfPaused` + clean cancel JSON (`F-12`, `F-29`); `POST /api/v1/thumbs/clear-cache` (`P-05`), GitHub Atom fallback in `routes_update.go` (`UX-04`), and 60s fallback poll in `sync_watcher.go` (`F-33`).
+## `v0.9.0-rc16` Progress (2 of 5)
+1. `[x]` **Phase 1 (`50c7232`)** — Linux FUSE in-place edit/save & real timestamps (`F-20`, `F-19`); hardened `pcsync/ignore.go` + silent `ErrNotExist` (`F-21`); cross-device Trash delete pruning (`P-10`); batch download pause & cancel JSON (`F-12`, `F-29`); `POST /api/v1/thumbs/clear-cache` (`P-05`), GitHub Atom fallback (`UX-04`), 60s fallback poll (`F-33`).
+2. `[x]` **Phase 2 (Desktop Fast Close, System Tray & Auto-Mount)** — Added `minimize_to_tray_on_close`, `auto_mount_on_startup`, `launch_on_system_startup` (`config.go`); `700ms` + `fusermount3 -uz` lazy unmount (`mount_linux.go`, split `fuse_root_linux.go`); concurrent `Shutdown()` (`server_shutdown.go`) + `1500ms` exit (`main.go`, `proc_unix.go`); `fyne.io/systray` tray (`desktop/tray.go`), `--minimized` + `OnBeforeClose` hide + `QuitApp`, Linux/Windows `SetAutostart`/`GetAutostart` (`desktop/autostart.go`), and Settings UI toggles (`MountStatusSection.tsx`, `SettingsDesktopAndShortcuts.tsx`).
 
 ## `v0.9.0-rc15` Complete (5 of 5)
 1. `[x]` **Phase 1 (`2668087`)** — Linux FUSE `Uid`/`Gid` + `Statfs` + `Setattr`/`truncateTo` (`S6-06`), PC Auto-Sync debounced delete→Trash (`S6-02`), pause progress preservation & cancelled guard (`S5-05`/`S5-06`), ZIP pause/resume + in-flight upload guard (`S2-09`), batch ZIP mid-cancel cleanup & GC (`S8-05` backend).
@@ -18,4 +19,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Phase 1 verified (`go vet ./...` + `go test -race` green via `/home/comrade/.local/go/bin/go`, `GOPATH=/home/comrade/go`) and committed locally. Wait for `"Continue Phase 2"`.
+- Phase 2 verified (`backend` vet/race, `desktop` vet, `frontend` tsc/lint green via `/home/comrade/.local/go/bin/go`) and committed locally. Wait for `"Continue Phase 3"`.

@@ -46,6 +46,9 @@ export interface AppConfigDTO {
   accent_color?: AccentColor;
   default_view?: 'grid' | 'list';
   offline_mode: boolean;
+  minimize_to_tray_on_close?: boolean;
+  auto_mount_on_startup?: boolean;
+  launch_on_system_startup?: boolean;
   custom_shortcuts?: Record<string, string>;
 }
 

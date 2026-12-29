@@ -5,12 +5,14 @@ package mount
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
-	"hash/fnv"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
@@ -119,13 +121,11 @@ func (m *Manager) Mount(mountPoint string) error {
 	return nil
 }
 
-// Unmount cleanly detaches the FUSE mount and releases cached RAM chunks.
+// Unmount cleanly detaches the FUSE mount (falling back to lazy unmount on timeout/EBUSY).
 func (m *Manager) Unmount() error {
 	m.mu.Lock()
-	srv := m.server
-	m.server = nil
-	m.mountPoint = ""
-	cache := m.cache
+	srv, mp, cache := m.server, m.mountPoint, m.cache
+	m.server, m.mountPoint = nil, ""
 	m.mu.Unlock()
 	if cache != nil {
 		cache.Close()
@@ -133,7 +133,24 @@ func (m *Manager) Unmount() error {
 	if srv == nil {
 		return nil
 	}
-	return srv.Unmount()
+	done := make(chan error, 1)
+	go func() { done <- srv.Unmount() }()
+	select {
+	case err := <-done:
+		if err == nil || !errors.Is(err, syscall.EBUSY) {
+			return err
+		}
+	case <-time.After(700 * time.Millisecond):
+	}
+	if mp != "" {
+		if bin, err := exec.LookPath("fusermount3"); err == nil {
+			return exec.Command(bin, "-uz", mp).Run()
+		}
+		if bin, err := exec.LookPath("fusermount"); err == nil {
+			return exec.Command(bin, "-uz", mp).Run()
+		}
+	}
+	return nil
 }
 
 func (m *Manager) isVaultUnlocked() bool {
@@ -155,61 +172,6 @@ func (m *Manager) driveDB(drive string) *sql.DB {
 		return nil
 	}
 	return m.normalDB.DB()
-}
-
-func stableIno(drive, id string) uint64 {
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(drive + ":" + id))
-	v := h.Sum64()
-	if v == 0 {
-		return 1
-	}
-	return v
-}
-
-type fuseRootNode struct {
-	fs.Inode
-	mgr *Manager
-}
-
-var _ = (fs.NodeGetattrer)((*fuseRootNode)(nil))
-var _ = (fs.NodeReaddirer)((*fuseRootNode)(nil))
-var _ = (fs.NodeLookuper)((*fuseRootNode)(nil))
-
-func (r *fuseRootNode) Getattr(_ context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
-	applyDirAttr(&out.Attr)
-	return 0
-}
-
-func (r *fuseRootNode) Readdir(_ context.Context) (fs.DirStream, syscall.Errno) {
-	entries := r.mgr.adapter.RootEntries(r.mgr.isVaultUnlocked())
-	list := make([]fuse.DirEntry, 0, len(entries))
-	for _, name := range entries {
-		list = append(list, fuse.DirEntry{
-			Name: name,
-			Mode: syscall.S_IFDIR,
-			Ino:  stableIno("root", name),
-		})
-	}
-	return fs.NewListDirStream(list), 0
-}
-
-func (r *fuseRootNode) Lookup(ctx context.Context, name string, out *fuse.EntryOut) (*fs.Inode, syscall.Errno) {
-	switch name {
-	case NormalMountDir:
-		child := &fuseDirNode{mgr: r.mgr, drive: "normal", nodeID: vfs.NormalRootID}
-		applyDirAttr(&out.Attr)
-		return r.NewInode(ctx, child, fs.StableAttr{Mode: syscall.S_IFDIR, Ino: stableIno("normal", vfs.NormalRootID)}), 0
-	case VaultMountDir:
-		if !r.mgr.isVaultUnlocked() {
-			return nil, syscall.ENOENT
-		}
-		child := &fuseDirNode{mgr: r.mgr, drive: "vault", nodeID: vfs.VaultRootID}
-		applyDirAttr(&out.Attr)
-		return r.NewInode(ctx, child, fs.StableAttr{Mode: syscall.S_IFDIR, Ino: stableIno("vault", vfs.VaultRootID)}), 0
-	default:
-		return nil, syscall.ENOENT
-	}
 }
 
 type fuseDirNode struct {

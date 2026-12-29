@@ -73,6 +73,9 @@ type AppConfig struct {
 	AccentColor            string            `json:"accent_color"`              // preset or #RRGGBB hex
 	DefaultView            string            `json:"default_view"`              // grid | list
 	OfflineMode            bool              `json:"offline_mode"`              // default false
+	MinimizeToTrayOnClose  bool              `json:"minimize_to_tray_on_close"` // default true on desktop
+	AutoMountOnStartup     bool              `json:"auto_mount_on_startup"`     // default false
+	LaunchOnSystemStartup  bool              `json:"launch_on_system_startup"`  // default false
 	CustomShortcuts        map[string]string `json:"custom_shortcuts,omitempty"`
 }
 
@@ -100,6 +103,9 @@ func DefaultConfig(dataDir string) AppConfig {
 		AccentColor:            "cyan",
 		DefaultView:            "grid",
 		OfflineMode:            false,
+		MinimizeToTrayOnClose:  runtime.GOOS != "android",
+		AutoMountOnStartup:     false,
+		LaunchOnSystemStartup:  false,
 	}
 }
 

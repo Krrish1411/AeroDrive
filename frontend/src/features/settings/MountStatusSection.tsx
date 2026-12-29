@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { HardDrive, ExternalLink } from 'lucide-react';
+import { AeroToggle } from '../../components/ui/AeroToggle';
 import { apiRequest } from '../../lib/api';
+import type { AppConfigDTO } from '../../lib/types';
 
 interface MountStatusDTO {
   available: boolean;
@@ -13,6 +15,7 @@ interface MountStatusDTO {
 
 export function MountStatusSection() {
   const [status, setStatus] = useState<MountStatusDTO | null>(null);
+  const [autoMount, setAutoMount] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -20,7 +23,23 @@ export function MountStatusSection() {
     void apiRequest<MountStatusDTO>('/api/v1/mount/status')
       .then(setStatus)
       .catch(() => setStatus(null));
+    void apiRequest<AppConfigDTO>('/api/v1/config')
+      .then((c) => setAutoMount(Boolean(c.auto_mount_on_startup)))
+      .catch(() => {});
   }, []);
+
+  const toggleAutoMount = async (next: boolean) => {
+    setAutoMount(next);
+    try {
+      await apiRequest<AppConfigDTO>('/api/v1/config', {
+        method: 'PATCH',
+        body: JSON.stringify({ auto_mount_on_startup: next }),
+      });
+    } catch (e) {
+      setAutoMount(!next);
+      setError(e instanceof Error ? e.message : 'Failed to save auto-mount preference.');
+    }
+  };
 
   const toggleMount = async () => {
     if (!status || busy) return;
@@ -84,6 +103,16 @@ export function MountStatusSection() {
           </button>
         </div>
       </div>
+      {status.available && (
+        <div className="mt-3 border-t border-[var(--border-subtle)] pt-3">
+          <AeroToggle
+            label="Auto-mount drive when AeroDrive starts"
+            description="Automatically mounts ~/AeroDrive on launch so your files are ready in your file manager."
+            checked={autoMount}
+            onChange={(v) => void toggleAutoMount(v)}
+          />
+        </div>
+      )}
       {error && <p className="mt-2 text-xs text-[var(--status-danger)]">{error}</p>}
     </div>
   );

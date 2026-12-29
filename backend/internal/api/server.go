@@ -267,27 +267,3 @@ func (s *Server) Start(port int) (net.Addr, error) {
 	}()
 	return ln.Addr(), nil
 }
-
-// Shutdown closes active WebSocket clients and drains the HTTP server gracefully.
-func (s *Server) Shutdown(ctx context.Context) error {
-	if s.baseCancel != nil {
-		s.baseCancel()
-	}
-	if s.qrMgr != nil {
-		s.qrMgr.Cancel()
-	}
-	if s.cloudSync != nil {
-		s.cloudSync.Stop()
-	}
-	if s.pcSync != nil {
-		_ = s.pcSync.Close()
-	}
-	if s.mountMgr != nil {
-		_ = s.mountMgr.Unmount()
-	}
-	s.hub.Close()
-	if err := s.httpSrv.Shutdown(ctx); err != nil {
-		return fmt.Errorf("api.server.shutdown: %w", err)
-	}
-	return nil
-}

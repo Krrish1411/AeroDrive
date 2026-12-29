@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -22,7 +23,18 @@ import (
 
 // DesktopBridge exposes native OS dialogs to the embedded frontend via Wails bindings.
 type DesktopBridge struct {
-	ctx context.Context
+	ctx       context.Context
+	forceQuit *atomic.Bool
+}
+
+// QuitApp bypasses minimize-to-tray and exits AeroDrive completely.
+func (b *DesktopBridge) QuitApp() {
+	if b.forceQuit != nil {
+		b.forceQuit.Store(true)
+	}
+	if b.ctx != nil {
+		wailsruntime.Quit(b.ctx)
+	}
 }
 
 // PickFolder opens a native OS directory picker and returns the selected absolute path.
@@ -112,7 +124,12 @@ func main() {
 
 func run() error {
 	var engineArgs []string
+	startMinimized := false
 	for _, arg := range os.Args[1:] {
+		if arg == "--minimized" {
+			startMinimized = true
+			continue
+		}
 		if strings.HasPrefix(arg, "--ram-cap-mb=") || arg == "--safe-gpu" || arg == "--offline" {
 			engineArgs = append(engineArgs, arg)
 		}
@@ -162,13 +179,16 @@ func run() error {
 		})
 	}
 
-	bridge := &DesktopBridge{}
+	var forceQuit atomic.Bool
+	var stopTray func()
+	bridge := &DesktopBridge{forceQuit: &forceQuit}
 	return wails.Run(&options.App{
 		Title:            "AeroDrive",
 		Width:            1200,
 		Height:           780,
 		MinWidth:         380,
 		MinHeight:        560,
+		StartHidden:      startMinimized,
 		BackgroundColour: &options.RGBA{R: 11, G: 18, B: 32, A: 255},
 		DragAndDrop: &options.DragAndDrop{
 			EnableFileDrop:     true,
@@ -182,14 +202,31 @@ func run() error {
 		},
 		OnStartup: func(ctx context.Context) {
 			bridge.ctx = ctx
+			stopTray = startSystemTray(ctx, engine, func() {
+				forceQuit.Store(true)
+				wailsruntime.Quit(ctx)
+			})
 			wailsruntime.OnFileDrop(ctx, func(_ int, _ int, paths []string) {
 				if len(paths) > 0 {
 					wailsruntime.EventsEmit(ctx, "aerodrive:native-file-drop", paths)
 				}
 			})
 		},
+		OnBeforeClose: func(ctx context.Context) bool {
+			if forceQuit.Load() {
+				return false
+			}
+			if shouldMinimizeToTray(ready) {
+				wailsruntime.WindowHide(ctx)
+				return true
+			}
+			return false
+		},
 		Bind: []any{bridge},
 		OnShutdown: func(_ context.Context) {
+			if stopTray != nil {
+				stopTray()
+			}
 			engine.Stop()
 		},
 	})

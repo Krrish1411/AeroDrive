@@ -44,7 +44,7 @@ func stopProc(cmd *exec.Cmd) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(3 * time.Second):
+	case <-time.After(1500 * time.Millisecond):
 		_ = cmd.Process.Kill()
 	}
 }

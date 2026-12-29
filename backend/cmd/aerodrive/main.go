@@ -240,6 +240,15 @@ func run() error {
 	}
 	srv.StartNetMonitor(ctx, 8*time.Second)
 	startBackgroundJobs(ctx, &cfg, normalDB.DB(), channelMgr, blobStore, userClient, cloudSync, srv, syncPullFn)
+	if cfg.AutoMountOnStartup && mountMgr != nil {
+		go func() {
+			if mErr := mountMgr.Mount(""); mErr != nil {
+				log.Printf("aerodrive: auto-mount on startup skipped: %v", mErr)
+			} else {
+				log.Printf("aerodrive: auto-mounted drive on startup")
+			}
+		}()
+	}
 
 	tcpAddr, _ := addr.(*net.TCPAddr)
 	boundPort := *port
@@ -259,7 +268,7 @@ func run() error {
 	<-ctx.Done()
 	log.Printf("AeroDrive shutting down gracefully...")
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("main.run: shutdown: %w", err)
