@@ -1,4 +1,5 @@
 import { isAndroidNative, isDesktopPlatform } from './platform';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 function isLinuxDesktopWebKit(): boolean {
   if (!isDesktopPlatform() || isAndroidNative() || typeof navigator === 'undefined') {
@@ -114,5 +115,56 @@ export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
     }
   } catch {
     return null;
+  }
+}
+
+/**
+ * Renders page 1 of a local PDF (<= 25 MB) onto an offscreen canvas as a WebP thumbnail.
+ */
+export async function extractPdfThumbWebP(file: File): Promise<Blob | null> {
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  if (!isPdf || file.size <= 0 || file.size > 25 * 1024 * 1024) return null;
+  const canvas = document.createElement('canvas');
+  let doc: { destroy: () => Promise<void> } | null = null;
+  let timer: number | undefined;
+  try {
+    const task = (async () => {
+      const pdfjs = await import('pdfjs-dist');
+      pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+      const loaded = await pdfjs.getDocument({
+        data: new Uint8Array(await file.arrayBuffer()),
+        useSystemFonts: true,
+      }).promise;
+      doc = loaded;
+      const page = await loaded.getPage(1);
+      const baseVp = page.getViewport({ scale: 1 });
+      const scale = Math.min(560 / Math.max(1, baseVp.width), 760 / Math.max(1, baseVp.height));
+      const vp = page.getViewport({ scale: Math.max(0.25, scale) });
+      canvas.width = Math.max(1, Math.round(vp.width));
+      canvas.height = Math.max(1, Math.round(vp.height));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport: vp, canvas }).promise;
+      const webp = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/webp', 0.84)
+      );
+      if (webp) return webp;
+      return await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.84)
+      );
+    })();
+    const timeout = new Promise<null>((resolve) => {
+      timer = window.setTimeout(() => resolve(null), 3500);
+    });
+    return await Promise.race([task, timeout]);
+  } catch {
+    return null;
+  } finally {
+    if (timer !== undefined) window.clearTimeout(timer);
+    canvas.width = 0;
+    canvas.height = 0;
+    if (doc) void (doc as { destroy: () => Promise<void> }).destroy();
   }
 }

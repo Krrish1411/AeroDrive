@@ -124,6 +124,6 @@ export const useTransferStore = create<TransferState>((set) => ({
 
   clearCompleted: () =>
     set((state) => ({
-      jobs: state.jobs.filter((j) => j.status !== 'completed' && j.status !== 'deduped' && j.status !== 'cancelled'),
+      jobs: state.jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused'),
     })),
 }));

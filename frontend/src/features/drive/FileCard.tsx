@@ -177,7 +177,8 @@ export function FileCard({
 
   const isZipFolder = node.node_type === 'zip_folder';
   const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
-  const wantsThumb = !thumbFailed && (node.thumb_available || isImage) && (isImage || node.category === 'video');
+  const isPdf = node.mime_type === 'application/pdf' || /\.pdf$/i.test(node.name);
+  const wantsThumb = !thumbFailed && ((node.thumb_available && (isImage || node.category === 'video' || isPdf)) || isImage);
   const { src: thumbSrc, failed: thumbFetchFailed } = useAuthedMediaUrl(wantsThumb ? buildThumbUrl(drive, node.id) : null, node.updated_at || node.id);
   const showThumb = wantsThumb && Boolean(thumbSrc) && !thumbFetchFailed;
   const isThumbReady = thumbLoaded || (Boolean(thumbSrc) && loadedThumbUrls.has(thumbSrc!));

@@ -51,6 +51,13 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
   const pausedCount = jobs.filter((j) => j.status === 'paused').length;
   const hasFailed = jobs.some((j) => j.status === 'failed');
   const [autoHidden, setAutoHidden] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    if (activeCount > 0 || transferWidgetOpen) {
+      setDismissed(false);
+    }
+  }, [activeCount, transferWidgetOpen]);
 
   useEffect(() => {
     if (activeCount > 0 || pausedCount > 0) {
@@ -66,10 +73,11 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
     }
   }, [activeCount, pausedCount, compact, hasFailed, jobs.length, setTransferWidgetOpen]);
 
+  const isFullHeight = Boolean(compact || panel);
   if (!compact && !panel && activeView === 'transfers') {
     return null;
   }
-  if (!compact && !panel && ((jobs.length === 0 && !transferWidgetOpen) || (autoHidden && !transferWidgetOpen))) {
+  if (!compact && !panel && (dismissed || (jobs.length === 0 && !transferWidgetOpen) || (autoHidden && !transferWidgetOpen))) {
     return null;
   }
 
@@ -104,21 +112,27 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
                 <span className="text-[11px] font-mono text-drive tabular-nums">
                   {formatBytes(totalSpeedBps)}/s
                 </span>
-                <button
-                  type="button"
-                  aria-label={transferWidgetMinimized ? 'Expand transfers' : 'Minimize transfers'}
-                  onClick={() => setTransferWidgetMinimized(!transferWidgetMinimized)}
-                  className="p-1 rounded-lg hover:bg-hover text-ink-2"
-                >
-                  {transferWidgetMinimized ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                </button>
+                {!panel && (
+                  <button
+                    type="button"
+                    aria-label={transferWidgetMinimized ? 'Expand transfers' : 'Minimize transfers'}
+                    onClick={() => setTransferWidgetMinimized(!transferWidgetMinimized)}
+                    className="p-1 rounded-lg hover:bg-hover text-ink-2"
+                  >
+                    {transferWidgetMinimized ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  </button>
+                )}
                 <button
                   type="button"
                   aria-label="Close transfers"
                   onClick={() => {
-                    if (panel) setTransfersPanelOpen(false);
-                    else setTransferWidgetOpen(false);
-                    if (activeCount === 0 && !panel) clearCompleted();
+                    if (panel) {
+                      setTransfersPanelOpen(false);
+                    } else {
+                      setDismissed(true);
+                      setTransferWidgetOpen(false);
+                      if (activeCount === 0 && pausedCount === 0) clearCompleted();
+                    }
                   }}
                   className="p-1 rounded-lg hover:bg-hover text-ink-2"
                 >
@@ -156,9 +170,9 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
         )}
       </div>
 
-      <div className={compact ? 'flex-1 flex flex-col min-h-0' : 'aero-transfer-collapse'} data-minimized={!compact && transferWidgetMinimized ? 'true' : 'false'}>
-        <div className={compact ? 'flex-1 flex flex-col min-h-0' : 'overflow-hidden'}>
-          <div className={compact ? 'flex-1 overflow-y-auto p-3 space-y-2.5 pb-20 md:pb-3' : 'max-h-[280px] overflow-y-auto p-2.5 space-y-2'}>
+      <div className={isFullHeight ? 'flex-1 flex flex-col min-h-0' : 'aero-transfer-collapse'} data-minimized={!isFullHeight && transferWidgetMinimized ? 'true' : 'false'}>
+        <div className={isFullHeight ? 'flex-1 flex flex-col min-h-0' : 'overflow-hidden'}>
+          <div className={isFullHeight ? 'flex-1 overflow-y-auto p-3 space-y-2.5 pb-20 md:pb-3' : 'max-h-[280px] overflow-y-auto p-2.5 space-y-2'}>
             {jobs.length === 0 ? (
               <div className="py-10 text-center text-xs text-ink-muted">
                 No active transfers — uploads stream directly through RAM with zero SSD temp files.

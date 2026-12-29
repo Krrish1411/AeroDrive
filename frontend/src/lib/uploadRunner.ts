@@ -1,7 +1,7 @@
 import { blake3 } from '@noble/hashes/blake3.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { apiRequest, formatBytes } from './api';
-import { extractImageThumbWebP, extractVideoThumbWebP } from './clientThumb';
+import { extractImageThumbWebP, extractPdfThumbWebP, extractVideoThumbWebP } from './clientThumb';
 import { useTransferStore } from '../stores/useTransferStore';
 
 const activeUploadJobIds = new Set<string>();
@@ -192,11 +192,15 @@ export async function runUploadBatch({
         file.type.startsWith('video/') || /\.(mp4|mkv|mov|webm|avi)$/i.test(file.name);
       const isImage =
         file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name);
+      const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
       if (isVideo) {
         const thumb = await extractVideoThumbWebP(file).catch(() => null);
         if (thumb) form.append('thumb_webp', thumb, 'thumb.webp');
       } else if (isImage) {
         const thumb = await extractImageThumbWebP(file).catch(() => null);
+        if (thumb) form.append('thumb_webp', thumb, 'thumb.webp');
+      } else if (isPdf) {
+        const thumb = await extractPdfThumbWebP(file).catch(() => null);
         if (thumb) form.append('thumb_webp', thumb, 'thumb.webp');
       }
       form.append('file', file, file.name);

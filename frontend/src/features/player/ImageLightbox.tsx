@@ -42,7 +42,20 @@ export function ImageLightbox({
     setStatus('loading');
     g.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node.id, baseUrl, retryKey]);
+  }, [node.id, retryKey]);
+
+  useEffect(() => {
+    if (!imgSrc) return;
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setStatus('loaded');
+      return;
+    }
+    const timeoutId = window.setTimeout(() => {
+      setStatus((cur) => (cur === 'loading' ? 'error' : cur));
+    }, 15_000);
+    return () => window.clearTimeout(timeoutId);
+  }, [imgSrc, retryKey]);
 
   useEffect(() => () => {
     if (imgRef.current) {
