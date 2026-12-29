@@ -82,6 +82,7 @@ export default function App() {
   authStateRef.current = authState;
 
   const activeView = useUiStore((s) => s.activeView);
+  const playerNode = useUiStore((s) => s.playerNode);
   const transfersPanelOpen = useUiStore((s) => s.transfersPanelOpen);
   const pendingFiles = useUiStore((s) => s.pendingFiles);
   const pendingLocalDir = useUiStore((s) => s.pendingLocalDir);
@@ -237,8 +238,8 @@ export default function App() {
     await runUploadBatch({ mode, files, drive, parentId, showToast, refreshAfter: async () => { await Promise.all([fetchNodes(), fetchStats()]); } });
   };
 
-  const canDrop = activeView === 'drive' || (activeView === 'vault' && vaultUnlocked);
-  const fileDropActive = useNativeFileDrop({ drive, parentId, canDrop: authState === 'authenticated' && canDrop, showToast, refreshAfter: () => { void fetchNodes(); } });
+  const canDrop = !playerNode && (activeView === 'drive' || (activeView === 'vault' && vaultUnlocked));
+  const fileDropActive = useNativeFileDrop({ drive, parentId, canDrop: authState === 'authenticated' && canDrop, showToast, refreshAfter: () => { void fetchNodes(); }, onDropFolder: openLocalDirUploadModal });
   if (authState === 'checking') return <div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">Connecting to AeroDrive...</div>;
   if (authState === 'unauthenticated') return <Suspense fallback={<div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">Loading login...</div>}><LoginScreen onAuthenticated={handleAuthenticated} /></Suspense>;
   const showVaultGate = activeView === 'vault' && !vaultUnlocked;
@@ -247,6 +248,7 @@ export default function App() {
     <TooltipProvider>
     <div
       className="h-[100dvh] w-screen overflow-hidden flex bg-canvas text-ink safe-x"
+      style={{ '--wails-drop-target': canDrop ? 'drop' : 'none' } as React.CSSProperties}
       onDrop={(e) => { if (!canDrop || !isExternalFileDrag(e.dataTransfer)) return; e.preventDefault(); const d = Array.from(e.dataTransfer.files ?? []); if (d.length === 1) void handleConfirmUpload('individual', d); else if (d.length > 1) openUploadModal(d); }}
     >
       <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length === 1) void handleConfirmUpload('individual', list); else if (list.length > 1) openUploadModal(list); e.target.value = ''; }} />

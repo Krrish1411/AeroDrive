@@ -9,8 +9,66 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/krrish1411/aerodrive/backend/internal/pcsync"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
+
+func (s *Server) handleInspectLocalPaths(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Paths []string `json:"paths"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON body")
+		return
+	}
+	var hasDirs bool
+	var firstDirPath, firstDirName string
+	var fileCount int
+	var totalBytes int64
+	for _, raw := range req.Paths {
+		p := strings.TrimSpace(raw)
+		if p == "" {
+			continue
+		}
+		fi, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		if fi.IsDir() {
+			if !hasDirs {
+				hasDirs = true
+				firstDirPath = p
+				firstDirName = filepath.Base(p)
+			}
+			_ = filepath.WalkDir(p, func(wp string, d os.DirEntry, wErr error) error {
+				if wErr != nil || pcsync.ShouldIgnorePath(wp) {
+					if wErr == nil && d.IsDir() {
+						return filepath.SkipDir
+					}
+					return nil
+				}
+				if d.IsDir() {
+					return nil
+				}
+				if info, iErr := d.Info(); iErr == nil {
+					fileCount++
+					totalBytes += info.Size()
+				}
+				return nil
+			})
+			continue
+		}
+		fileCount++
+		totalBytes += fi.Size()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"has_dirs":       hasDirs,
+		"first_dir_path": firstDirPath,
+		"first_dir_name": firstDirName,
+		"file_count":     fileCount,
+		"total_bytes":    totalBytes,
+	})
+}
 
 type uploadLocalPathsReq struct {
 	Drive    string   `json:"drive"`

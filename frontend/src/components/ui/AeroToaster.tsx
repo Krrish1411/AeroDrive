@@ -26,13 +26,13 @@ export function AeroToaster() {
       swipeDirections={['right', 'left', 'bottom']}
       visibleToasts={3}
       duration={2600}
-      closeButton
+      closeButton={false}
       theme={theme === 'light' ? 'light' : 'dark'}
       toastOptions={{
         className: 'cursor-pointer select-none',
         classNames: {
           toast:
-            'rounded-xl bg-surface/95 backdrop-blur-md border border-[var(--border-strong)] text-ink shadow-xl px-3.5 py-3 text-xs font-medium flex items-center gap-2.5 touch-pan-x cursor-pointer select-none active:scale-[0.99]',
+            'rounded-2xl bg-surface/95 backdrop-blur-md border border-[var(--border-subtle)] ring-1 ring-white/5 text-ink shadow-xl px-4 py-3 text-xs font-medium flex items-center gap-2.5 touch-pan-x cursor-pointer select-none active:scale-[0.98]',
           actionButton:
             'rounded-lg bg-drive text-canvas px-2.5 py-1 text-[11px] font-semibold shrink-0',
           cancelButton:

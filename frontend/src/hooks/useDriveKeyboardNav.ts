@@ -42,6 +42,14 @@ export function useDriveKeyboardNav({
   const anchorIdxRef = useRef<number | null>(null);
 
   useEffect(() => {
+    anchorIdxRef.current = null;
+  }, [nodes]);
+
+  useEffect(() => {
+    if (selectedIds.length === 0) anchorIdxRef.current = null;
+  }, [selectedIds.length]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target) {
@@ -98,7 +106,7 @@ export function useDriveKeyboardNav({
         if (anchorIdxRef.current === null) anchorIdxRef.current = curIdx >= 0 ? curIdx : nextIdx;
         const [lo, hi] = [Math.min(anchorIdxRef.current, nextIdx), Math.max(anchorIdxRef.current, nextIdx)];
         const rangeIds = nodes.slice(lo, hi + 1).map((n) => n.id);
-        setSelectedIds(Array.from(new Set([...selectedIds, ...rangeIds])));
+        setSelectedIds(rangeIds);
       } else {
         anchorIdxRef.current = nextIdx;
         setSelectedIds([nextNode.id]);

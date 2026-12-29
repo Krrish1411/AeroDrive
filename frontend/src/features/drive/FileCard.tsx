@@ -24,6 +24,7 @@ interface FileCardProps {
   onDropIdsOnFolder?: (targetFolder: NodeDTO, ids: string[]) => void;
   isDropTarget?: boolean;
   isBeingDragged?: boolean;
+  isCut?: boolean;
   onCardTouchStart?: (e: React.TouchEvent) => void;
   onCardTouchMove?: (e: React.TouchEvent) => void;
   onCardTouchEnd?: () => void;
@@ -67,6 +68,7 @@ export function FileCard({
   onDropIdsOnFolder,
   isDropTarget = false,
   isBeingDragged = false,
+  isCut = false,
   onCardTouchStart,
   onCardTouchMove,
   onCardTouchEnd,
@@ -134,12 +136,18 @@ export function FileCard({
     const ids = selected && selectedIds && selectedIds.length > 0 ? selectedIds : [node.id];
     activeDraggedIds.clear(); ids.forEach((id) => activeDraggedIds.add(id));
     e.dataTransfer.setData('application/x-aerodrive-nodes', JSON.stringify(ids));
+    const isDir = node.node_type === 'folder' || node.node_type === 'zip_folder';
     const ghost = document.createElement('div');
-    ghost.textContent = ids.length > 1 ? `Moving ${ids.length} items` : node.name;
-    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent-drive').trim() || '#38bdf8';
-    ghost.style.cssText = `position:fixed;top:-999px;padding:6px 12px;border-radius:999px;background:#111827;color:${accent};font:600 12px sans-serif;border:1px solid ${accent}55;`;
+    const cs = getComputedStyle(document.documentElement);
+    const accent = cs.getPropertyValue('--accent-drive').trim() || '#38bdf8';
+    const surface = cs.getPropertyValue('--bg-surface').trim() || '#111827';
+    const ink = cs.getPropertyValue('--text-primary').trim() || '#f8fafc';
+    const svgPath = isDir ? '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>' : '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>';
+    const title = (ids.length > 1 ? `Moving ${ids.length} items` : `${isDir ? 'Moving folder' : 'Moving'}: ${node.name}`).replace(/</g, '&lt;');
+    ghost.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${accent}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${svgPath}</svg><span style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${title}</span>`;
+    ghost.style.cssText = `position:fixed;top:-999px;left:-999px;display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:12px;background:${surface};color:${ink};font:600 12px/1.2 Inter,sans-serif;border:1.5px solid ${accent};box-shadow:0 10px 24px rgba(0,0,0,0.35);`;
     document.body.appendChild(ghost);
-    e.dataTransfer.setDragImage(ghost, 12, 12);
+    e.dataTransfer.setDragImage(ghost, -16, -16);
     window.setTimeout(() => ghost.remove(), 0);
   };
   const isFolder = node.node_type === 'folder' || node.node_type === 'zip_folder';
@@ -177,30 +185,11 @@ export function FileCard({
   if (listMode || isFolder) {
     return (
       <FileCardListRow
-        node={node}
-        icon={<NodeIcon node={node} />}
-        listMode={listMode}
-        isZipFolder={isZipFolder}
-        isTouchDevice={isTouchDevice}
-        selected={selected}
-        selectedCount={selectedCount}
-        focused={focused}
-        dragOver={dragOver}
-        isDropTarget={isDropTarget}
-        onDragStart={handleDragStart}
-        onDragEnd={handleDragEnd}
-        onDragOver={handleDragOver}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={handleDrop}
-        onClick={handleClick}
-        onDoubleClick={handleDoubleClick}
-        onOpen={onOpen}
-        onOpenMenu={onOpenMenu}
-        onTouchStart={onTouchS}
-        onTouchMove={onTouchM}
-        onTouchEnd={onTouchE}
-        onTouchCancel={onTouchC}
-        onContextMenu={handleContextMenu}
+        node={node} icon={<NodeIcon node={node} />} listMode={listMode} isZipFolder={isZipFolder} isTouchDevice={isTouchDevice}
+        selected={selected} selectedCount={selectedCount} focused={focused} dragOver={dragOver} isDropTarget={isDropTarget} isCut={isCut}
+        onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragOver={handleDragOver} onDragLeave={() => setDragOver(false)} onDrop={handleDrop}
+        onClick={handleClick} onDoubleClick={handleDoubleClick} onOpen={onOpen} onOpenMenu={onOpenMenu}
+        onTouchStart={onTouchS} onTouchMove={onTouchM} onTouchEnd={onTouchE} onTouchCancel={onTouchC} onContextMenu={handleContextMenu}
       />
     );
   }
@@ -228,7 +217,7 @@ export function FileCard({
       onTouchCancel={onTouchC}
       onContextMenu={handleContextMenu}
       className={`group w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift active:scale-[0.98] flex flex-col select-none cursor-pointer touch-pan-y transition-all duration-150 ${
-        isBeingDragged ? 'opacity-40 scale-95' : ''
+        isBeingDragged ? 'opacity-40 scale-95' : isCut ? 'opacity-50 border-dashed' : ''
       } ${dragOver ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] border-drive' : focused ? 'border-drive ring-2 ring-drive' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'}`}
       style={{ WebkitTouchCallout: 'none' }}
     >
@@ -244,7 +233,7 @@ export function FileCard({
         )}
         {showThumb && thumbSrc ? (
           <>
-            {!isThumbReady && <div className="absolute inset-0 aero-skeleton pointer-events-none" />}
+            {!isThumbReady && <div className="absolute inset-0 aero-skeleton aero-skeleton-delayed pointer-events-none" />}
             <img
               src={thumbSrc}
               alt={node.name}

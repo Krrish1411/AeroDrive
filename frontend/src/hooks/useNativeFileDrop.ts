@@ -8,6 +8,7 @@ interface UseNativeFileDropOpts {
   canDrop: boolean;
   showToast: (msg: string) => void;
   refreshAfter: () => void;
+  onDropFolder?: (dir: { path: string; name: string; fileCount: number; totalBytes: number }) => void;
 }
 
 export function isExternalFileDrag(dt: DataTransfer | null): boolean {
@@ -28,9 +29,22 @@ export function useNativeFileDrop({
   canDrop,
   showToast,
   refreshAfter,
+  onDropFolder,
 }: UseNativeFileDropOpts): boolean {
   const [fileDropActive, setFileDropActive] = useState(false);
   const depthRef = useRef(0);
+
+  useEffect(() => {
+    const syncWailsClass = () => {
+      const hasActive = Boolean(document.querySelector('.wails-drop-target-active'));
+      if (hasActive && canDrop) setFileDropActive(true);
+      else if (!hasActive && depthRef.current === 0) setFileDropActive(false);
+    };
+    const target = document.querySelector('[style*="--wails-drop-target"]') ?? document.body;
+    const obs = new MutationObserver(syncWailsClass);
+    obs.observe(target, { attributes: true, attributeFilter: ['class'], subtree: true });
+    return () => obs.disconnect();
+  }, [canDrop]);
 
   useEffect(() => {
     const resetOverlay = () => {
@@ -89,19 +103,39 @@ export function useNativeFileDrop({
         ? payload.filter((p): p is string => typeof p === 'string' && p.length > 0)
         : [];
       if (paths.length === 0) return;
-      void apiRequest<{ queued_files: number }>('/api/v1/transfers/upload-local-paths', {
+      void apiRequest<{
+        has_dirs?: boolean;
+        first_dir_path?: string;
+        first_dir_name?: string;
+        file_count: number;
+        total_bytes: number;
+      }>('/api/v1/transfers/inspect-local-paths', {
         method: 'POST',
-        body: JSON.stringify({ drive, parent_id: parentId, paths }),
+        body: JSON.stringify({ paths }),
       })
-        .then((res) => {
-          showToast(`Queued ${res.queued_files} dropped file${res.queued_files === 1 ? '' : 's'} for upload`);
-          refreshAfter();
+        .then((insp) => {
+          if (insp.has_dirs && insp.first_dir_path && onDropFolder) {
+            onDropFolder({
+              path: insp.first_dir_path,
+              name: insp.first_dir_name || insp.first_dir_path,
+              fileCount: insp.file_count,
+              totalBytes: insp.total_bytes,
+            });
+            return null;
+          }
+          return apiRequest<{ queued_files: number }>('/api/v1/transfers/upload-local-paths', {
+            method: 'POST',
+            body: JSON.stringify({ drive, parent_id: parentId, paths }),
+          }).then((res) => {
+            showToast(`Queued ${res.queued_files} dropped file${res.queued_files === 1 ? '' : 's'} for upload`);
+            refreshAfter();
+          });
         })
         .catch((err) => {
           showToast(err instanceof Error ? err.message : 'Native file drop upload failed');
         });
     });
-  }, [drive, parentId, canDrop, showToast, refreshAfter]);
+  }, [drive, parentId, canDrop, showToast, refreshAfter, onDropFolder]);
 
   return fileDropActive;
 }

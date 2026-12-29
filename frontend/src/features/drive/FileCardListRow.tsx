@@ -13,6 +13,7 @@ interface FileCardListRowProps {
   focused?: boolean;
   dragOver: boolean;
   isDropTarget: boolean;
+  isCut?: boolean;
   onDragStart: (e: React.DragEvent) => void;
   onDragEnd?: () => void;
   onDragOver: (e: React.DragEvent) => void;
@@ -40,6 +41,7 @@ export function FileCardListRow({
   focused = false,
   dragOver,
   isDropTarget,
+  isCut = false,
   onDragStart,
   onDragEnd,
   onDragOver,
@@ -83,6 +85,8 @@ export function FileCardListRow({
       onTouchCancel={onTouchCancel}
       onContextMenu={onContextMenu}
       className={`w-full min-h-[48px] py-2 px-3 rounded-xl bg-surface border flex items-center gap-2.5 text-left aero-hover-lift select-none cursor-pointer touch-pan-y transition-transform duration-150 motion-reduce:transition-none ${
+        isCut ? 'opacity-50 border-dashed' : ''
+      } ${
         dragOver || isDropTarget
           ? 'ring-2 ring-drive bg-drive/10 border-drive scale-[1.02]'
           : focused

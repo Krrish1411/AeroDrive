@@ -1,11 +1,12 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc16` — Phase 2 Complete (Local Commit Only; Waiting for `"Continue Phase 3"`)
+**Current Phase:** `v0.9.0-rc16` — Phase 3 Complete (Local Commit Only; Waiting for `"Continue Phase 4"`)
 **Active Branch:** `main` (`0.9.0-rc15`, target `0.9.0-rc16` / Android `versionCode 35` in Phase 5)
 
-## `v0.9.0-rc16` Progress (2 of 5)
+## `v0.9.0-rc16` Progress (3 of 5)
 1. `[x]` **Phase 1 (`50c7232`)** — Linux FUSE in-place edit/save & real timestamps (`F-20`, `F-19`); hardened `pcsync/ignore.go` + silent `ErrNotExist` (`F-21`); cross-device Trash delete pruning (`P-10`); batch download pause & cancel JSON (`F-12`, `F-29`); `POST /api/v1/thumbs/clear-cache` (`P-05`), GitHub Atom fallback (`UX-04`), 60s fallback poll (`F-33`).
-2. `[x]` **Phase 2 (Desktop Fast Close, System Tray & Auto-Mount)** — Added `minimize_to_tray_on_close`, `auto_mount_on_startup`, `launch_on_system_startup` (`config.go`); `700ms` + `fusermount3 -uz` lazy unmount (`mount_linux.go`, split `fuse_root_linux.go`); concurrent `Shutdown()` (`server_shutdown.go`) + `1500ms` exit (`main.go`, `proc_unix.go`); `fyne.io/systray` tray (`desktop/tray.go`), `--minimized` + `OnBeforeClose` hide + `QuitApp`, Linux/Windows `SetAutostart`/`GetAutostart` (`desktop/autostart.go`), and Settings UI toggles (`MountStatusSection.tsx`, `SettingsDesktopAndShortcuts.tsx`).
+2. `[x]` **Phase 2 (`4d642d2`)** — Added `minimize_to_tray_on_close`, `auto_mount_on_startup`, `launch_on_system_startup` (`config.go`); `700ms` + `fusermount3 -uz` lazy unmount (`mount_linux.go`, split `fuse_root_linux.go`); concurrent `Shutdown()` (`server_shutdown.go`) + `1500ms` exit (`main.go`, `proc_unix.go`); `fyne.io/systray` tray (`desktop/tray.go`), `--minimized` + `OnBeforeClose` hide + `QuitApp`, Linux/Windows `SetAutostart`/`GetAutostart` (`desktop/autostart.go`), and Settings UI toggles (`MountStatusSection.tsx`, `SettingsDesktopAndShortcuts.tsx`).
+3. `[x]` **Phase 3 (Drive UX, Drop Overlay, Ghost, Selection, Toasts, Cache & Trash)** — `POST /api/v1/transfers/inspect-local-paths` + Wails `--wails-drop-target`/`MutationObserver` + folder drop modal + preview drop guard (`F-01`, `F-15`); SVG drag ghost pill with `-16,-16` offset (`F-02`); `Shift+Arrow` unselect range (`F-05`); cut opacity (`F-07`); modal `backdrop-blur-[3px]` (`F-09`); 150ms delayed thumb shimmer (`F-17`); `.aeroconfig` picker fix (`F-24`); sleek `AeroToaster` (`F-25`/`F-34`); Clear Thumbnail Cache (`P-05`); Trash folder grouping (`F-22`).
 
 ## `v0.9.0-rc15` Complete (5 of 5)
 1. `[x]` **Phase 1 (`2668087`)** — Linux FUSE `Uid`/`Gid` + `Statfs` + `Setattr`/`truncateTo` (`S6-06`), PC Auto-Sync debounced delete→Trash (`S6-02`), pause progress preservation & cancelled guard (`S5-05`/`S5-06`), ZIP pause/resume + in-flight upload guard (`S2-09`), batch ZIP mid-cancel cleanup & GC (`S8-05` backend).
@@ -19,4 +20,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Phase 2 verified (`backend` vet/race, `desktop` vet, `frontend` tsc/lint green via `/home/comrade/.local/go/bin/go`) and committed locally. Wait for `"Continue Phase 3"`.
+- Phase 3 verified (`backend` vet/race, `frontend` tsc/lint/build green) and committed locally. Wait for `"Continue Phase 4"`.

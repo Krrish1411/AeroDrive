@@ -73,7 +73,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/60 aero-backdrop-in"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/60 backdrop-blur-[3px] aero-backdrop-in"
       onClick={onClose}
       role="presentation"
     >

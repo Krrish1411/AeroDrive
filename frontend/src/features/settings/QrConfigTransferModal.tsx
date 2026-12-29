@@ -236,7 +236,6 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
               <span>Select .aeroconfig file</span>
               <input
                 type="file"
-                accept="*/*"
                 className="hidden"
                 onChange={handleImportFile}
               />

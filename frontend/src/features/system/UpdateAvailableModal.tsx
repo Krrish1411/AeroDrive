@@ -82,7 +82,7 @@ export function UpdateAvailableModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-[3px] p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="update-modal-title"

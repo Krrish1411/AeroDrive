@@ -40,7 +40,7 @@ export function ResponsiveSheet({
     return (
       <Drawer.Root open={open} onOpenChange={onOpenChange} repositionInputs={false}>
         <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-50 bg-black/65" />
+          <Drawer.Overlay className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[3px]" />
           <Drawer.Content
             style={{
               bottom: 'var(--aero-kb-inset, 0px)',

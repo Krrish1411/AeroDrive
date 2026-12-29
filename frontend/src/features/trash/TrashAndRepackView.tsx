@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PackageCheck, RotateCcw, Trash2 } from 'lucide-react';
 import { apiRequest, formatBytes } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -74,6 +74,20 @@ export default function TrashAndRepackView() {
     }
   };
 
+  const { topLevelTrashed, childCountByParent } = useMemo(() => {
+    const trashedIdSet = new Set(trashed.map((n) => n.id));
+    const counts = new Map<string, number>();
+    for (const n of trashed) {
+      if (n.parent_id && trashedIdSet.has(n.parent_id)) {
+        counts.set(n.parent_id, (counts.get(n.parent_id) ?? 0) + 1);
+      }
+    }
+    return {
+      topLevelTrashed: trashed.filter((n) => !n.parent_id || !trashedIdSet.has(n.parent_id)),
+      childCountByParent: counts,
+    };
+  }, [trashed]);
+
   const emptyTrash = async () => {
     if (trashed.length === 0) return;
     await apiRequest('/api/v1/nodes/delete', {
@@ -95,7 +109,7 @@ export default function TrashAndRepackView() {
               tab === 'trash' ? 'bg-elevated text-ink' : 'text-ink-2'
             }`}
           >
-            <Trash2 className="w-3.5 h-3.5" /> 30-Day Trash ({trashed.length})
+            <Trash2 className="w-3.5 h-3.5" /> 30-Day Trash ({topLevelTrashed.length})
           </button>
           <button
             type="button"
@@ -117,10 +131,12 @@ export default function TrashAndRepackView() {
         <div className="space-y-2">
           {loadError ? (
             <p className="text-xs text-danger py-10 text-center">{loadError}</p>
-          ) : trashed.length === 0 ? (
+          ) : topLevelTrashed.length === 0 ? (
             <p className="text-xs text-ink-muted py-12 text-center">Trash is empty.</p>
           ) : (
-            trashed.map((n) => (
+            topLevelTrashed.map((n) => {
+              const childCount = childCountByParent.get(n.id) ?? 0;
+              return (
               <div
                 key={n.id}
                 className="flex items-center justify-between gap-3 p-3 rounded-xl bg-surface border border-[var(--border-subtle)]"
@@ -128,7 +144,7 @@ export default function TrashAndRepackView() {
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-ink truncate">{n.name}</p>
                   <p className="text-[11px] font-mono text-ink-muted tabular-nums">
-                    {formatBytes(n.size_bytes)} • Soft-deleted
+                    {childCount > 0 ? `${childCount} item(s) inside • Soft-deleted` : `${formatBytes(n.size_bytes)} • Soft-deleted`}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -147,7 +163,8 @@ export default function TrashAndRepackView() {
                   />
                 </div>
               </div>
-            ))
+              );
+            })
           )}
         </div>
       ) : (
