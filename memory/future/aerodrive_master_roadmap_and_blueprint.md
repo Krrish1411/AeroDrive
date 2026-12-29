@@ -104,6 +104,10 @@
   - Exact BLAKE3 duplicate groups (1-click deduplicate)
   - Reclaimable space from stale ZIP bundles (direct link to Re-Pack)
 
+### 4.6 Deferred Post-v1.0 UX & Transfer Polish
+- **`Ctrl+Z` Undo Stack (`R18-06` follow-up):** In-session undo stack to revert recent Drive rename, move, and soft-trash actions.
+- **Android Batch ZIP Tight Chunk-Level Cancel (`R18-15` follow-up):** Tighter mid-chunk `ctx.Err()` / `isCancelled` cancellation checks inside Android batch ZIP downloads so Pause/Cancel stops near-instantly without finishing the active chunk/file.
+
 ---
 
 ## Execution Checklist (Right Now)

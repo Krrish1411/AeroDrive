@@ -22,9 +22,16 @@ export function PdfPageCanvas({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const textLayerRef = useRef<HTMLDivElement | null>(null);
   const [inView, setInView] = useState(pageNumber <= 2);
-  const [dims, setDims] = useState<{ w: number; h: number }>({ w: Math.max(280, containerWidth - 24), h: 420 });
+  const [baseSize, setBaseSize] = useState<{ w: number; h: number } | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+
+  const avail = Math.max(240, containerWidth - 24);
+  const fitScale = baseSize ? Math.min(2.5, Math.max(0.35, avail / baseSize.w)) : 1;
+  const cssScale = fitScale * zoomFactor;
+  const dims = baseSize
+    ? { w: Math.round(baseSize.w * cssScale), h: Math.round(baseSize.h * cssScale) }
+    : { w: Math.round(avail * zoomFactor), h: Math.round(420 * zoomFactor) };
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -54,6 +61,11 @@ export function PdfPageCanvas({
         const page = await doc.getPage(pageNumber);
         if (cancelled) return;
         const base = page.getViewport({ scale: 1 });
+        setBaseSize((prev) =>
+          prev && prev.w === base.width && prev.h === base.height
+            ? prev
+            : { w: base.width, h: base.height }
+        );
         const avail = Math.max(240, containerWidth - 24);
         const fitScale = Math.min(2.5, Math.max(0.35, avail / base.width));
         const cssScale = fitScale * zoomFactor;
@@ -61,7 +73,6 @@ export function PdfPageCanvas({
 
         const cssVp = page.getViewport({ scale: cssScale });
         const drawVp = page.getViewport({ scale: cssScale * dpr });
-        setDims({ w: Math.round(cssVp.width), h: Math.round(cssVp.height) });
         setPageError(null);
 
         const canvas = canvasRef.current;

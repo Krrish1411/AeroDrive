@@ -256,6 +256,7 @@ class SafTransferPlugin : Plugin() {
                 val bytesTotal = conn.contentLengthLong.coerceAtLeast(0L)
                 val startMs = System.currentTimeMillis()
                 var lastEmitMs = startMs
+                notifyListeners("safDownloadProgress", JSObject().apply { put("jobId", jobId); put("bytesDone", 0L); put("bytesTotal", bytesTotal); put("speedBps", 0L) })
                 conn.inputStream.use { input ->
                     resolver.openOutputStream(itemUri)?.use { output ->
                         while (!entry.cancelled) {
@@ -264,12 +265,10 @@ class SafTransferPlugin : Plugin() {
                             output.write(buf, 0, n)
                             total += n
                             val now = System.currentTimeMillis()
-                            if (now - lastEmitMs >= 200L) {
+                            if (now - lastEmitMs >= 150L) {
                                 lastEmitMs = now
                                 val speedBps = if (now > startMs) (total * 1000L) / (now - startMs) else 0L
-                                notifyListeners("safDownloadProgress", JSObject().apply {
-                                    put("jobId", jobId); put("bytesDone", total); put("bytesTotal", bytesTotal); put("speedBps", speedBps)
-                                })
+                                notifyListeners("safDownloadProgress", JSObject().apply { put("jobId", jobId); put("bytesDone", total); put("bytesTotal", bytesTotal); put("speedBps", speedBps) })
                             }
                         }
                         if (!entry.cancelled) output.flush()

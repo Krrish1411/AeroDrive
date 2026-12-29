@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Contrast, Loader2, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { buildStreamUrl, getLaunchToken } from '../../lib/api';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { PdfPageCanvas } from './PdfPageCanvas';
+import { clampPdfZoom, computePinchAnchor, measureTouchDistance, type PinchAnchor, type PinchOrigin } from './pdfPinchMath';
 
 interface PdfViewerProps {
   node: NodeDTO;
@@ -20,9 +21,11 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   const [pageInput, setPageInput] = useState('1');
   const [zoomFactor, setZoomFactor] = useState(1);
   const [pinchPreview, setPinchPreview] = useState(1);
+  const [pinchOrigin, setPinchOrigin] = useState<PinchOrigin>({ x: 0, y: 0 });
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef(1);
-  const pinchAnchorRef = useRef<{ rx: number; ry: number; midX: number; midY: number } | null>(null);
+  const pinchAnchorRef = useRef<PinchAnchor | null>(null);
+  const pendingScrollRef = useRef<PinchAnchor | null>(null);
   const panStartRef = useRef<{ x: number; y: number; sl: number; st: number } | null>(null);
   const [containerWidth, setContainerWidth] = useState(680);
   const [invert, setInvert] = useState(false);
@@ -108,24 +111,27 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  useLayoutEffect(() => {
+    const a = pendingScrollRef.current;
+    const el = scrollRef.current;
+    if (!a || !el) return;
+    pendingScrollRef.current = null;
+    const maxLeft = Math.max(0, el.scrollWidth - el.clientWidth);
+    const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+    el.scrollLeft = Math.min(maxLeft, Math.max(0, a.rx * el.scrollWidth - a.midX));
+    el.scrollTop = Math.min(maxTop, Math.max(0, a.ry * el.scrollHeight - a.midY));
+  }, [zoomFactor]);
+
   const handleTouchStart = (e: React.TouchEvent) => {
     if (e.touches.length === 2) {
       panStartRef.current = null;
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      pinchStartDistRef.current = Math.hypot(dx, dy);
+      pinchStartDistRef.current = measureTouchDistance(e.touches);
       pinchStartZoomRef.current = zoomFactor;
       const el = scrollRef.current;
       if (el) {
-        const rect = el.getBoundingClientRect();
-        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
-        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top;
-        pinchAnchorRef.current = {
-          rx: (el.scrollLeft + midX) / Math.max(1, el.scrollWidth),
-          ry: (el.scrollTop + midY) / Math.max(1, el.scrollHeight),
-          midX,
-          midY,
-        };
+        const { anchor, origin } = computePinchAnchor(e.touches, el);
+        pinchAnchorRef.current = anchor;
+        setPinchOrigin(origin);
       }
       return;
     }
@@ -137,10 +143,8 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   const handleTouchMove = (e: React.TouchEvent) => {
     if (e.touches.length === 2 && pinchStartDistRef.current) {
       e.preventDefault();
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const ratio = Math.hypot(dx, dy) / pinchStartDistRef.current;
-      const targetZoom = Math.min(2.5, Math.max(0.75, pinchStartZoomRef.current * ratio));
+      const ratio = measureTouchDistance(e.touches) / pinchStartDistRef.current;
+      const targetZoom = clampPdfZoom(pinchStartZoomRef.current * ratio);
       setPinchPreview(targetZoom / pinchStartZoomRef.current);
       return;
     }
@@ -154,22 +158,12 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   const handleTouchEnd = () => {
     panStartRef.current = null;
     if (!pinchStartDistRef.current) return;
-    const committed = Math.min(2.5, Math.max(0.75, +(pinchStartZoomRef.current * pinchPreview).toFixed(2)));
+    const committed = clampPdfZoom(+(pinchStartZoomRef.current * pinchPreview).toFixed(2));
     pinchStartDistRef.current = null;
+    pendingScrollRef.current = pinchAnchorRef.current;
+    pinchAnchorRef.current = null;
     setPinchPreview(1);
     setZoomFactor(committed);
-    const a = pinchAnchorRef.current;
-    pinchAnchorRef.current = null;
-    if (a) {
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          const el = scrollRef.current;
-          if (!el) return;
-          el.scrollLeft = Math.max(0, a.rx * el.scrollWidth - a.midX);
-          el.scrollTop = Math.max(0, a.ry * el.scrollHeight - a.midY);
-        });
-      });
-    }
   };
   const handleMouseDown = (e: React.MouseEvent) => {
     const el = scrollRef.current;
@@ -188,13 +182,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   return (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-surface border-b border-[var(--border-subtle)] sticky top-0 z-20">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            jumpToPage(pageInput);
-          }}
-          className="flex items-center gap-1.5 text-xs font-mono tabular-nums text-ink"
-        >
+        <form onSubmit={(e) => { e.preventDefault(); jumpToPage(pageInput); }} className="flex items-center gap-1.5 text-xs font-mono tabular-nums text-ink">
           <span className="text-ink-2">Page</span>
           <input
             aria-label="Jump to page"
@@ -274,7 +262,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
           </div>
         ) : (
           <div
-            style={pinchPreview !== 1 ? { transform: `scale(${pinchPreview})`, transformOrigin: 'top center', willChange: 'transform' } : undefined}
+            style={pinchPreview !== 1 ? { transform: `scale(${pinchPreview})`, transformOrigin: `${pinchOrigin.x}px ${pinchOrigin.y}px`, willChange: 'transform' } : undefined}
             className="min-w-fit space-y-4"
           >
             {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
