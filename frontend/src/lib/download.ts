@@ -221,6 +221,7 @@ export async function downloadBatch(
         return `Saved ZIP to Downloads: ${res.file_name || zipFileName}`;
       }
       const byId = new Map<string, NodeDTO>(useDriveStore.getState().items.map((n) => [n.id, n]));
+      let fallbackFetched = false;
       let saved = 0;
       for (const id of nodeIds) {
         while (useTransferStore.getState().queuePaused) {
@@ -229,8 +230,14 @@ export async function downloadBatch(
         }
         if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status === 'cancelled') return 'Download cancelled';
         let item = byId.get(id);
-        if (!item) {
-          item = await apiRequest<NodeDTO>(`/api/v1/nodes/${encodeURIComponent(drive)}/${encodeURIComponent(id)}`).catch(() => undefined);
+        if (!item && !fallbackFetched) {
+          fallbackFetched = true;
+          const pId = useDriveStore.getState().parentId;
+          const res = await apiRequest<{ items: NodeDTO[] }>(
+            `/api/v1/nodes?drive=${encodeURIComponent(drive)}&parent_id=${encodeURIComponent(pId)}&limit=500`
+          ).catch(() => ({ items: [] as NodeDTO[] }));
+          for (const n of res.items ?? []) byId.set(n.id, n);
+          item = byId.get(id);
         }
         if (!item || item.node_type === 'folder' || item.node_type === 'zip_folder') continue;
         await SafTransfer.downloadToMediaStore({

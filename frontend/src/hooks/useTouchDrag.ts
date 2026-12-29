@@ -167,7 +167,6 @@ export function useTouchDrag(
     window.addEventListener('touchmove', onTouchMove, { passive: false });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
     window.addEventListener('touchcancel', onCancel, { passive: true });
-    window.addEventListener('pointerup', onCancel, { passive: true });
     window.addEventListener('pointercancel', onCancel, { passive: true });
     window.addEventListener('blur', onCancel);
     document.addEventListener('visibilitychange', onVisibility);
@@ -176,7 +175,6 @@ export function useTouchDrag(
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onCancel);
-      window.removeEventListener('pointerup', onCancel);
       window.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('blur', onCancel);
       document.removeEventListener('visibilitychange', onVisibility);
