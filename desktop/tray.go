@@ -27,7 +27,7 @@ func trayAPIRequest(method, path string, ready EngineReady, body string) (*http.
 	if err != nil {
 		return nil, err
 	}
-	r.Header.Set("X-Aero-Token", ready.Token)
+	r.Header.Set("Authorization", "Bearer "+ready.Token)
 	if body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}
@@ -103,7 +103,7 @@ func shouldMinimizeToTray(ready EngineReady) bool {
 	if err != nil {
 		return true
 	}
-	req.Header.Set("X-Aero-Token", ready.Token)
+	req.Header.Set("Authorization", "Bearer "+ready.Token)
 	resp, err := client.Do(req)
 	if err != nil {
 		return true
