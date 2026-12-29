@@ -229,6 +229,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 						if s.thumbCache != nil {
 							s.thumbCache.Put(d, nid, thumb)
 						}
+						s.markAsyncThumbReady(d, nid, len(thumb))
 						if d != "vault" && s.thumbSync != nil {
 							s.thumbSync(s.baseCtx, d, nid, thumb)
 						}
@@ -240,6 +241,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 						if s.thumbCache != nil {
 							s.thumbCache.Put(d, nid, thumb)
 						}
+						s.markAsyncThumbReady(d, nid, len(thumb))
 						if d != "vault" && s.thumbSync != nil {
 							s.thumbSync(s.baseCtx, d, nid, thumb)
 						}
@@ -252,4 +254,32 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 				"parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed",
 			})
 	return true
+}
+
+func (s *Server) markAsyncThumbReady(drive, nodeID string, thumbLen int) {
+	if thumbLen <= 0 {
+		return
+	}
+	var db *sql.DB
+	if drive == "vault" {
+		if s.vaultDB != nil {
+			db, _ = s.vaultDB.DB()
+		}
+	} else if s.normalDB != nil {
+		db = s.normalDB.DB()
+	}
+	if db != nil {
+		_, _ = db.ExecContext(
+			s.baseCtx,
+			`UPDATE nodes SET thumb_size = ?, updated_at = ? WHERE id = ? AND thumb_size = 0`,
+			thumbLen, time.Now().Unix(), nodeID,
+		)
+	}
+	if s.hub != nil {
+		s.hub.Broadcast("drive.refresh", map[string]any{
+			"drive":   drive,
+			"node_id": nodeID,
+			"reason":  "thumb_ready",
+		})
+	}
 }

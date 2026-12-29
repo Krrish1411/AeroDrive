@@ -175,6 +175,7 @@ func run() error {
 			if pErr != nil {
 				srv.Hub().Broadcast("sync.status", map[string]any{"state": "error", "error": pErr.Error()})
 			} else {
+				pulled := res.NormalMsgID > 0 || res.VaultRestored || res.RestoredNodes > 0
 				srv.Hub().Broadcast("sync.status", map[string]any{
 					"state":          "synced",
 					"error":          "",
@@ -182,8 +183,20 @@ func run() error {
 					"vfs_msg_id":     res.NormalMsgID,
 					"restored_nodes": res.RestoredNodes,
 					"vault_restored": res.VaultRestored,
-					"pulled":         res.NormalMsgID > 0 || res.VaultRestored || res.RestoredNodes > 0,
+					"pulled":         pulled,
 				})
+				if pulled {
+					srv.Hub().Broadcast("drive.refresh", map[string]any{
+						"drive":  "normal",
+						"reason": "sync_pull",
+					})
+					if res.VaultRestored {
+						srv.Hub().Broadcast("drive.refresh", map[string]any{
+							"drive":  "vault",
+							"reason": "sync_pull",
+						})
+					}
+				}
 			}
 		}
 		return res, pErr
