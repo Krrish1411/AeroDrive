@@ -93,15 +93,14 @@ class SafTransferPlugin : Plugin() {
         ioPool.execute {
             try {
                 SafFolderHelper.uploadFolderTree(
-                    context = context,
-                    endpointUrl = endpoint.url,
-                    token = endpoint.token,
-                    treeUri = Uri.parse(treeUriStr),
-                    drive = drive,
-                    parentId = parentId,
-                    mode = mode,
-                    jobId = jobId
-                )
+                    context = context, endpointUrl = endpoint.url, token = endpoint.token,
+                    treeUri = Uri.parse(treeUriStr), drive = drive, parentId = parentId, mode = mode, jobId = jobId
+                ) { bytesDone, bytesTotal, partsDone, partsTotal, activeName ->
+                    notifyListeners("safUploadProgress", JSObject().apply {
+                        put("job_id", jobId); put("bytes_done", bytesDone); put("bytes_total", bytesTotal)
+                        put("parts_done", partsDone); put("parts_total", partsTotal); put("name", activeName); put("status", "running")
+                    })
+                }
                 call.resolve(JSObject().apply { put("ok", true) })
             } catch (e: Exception) {
                 call.reject("folder_upload_error: ${e.message}", e)
@@ -179,12 +178,12 @@ class SafTransferPlugin : Plugin() {
         takePersistableRead(uri, result.data?.flags ?: 0)
         ioPool.execute {
             try {
-                val (name, entries, totalBytes) = SafFolderHelper.scanTree(context, uri)
+                val scan = SafFolderHelper.scanTree(context, uri)
                 call.resolve(JSObject().apply {
                     put("treeUri", uri.toString())
-                    put("name", name)
-                    put("fileCount", entries.size)
-                    put("totalBytes", totalBytes)
+                    put("name", scan.rootName)
+                    put("fileCount", scan.entries.size)
+                    put("totalBytes", scan.totalBytes)
                 })
             } catch (e: Exception) {
                 call.reject("folder_scan_error: ${e.message}", e)
@@ -239,7 +238,7 @@ class SafTransferPlugin : Plugin() {
                     requestMethod = "GET"
                     setRequestProperty("Authorization", "Bearer ${endpoint.token}")
                     connectTimeout = 10_000
-                    readTimeout = 30_000
+                    readTimeout = 0
                 }
                 entry.conn = conn
                 if (entry.cancelled) {

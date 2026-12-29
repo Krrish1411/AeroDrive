@@ -22,6 +22,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   const [pinchPreview, setPinchPreview] = useState(1);
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef(1);
+  const panStartRef = useRef<{ x: number; y: number; sl: number; st: number } | null>(null);
   const [containerWidth, setContainerWidth] = useState(680);
   const [invert, setInvert] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,29 +107,58 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const handlePinchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 2) return;
-    const dx = e.touches[0].clientX - e.touches[1].clientX;
-    const dy = e.touches[0].clientY - e.touches[1].clientY;
-    pinchStartDistRef.current = Math.hypot(dx, dy);
-    pinchStartZoomRef.current = zoomFactor;
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 2) {
+      panStartRef.current = null;
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchStartDistRef.current = Math.hypot(dx, dy);
+      pinchStartZoomRef.current = zoomFactor;
+      return;
+    }
+    const el = scrollRef.current;
+    if (e.touches.length === 1 && zoomFactor > 1 && el) {
+      panStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, sl: el.scrollLeft, st: el.scrollTop };
+    }
   };
-  const handlePinchMove = (e: React.TouchEvent) => {
-    if (e.touches.length !== 2 || !pinchStartDistRef.current) return;
-    e.preventDefault();
-    const dx = e.touches[0].clientX - e.touches[1].clientX;
-    const dy = e.touches[0].clientY - e.touches[1].clientY;
-    const ratio = Math.hypot(dx, dy) / pinchStartDistRef.current;
-    const targetZoom = Math.min(2.5, Math.max(0.75, pinchStartZoomRef.current * ratio));
-    setPinchPreview(targetZoom / pinchStartZoomRef.current);
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 2 && pinchStartDistRef.current) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const ratio = Math.hypot(dx, dy) / pinchStartDistRef.current;
+      const targetZoom = Math.min(2.5, Math.max(0.75, pinchStartZoomRef.current * ratio));
+      setPinchPreview(targetZoom / pinchStartZoomRef.current);
+      return;
+    }
+    const el = scrollRef.current;
+    if (e.touches.length === 1 && panStartRef.current && zoomFactor > 1 && el) {
+      e.preventDefault();
+      el.scrollLeft = panStartRef.current.sl - (e.touches[0].clientX - panStartRef.current.x);
+      el.scrollTop = panStartRef.current.st - (e.touches[0].clientY - panStartRef.current.y);
+    }
   };
-  const handlePinchEnd = () => {
+  const handleTouchEnd = () => {
+    panStartRef.current = null;
     if (!pinchStartDistRef.current) return;
     const committed = Math.min(2.5, Math.max(0.75, +(pinchStartZoomRef.current * pinchPreview).toFixed(2)));
     pinchStartDistRef.current = null;
     setPinchPreview(1);
     setZoomFactor(committed);
   };
+  const handleMouseDown = (e: React.MouseEvent) => {
+    const el = scrollRef.current;
+    if (e.button !== 0 || zoomFactor <= 1 || !el) return;
+    panStartRef.current = { x: e.clientX, y: e.clientY, sl: el.scrollLeft, st: el.scrollTop };
+  };
+  const handleMouseMove = (e: React.MouseEvent) => {
+    const el = scrollRef.current;
+    if (!panStartRef.current || zoomFactor <= 1 || !el) return;
+    e.preventDefault();
+    el.scrollLeft = panStartRef.current.sl - (e.clientX - panStartRef.current.x);
+    el.scrollTop = panStartRef.current.st - (e.clientY - panStartRef.current.y);
+  };
+  const handleMouseUp = () => { panStartRef.current = null; };
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -190,12 +220,16 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
       <div
         ref={scrollRef}
         data-current-page={currentPage}
-        onTouchStart={handlePinchStart}
-        onTouchMove={handlePinchMove}
-        onTouchEnd={handlePinchEnd}
-        onTouchCancel={handlePinchEnd}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={handleMouseUp}
         style={{ touchAction: 'pan-x pan-y' }}
-        className="flex-1 overflow-auto p-3 pb-20 bg-canvas space-y-4"
+        className={`flex-1 overflow-auto p-3 pb-20 bg-canvas space-y-4 ${zoomFactor > 1 ? 'cursor-grab active:cursor-grabbing' : ''}`}
       >
         {error ? (
           <div className="py-12 flex flex-col items-center gap-3 text-center">
@@ -216,10 +250,10 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
         ) : (
           <div
             style={pinchPreview !== 1 ? { transform: `scale(${pinchPreview})`, transformOrigin: 'top center', willChange: 'transform' } : undefined}
-            className="space-y-4"
+            className="min-w-fit space-y-4"
           >
             {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-              <div key={p} data-pdf-page={p} className="flex justify-center">
+              <div key={p} data-pdf-page={p} className="w-fit min-w-full flex justify-center">
                 <PdfPageCanvas
                   doc={doc}
                   pageNumber={p}

@@ -190,7 +190,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
         onCancelClipboard={() => setClipboard(null)}
       />
       <SelectionActionBar
-        selectedCount={selectedIds.length} drive={drive} selectedIds={selectedIds}
+        selectedCount={selectedIds.length} drive={drive} selectedIds={selectedIds} hidden={touchDrag.drag.active}
         onRename={() => { const t = items.find((n) => n.id === selectedIds[0]); if (t) setRenameTarget(t); }}
         onMove={() => setMoveTargets(selectedIds)} onCopy={() => handleCopy(selectedIds)} onCut={() => handleCut(selectedIds)}
         onTrash={() => void handleTrash(selectedIds)} onSelectAll={selectAll} onClear={clearSelection}

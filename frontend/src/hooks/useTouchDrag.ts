@@ -9,8 +9,9 @@ interface TouchDragState {
   hoveredFolderId: string | null;
 }
 
-const EDGE_ZONE_PX = 72;
-const MAX_SCROLL_PX = 14;
+const EDGE_ZONE_PX = 84;
+const MIN_SCROLL_PX = 3;
+const MAX_SCROLL_PX = 26;
 
 export function useTouchDrag(
   onDropToFolder: (targetFolderId: string, ids: string[]) => void,
@@ -31,6 +32,7 @@ export function useTouchDrag(
   const hoveredRef = useRef<string | null>(null);
   const pointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
+  const edgeHoldStartRef = useRef<number | null>(null);
 
   const stopAutoScroll = useCallback(() => {
     if (rafRef.current !== null) {
@@ -55,6 +57,7 @@ export function useTouchDrag(
     activeRef.current = false;
     hoveredRef.current = null;
     startPosRef.current = null;
+    edgeHoldStartRef.current = null;
     setDrag({ active: false, x: 0, y: 0, ids: [], label: '', hoveredFolderId: null });
   }, [stopAutoScroll]);
 
@@ -108,13 +111,22 @@ export function useTouchDrag(
       if (container && activeRef.current) {
         const rect = container.getBoundingClientRect();
         const py = pointerRef.current.y;
-        let delta = 0;
+        let dir = 0;
+        let ratio = 0;
         if (py < rect.top + EDGE_ZONE_PX) {
-          const ratio = Math.min(1, Math.max(0, (rect.top + EDGE_ZONE_PX - py) / EDGE_ZONE_PX));
-          delta = -Math.ceil(ratio * MAX_SCROLL_PX);
+          dir = -1;
+          ratio = Math.min(1, Math.max(0, (rect.top + EDGE_ZONE_PX - py) / EDGE_ZONE_PX));
         } else if (py > rect.bottom - EDGE_ZONE_PX) {
-          const ratio = Math.min(1, Math.max(0, (py - (rect.bottom - EDGE_ZONE_PX)) / EDGE_ZONE_PX));
-          delta = Math.ceil(ratio * MAX_SCROLL_PX);
+          dir = 1;
+          ratio = Math.min(1, Math.max(0, (py - (rect.bottom - EDGE_ZONE_PX)) / EDGE_ZONE_PX));
+        }
+        let delta = 0;
+        if (dir !== 0) {
+          if (edgeHoldStartRef.current === null) edgeHoldStartRef.current = performance.now();
+          const boost = Math.min(2.2, 1 + (performance.now() - edgeHoldStartRef.current) / 900);
+          delta = Math.sign(dir) * Math.max(MIN_SCROLL_PX, Math.round(ratio * ratio * MAX_SCROLL_PX * boost));
+        } else {
+          edgeHoldStartRef.current = null;
         }
         if (delta !== 0) {
           const prev = container.scrollTop;

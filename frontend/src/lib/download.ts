@@ -21,6 +21,10 @@ export interface SafTransferNative {
     mode: string;
     jobId: string;
   }): Promise<{ ok: boolean }>;
+  addListener(
+    event: 'safUploadProgress',
+    cb: (data: Record<string, unknown>) => void
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 export const SafTransfer = registerPlugin<SafTransferNative>('SafTransfer');
@@ -47,6 +51,11 @@ export async function runAndroidSafFolderUpload(
     parts_done: 0, parts_total: dir.fileCount, status: 'running',
   });
   showToast(mode === 'zip_folder' ? `Packing "${dir.name}" as ZIP...` : `Uploading ${dir.fileCount} files from "${dir.name}"`);
+  const listener = await SafTransfer.addListener('safUploadProgress', (data) => {
+    if (String(data?.job_id ?? '') === jobId) {
+      useTransferStore.getState().upsertProgress(data);
+    }
+  }).catch(() => null);
   try {
     await SafTransfer.uploadFolderFromTreeUri({ treeUri: dir.path, drive, parentId, mode, jobId });
     useTransferStore.getState().updateJobStatus(jobId, 'completed');
@@ -54,6 +63,8 @@ export async function runAndroidSafFolderUpload(
     const msg = err instanceof Error ? err.message : 'Folder upload failed';
     useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
     throw err;
+  } finally {
+    if (listener) await listener.remove().catch(() => undefined);
   }
 }
 

@@ -12,11 +12,12 @@ export function MobileTransferBanner() {
   const [dismissedSig, setDismissedSig] = useState('');
   const lastSigRef = useRef('');
 
-  const running = jobs.filter((j) => j.status === 'running' || j.status === 'queued');
-  const latest = running[0] ?? jobs[0];
+  const active = jobs.filter((j) => j.status === 'running' || j.status === 'queued');
+  const currentRunning = active.find((j) => j.status === 'running') ?? active[0] ?? jobs[0];
+  const latest = currentRunning;
   const latestId = latest?.id ?? '';
   const latestStatus = latest?.status ?? '';
-  const runningCount = running.length;
+  const runningCount = active.length;
   const sig = latestId ? `${latestId}:${latestStatus}:${runningCount}` : '';
   const isDone = latestStatus === 'completed' || latestStatus === 'deduped';
   const isFailed = latestStatus === 'failed';
@@ -42,14 +43,16 @@ export function MobileTransferBanner() {
 
   if (!visible || !latest || activeView === 'transfers' || sig === dismissedSig) return null;
 
-  const pct =
-    latest.bytes_total > 0
-      ? Math.min(100, Math.round((latest.bytes_done / latest.bytes_total) * 100))
+  const aggTotal = active.reduce((s, j) => s + Math.max(0, j.bytes_total), 0);
+  const aggDone = active.reduce((s, j) => s + Math.max(0, j.bytes_done), 0);
+  const pct = active.length > 1 && aggTotal > 0
+    ? Math.min(100, Math.round((aggDone / aggTotal) * 100))
+    : currentRunning && currentRunning.bytes_total > 0
+      ? Math.min(100, Math.round((currentRunning.bytes_done / currentRunning.bytes_total) * 100))
       : 0;
-  const label =
-    runningCount > 1
-      ? `${runningCount} transfers active`
-      : latest.name;
+  const label = active.length > 1
+    ? `Uploading ${active.length} files · ${currentRunning?.name ?? ''}`
+    : (currentRunning?.name ?? '');
 
   return (
     <div className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-3 right-20 z-30 flex items-center gap-2 px-3 py-2 rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] backdrop-blur-md shadow-xl aero-enter motion-reduce:transition-none">
