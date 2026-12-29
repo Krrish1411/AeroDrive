@@ -281,4 +281,14 @@ html.linux-desktop [class*="backdrop-blur"] {
   html {
     @apply font-sans;
   }
+  input[type="password"]::-webkit-caps-lock-indicator,
+  input[type="password"]::-webkit-credentials-auto-fill-button,
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
 }

@@ -15,7 +15,12 @@ export function isExternalFileDrag(dt: DataTransfer | null): boolean {
   if (!dt) return false;
   const types = Array.from(dt.types ?? []);
   if (types.includes('application/x-aerodrive-nodes')) return false;
-  return types.includes('Files') || types.length === 0;
+  return (
+    types.includes('Files') ||
+    types.includes('text/uri-list') ||
+    types.includes('application/x-moz-file') ||
+    types.length === 0
+  );
 }
 
 /**
@@ -40,34 +45,52 @@ export function useNativeFileDrop({
       if (hasActive && canDrop) setFileDropActive(true);
       else if (!hasActive && depthRef.current === 0) setFileDropActive(false);
     };
-    const target = document.querySelector('[style*="--wails-drop-target"]') ?? document.body;
     const obs = new MutationObserver(syncWailsClass);
-    obs.observe(target, { attributes: true, attributeFilter: ['class'], subtree: true });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'], subtree: true });
     return () => obs.disconnect();
   }, [canDrop]);
 
   useEffect(() => {
+    let safetyTimer: number | null = null;
+    const clearSafety = () => {
+      if (safetyTimer !== null) {
+        window.clearTimeout(safetyTimer);
+        safetyTimer = null;
+      }
+    };
     const resetOverlay = () => {
+      clearSafety();
       depthRef.current = 0;
       setFileDropActive(false);
+    };
+    const bumpSafety = () => {
+      clearSafety();
+      safetyTimer = window.setTimeout(() => {
+        if (!document.querySelector('.wails-drop-target-active')) {
+          depthRef.current = 0;
+          setFileDropActive(false);
+        }
+      }, 450);
     };
     const onEnter = (e: DragEvent) => {
       if (!canDrop || !isExternalFileDrag(e.dataTransfer)) return;
       e.preventDefault();
       depthRef.current += 1;
       setFileDropActive(true);
+      bumpSafety();
     };
     const onOver = (e: DragEvent) => {
       e.preventDefault();
       if (canDrop && isExternalFileDrag(e.dataTransfer) && e.dataTransfer) {
         e.dataTransfer.dropEffect = 'copy';
         setFileDropActive(true);
+        bumpSafety();
       }
     };
     const onLeave = (e: DragEvent) => {
       if (!canDrop || !isExternalFileDrag(e.dataTransfer)) return;
       depthRef.current = Math.max(0, depthRef.current - 1);
-      if (depthRef.current === 0) setFileDropActive(false);
+      if (depthRef.current === 0) resetOverlay();
     };
     const onDrop = (e: DragEvent) => {
       e.preventDefault();
@@ -80,6 +103,7 @@ export function useNativeFileDrop({
     window.addEventListener('dragend', resetOverlay);
     window.addEventListener('blur', resetOverlay);
     return () => {
+      clearSafety();
       window.removeEventListener('dragenter', onEnter);
       window.removeEventListener('dragover', onOver);
       window.removeEventListener('dragleave', onLeave);

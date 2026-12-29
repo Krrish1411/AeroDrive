@@ -46,6 +46,7 @@ export async function pasteClipboardNodes({
           target_parent_id: targetParentId,
         }),
       });
+      clearClipboard();
       clearSelection();
       showToast(`Copied ${clipboard.ids.length} item${clipboard.ids.length === 1 ? '' : 's'}`);
       await refresh();

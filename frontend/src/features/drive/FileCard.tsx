@@ -83,9 +83,10 @@ export function FileCard({
   const pressTimerRef = useRef<number | null>(null);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
   const didLongPressRef = useRef(false);
-  const mouseDownAtRef = useRef(0);
+  const thumbCacheVersion = useUiStore((s) => s.thumbCacheVersion);
 
   useEffect(() => { setThumbFailed(false); setThumbLoaded(false); }, [node.id, drive]);
+  useEffect(() => { if (node.thumb_available) setThumbFailed(false); }, [node.thumb_available, thumbCacheVersion]);
   useEffect(() => () => { if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current); }, []);
 
   const clearPressTimer = () => {
@@ -134,7 +135,6 @@ export function FileCard({
     onOpen(node);
   };
   const handleDragStart = (e: React.DragEvent) => {
-    if (!isTouchDevice && Date.now() - mouseDownAtRef.current < 140) { e.preventDefault(); return; }
     e.dataTransfer.effectAllowed = 'move';
     const ids = selected && selectedIds && selectedIds.length > 0 ? selectedIds : [node.id];
     activeDraggedIds.clear(); ids.forEach((id) => activeDraggedIds.add(id));
@@ -171,7 +171,6 @@ export function FileCard({
   const onTouchE = () => { clearPressTimer(); onCardTouchEnd?.(); };
   const onTouchC = () => { clearPressTimer(); onCardTouchCancel?.(); };
 
-  const thumbCacheVersion = useUiStore((s) => s.thumbCacheVersion);
   if (thumbCacheVersion !== lastThumbCacheVersion) {
     loadedThumbUrls.clear();
     lastThumbCacheVersion = thumbCacheVersion;
@@ -210,7 +209,6 @@ export function FileCard({
       onDragOver={handleDragOver}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
-      onMouseDown={() => { mouseDownAtRef.current = Date.now(); }}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(node); } }}

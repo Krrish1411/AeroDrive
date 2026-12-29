@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { UploadCloud } from 'lucide-react';
 import { AeroToaster } from './components/ui/AeroToaster';
 import { TooltipProvider } from './components/ui/tooltip';
 import { apiRequest, registerEngineReconnect } from './lib/api';
@@ -258,9 +259,13 @@ export default function App() {
 
       <main className="flex-1 flex flex-col min-w-0 min-h-0 relative">
         {fileDropActive && (
-          <div className="fixed inset-0 z-40 pointer-events-none flex items-end justify-center pb-12 bg-drive/8 backdrop-blur-[2px] aero-backdrop-in">
-            <div className="rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] shadow-2xl px-6 py-4 text-sm font-semibold text-drive aero-modal-pop">
-              Drop files to upload to {drive === 'vault' ? 'Encrypted Vault' : 'AeroDrive'}
+          <div className="fixed inset-0 z-50 pointer-events-none p-4 sm:p-6 bg-canvas/55 backdrop-blur-[2px] flex items-center justify-center aero-backdrop-in">
+            <div className="w-full h-full rounded-2xl border-2 border-dashed border-drive bg-drive/10 flex flex-col items-center justify-center gap-3 shadow-2xl aero-modal-pop">
+              <div className="w-14 h-14 rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] flex items-center justify-center text-drive shadow-lg">
+                <UploadCloud className="w-7 h-7" />
+              </div>
+              <p className="text-base font-semibold text-ink">Drop files or folders to upload</p>
+              <p className="text-xs text-ink-2">Uploading to {drive === 'vault' ? 'Encrypted Vault' : 'AeroDrive'}</p>
             </div>
           </div>
         )}

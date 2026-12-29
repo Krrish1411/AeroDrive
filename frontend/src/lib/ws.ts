@@ -15,6 +15,17 @@ let socket: WebSocket | null = null;
 let reconnectTimer: number | null = null;
 let closedManually = false;
 let netListenersBound = false;
+let hasConnectedOnce = false;
+
+function triggerLiveDriveRefresh(drive?: unknown): void {
+  void useDriveStore.getState().fetchNodes();
+  void useDriveStore.getState().fetchStats();
+  window.dispatchEvent(
+    new CustomEvent('aerodrive:drive-refresh', {
+      detail: { drive: typeof drive === 'string' ? drive : undefined },
+    })
+  );
+}
 
 function handleBrowserOnline(): void {
   void apiRequest<{ online: boolean; offline_mode: boolean }>('/api/v1/system/net-check', { method: 'POST' })
@@ -63,6 +74,10 @@ export function connectWebSocket(): void {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       useUiStore.getState().setOffline(true);
     }
+    if (hasConnectedOnce) {
+      triggerLiveDriveRefresh();
+    }
+    hasConnectedOnce = true;
   };
 
   socket.onmessage = (ev) => {
@@ -140,18 +155,15 @@ function dispatchFrame(frame: WSFrame): void {
       if (failed > 0) parts.push(`${failed} failed`);
       const msg = failed > 0 ? `Folder upload finished: ${parts.join(', ')}.` : `Folder upload complete (${parts.join(', ')}).`;
       useUiStore.getState().showToast(msg);
-      void useDriveStore.getState().fetchNodes();
-      void useDriveStore.getState().fetchStats();
+      triggerLiveDriveRefresh(p.drive);
       break;
     }
     case 'pcsync.file_ready': {
-      void useDriveStore.getState().fetchNodes();
-      void useDriveStore.getState().fetchStats();
+      triggerLiveDriveRefresh(p.drive);
       break;
     }
     case 'drive.refresh': {
-      void useDriveStore.getState().fetchNodes();
-      void useDriveStore.getState().fetchStats();
+      triggerLiveDriveRefresh(p.drive);
       break;
     }
     case 'flood.wait': {
@@ -188,8 +200,7 @@ function dispatchFrame(frame: WSFrame): void {
       });
       const didPull = p.pulled === true || (typeof p.restored_nodes === 'number' && p.restored_nodes > 0);
       if (p.state === 'synced' && didPull) {
-        void useDriveStore.getState().fetchNodes();
-        void useDriveStore.getState().fetchStats();
+        triggerLiveDriveRefresh(p.drive);
       }
       break;
     }
