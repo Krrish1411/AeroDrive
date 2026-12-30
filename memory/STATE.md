@@ -1,7 +1,12 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `VFS v2 Wave 3` Complete (2 atomic commits on top of `bc7f37f` / Wave 2)
-**Active Branch:** `main` (`0.9.0-rc28`, Android `versionCode 47`, version bump deferred to Wave 4)
+**Current Phase:** `VFS v2` COMPLETE — All 4 Waves Shipped (`v0.9.0-rc29`, Android `versionCode 48`)
+**Active Branch:** `main` (`0.9.0-rc29`, Android `versionCode 48`)
+
+## VFS v2 Wave 4 Complete (3 of 3)
+1. `[x]` **Phase 4.1 (`8e4c4c9`)** — Added Zero-VFS Telegram rebuild engine (`vfs/rebuild_apply.go`, `vfs/rebuild_zip_helpers.go`, `vfs/rebuild_apply_test.go`, `tg/vfs_rebuild.go`) supporting Normal + unlocked Vault, ZIP manifest expansion, and chronological ops replay.
+2. `[x]` **Phase 4.2 (`460b41c`)** — Added `api/routes_vfs_rebuild.go` (slimmed `server.go`), wired `RebuildFromTG` in `main.go`, created `VfsRecoverySection.tsx` in `SettingsView.tsx`, and added `vfs.integrity_blocked` toast in `ws.ts`.
+3. `[x]` **Phase 4.3** — Marked Wave 4 `[x]` in `docs/VFS_ARCHITECTURE.md`, bumped all 6 manifests to `0.9.0-rc29` (`versionCode 48`), tagged `v0.9.0-rc29`.
 
 ## VFS v2 Wave 3 Complete (2 of 2)
 1. `[x]` **Phase 3.1 (`86e419f`)** — Added 1024-safe Normal Drive (`ADv1|`) & Zero-Knowledge Vault (`ADV1:`, AES-256-GCM) caption codec (`caption_codec.go`, `caption_codec_test.go`), `WithUploadCaption` + clean real `.zip` filenames (`gotd_blobs.go`), and wired captions across single/ZIP/dir uploads (`upload_caption.go`).
@@ -85,4 +90,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Proceed to VFS v2 **Wave 4** (Zero-VFS Rebuild Engine + Settings Rebuild UI + Version Lock Banner + E2E tests & RC bump).
+- Push `main` + tag `v0.9.0-rc29` and verify CI/release builds on PC & Android.
