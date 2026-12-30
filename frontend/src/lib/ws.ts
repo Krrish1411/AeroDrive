@@ -232,6 +232,10 @@ function dispatchFrame(frame: WSFrame): void {
       useUiStore.getState().addConflict(p as unknown as ConflictDTO);
       break;
     }
+    case 'vfs.integrity_blocked': {
+      useUiStore.getState().showToast('Cloud VFS sync paused by Safety Guard — unexpected file drop detected.');
+      break;
+    }
     case 'auth.qr_token': {
       if (typeof p.qr_uri === 'string') {
         useUiStore.getState().setQrUri(p.qr_uri);

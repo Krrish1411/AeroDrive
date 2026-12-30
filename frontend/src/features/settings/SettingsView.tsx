@@ -9,6 +9,7 @@ import { useTransferStore } from '../../stores/useTransferStore';
 import { useVaultStore } from '../../stores/useVaultStore';
 import type { AccentColor, AppConfigDTO, ThemeMode } from '../../lib/types';
 import { LocalCacheResetSection } from './LocalCacheResetSection';
+import { VfsRecoverySection } from './VfsRecoverySection';
 import { SettingsAppearanceAndStorage } from './SettingsAppearanceAndStorage';
 import { SettingsDesktopAndShortcuts } from './SettingsDesktopAndShortcuts';
 import { SettingsEngineAndSecurity } from './SettingsEngineAndSecurity';
@@ -187,6 +188,7 @@ export default function SettingsView() {
       {tab === 'system' && (
         <div className="space-y-4">
           <UpdateAndNoticeSection />
+          <VfsRecoverySection />
         </div>
       )}
     </div>

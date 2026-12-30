@@ -230,6 +230,7 @@ func run() error {
 		CommitVol:      blobStore.CommitVolume,
 		DeleteMessages: blobStore.DeleteMessages,
 		PostOpsEvent:   blobStore.PostOpsEvent,
+		RebuildFromTG:  blobStore.RebuildDriveFromTelegram,
 		CloudSync:   cloudSync,
 		PCSync:      pcSync,
 		MountMgr:    mountMgr,

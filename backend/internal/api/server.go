@@ -42,6 +42,7 @@ type Deps struct {
 	CommitVol      engine.VolumeCommitFunc
 	DeleteMessages func(ctx context.Context, channelID int64, msgIDs []int) error
 	PostOpsEvent   func(ctx context.Context, text string) (int64, error)
+	RebuildFromTG  func(ctx context.Context, db *sql.DB, drive string, vaultMK []byte) (vfs.RebuildReport, error)
 	VaultKeyFn  func() ([]byte, error)
 	CloudSync   *syncer.CloudSync
 	PCSync      *pcsync.FolderWatcher
@@ -69,9 +70,10 @@ type Server struct {
 	qrMgr       *tg.QRLoginManager
 	botMgr      *tg.BotManager
 	blobFetcher engine.BlobRangeFetcher
-	commitVol   engine.VolumeCommitFunc
-	deleteMsgs  func(ctx context.Context, channelID int64, msgIDs []int) error
-	postOpsEv   func(ctx context.Context, text string) (int64, error)
+	commitVol     engine.VolumeCommitFunc
+	deleteMsgs    func(ctx context.Context, channelID int64, msgIDs []int) error
+	postOpsEv     func(ctx context.Context, text string) (int64, error)
+	rebuildFromTG func(ctx context.Context, db *sql.DB, drive string, vaultMK []byte) (vfs.RebuildReport, error)
 	vaultKeyFn  func() ([]byte, error)
 	cloudSync   *syncer.CloudSync
 	pcSync      *pcsync.FolderWatcher
@@ -129,9 +131,10 @@ func NewServer(deps Deps) (*Server, error) {
 		qrMgr:       deps.QRMgr,
 		botMgr:      deps.BotMgr,
 		blobFetcher: deps.BlobFetcher,
-		commitVol:   deps.CommitVol,
-		deleteMsgs:  deps.DeleteMessages,
-		postOpsEv:   deps.PostOpsEvent,
+		commitVol:     deps.CommitVol,
+		deleteMsgs:    deps.DeleteMessages,
+		postOpsEv:     deps.PostOpsEvent,
+		rebuildFromTG: deps.RebuildFromTG,
 		vaultKeyFn:  deps.VaultKeyFn,
 		cloudSync:   deps.CloudSync,
 		pcSync:      deps.PCSync,
@@ -209,11 +212,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("GET /api/v1/mount/status", s.handleMountStatus)
 	mux.HandleFunc("POST /api/v1/mount/enable", s.handleMountEnable)
 	mux.HandleFunc("POST /api/v1/mount/disable", s.handleMountDisable)
-	mux.HandleFunc("GET /api/v1/storage/channels", s.handleListStorageChannels)
-	mux.HandleFunc("POST /api/v1/storage/select", s.handleSelectStorageChannel)
-	mux.HandleFunc("POST /api/v1/storage/create", s.handleCreateStorageChannel)
-	mux.HandleFunc("POST /api/v1/storage/reset-cache", s.handleResetStorageCache)
-	mux.HandleFunc("GET /api/v1/storage/verify", s.handleVerifyStorageChannel)
+	s.registerStorageAndVFSRoutes(mux)
 	mux.HandleFunc("GET /api/v1/sync/conflicts", s.handleListConflicts)
 	mux.HandleFunc("POST /api/v1/sync/conflicts/{id}/resolve", s.handleResolveConflict)
 	mux.HandleFunc("POST /api/v1/sync/push", s.handleSyncPush)

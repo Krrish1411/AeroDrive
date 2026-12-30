@@ -1,0 +1,90 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+)
+
+func (s *Server) registerStorageAndVFSRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/storage/channels", s.handleListStorageChannels)
+	mux.HandleFunc("POST /api/v1/storage/select", s.handleSelectStorageChannel)
+	mux.HandleFunc("POST /api/v1/storage/create", s.handleCreateStorageChannel)
+	mux.HandleFunc("POST /api/v1/storage/reset-cache", s.handleResetStorageCache)
+	mux.HandleFunc("GET /api/v1/storage/verify", s.handleVerifyStorageChannel)
+	mux.HandleFunc("POST /api/v1/storage/rebuild", s.handleRebuildFromTelegram)
+	mux.HandleFunc("GET /api/v1/vfs/status", s.handleVFSStatus)
+}
+
+func (s *Server) handleVFSStatus(w http.ResponseWriter, r *http.Request) {
+	userVer, minVer, err := vfs.ReadSchemaInfo(r.Context(), s.normalDB.DB())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "VFS_STATUS_FAILED", err.Error())
+		return
+	}
+	locked := userVer > vfs.CurrentSchemaVersion || minVer > vfs.CurrentSchemaVersion
+	writeJSON(w, http.StatusOK, map[string]any{
+		"schema_version":     userVer,
+		"min_reader_version": minVer,
+		"supported_version":  vfs.CurrentSchemaVersion,
+		"read_only_locked":   locked,
+	})
+}
+
+func (s *Server) handleRebuildFromTelegram(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Disable offline mode to rebuild from Telegram.")
+		return
+	}
+	if s.rebuildFromTG == nil {
+		writeError(w, http.StatusServiceUnavailable, "REBUILD_UNAVAILABLE", "Telegram rebuild engine is not configured.")
+		return
+	}
+	var body struct {
+		Drive string `json:"drive"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil && err.Error() != "EOF" {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid rebuild request body.")
+		return
+	}
+	drive := body.Drive
+	if drive == "" {
+		drive = "normal"
+	}
+	db, ok := s.resolveDriveDB(w, drive)
+	if !ok {
+		return
+	}
+	var vaultMK []byte
+	if drive == "vault" {
+		if s.vaultKeyFn == nil {
+			writeError(w, http.StatusForbidden, "VAULT_LOCKED", "Vault is locked. Unlock before rebuilding.")
+			return
+		}
+		mk, err := s.vaultKeyFn()
+		if err != nil || len(mk) != 32 {
+			writeError(w, http.StatusForbidden, "VAULT_LOCKED", "Vault is locked. Unlock before rebuilding.")
+			return
+		}
+		vaultMK = mk
+		defer clear(vaultMK)
+	}
+
+	report, err := s.rebuildFromTG(r.Context(), db, drive, vaultMK)
+	if err != nil {
+		if errors.Is(err, vfs.ErrVaultLocked) {
+			writeError(w, http.StatusForbidden, "VAULT_LOCKED", "Vault is locked. Unlock before rebuilding.")
+			return
+		}
+		writeError(w, http.StatusBadGateway, "REBUILD_FAILED", err.Error())
+		return
+	}
+	if drive == "vault" {
+		s.persistVaultIfUnlocked(r.Context())
+	}
+	s.markDriveDirty(drive)
+	s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive, "reason": "rebuild"})
+	writeJSON(w, http.StatusOK, report)
+}
