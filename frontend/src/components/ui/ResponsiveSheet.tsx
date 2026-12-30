@@ -40,13 +40,13 @@ export function ResponsiveSheet({
     return (
       <Drawer.Root open={open} onOpenChange={onOpenChange} repositionInputs={false}>
         <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[3px]" />
+          <Drawer.Overlay className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-[3px]" />
           <Drawer.Content
             style={{
               bottom: 'var(--aero-kb-inset, 0px)',
               maxHeight: 'calc(100dvh - var(--aero-kb-inset, 0px) - 24px)',
             }}
-            className="fixed inset-x-0 z-50 flex flex-col rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,env(safe-area-inset-bottom))]"
+            className="fixed inset-x-0 z-[60] flex flex-col rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,env(safe-area-inset-bottom))]"
           >
             <div className="mx-auto my-2.5 h-1.5 w-10 shrink-0 rounded-full bg-ink-muted/35" />
             <Drawer.Title className="px-5 pb-3 text-base font-semibold text-ink truncate border-b border-[var(--border-subtle)]">
@@ -61,7 +61,7 @@ export function ResponsiveSheet({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={`min-w-0 overflow-hidden bg-surface border border-[var(--border-strong)] text-ink rounded-2xl p-5 shadow-2xl ${maxWidthClass}`}>
+      <DialogContent className={`min-w-0 z-[60] overflow-hidden bg-surface border border-[var(--border-strong)] text-ink rounded-2xl p-5 shadow-2xl ${maxWidthClass}`}>
         <DialogHeader className="min-w-0 pb-2 border-b border-[var(--border-subtle)]">
           <DialogTitle className="text-base font-semibold text-ink truncate">{title}</DialogTitle>
         </DialogHeader>

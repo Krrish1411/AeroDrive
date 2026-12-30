@@ -179,7 +179,9 @@ export function FileCard({
   const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
   const isPdf = node.mime_type === 'application/pdf' || /\.pdf$/i.test(node.name);
   const wantsThumb = !thumbFailed && ((node.thumb_available && (isImage || node.category === 'video' || isPdf)) || isImage);
-  const thumbUrl = wantsThumb ? `${buildThumbUrl(drive, node.id)}${thumbCacheVersion > 0 ? `&v=${thumbCacheVersion}` : ''}` : null;
+  const thumbUrl = wantsThumb
+    ? `${buildThumbUrl(drive, node.id)}&v=${thumbCacheVersion}-${node.updated_at || 0}`
+    : null;
   const { src: thumbSrc, failed: thumbFetchFailed } = useAuthedMediaUrl(thumbUrl, `${node.updated_at || node.id}:${thumbCacheVersion}`);
   const showThumb = wantsThumb && Boolean(thumbSrc) && !thumbFetchFailed;
   const isThumbReady = thumbLoaded || (Boolean(thumbSrc) && loadedThumbUrls.has(thumbSrc!));

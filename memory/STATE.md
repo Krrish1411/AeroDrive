@@ -1,7 +1,11 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc26` — Surgical Fix Complete (Ready to Push & Tag)
-**Active Branch:** `main` (`0.9.0-rc26`, Android `versionCode 45`)
+**Current Phase:** `v0.9.0-rc27` — Surgical Fix Complete (Ready to Push & Tag)
+**Active Branch:** `main` (`0.9.0-rc27`, Android `versionCode 46`)
+
+## `v0.9.0-rc27` Complete (2 of 2)
+1. `[x]` **Phase 1 (`c5d4dfc`)** — Online channel-delete detection (`sync_watcher.go`), delete replaced unreferenced FUSE PDF blobs in Telegram (`write_hooks.go`, `main.go`, `fuse_write_linux.go`), live thumb refresh broadcast (`fuse_thumb_wire.go`), generalized `.pdf.*` temp name cleanup (`fuse_commit_helpers_linux.go`, `fuse_write_handle_linux.go`), extended `fuse_rename_linux_test.go`.
+2. `[x]` **Phase 2 (`rc27`)** — `node.updated_at` thumb cache-bust (`FileCard.tsx`), raised modal z-index to `z-[60]` with `overscroll-contain` (`dialog.tsx`, `ResponsiveSheet.tsx`), bumped all 6 manifests to `0.9.0-rc27` (`versionCode 46`).
 
 ## `v0.9.0-rc26` Complete (2 of 2)
 1. `[x]` **Phase 1 (`306963a`)** — Fixed FUSE `Rename` SQLite columns (`zip_offset`/`zip_comp_size`/`zip_comp_method`, `fuse_write_linux.go`), cleaned `.draft-*.tmp` Telegram upload names (`cleanFuseTelegramMeta`), added `fuse_rename_linux_test.go`, unified desktop downloads into `~/Downloads/AeroDrive/`.
@@ -63,4 +67,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Monitor `v0.9.0-rc26` CI/release builds; complete `RELEASE_BEFORE_NOTES.md` before `v1.0.0`.
+- Monitor `v0.9.0-rc27` CI/release builds; complete `RELEASE_BEFORE_NOTES.md` before `v1.0.0`.
