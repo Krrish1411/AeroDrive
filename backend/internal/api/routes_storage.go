@@ -89,6 +89,12 @@ func (s *Server) handleCreateStorageChannel(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Expected JSON with title.")
 		return
 	}
+	prevID, _ := s.channelMgr.ActiveChannel(r.Context())
+	prevMissing := prevID == 0
+	if prevID > 0 {
+		exists, _, _, reason := s.channelMgr.VerifyActiveChannel(r.Context())
+		prevMissing = !exists && reason == "channel_missing"
+	}
 	topo, title, err := s.channelMgr.CreateAndProvisionChannel(r.Context(), body.Title)
 	if err != nil {
 		if errors.Is(err, tg.ErrSessionExpired) {
@@ -97,6 +103,20 @@ func (s *Server) handleCreateStorageChannel(w http.ResponseWriter, r *http.Reque
 		}
 		writeError(w, http.StatusBadGateway, "CHANNEL_CREATE_FAILED", err.Error())
 		return
+	}
+	if prevMissing {
+		if s.normalDB != nil {
+			_ = vfs.ResetNormalDriveData(r.Context(), s.normalDB.DB())
+		}
+		if s.thumbCache != nil {
+			s.thumbCache.ClearDisk()
+		}
+		if s.streamCache != nil {
+			s.streamCache.ClearAll()
+		}
+		if s.hub != nil {
+			s.hub.Broadcast("drive.refresh", map[string]any{"drive": "normal"})
+		}
 	}
 	if s.hub != nil {
 		s.hub.Broadcast("sync.status", map[string]any{
@@ -107,7 +127,7 @@ func (s *Server) handleCreateStorageChannel(w http.ResponseWriter, r *http.Reque
 			"vfs_msg_id":   0,
 		})
 	}
-	if s.normalDB != nil {
+	if !prevMissing && s.normalDB != nil {
 		_, _ = s.normalDB.DB().ExecContext(r.Context(), `DELETE FROM meta WHERE key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty'`)
 		var nodeCount int
 		_ = s.normalDB.DB().QueryRowContext(r.Context(), `SELECT COUNT(*) FROM nodes WHERE id != 'root'`).Scan(&nodeCount)
@@ -115,7 +135,7 @@ func (s *Server) handleCreateStorageChannel(w http.ResponseWriter, r *http.Reque
 			s.markDriveDirty("normal")
 		}
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"topology": topo, "title": title})
+	writeJSON(w, http.StatusCreated, map[string]any{"topology": topo, "title": title, "cache_reset": prevMissing})
 }
 
 func (s *Server) handleResetStorageCache(w http.ResponseWriter, r *http.Request) {

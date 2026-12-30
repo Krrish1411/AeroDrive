@@ -2,6 +2,9 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useRef, useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, Database, Plus, Radio, RefreshCw, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useDriveStore } from '../../stores/useDriveStore';
+import { useTransferStore } from '../../stores/useTransferStore';
+import { useUiStore } from '../../stores/useUiStore';
 
 interface StorageChannelSummary {
   id: number;
@@ -94,10 +97,11 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
     setBusyId('create');
     setError(null);
     try {
-      const res = await apiRequest<{ title: string }>('/api/v1/storage/create', {
-        method: 'POST',
-        body: JSON.stringify({ title }),
-      });
+      const res = await apiRequest<{ title: string; cache_reset?: boolean }>('/api/v1/storage/create', { method: 'POST', body: JSON.stringify({ title }) });
+      if (res.cache_reset) {
+        useDriveStore.getState().clearSelection(); useTransferStore.getState().clearAll();
+        useUiStore.getState().setTransferWidgetOpen(false); useUiStore.getState().bumpThumbCacheVersion();
+      }
       onConnected(res.title || title);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to create channel.');
@@ -113,22 +117,13 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
       aria-labelledby="storage-channel-title"
       onClick={() => { if (busyId === null) onClose(); }}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        ref={dialogRef} className="aero-modal aero-modal-pop w-full max-w-lg max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-5"
-      >
+      <div onClick={(e) => e.stopPropagation()} ref={dialogRef} className="aero-modal aero-modal-pop w-full max-w-lg max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="rounded-lg bg-[var(--accent-drive-soft)] p-2 text-drive">
-              <Database className="w-4 h-4" />
-            </div>
+            <div className="rounded-lg bg-[var(--accent-drive-soft)] p-2 text-drive"><Database className="w-4 h-4" /></div>
             <div>
-              <h2 id="storage-channel-title" className="text-sm font-semibold text-ink">
-                Telegram Storage Channel
-              </h2>
-              <p className="text-xs text-ink-2">
-                Link an existing channel or create a private 4-topic forum drive.
-              </p>
+              <h2 id="storage-channel-title" className="text-sm font-semibold text-ink">Telegram Storage Channel</h2>
+              <p className="text-xs text-ink-2">Link an existing channel or create a private 4-topic forum drive.</p>
             </div>
           </div>
           <button

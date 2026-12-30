@@ -177,6 +177,29 @@ button,
   padding-right: env(safe-area-inset-right, 0px);
 }
 
+/* Disable Linux WebKitGTK hardware overlay scrollbars that bleed above modals */
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;

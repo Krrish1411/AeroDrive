@@ -18,6 +18,7 @@ interface TransferState {
   addJob: (job: TransferJobDTO) => void;
   updateJobStatus: (id: string, status: TransferJobDTO['status'], errorMsg?: string) => void;
   clearCompleted: () => void;
+  clearAll: () => void;
 }
 
 export const useTransferStore = create<TransferState>((set) => ({
@@ -132,4 +133,6 @@ export const useTransferStore = create<TransferState>((set) => ({
     set((state) => ({
       jobs: state.jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused'),
     })),
+
+  clearAll: () => set({ jobs: [], totalSpeedBps: 0 }),
 }));

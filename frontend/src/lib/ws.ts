@@ -199,6 +199,10 @@ function dispatchFrame(frame: WSFrame): void {
       break;
     }
     case 'storage.channel_missing': {
+      useDriveStore.getState().clearSelection();
+      useTransferStore.getState().clearAll();
+      useUiStore.getState().setTransferWidgetOpen(false);
+      useUiStore.getState().bumpThumbCacheVersion();
       void useDriveStore.getState().fetchNodes();
       void useDriveStore.getState().fetchStats();
       useUiStore.getState().setCloudMismatch(false);

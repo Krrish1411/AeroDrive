@@ -1,7 +1,12 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc27` — Surgical Fix Complete (Ready to Push & Tag)
-**Active Branch:** `main` (`0.9.0-rc27`, Android `versionCode 46`)
+**Current Phase:** `v0.9.0-rc28` — Surgical Fix Complete (Ready to Push & Tag)
+**Active Branch:** `main` (`0.9.0-rc28`, Android `versionCode 47`)
+
+## `v0.9.0-rc28` Complete (3 of 3)
+1. `[x]` **CSS Scrollbars** — Added global `*::-webkit-scrollbar` before `.no-scrollbar` (`tokens.css`) to disable Linux WebKitGTK overlay scrollbars bleeding through modals.
+2. `[x]` **Safe Fresh Reset** — Added `StreamChunkCache.ClearAll()` (`stream_cache.go`); guarded `handleCreateStorageChannel` reset strictly by `prevMissing` (`routes_storage.go`); added `clearAll()` (`useTransferStore.ts`); cleared selection/transfers/widget/thumb cache on `storage.channel_missing` (`ws.ts`) and `cache_reset` (`StorageChannelModal.tsx`).
+3. `[x]` **Version Bump** — Bumped all 6 manifests to `0.9.0-rc28` (Android `versionCode 47`).
 
 ## `v0.9.0-rc27` Complete (2 of 2)
 1. `[x]` **Phase 1 (`c5d4dfc`)** — Online channel-delete detection (`sync_watcher.go`), delete replaced unreferenced FUSE PDF blobs in Telegram (`write_hooks.go`, `main.go`, `fuse_write_linux.go`), live thumb refresh broadcast (`fuse_thumb_wire.go`), generalized `.pdf.*` temp name cleanup (`fuse_commit_helpers_linux.go`, `fuse_write_handle_linux.go`), extended `fuse_rename_linux_test.go`.
@@ -67,4 +72,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Monitor `v0.9.0-rc27` CI/release builds; complete `RELEASE_BEFORE_NOTES.md` before `v1.0.0`.
+- Monitor `v0.9.0-rc28` CI/release builds; complete `RELEASE_BEFORE_NOTES.md` before `v1.0.0`.

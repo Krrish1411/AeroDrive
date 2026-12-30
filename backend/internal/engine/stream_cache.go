@@ -196,3 +196,18 @@ func (c *StreamChunkCache) WipeVault() {
 		el = next
 	}
 }
+
+// ClearAll zeroes Vault chunks and evicts every cached entry in RAM.
+func (c *StreamChunkCache) ClearAll() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for el := c.ll.Front(); el != nil; el = el.Next() {
+		ent := el.Value.(*chunkEntry)
+		if ent.isVault {
+			clear(ent.data)
+		}
+	}
+	c.ll.Init()
+	clear(c.entries)
+	c.curBytes = 0
+}
