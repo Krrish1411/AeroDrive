@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { apiRequest, formatBytes } from '../../lib/api';
@@ -11,6 +11,15 @@ interface TransferDrawerProps {
   compact?: boolean;
   panel?: boolean;
 }
+
+const TRANSFER_STATUS_RANK: Record<string, number> = {
+  running: 0,
+  paused: 1,
+  queued: 2,
+  failed: 3,
+  done: 4,
+  cancelled: 5,
+};
 
 export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
   const jobs = useTransferStore((s) => s.jobs);
@@ -50,6 +59,13 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
   const activeCount = jobs.filter((j) => j.status === 'running' || j.status === 'queued').length;
   const pausedCount = jobs.filter((j) => j.status === 'paused').length;
   const hasFailed = jobs.some((j) => j.status === 'failed');
+  const sortedJobs = useMemo(
+    () =>
+      [...jobs].sort(
+        (a, b) => (TRANSFER_STATUS_RANK[a.status] ?? 9) - (TRANSFER_STATUS_RANK[b.status] ?? 9)
+      ),
+    [jobs]
+  );
   const [autoHidden, setAutoHidden] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
@@ -178,7 +194,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
                 No active transfers — uploads stream directly through RAM with zero SSD temp files.
               </div>
             ) : (
-              jobs.map((job) => <TransferRow key={job.id} job={job} onAction={handleAction} />)
+              sortedJobs.map((job) => <TransferRow key={job.id} job={job} onAction={handleAction} />)
             )}
           </div>
 

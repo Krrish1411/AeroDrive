@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { COUNTRY_CODES, composeE164Phone } from './countryCodes';
 
 interface PhoneOtpFormProps {
@@ -33,22 +34,28 @@ export function PhoneOtpForm({
     <form onSubmit={onSubmit} className="space-y-3">
       {phoneStep === 'phone' && (
         <div className="flex items-center gap-2">
-          <select
-            aria-label="Country code"
-            value={dialCode}
-            onChange={(e) => {
-              const nextDial = e.target.value;
-              setDialCode(nextDial);
-              onPhoneChange(composeE164Phone(nextDial, localNumber));
-            }}
-            className="min-h-[48px] px-2.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono text-ink shrink-0 focus:outline-none focus:border-drive"
-          >
-            {COUNTRY_CODES.map((c) => (
-              <option key={c.iso} value={c.dial}>
-                {c.flag} {c.dial}
-              </option>
-            ))}
-          </select>
+          <div className="relative shrink-0">
+            <select
+              aria-label="Country code"
+              value={dialCode}
+              onChange={(e) => {
+                const nextDial = e.target.value;
+                setDialCode(nextDial);
+                onPhoneChange(composeE164Phone(nextDial, localNumber));
+              }}
+              className="min-h-[48px] pl-3 pr-8 rounded-xl appearance-none bg-elevated border border-[var(--border-subtle)] text-sm font-mono text-ink dark:[color-scheme:dark] focus:outline-none focus:border-drive cursor-pointer"
+            >
+              {COUNTRY_CODES.map((c) => (
+                <option key={c.iso} value={c.dial} className="bg-surface text-ink">
+                  {c.flag} {c.dial}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              aria-hidden="true"
+              className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-2"
+            />
+          </div>
           <input
             type="tel"
             inputMode="tel"
