@@ -2,13 +2,17 @@ package tg
 
 import (
 	"context"
+	"strings"
+	"time"
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 // PruneRemoteVFSSnapshots scans #VFS-Index-Backups and deletes old normal_vfs.db.zst
-// and vault_vfs.vdb messages beyond keepCount (default 3) directly on Telegram.
+// and vault_vfs.vdb messages according to the GFS Time-Machine retention policy.
+// vault_header.json and pinned/milestone snapshots are never deleted.
 func (b *GotdBlobStore) PruneRemoteVFSSnapshots(ctx context.Context, channelID int64, vfsTopicID int, keepCount int) (int, error) {
 	if channelID <= 0 || vfsTopicID <= 0 {
 		return 0, nil
@@ -43,7 +47,7 @@ func (b *GotdBlobStore) PruneRemoteVFSSnapshots(ctx context.Context, channelID i
 		case *tg.MessagesMessagesSlice:
 			msgs = rr.Messages
 		}
-		var normalIDs, vaultIDs []int
+		var normalEntries, vaultEntries []vfs.SnapshotEntry
 		for _, mc := range msgs {
 			m, ok := mc.(*tg.Message)
 			if !ok || m.Media == nil {
@@ -59,23 +63,34 @@ func (b *GotdBlobStore) PruneRemoteVFSSnapshots(ctx context.Context, channelID i
 			}
 			for _, attr := range doc.Attributes {
 				if fa, ok := attr.(*tg.DocumentAttributeFilename); ok {
-					switch fa.FileName {
-					case "normal_vfs.db.zst":
-						normalIDs = append(normalIDs, m.ID)
-					case "vault_vfs.vdb":
-						vaultIDs = append(vaultIDs, m.ID)
+					lower := strings.ToLower(strings.TrimSpace(fa.FileName))
+					if lower == "vault_header.json" {
+						break
+					}
+					entry := vfs.SnapshotEntry{
+						MsgID:     m.ID,
+						FileName:  fa.FileName,
+						Caption:   m.Message,
+						CreatedAt: time.Unix(int64(m.Date), 0).UTC(),
+					}
+					if lower == "normal_vfs.db.zst" || strings.Contains(lower, "normal_vfs") {
+						entry.Drive = "normal"
+						normalEntries = append(normalEntries, entry)
+					} else if lower == "vault_vfs.vdb" || strings.Contains(lower, "vault_vfs") {
+						entry.Drive = "vault"
+						vaultEntries = append(vaultEntries, entry)
 					}
 					break
 				}
 			}
 		}
-		var toDelete []int
-		if len(normalIDs) > keepCount {
-			toDelete = append(toDelete, normalIDs[keepCount:]...)
+		policy := vfs.DefaultRetentionPolicy()
+		if keepCount > 0 {
+			policy.KeepLatest = keepCount
 		}
-		if len(vaultIDs) > keepCount {
-			toDelete = append(toDelete, vaultIDs[keepCount:]...)
-		}
+		_, normalDel := vfs.SelectSnapshotsToDelete(normalEntries, policy)
+		_, vaultDel := vfs.SelectSnapshotsToDelete(vaultEntries, policy)
+		toDelete := append(normalDel, vaultDel...)
 		if len(toDelete) == 0 {
 			return nil
 		}

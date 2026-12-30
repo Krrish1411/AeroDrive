@@ -1,7 +1,11 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `VFS v2 Wave 1` Complete (3 atomic commits on top of `6ce0a44` / `v0.9.0-rc28`)
+**Current Phase:** `VFS v2 Wave 2` Complete (2 atomic commits on top of `ec23205` / Wave 1)
 **Active Branch:** `main` (`0.9.0-rc28`, Android `versionCode 47`, version bump deferred to Wave 4)
+
+## VFS v2 Wave 2 Complete (2 of 2)
+1. `[x]` **Phase 2.1 (`1306c88`)** — Added pre-upload SQLite `PRAGMA quick_check` + sudden-drop guard (`integrity_gate.go`, `integrity_gate_test.go`), wired `CheckPreUploadIntegrity` & `RecordLastSyncedNodeCount` in `sync_wire.go`, and wired `AllowExplicitBulkDrop` in `reset.go` & `repo_trash.go`.
+2. `[x]` **Phase 2.2** — Added modular GFS Time-Machine retention policy (`snapshot_policy.go`, `snapshot_policy_test.go`: 3 Latest + 7 Daily + 4 Weekly + Pinned/Milestone + optional Monthly/Yearly), upgraded `tg/vfs_prune.go` (skips `vault_header.json`), shared `pruneRemoteSnapshotsBestEffort` in `sync_wire.go` for Normal + Vault, updated `docs/VFS_ARCHITECTURE.md`.
 
 ## VFS v2 Wave 1 Complete (3 of 3)
 1. `[x]` **Phase 1.1 (`5d808ba`)** — Added `docs/VFS_ARCHITECTURE.md` living 4-layer VFS v2 blueprint & wave tracker.
@@ -77,4 +81,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Proceed to VFS v2 **Wave 2** (Pre-upload Integrity Gate + GFS Time-Machine Snapshots); keep `v0.9.0-rc28` manifests until Wave 4.
+- Proceed to VFS v2 **Wave 3** (Normal + Vault Caption Codec, ZIP Manifest & Bulk Rename Ops Event); keep `v0.9.0-rc28` manifests until Wave 4.

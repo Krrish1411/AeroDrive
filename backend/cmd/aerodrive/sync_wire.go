@@ -98,6 +98,7 @@ func newCloudSyncWire(
 				lastMsgID = newVaultMsgID
 				if err == nil && newVaultMsgID > 0 && ndb != nil {
 					_, _ = ndb.ExecContext(syncCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_vault_msg_id', ?)`, strconv.FormatInt(newVaultMsgID, 10))
+					pruneRemoteSnapshotsBestEffort(syncCtx, ndb, blobStore, drive, chID, newVaultMsgID)
 				}
 			}
 		} else {
@@ -152,13 +153,7 @@ func newCloudSyncWire(
 				if err == nil && newMsgID > 0 && srv != nil && srv.NormalDB() != nil {
 					_ = vfs.RecordLastSyncedNodeCount(syncCtx, srv.NormalDB().DB(), gateReport.CurrentNodes)
 					_, _ = srv.NormalDB().DB().ExecContext(syncCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_normal_msg_id', ?)`, strconv.FormatInt(newMsgID, 10))
-					var vfsTopicRaw string
-					_ = srv.NormalDB().DB().QueryRowContext(syncCtx, `SELECT value FROM meta WHERE key = ?`, tg.MetaTopicVFSID).Scan(&vfsTopicRaw)
-					if vfsTopicID, pErr := strconv.Atoi(strings.TrimSpace(vfsTopicRaw)); pErr == nil && vfsTopicID > 0 {
-						_, _ = blobStore.PruneRemoteVFSSnapshots(syncCtx, chID, vfsTopicID, 3)
-					} else {
-						pruneOldVFSSnapshots(syncCtx, srv.NormalDB().DB(), blobStore, drive, chID, newMsgID)
-					}
+					pruneRemoteSnapshotsBestEffort(syncCtx, srv.NormalDB().DB(), blobStore, drive, chID, newMsgID)
 				}
 			}
 		}
@@ -187,6 +182,19 @@ func newCloudSyncWire(
 	})
 	cs.SetDebounce(3*time.Second, 15*time.Second)
 	return cs
+}
+
+func pruneRemoteSnapshotsBestEffort(ctx context.Context, db *sql.DB, blobStore *tg.GotdBlobStore, drive string, chID, newMsgID int64) {
+	if db == nil || blobStore == nil || newMsgID <= 0 {
+		return
+	}
+	var vfsTopicRaw string
+	_ = db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, tg.MetaTopicVFSID).Scan(&vfsTopicRaw)
+	if vfsTopicID, pErr := strconv.Atoi(strings.TrimSpace(vfsTopicRaw)); pErr == nil && vfsTopicID > 0 {
+		_, _ = blobStore.PruneRemoteVFSSnapshots(ctx, chID, vfsTopicID, 3)
+		return
+	}
+	pruneOldVFSSnapshots(ctx, db, blobStore, drive, chID, newMsgID)
 }
 
 func pruneOldVFSSnapshots(ctx context.Context, db *sql.DB, blobStore *tg.GotdBlobStore, drive string, chID, newMsgID int64) {
