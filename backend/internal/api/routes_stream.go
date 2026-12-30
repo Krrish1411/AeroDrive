@@ -112,7 +112,7 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 
 	var firstChunk []byte
 	if totalLen > 0 {
-		if jobID != "" && s.pauseGate.WaitIfPaused(streamCtx, jobID, nil) != nil {
+		if s.waitStreamPause(streamCtx, jobID, node.Name, drive, totalLen) != nil {
 			return
 		}
 		firstLen := min(totalLen, streamBlockSize)
@@ -173,14 +173,13 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for remaining > 0 {
-		if (jobID != "" && s.pauseGate.WaitIfPaused(streamCtx, jobID, nil) != nil) || streamCtx.Err() != nil {
+		if s.waitStreamPause(streamCtx, jobID, node.Name, drive, totalLen) != nil || streamCtx.Err() != nil {
 			return
 		}
 		chunkLen := min(remaining, streamBlockSize)
-		chunk, readErr := readAligned(streamCtx, offset, chunkLen)
-		if (readErr != nil || len(chunk) == 0) && s.waitForStreamNetwork(streamCtx, jobID) {
-			continue
-		}
+		chunk, readErr := s.readStreamChunkResilient(streamCtx, jobID, node.Name, drive, totalLen, func() ([]byte, error) {
+			return readAligned(streamCtx, offset, chunkLen)
+		})
 		if readErr != nil || len(chunk) == 0 {
 			return
 		}

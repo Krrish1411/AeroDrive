@@ -68,7 +68,7 @@ func startAutoSyncWatcher(
 	}
 
 	go func() {
-		ticker := time.NewTicker(60 * time.Second)
+		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
 		for {
 			select {

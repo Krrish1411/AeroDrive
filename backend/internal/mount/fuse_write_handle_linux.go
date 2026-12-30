@@ -284,7 +284,8 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 	if h.mgr.cache != nil {
 		h.mgr.cache.InvalidatePrefix(h.drive + ":" + h.nodeID + ":")
 	}
-	if hooks.EnqueueThumb != nil && (cat == "photo" || strings.HasPrefix(mimeType, "image/")) {
+	isPdf := mimeType == "application/pdf" || strings.HasSuffix(strings.ToLower(h.name), ".pdf")
+	if hooks.EnqueueThumb != nil && (cat == "photo" || strings.HasPrefix(mimeType, "image/") || isPdf) {
 		go hooks.EnqueueThumb(h.drive, h.nodeID)
 	}
 	h.flushed = true
