@@ -87,11 +87,12 @@ func (s *Server) runIndividualDownloadFile(j individualDownloadJob, drive, destR
 	}
 
 	emit(0, 0, "running", "")
-	fullDest := filepath.Join(destRoot, j.item.relPath)
-	if err := os.MkdirAll(filepath.Dir(fullDest), 0o755); err != nil {
+	rawDest := filepath.Join(destRoot, j.item.relPath)
+	if err := os.MkdirAll(filepath.Dir(rawDest), 0o755); err != nil {
 		emit(0, 0, "failed", err.Error())
 		return
 	}
+	fullDest := uniqueDownloadPath(filepath.Dir(rawDest), filepath.Base(rawDest))
 	tmp := fullDest + ".part"
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {

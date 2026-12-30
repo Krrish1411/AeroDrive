@@ -266,7 +266,8 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 		uploadSrc = encR
 	}
 	uploadSrc, finishTransfer := wrapFuseProgressReader(uploadSrc, h.drive, h.name, size, hooks.ReportTransfer)
-	blobID, chID, topicID, msgID, err := hooks.CommitVolume(tg.WithUploadMeta(ctx, h.name, mimeType), kind, uploadSrc)
+	tgName, tgMime := cleanFuseTelegramMeta(h.name, mimeType)
+	blobID, chID, topicID, msgID, err := hooks.CommitVolume(tg.WithUploadMeta(ctx, tgName, tgMime), kind, uploadSrc)
 	finishTransfer(err)
 	if err != nil {
 		return syscall.EIO

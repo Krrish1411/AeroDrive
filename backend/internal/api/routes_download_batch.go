@@ -85,7 +85,7 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "DOWNLOAD_DIR_FAILED", "Could not locate home directory.")
 		return
 	}
-	dlDir := filepath.Join(home, "Downloads")
+	dlDir := filepath.Join(home, "Downloads", "AeroDrive")
 	if err := os.MkdirAll(dlDir, 0o755); err != nil {
 		clear(masterKey)
 		writeError(w, http.StatusInternalServerError, "DOWNLOAD_DIR_FAILED", err.Error())
@@ -105,11 +105,10 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 		parentCtx = context.Background()
 	}
 	if body.Mode == "individual" {
-		destRoot := uniqueDownloadPath(dlDir, label)
-		jobSpecs := s.startIndividualBatchDownloads(parentCtx, body.Drive, destRoot, items, masterKey)
+		jobSpecs := s.startIndividualBatchDownloads(parentCtx, body.Drive, dlDir, items, masterKey)
 		writeJSON(w, http.StatusAccepted, map[string]any{
 			"job_id": jobID,
-			"name":   filepath.Base(destRoot),
+			"name":   "AeroDrive",
 			"files":  len(items),
 			"queued": true,
 			"jobs":   jobSpecs,

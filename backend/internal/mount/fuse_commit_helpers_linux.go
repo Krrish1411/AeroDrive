@@ -5,8 +5,18 @@ package mount
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 )
+
+func cleanFuseTelegramMeta(name, mimeType string) (string, string) {
+	clean := strings.TrimPrefix(name, ".")
+	lower := strings.ToLower(clean)
+	if idx := strings.Index(lower, ".pdf."); idx > 0 && strings.HasSuffix(lower, ".tmp") {
+		return clean[:idx+4], "application/pdf"
+	}
+	return name, mimeType
+}
 
 func commitFuseDedupInPlace(
 	ctx context.Context,

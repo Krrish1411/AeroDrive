@@ -176,7 +176,7 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 		if srcBlob.Valid {
 			bVal = srcBlob.String
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET mime_type = ?, category = ?, size_bytes = ?, blob_id = ?, blob_offset = 0, blob_length = 0, zip_entry_name = '', thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = ? WHERE id = ?`, finalMime, finalCat, srcSize, bVal, tBlob, srcThumbOff, srcThumbSize, now, dstID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET node_type = 'file', mime_type = ?, category = ?, size_bytes = ?, blob_id = ?, zip_offset = 0, zip_comp_size = 0, zip_comp_method = 0, thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = ? WHERE id = ?`, finalMime, finalCat, srcSize, bVal, tBlob, srcThumbOff, srcThumbSize, now, dstID); err != nil {
 			return syscall.EIO
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ? OR (parent_id = ? AND name = ? AND node_type = 'file' AND is_trashed = 0 AND id != ?)`, srcID, np.nodeID, newName, dstID); err != nil {

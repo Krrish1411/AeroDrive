@@ -128,7 +128,7 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "DOWNLOAD_DIR_FAILED", "Could not locate home directory.")
 		return
 	}
-	dlDir := filepath.Join(home, "Downloads")
+	dlDir := filepath.Join(home, "Downloads", "AeroDrive")
 	if err := os.MkdirAll(dlDir, 0o755); err != nil {
 		clear(masterKey)
 		writeError(w, http.StatusInternalServerError, "DOWNLOAD_DIR_FAILED", err.Error())
