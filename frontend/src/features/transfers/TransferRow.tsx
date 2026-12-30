@@ -1,5 +1,6 @@
 import { CheckCircle2, Pause, Play, X } from 'lucide-react';
 import { formatBytes } from '../../lib/api';
+import { useUiStore } from '../../stores/useUiStore';
 import type { TransferJobDTO } from '../../lib/types';
 
 interface TransferRowProps {
@@ -8,6 +9,9 @@ interface TransferRowProps {
 }
 
 export function TransferRow({ job, onAction }: TransferRowProps) {
+  const offline = useUiStore((s) => s.offline);
+  const isActive = job.status === 'running' || job.status === 'paused' || job.status === 'queued';
+  const waitingNetwork = isActive && (job.phase === 'waiting_network' || offline);
   const pct =
     job.bytes_total > 0
       ? Math.min(100, Math.round((job.bytes_done / job.bytes_total) * 100))
@@ -74,14 +78,14 @@ export function TransferRow({ job, onAction }: TransferRowProps) {
           <span className="inline-flex items-center gap-1 text-vault">
             <CheckCircle2 className="w-3 h-3" /> Completed • Deduped (0s)
           </span>
-        ) : job.phase === 'waiting_network' ? (
+        ) : waitingNetwork ? (
           <span className="text-warn">Waiting for network...</span>
         ) : (
           <span className={job.status === 'failed' ? 'text-danger' : 'text-ink-muted'}>
             {job.status.toUpperCase()} • {pct}%
           </span>
         )}
-        {job.status === 'running' && (
+        {job.status === 'running' && !waitingNetwork && (
           <span className={isVault ? 'text-vault' : 'text-drive'}>
             {job.speed_bps > 0 ? `${formatBytes(job.speed_bps)}/s` : 'Starting...'}
           </span>

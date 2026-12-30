@@ -1,10 +1,7 @@
 package com.krrish1411.aerodrive
 
-import android.app.DownloadManager
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Environment
 import android.view.WindowManager
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -113,36 +110,13 @@ class EngineBridgePlugin : Plugin() {
         }
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(raw)).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
             call.resolve(JSObject().apply { put("opened", true) })
         } catch (e: Exception) {
             call.reject("open_url_failed: ${e.message}", e)
-        }
-    }
-
-    @PluginMethod
-    fun downloadApkUpdate(call: PluginCall) {
-        val raw = call.getString("url")?.trim() ?: ""
-        if (!raw.startsWith("https://")) {
-            call.reject("invalid_url")
-            return
-        }
-        val fileName = (call.getString("fileName")?.trim()).takeUnless { it.isNullOrBlank() } ?: "AeroDrive-update.apk"
-        try {
-            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val req = DownloadManager.Request(Uri.parse(raw)).apply {
-                setTitle(fileName)
-                setDescription("Downloading AeroDrive update")
-                setMimeType("application/vnd.android.package-archive")
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-            }
-            val id = dm.enqueue(req)
-            call.resolve(JSObject().apply { put("enqueued", true); put("downloadId", id) })
-        } catch (e: Exception) {
-            call.reject("apk_download_failed: ${e.message}", e)
         }
     }
 }

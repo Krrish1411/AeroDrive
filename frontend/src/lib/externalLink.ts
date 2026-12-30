@@ -3,7 +3,6 @@ import { isAndroidNative, isDesktopPlatform } from './platform';
 
 interface EngineBridgeExt {
   openExternalUrl(opts: { url: string }): Promise<{ opened: boolean }>;
-  downloadApkUpdate(opts: { url: string; fileName?: string }): Promise<{ enqueued: boolean; downloadId: number }>;
 }
 const EngineBridge = registerPlugin<EngineBridgeExt>('EngineBridge');
 
@@ -24,15 +23,4 @@ export async function openExternalUrl(url: string): Promise<void> {
     }
   }
   window.open(clean, '_blank', 'noopener,noreferrer');
-}
-
-export async function downloadAndroidApkUpdate(url: string, fileName?: string): Promise<boolean> {
-  const clean = url.trim();
-  if (!isAndroidNative() || !/^https:\/\//i.test(clean)) return false;
-  try {
-    const res = await EngineBridge.downloadApkUpdate({ url: clean, fileName });
-    return res?.enqueued === true;
-  } catch {
-    return false;
-  }
 }

@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, ExternalLink, Sparkles } from 'lucide-react';
 import { IconCrossfade } from '../../components/ui/IconCrossfade';
-import { downloadAndroidApkUpdate, openExternalUrl } from '../../lib/externalLink';
-import { isAndroidNative } from '../../lib/platform';
-import { useUiStore } from '../../stores/useUiStore';
+import { openExternalUrl } from '../../lib/externalLink';
 import type { UpdateCheckDTO } from '../../lib/types';
 
 type NoteBlock =
@@ -95,15 +93,6 @@ export function UpdateAvailableModal({
 
   const handleDownloadPackage = async () => {
     if (!info.download_url) return;
-    if (isAndroidNative() && info.download_url.toLowerCase().endsWith('.apk')) {
-      const fileName = `AeroDrive-${info.latest_version}.apk`;
-      const enqueued = await downloadAndroidApkUpdate(info.download_url, fileName);
-      if (enqueued) {
-        useUiStore.getState().showToast('Downloading APK in background — tap the notification when ready to install.');
-        onClose();
-        return;
-      }
-    }
     await openExternalUrl(info.download_url);
   };
 

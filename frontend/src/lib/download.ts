@@ -33,11 +33,15 @@ async function subscribeSafDownloadProgress(jobId: string): Promise<{ remove: ()
     if (String(data?.jobId ?? data?.job_id ?? '') !== jobId) return;
     const cur = useTransferStore.getState().jobs.find((j) => j.id === jobId);
     if (cur?.status === 'cancelled') return;
-    const nextStatus = cur?.status === 'paused' ? 'paused' : 'running';
+    const phase = typeof data?.phase === 'string' ? data.phase : undefined;
+    const nextStatus = phase === 'waiting_network' ? 'paused' : (cur?.status === 'paused' ? 'paused' : 'running');
     useTransferStore.getState().upsertProgress({
-      job_id: jobId, bytes_done: Number(data?.bytesDone ?? data?.bytes_done ?? 0),
+      job_id: jobId,
+      bytes_done: Number(data?.bytesDone ?? data?.bytes_done ?? 0),
       bytes_total: Number(data?.bytesTotal ?? data?.bytes_total ?? 0),
-      speed_bps: Number(data?.speedBps ?? data?.speed_bps ?? 0), status: nextStatus,
+      speed_bps: phase === 'waiting_network' ? 0 : Number(data?.speedBps ?? data?.speed_bps ?? 0),
+      phase,
+      status: nextStatus,
     });
   }).catch(() => null);
 }

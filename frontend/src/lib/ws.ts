@@ -48,6 +48,7 @@ function handleBrowserOnline(): void {
 
 function handleBrowserOffline(): void {
   useUiStore.getState().setOffline(true);
+  void apiRequest('/api/v1/system/net-check', { method: 'POST' }).catch(() => {});
 }
 
 function ensureNetworkListeners(): void {

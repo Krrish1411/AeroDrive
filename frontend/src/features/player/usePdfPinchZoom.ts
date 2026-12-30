@@ -42,26 +42,27 @@ export function usePdfPinchZoom(
     if (!el) return;
     if (!a && zoomFactor > 1.01) return;
     pendingScrollRef.current = null;
-    let raf1 = 0;
-    let raf2 = 0;
-    raf1 = window.requestAnimationFrame(() => {
-      raf2 = window.requestAnimationFrame(() => {
-        if (zoomFactor <= 1.01) {
-          el.scrollLeft = 0;
-        } else if (a) {
-          const maxLeft = Math.max(0, el.scrollWidth - el.clientWidth);
-          el.scrollLeft = Math.min(maxLeft, Math.max(0, a.rx * el.scrollWidth - a.midX));
-        }
-        if (a) {
-          const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
-          el.scrollTop = Math.min(maxTop, Math.max(0, a.ry * el.scrollHeight - a.midY));
-        }
-      });
-    });
-    return () => {
-      window.cancelAnimationFrame(raf1);
-      window.cancelAnimationFrame(raf2);
+    const applyScroll = () => {
+      if (zoomFactor <= 1.01) {
+        el.scrollLeft = 0;
+      } else if (a) {
+        const maxLeft = Math.max(0, el.scrollWidth - el.clientWidth);
+        el.scrollLeft = Math.min(maxLeft, Math.max(0, a.rx * el.scrollWidth - a.midX));
+      }
+      if (a) {
+        const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+        el.scrollTop = Math.min(maxTop, Math.max(0, a.ry * el.scrollHeight - a.midY));
+      }
     };
+    const prevW = el.scrollWidth;
+    const prevH = el.scrollHeight;
+    applyScroll();
+    const raf = window.requestAnimationFrame(() => {
+      if (el.scrollWidth !== prevW || el.scrollHeight !== prevH) {
+        applyScroll();
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
   }, [zoomFactor, scrollRef]);
 
   useEffect(() => {
