@@ -1,0 +1,136 @@
+package vfs
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+type columnMigration struct {
+	name string
+	ddl  string
+}
+
+var nodeAdditiveColumns = []columnMigration{
+	{name: "color", ddl: `ALTER TABLE nodes ADD COLUMN color TEXT NOT NULL DEFAULT ''`},
+	{name: "ext_json", ddl: `ALTER TABLE nodes ADD COLUMN ext_json TEXT NOT NULL DEFAULT '{}'`},
+	{name: "rev", ddl: `ALTER TABLE nodes ADD COLUMN rev INTEGER NOT NULL DEFAULT 1`},
+	{name: "updated_by_device", ddl: `ALTER TABLE nodes ADD COLUMN updated_by_device TEXT NOT NULL DEFAULT ''`},
+}
+
+// ReadSchemaInfo reads PRAGMA user_version and meta.min_reader_version without modifying db.
+func ReadSchemaInfo(ctx context.Context, db *sql.DB) (userVersion int, minReaderVersion int, err error) {
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&userVersion); err != nil {
+		return 0, 0, fmt.Errorf("vfs.readSchemaInfo: user_version: %w", err)
+	}
+
+	var hasMeta int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).Scan(&hasMeta); err != nil {
+		return userVersion, 0, fmt.Errorf("vfs.readSchemaInfo: check meta table: %w", err)
+	}
+	if hasMeta == 0 {
+		return userVersion, 0, nil
+	}
+
+	var minReaderStr string
+	err = db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'min_reader_version'`).Scan(&minReaderStr)
+	if errors.Is(err, sql.ErrNoRows) {
+		return userVersion, 0, nil
+	}
+	if err != nil {
+		return userVersion, 0, fmt.Errorf("vfs.readSchemaInfo: min_reader_version: %w", err)
+	}
+	parsed, pErr := strconv.Atoi(strings.TrimSpace(minReaderStr))
+	if pErr != nil {
+		return userVersion, 0, fmt.Errorf("vfs.readSchemaInfo: parse min_reader_version %q: %w", minReaderStr, pErr)
+	}
+	return userVersion, parsed, nil
+}
+
+func applySchemaVersioned(ctx context.Context, db *sql.DB) error {
+	userVer, err := checkForwardCompat(ctx, db)
+	if err != nil {
+		return err
+	}
+	_ = userVer
+
+	if _, err := db.ExecContext(ctx, schemaDDL); err != nil {
+		return fmt.Errorf("vfs.applySchema: exec ddl: %w", err)
+	}
+
+	if err := ensureNodeColumns(ctx, db); err != nil {
+		return err
+	}
+
+	if _, err := db.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", CurrentSchemaVersion)); err != nil {
+		return fmt.Errorf("vfs.applySchema: set user_version: %w", err)
+	}
+
+	const upsertMeta = `INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+	if _, err := db.ExecContext(ctx, upsertMeta, "schema_version", strconv.Itoa(CurrentSchemaVersion)); err != nil {
+		return fmt.Errorf("vfs.applySchema: set schema_version: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, upsertMeta, "min_reader_version", strconv.Itoa(MinReaderVersion)); err != nil {
+		return fmt.Errorf("vfs.applySchema: set min_reader_version: %w", err)
+	}
+	return nil
+}
+
+func checkForwardCompat(ctx context.Context, db *sql.DB) (int, error) {
+	var userVer int
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&userVer); err != nil {
+		return 0, fmt.Errorf("vfs.applySchema: read user_version: %w", err)
+	}
+	if userVer > CurrentSchemaVersion {
+		return userVer, fmt.Errorf("%w: db user_version=%d supported=%d", ErrVFSVersionTooNew, userVer, CurrentSchemaVersion)
+	}
+
+	var hasMeta int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).Scan(&hasMeta); err == nil && hasMeta > 0 {
+		var minReaderStr string
+		err := db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'min_reader_version'`).Scan(&minReaderStr)
+		if err == nil {
+			if minVer, pErr := strconv.Atoi(strings.TrimSpace(minReaderStr)); pErr == nil && minVer > CurrentSchemaVersion {
+				return userVer, fmt.Errorf("%w: db min_reader_version=%d supported=%d", ErrVFSVersionTooNew, minVer, CurrentSchemaVersion)
+			}
+		}
+	}
+	return userVer, nil
+}
+
+func ensureNodeColumns(ctx context.Context, db *sql.DB) error {
+	rows, err := db.QueryContext(ctx, `PRAGMA table_info(nodes)`)
+	if err != nil {
+		return fmt.Errorf("vfs.applySchema: table_info(nodes): %w", err)
+	}
+	existing := make(map[string]bool)
+	for rows.Next() {
+		var cid int
+		var name, colType string
+		var notNull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("vfs.applySchema: scan table_info(nodes): %w", err)
+		}
+		existing[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("vfs.applySchema: rows table_info(nodes): %w", err)
+	}
+	_ = rows.Close()
+
+	for _, col := range nodeAdditiveColumns {
+		if existing[col.name] {
+			continue
+		}
+		if _, err := db.ExecContext(ctx, col.ddl); err != nil {
+			return fmt.Errorf("vfs.applySchema: add column %s: %w", col.name, err)
+		}
+	}
+	return nil
+}

@@ -11,10 +11,12 @@ import (
 )
 
 const (
-	NormalRootID   = "root"
-	NormalRootName = "Normal Drive"
-	VaultRootID    = "vault_root"
-	VaultRootName  = "Encrypted Vault"
+	NormalRootID         = "root"
+	NormalRootName       = "Normal Drive"
+	VaultRootID          = "vault_root"
+	VaultRootName        = "Encrypted Vault"
+	CurrentSchemaVersion = 2
+	MinReaderVersion     = 2
 )
 
 var (
@@ -22,6 +24,7 @@ var (
 	ErrVaultCorrupted   = errors.New("ERR_VAULT_CORRUPTED")
 	ErrSnapshotTooLarge = errors.New("ERR_SNAPSHOT_TOO_LARGE")
 	ErrNodeNotFound     = errors.New("ERR_NODE_NOT_FOUND")
+	ErrVFSVersionTooNew = errors.New("ERR_VFS_VERSION_TOO_NEW")
 )
 
 const schemaDDL = `
@@ -32,7 +35,7 @@ CREATE TABLE IF NOT EXISTS meta (
 
 CREATE TABLE IF NOT EXISTS blobs (
     id TEXT PRIMARY KEY,
-    kind TEXT NOT NULL CHECK(kind IN ('individual','zip_volume','vault_volume','thumb_pack')),
+    kind TEXT NOT NULL,
     channel_id INTEGER NOT NULL,
     topic_id INTEGER NOT NULL,
     message_id INTEGER NOT NULL,
@@ -50,9 +53,9 @@ CREATE TABLE IF NOT EXISTS nodes (
     id TEXT PRIMARY KEY,
     parent_id TEXT,
     name TEXT NOT NULL,
-    node_type TEXT NOT NULL CHECK(node_type IN ('folder','file','zip_folder','zip_entry')),
+    node_type TEXT NOT NULL,
     mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
-    category TEXT NOT NULL DEFAULT 'other' CHECK(category IN ('photo','video','doc','archive','audio','other')),
+    category TEXT NOT NULL DEFAULT 'other',
     size_bytes INTEGER NOT NULL DEFAULT 0,
     blob_id TEXT REFERENCES blobs(id),
     zip_offset INTEGER NOT NULL DEFAULT 0,
@@ -65,6 +68,9 @@ CREATE TABLE IF NOT EXISTS nodes (
     thumb_size INTEGER NOT NULL DEFAULT 0,
     color TEXT NOT NULL DEFAULT '',
     playback_pos_sec INTEGER NOT NULL DEFAULT 0,
+    ext_json TEXT NOT NULL DEFAULT '{}',
+    rev INTEGER NOT NULL DEFAULT 1,
+    updated_by_device TEXT NOT NULL DEFAULT '',
     is_trashed INTEGER NOT NULL DEFAULT 0,
     trashed_at INTEGER,
     created_at INTEGER NOT NULL,
@@ -74,6 +80,17 @@ CREATE INDEX IF NOT EXISTS idx_nodes_parent_active ON nodes(parent_id, is_trashe
 CREATE INDEX IF NOT EXISTS idx_nodes_category ON nodes(category, is_trashed, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_nodes_trashed ON nodes(is_trashed, trashed_at);
 CREATE INDEX IF NOT EXISTS idx_nodes_part_group ON nodes(part_group_id, part_index);
+
+CREATE TABLE IF NOT EXISTS node_props (
+    node_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+    namespace TEXT NOT NULL,
+    key TEXT NOT NULL,
+    value_json TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (node_id, namespace, key)
+);
+CREATE INDEX IF NOT EXISTS idx_node_props_ns_key ON node_props(namespace, key);
 
 CREATE TABLE IF NOT EXISTS transfer_jobs (
     id TEXT PRIMARY KEY,
@@ -119,14 +136,9 @@ CREATE TABLE IF NOT EXISTS pending_tg_deletes (
 );
 `
 
-// ApplySchema runs idempotent DDL migrations on db.
+// ApplySchema runs version-guarded, idempotent DDL migrations on db.
 func ApplySchema(ctx context.Context, db *sql.DB) error {
-	if _, err := db.ExecContext(ctx, schemaDDL); err != nil {
-		return fmt.Errorf("vfs.applySchema: %w", err)
-	}
-	// Idempotent migration for existing DBs created before folder colors.
-	_, _ = db.ExecContext(ctx, `ALTER TABLE nodes ADD COLUMN color TEXT NOT NULL DEFAULT ''`)
-	return nil
+	return applySchemaVersioned(ctx, db)
 }
 
 // SeedRootNode inserts the top-level drive folder node if absent.

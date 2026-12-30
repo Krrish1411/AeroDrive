@@ -17,6 +17,7 @@ func ResetNormalDriveData(ctx context.Context, db *sql.DB) error {
 	defer func() { _ = tx.Rollback() }()
 
 	stmts := []string{
+		`DELETE FROM node_props`,
 		`DELETE FROM nodes`,
 		`DELETE FROM blobs`,
 		`DELETE FROM sync_deltas`,
