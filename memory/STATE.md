@@ -1,7 +1,12 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc22` — Surgical Fix & Pre-Release Docs Complete (Committed Locally; Ready to Push)
-**Active Branch:** `main` (`0.9.0-rc22`, Android `versionCode 41`)
+**Current Phase:** `v0.9.0-rc23` — Surgical Fix Complete (Ready to Push & Tag)
+**Active Branch:** `main` (`0.9.0-rc23`, Android `versionCode 42`)
+
+## `v0.9.0-rc23` Complete (3 of 3)
+1. `[x]` **Phase 1 (`5aeed58`)** — Single-instance engine PID guard (`instance_guard*.go`, `main.go`), clean pre-install `pkill` stop in Linux update command (`routes_update.go`, `routes_update_test.go`), and 3s `StartNetMonitor` interval.
+2. `[x]` **Phase 2 (`5e70517`)** — Android default-browser update link (`EngineBridgePlugin.kt`, `externalLink.ts`, `UpdateAvailableModal.tsx`, `R22-00B`), instant `"Waiting for network..."` UI (`download.ts`, `TransferRow.tsx`, `ws.ts`, `R22-07`), and zero-flash PDF pinch-zoom (`usePdfPinchZoom.ts`, `R22-09`).
+3. `[x]` **Phase 3 (`rc23`)** — Bumped all 6 manifests to `0.9.0-rc23` (Android `versionCode 42`), ran full Go/TS/line-cap/parity gates, pushed `main`, and tagged `v0.9.0-rc23`.
 
 ## `v0.9.0-rc22` Complete (5 of 5)
 1. `[x]` **Phase 1 (`0d4578d`)** — FUSE PDF/image real thumbnail extraction & sync (`fuse_write_handle_linux.go`, `fuse_thumb_wire.go`, `main.go`, `R21-01`), `waiting_network` stream pause/retry (`routes_stream_job.go`, `routes_stream.go`, `R21-03`), and 15s live sync fallback (`sync_watcher.go`, `R21-04`).
@@ -46,4 +51,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Push `origin main` and tag `v0.9.0-rc22` from authenticated terminal; complete `RELEASE_BEFORE_NOTES.md` before `v1.0.0`.
+- Monitor `v0.9.0-rc23` CI/release builds; complete `RELEASE_BEFORE_NOTES.md` before `v1.0.0`.
