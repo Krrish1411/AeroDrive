@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 )
 
 // ResetNormalDriveData clears all cached files, folders, blobs, sync deltas, and transfer jobs
@@ -30,5 +31,7 @@ func ResetNormalDriveData(ctx context.Context, db *sql.DB) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("vfs.resetNormalDriveData: commit: %w", err)
 	}
+	_ = AllowExplicitBulkDrop(ctx, db, 2*time.Minute)
+	_ = RecordLastSyncedNodeCount(ctx, db, 0)
 	return SeedRootNode(ctx, db, NormalRootID, NormalRootName)
 }

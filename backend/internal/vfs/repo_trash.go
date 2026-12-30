@@ -234,6 +234,9 @@ func PermanentDelete(ctx context.Context, db *sql.DB, nodeIDs []string, repackTh
 	if err := tx.Commit(); err != nil {
 		return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: commit: %w", err)
 	}
+	if result.DeletedNodes > 0 {
+		_ = AllowExplicitBulkDrop(ctx, db, 2*time.Minute)
+	}
 	return result, nil
 }
 

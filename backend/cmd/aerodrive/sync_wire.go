@@ -101,6 +101,7 @@ func newCloudSyncWire(
 				}
 			}
 		} else {
+			var gateReport vfs.IntegrityReport
 			if srv != nil && srv.NormalDB() != nil {
 				ndb := srv.NormalDB().DB()
 				var nodeCount int
@@ -110,6 +111,24 @@ func newCloudSyncWire(
 				if nodeCount == 0 && hasEverSynced != "1" {
 					log.Printf("aerodrive: sync: skipping empty normal VFS upload on fresh device")
 					srv.Hub().Broadcast("sync.status", map[string]any{"state": "synced", "drive": drive})
+					return
+				}
+				var gateErr error
+				gateReport, gateErr = vfs.CheckPreUploadIntegrity(syncCtx, ndb)
+				if gateErr != nil {
+					log.Printf("aerodrive: sync: BLOCKED normal VFS upload by integrity gate (%s): %v", gateReport.BlockedReason, gateErr)
+					srv.Hub().Broadcast("vfs.integrity_blocked", map[string]any{
+						"drive":             drive,
+						"reason":            gateReport.BlockedReason,
+						"error":             gateErr.Error(),
+						"current_nodes":     gateReport.CurrentNodes,
+						"last_synced_nodes": gateReport.LastSyncedNodes,
+					})
+					srv.Hub().Broadcast("sync.status", map[string]any{
+						"state": "error",
+						"drive": drive,
+						"error": gateErr.Error(),
+					})
 					return
 				}
 				if nodeCount > 0 {
@@ -131,6 +150,7 @@ func newCloudSyncWire(
 				_, _, _, newMsgID, err = blobStore.CommitVolume(upCtx, "vfs_snapshot", bytes.NewReader(compressed))
 				lastMsgID = newMsgID
 				if err == nil && newMsgID > 0 && srv != nil && srv.NormalDB() != nil {
+					_ = vfs.RecordLastSyncedNodeCount(syncCtx, srv.NormalDB().DB(), gateReport.CurrentNodes)
 					_, _ = srv.NormalDB().DB().ExecContext(syncCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_normal_msg_id', ?)`, strconv.FormatInt(newMsgID, 10))
 					var vfsTopicRaw string
 					_ = srv.NormalDB().DB().QueryRowContext(syncCtx, `SELECT value FROM meta WHERE key = ?`, tg.MetaTopicVFSID).Scan(&vfsTopicRaw)
