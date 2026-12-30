@@ -16,15 +16,21 @@ let reconnectTimer: number | null = null;
 let closedManually = false;
 let netListenersBound = false;
 let hasConnectedOnce = false;
+let refreshDebounceTimer: number | null = null;
+let lastSeenVfsMsgId = 0;
 
 function triggerLiveDriveRefresh(drive?: unknown): void {
-  void useDriveStore.getState().fetchNodes();
-  void useDriveStore.getState().fetchStats();
-  window.dispatchEvent(
-    new CustomEvent('aerodrive:drive-refresh', {
-      detail: { drive: typeof drive === 'string' ? drive : undefined },
-    })
-  );
+  if (refreshDebounceTimer !== null) window.clearTimeout(refreshDebounceTimer);
+  refreshDebounceTimer = window.setTimeout(() => {
+    refreshDebounceTimer = null;
+    void useDriveStore.getState().fetchNodes({ silent: true });
+    void useDriveStore.getState().fetchStats();
+    window.dispatchEvent(
+      new CustomEvent('aerodrive:drive-refresh', {
+        detail: { drive: typeof drive === 'string' ? drive : undefined },
+      })
+    );
+  }, 250);
 }
 
 function handleBrowserOnline(): void {
@@ -52,6 +58,9 @@ function ensureNetworkListeners(): void {
   }
   window.addEventListener('online', handleBrowserOnline);
   window.addEventListener('offline', handleBrowserOffline);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') triggerLiveDriveRefresh();
+  });
 }
 
 export function connectWebSocket(): void {
@@ -198,7 +207,10 @@ function dispatchFrame(frame: WSFrame): void {
         lastSyncAt: typeof p.last_sync_at === 'number' ? p.last_sync_at : undefined,
         lastVfsMsgId: typeof p.vfs_msg_id === 'number' ? p.vfs_msg_id : undefined,
       });
-      const didPull = p.pulled === true || (typeof p.restored_nodes === 'number' && p.restored_nodes > 0);
+      const vfsMsgId = typeof p.vfs_msg_id === 'number' ? p.vfs_msg_id : 0;
+      const isNewSnapshot = vfsMsgId > lastSeenVfsMsgId;
+      if (vfsMsgId > lastSeenVfsMsgId) lastSeenVfsMsgId = vfsMsgId;
+      const didPull = p.pulled === true || isNewSnapshot || (typeof p.restored_nodes === 'number' && p.restored_nodes > 0);
       if (p.state === 'synced' && didPull) {
         triggerLiveDriveRefresh(p.drive);
       }

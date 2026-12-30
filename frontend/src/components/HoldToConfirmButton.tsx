@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 
 interface HoldToConfirmButtonProps {
   label: string;
+  holdingLabel?: string;
   confirmingLabel?: string;
   onConfirmed: () => void | Promise<void>;
   holdMs?: number;
@@ -11,6 +12,7 @@ interface HoldToConfirmButtonProps {
 
 export function HoldToConfirmButton({
   label,
+  holdingLabel = 'Keep holding...',
   confirmingLabel = 'Deleting...',
   onConfirmed,
   holdMs = 1100,
@@ -77,9 +79,9 @@ export function HoldToConfirmButton({
         }}
         className="absolute inset-0 bg-danger/35 origin-left transition-transform ease-linear pointer-events-none"
       />
-      <span className="relative z-10 inline-flex items-center gap-1.5">
-        {confirming && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-        {confirming ? confirmingLabel : holding ? 'Keep holding...' : label}
+      <span className="relative z-10 inline-flex items-center justify-center gap-1.5 whitespace-nowrap truncate max-w-full">
+        {confirming && <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />}
+        <span className="truncate">{confirming ? confirmingLabel : holding ? holdingLabel : label}</span>
       </span>
     </button>
   );

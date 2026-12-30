@@ -117,6 +117,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 0, ?, ?)`,
 		s.persistVaultIfUnlocked(r.Context())
 	}
 	s.markDriveDirty(drive)
+	s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})
 
 	if jobID == "" {
 		jobID = nodeID

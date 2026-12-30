@@ -163,18 +163,21 @@ export function TrashItemCard({
           <p className="text-xs font-medium text-ink line-clamp-2 break-words leading-snug" title={node.name}>{node.name}</p>
           <p className="text-[11px] font-mono text-ink-muted tabular-nums mt-0.5">{subtitle}</p>
         </div>
-        <div className="flex items-center gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
+        <div className="grid grid-cols-2 gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
           <button
             type="button"
             onClick={() => onRestore(node.id)}
-            className="flex-1 min-h-[30px] px-2 rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-drive inline-flex items-center justify-center gap-1 aero-press"
+            className="min-w-0 min-h-[30px] px-2 rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-drive inline-flex items-center justify-center gap-1 truncate aero-press"
           >
-            <RotateCcw className="w-3 h-3" /> Restore
+            <RotateCcw className="w-3 h-3 shrink-0" />
+            <span className="truncate">Restore</span>
           </button>
           <HoldToConfirmButton
             label="Delete"
+            holdingLabel="Hold..."
+            confirmingLabel="..."
             holdMs={1200}
-            className="min-h-[30px] px-2 text-[11px] shrink-0"
+            className="w-full min-w-0 min-h-[30px] px-2 text-[11px]"
             onConfirmed={() => onDeletePermanent(node.id, node.name)}
           />
         </div>

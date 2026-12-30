@@ -154,6 +154,7 @@ func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 		s.persistVaultIfUnlocked(r.Context())
 	}
 	s.markDriveDirty(body.Drive)
+	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusCreated, map[string]any{"node": node})
 }
 
@@ -202,6 +203,7 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 		s.persistVaultIfUnlocked(r.Context())
 	}
 	s.markDriveDirty(body.Drive)
+	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusOK, map[string]any{"node": node})
 }
 
@@ -231,6 +233,7 @@ func (s *Server) handleTrashNodes(w http.ResponseWriter, r *http.Request) {
 		s.persistVaultIfUnlocked(r.Context())
 	}
 	s.markDriveDirty(body.Drive)
+	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusOK, map[string]any{"trashed_count": updated})
 }
 
@@ -260,6 +263,7 @@ func (s *Server) handleRestoreNodes(w http.ResponseWriter, r *http.Request) {
 		s.persistVaultIfUnlocked(r.Context())
 	}
 	s.markDriveDirty(body.Drive)
+	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusOK, map[string]any{"restored_count": updated})
 }
 

@@ -32,7 +32,7 @@ interface DriveState {
   setViewMode: (mode: 'grid' | 'list') => void;
   openFolder: (id: string, name: string) => void;
   navigateBreadcrumb: (index: number) => void;
-  fetchNodes: () => Promise<void>;
+  fetchNodes: (opts?: { silent?: boolean }) => Promise<void>;
   loadMore: () => Promise<void>;
   fetchStats: () => Promise<void>;
 }
@@ -102,10 +102,12 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     set({ parentId: tail.id, breadcrumbs: next, category: 'all', hasMore: false, selectedIds: [] });
   },
 
-  fetchNodes: async () => {
+  fetchNodes: async (opts) => {
     const seq = ++latestFetchSeq;
     const { drive, parentId, category, searchQuery } = get();
-    set({ loading: true, loadingMore: false, error: null });
+    if (!opts?.silent) {
+      set({ loading: true, loadingMore: false, error: null });
+    }
     try {
       const qs = new URLSearchParams({
         drive,

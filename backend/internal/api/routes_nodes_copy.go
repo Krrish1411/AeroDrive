@@ -49,6 +49,7 @@ func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
 	}
 	s.deleteTelegramBlobs(r.Context(), res.TelegramBlobsToDelete)
 	s.markDriveDirty(body.Drive)
+	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusOK, res)
 }
 
