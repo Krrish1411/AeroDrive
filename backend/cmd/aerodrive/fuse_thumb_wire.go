@@ -113,7 +113,7 @@ func makeFuseThumbHook(
 		if thumbCache != nil {
 			thumbCache.Put(drive, nodeID, thumb)
 		}
-		_, _ = db.ExecContext(tCtx, `UPDATE nodes SET thumb_size = ?, updated_at = ? WHERE id = ? AND thumb_size = 0`, len(thumb), time.Now().Unix(), nodeID)
+		_, _ = db.ExecContext(tCtx, `UPDATE nodes SET thumb_size = ?, updated_at = ? WHERE id = ?`, len(thumb), time.Now().Unix(), nodeID)
 		if drive != "vault" && thumbSyncer != nil {
 			thumbSyncer.SyncThumbnail(tCtx, drive, nodeID, thumb)
 		}

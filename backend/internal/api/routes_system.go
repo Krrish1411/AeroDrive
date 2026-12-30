@@ -44,6 +44,7 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handlePatchConfig(w http.ResponseWriter, r *http.Request) {
 	s.cfgMu.Lock()
+	wasOffline := s.cfg.OfflineMode
 	next := s.cfg
 	if err := json.NewDecoder(r.Body).Decode(&next); err != nil {
 		s.cfgMu.Unlock()
@@ -69,6 +70,9 @@ func (s *Server) handlePatchConfig(w http.ResponseWriter, r *http.Request) {
 		s.vaultHolder.SetAutoLock(time.Duration(next.VaultAutoLockMinutes) * time.Minute)
 	}
 	s.hub.Broadcast("ram.stats", map[string]any{"ram_cap_mb": next.RAMCapMB})
+	if wasOffline && !next.OfflineMode && s.baseCtx != nil {
+		go s.verifyAndPullOnOnline(s.baseCtx)
+	}
 	writeJSON(w, http.StatusOK, next)
 }
 

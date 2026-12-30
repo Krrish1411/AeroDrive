@@ -156,9 +156,10 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 	if dstID != "" {
 		// POSIX atomic replace: update existing destination node in-place, preserve thumb if present, and remove temp/duplicate rows.
 		var tBlob any
+		isPdf := srcMime == "application/pdf" || strings.HasSuffix(strings.ToLower(newName), ".pdf")
 		if srcThumbBlob.Valid && srcThumbBlob.String != "" && srcThumbSize > 0 {
 			tBlob = srcThumbBlob.String
-		} else if srcCat == "photo" || strings.HasPrefix(srcMime, "image/") {
+		} else if srcCat == "photo" || strings.HasPrefix(srcMime, "image/") || isPdf {
 			needThumb = dstID
 		}
 		var bVal any
