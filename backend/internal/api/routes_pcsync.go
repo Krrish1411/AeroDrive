@@ -131,8 +131,13 @@ func (s *Server) handlePCSyncRepack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	db := s.normalDB.DB()
+	localDB := s.localStateDB()
+	if localDB == nil {
+		writeError(w, http.StatusServiceUnavailable, "LOCAL_DB_UNAVAILABLE", "Local state database is unavailable.")
+		return
+	}
 	var remoteID, drive string
-	if err := db.QueryRowContext(r.Context(), `SELECT remote_folder_id, drive FROM sync_folders WHERE id = ?`, body.FolderID).Scan(&remoteID, &drive); err != nil {
+	if err := localDB.QueryRowContext(r.Context(), `SELECT remote_folder_id, drive FROM sync_folders WHERE id = ?`, body.FolderID).Scan(&remoteID, &drive); err != nil {
 		writeError(w, http.StatusNotFound, "SYNC_FOLDER_NOT_FOUND", "Sync folder not found.")
 		return
 	}

@@ -163,7 +163,7 @@ VALUES ('n-del', 'root', 'gone.txt', 'file', 'text/plain', 'doc', 100, 'b-del', 
 
 	// First attempt failed -> must be queued in pending_tg_deletes.
 	var pending int
-	_ = srv.normalDB.DB().QueryRow(`SELECT COUNT(*) FROM pending_tg_deletes WHERE channel_id = 9999 AND message_id = 777`).Scan(&pending)
+	_ = srv.localStateDB().QueryRow(`SELECT COUNT(*) FROM pending_tg_deletes WHERE channel_id = 9999 AND message_id = 777`).Scan(&pending)
 	if pending != 1 {
 		t.Fatalf("Finding #7 regression: failed Telegram delete not queued (pending=%d)", pending)
 	}
@@ -173,7 +173,7 @@ VALUES ('n-del', 'root', 'gone.txt', 'file', 'text/plain', 'doc', 100, 'b-del', 
 	if drained != 1 || len(deletedIDs) != 1 || deletedIDs[0] != 777 {
 		t.Fatalf("expected 1 drained delete for msg 777, got drained=%d deletedIDs=%v", drained, deletedIDs)
 	}
-	_ = srv.normalDB.DB().QueryRow(`SELECT COUNT(*) FROM pending_tg_deletes`).Scan(&pending)
+	_ = srv.localStateDB().QueryRow(`SELECT COUNT(*) FROM pending_tg_deletes`).Scan(&pending)
 	if pending != 0 {
 		t.Fatalf("expected pending_tg_deletes empty after drain, got %d", pending)
 	}

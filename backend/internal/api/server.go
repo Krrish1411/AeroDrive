@@ -2,9 +2,11 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net"
 	"net/http"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -29,6 +31,7 @@ type Deps struct {
 	Paths       config.Paths
 	Config      config.AppConfig
 	NormalDB    *vfs.NormalDB
+	LocalDB     *vfs.LocalDB
 	VaultDB     *vfs.VaultDB
 	VaultHolder *crypto.VaultKeyHolder
 	Secrets     *secrets.Store
@@ -56,6 +59,8 @@ type Server struct {
 	cfgMu       sync.RWMutex
 	cfg         config.AppConfig
 	normalDB    *vfs.NormalDB
+	localDB     *vfs.LocalDB
+	ownsLocalDB bool
 	vaultDB     *vfs.VaultDB
 	vaultHolder *crypto.VaultKeyHolder
 	secrets     *secrets.Store
@@ -95,12 +100,26 @@ func NewServer(deps Deps) (*Server, error) {
 	}
 
 	baseCtx, baseCancel := context.WithCancel(context.Background())
+	localDB := deps.LocalDB
+	ownsLocalDB := false
+	if localDB == nil {
+		localPath := filepath.Join(filepath.Dir(deps.NormalDB.Path()), "local_state.db")
+		opened, lErr := vfs.OpenLocalDB(baseCtx, localPath)
+		if lErr != nil {
+			baseCancel()
+			return nil, fmt.Errorf("api.newServer: open local_state.db: %w", lErr)
+		}
+		localDB = opened
+		ownsLocalDB = true
+	}
 	s := &Server{
 		version:     deps.Version,
 		token:       deps.Token,
 		paths:       deps.Paths,
 		cfg:         deps.Config,
 		normalDB:    deps.NormalDB,
+		localDB:     localDB,
+		ownsLocalDB: ownsLocalDB,
 		vaultDB:     deps.VaultDB,
 		vaultHolder: deps.VaultHolder,
 		secrets:     deps.Secrets,
@@ -246,6 +265,13 @@ func (s *Server) Hub() *WSHub {
 // NormalDB returns the Normal Drive SQLite handle.
 func (s *Server) NormalDB() *vfs.NormalDB {
 	return s.normalDB
+}
+
+func (s *Server) localStateDB() *sql.DB {
+	if s == nil || s.localDB == nil {
+		return nil
+	}
+	return s.localDB.DB()
 }
 
 // Start binds strictly to 127.0.0.1:<port> and starts serving in a goroutine.

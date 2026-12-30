@@ -1,0 +1,134 @@
+package vfs
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+const localSchemaDDL = `
+CREATE TABLE IF NOT EXISTS transfer_jobs (
+    id TEXT PRIMARY KEY,
+    direction TEXT NOT NULL CHECK(direction IN ('upload','download','repack')),
+    drive TEXT NOT NULL CHECK(drive IN ('normal','vault')),
+    node_id TEXT,
+    display_name TEXT NOT NULL,
+    dest_path TEXT,
+    total_bytes INTEGER NOT NULL,
+    done_bytes INTEGER NOT NULL DEFAULT 0,
+    flushed_bytes INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL CHECK(status IN ('queued','running','paused','completed','failed','cancelled')),
+    error_msg TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sync_folders (
+    id TEXT PRIMARY KEY,
+    local_path TEXT NOT NULL UNIQUE,
+    remote_folder_id TEXT NOT NULL,
+    drive TEXT NOT NULL CHECK(drive IN ('normal','vault')),
+    enabled INTEGER NOT NULL DEFAULT 1,
+    last_scan_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS pending_tg_deletes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    channel_id INTEGER NOT NULL,
+    message_id INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE(channel_id, message_id)
+);
+`
+
+// LocalDB manages the device-local WAL SQLite database (never uploaded to Telegram).
+type LocalDB struct {
+	path string
+	db   *sql.DB
+}
+
+// OpenLocalDB opens (or creates) local_state.db with WAL mode and a ~4 MB page cache cap.
+func OpenLocalDB(ctx context.Context, dbPath string) (*LocalDB, error) {
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
+		return nil, fmt.Errorf("vfs.openLocalDB: mkdir: %w", err)
+	}
+
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("vfs.openLocalDB: sql.Open: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+
+	pragmas := []string{
+		"PRAGMA journal_mode=WAL;",
+		"PRAGMA synchronous=NORMAL;",
+		"PRAGMA foreign_keys=ON;",
+		"PRAGMA busy_timeout=5000;",
+		"PRAGMA cache_size=-4000;",
+		"PRAGMA temp_store=MEMORY;",
+	}
+	for _, p := range pragmas {
+		if _, err := db.ExecContext(ctx, p); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("vfs.openLocalDB: %s: %w", p, err)
+		}
+	}
+
+	if _, err := db.ExecContext(ctx, localSchemaDDL); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("vfs.openLocalDB: schema: %w", err)
+	}
+
+	return &LocalDB{path: dbPath, db: db}, nil
+}
+
+// DB returns the underlying *sql.DB handle.
+func (l *LocalDB) DB() *sql.DB {
+	if l == nil {
+		return nil
+	}
+	return l.db
+}
+
+// Path returns the filesystem path of local_state.db.
+func (l *LocalDB) Path() string {
+	if l == nil {
+		return ""
+	}
+	return l.path
+}
+
+// Close closes local_state.db.
+func (l *LocalDB) Close() error {
+	if l == nil || l.db == nil {
+		return nil
+	}
+	if err := l.db.Close(); err != nil {
+		return fmt.Errorf("vfs.localDB.close: %w", err)
+	}
+	return nil
+}
+
+// ResetLocalStateData clears transient transfer_jobs and pending_tg_deletes without removing sync_folders.
+func ResetLocalStateData(ctx context.Context, db *sql.DB) error {
+	if db == nil {
+		return nil
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("vfs.resetLocalStateData: begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	for _, s := range []string{`DELETE FROM transfer_jobs`, `DELETE FROM pending_tg_deletes`} {
+		if _, err := tx.ExecContext(ctx, s); err != nil {
+			return fmt.Errorf("vfs.resetLocalStateData: exec %q: %w", s, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("vfs.resetLocalStateData: commit: %w", err)
+	}
+	return nil
+}

@@ -13,9 +13,9 @@ import (
 
 func TestFolderWatcherRemoveDebounce(t *testing.T) {
 	ctx := context.Background()
-	ndb, err := vfs.OpenNormalDB(ctx, filepath.Join(t.TempDir(), "remove.db"))
+	ndb, err := vfs.OpenLocalDB(ctx, filepath.Join(t.TempDir(), "local_state.db"))
 	if err != nil {
-		t.Fatalf("OpenNormalDB failed: %v", err)
+		t.Fatalf("OpenLocalDB failed: %v", err)
 	}
 	defer func() { _ = ndb.Close() }()
 

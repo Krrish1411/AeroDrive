@@ -51,11 +51,11 @@ func (s *Server) deleteTelegramBlobs(ctx context.Context, refs []vfs.TelegramBlo
 }
 
 func (s *Server) enqueuePendingTelegramDeletes(ctx context.Context, chID int64, msgIDs []int) {
-	if s.normalDB == nil || s.normalDB.DB() == nil {
+	db := s.localStateDB()
+	if db == nil {
 		return
 	}
 	now := time.Now().Unix()
-	db := s.normalDB.DB()
 	for _, id := range msgIDs {
 		if id <= 0 {
 			continue
@@ -68,7 +68,8 @@ VALUES (?, ?, ?)`, chID, int64(id), now)
 
 // DrainPendingTelegramDeletes retries queued Telegram message deletions in batches.
 func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
-	if s.normalDB == nil || s.normalDB.DB() == nil || s.deleteMsgs == nil {
+	db := s.localStateDB()
+	if db == nil || s.deleteMsgs == nil {
 		return 0
 	}
 	s.cfgMu.RLock()
@@ -77,7 +78,6 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 	if offline {
 		return 0
 	}
-	db := s.normalDB.DB()
 	rows, err := db.QueryContext(ctx, `SELECT channel_id, message_id FROM pending_tg_deletes ORDER BY id ASC LIMIT 200`)
 	if err != nil {
 		return 0

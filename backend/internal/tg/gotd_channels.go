@@ -65,7 +65,6 @@ func resetLocalVFSForNewChannel(ctx context.Context, db *sql.DB) error {
 		`DELETE FROM nodes WHERE id != 'root'`,
 		`DELETE FROM blobs`,
 		`DELETE FROM sync_deltas`,
-		`DELETE FROM transfer_jobs`,
 		`DELETE FROM meta WHERE key IN ('last_vfs_msg_id_normal', 'last_vfs_msg_id_vault')`,
 	}
 	for _, q := range stmts {

@@ -45,6 +45,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	case <-done:
 	case <-ctx.Done():
 	}
+	if s.ownsLocalDB && s.localDB != nil {
+		_ = s.localDB.Close()
+	}
 	errMu.Lock()
 	defer errMu.Unlock()
 	return httpErr

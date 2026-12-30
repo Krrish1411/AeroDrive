@@ -28,7 +28,7 @@
 
 ## Wave & Phase Commit Tracker
 - [x] **Baseline**: `6ce0a44` (`v0.9.0-rc28`)
-- [ ] **Wave 1**: Phase 1.1 (`docs/VFS_ARCHITECTURE.md`) | Phase 1.2 (Schema v2 + Guard + Extensibility) | Phase 1.3 (Cloud/Local 2-DB Split)
+- [x] **Wave 1**: Phase 1.1 (`docs/VFS_ARCHITECTURE.md`) | Phase 1.2 (Schema v2 + Guard + Extensibility) | Phase 1.3 (Cloud/Local 2-DB Split)
 - [ ] **Wave 2**: Phase 2.1 (Integrity Gate) | Phase 2.2 (GFS Time-Machine Snapshots)
 - [ ] **Wave 3**: Phase 3.1 (Normal + Vault Caption Codec) | Phase 3.2 (ZIP Manifest + Bulk Rename Ops Event)
 - [ ] **Wave 4**: Phase 4.1 (Zero-VFS Rebuild Engine) | Phase 4.2 (Settings Rebuild UI + Version Lock Banner) | Phase 4.3 (E2E Tests + RC Bump)

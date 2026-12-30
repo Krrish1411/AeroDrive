@@ -10,6 +10,7 @@ const (
 	appDirName      = "AeroDrive"
 	configFileName  = "config.json"
 	normalDBName    = "normal_vfs.db"
+	localDBName     = "local_state.db"
 	vaultDBName     = "vault_vfs.vdb"
 	secretsFileName = "secrets.enc"
 	thumbCacheName  = "thumbs"
@@ -56,6 +57,11 @@ func (p Paths) ConfigFile() string {
 // NormalDBPath returns the path to the on-disk normal SQLite WAL database.
 func (p Paths) NormalDBPath() string {
 	return filepath.Join(p.DataDir, normalDBName)
+}
+
+// LocalDBPath returns the path to the device-local SQLite state database (never synced to Telegram).
+func (p Paths) LocalDBPath() string {
+	return filepath.Join(p.DataDir, localDBName)
 }
 
 // VaultDBPath returns the path to the encrypted Vault VFS blob (.vdb).

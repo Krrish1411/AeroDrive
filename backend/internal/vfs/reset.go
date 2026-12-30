@@ -21,7 +21,6 @@ func ResetNormalDriveData(ctx context.Context, db *sql.DB) error {
 		`DELETE FROM nodes`,
 		`DELETE FROM blobs`,
 		`DELETE FROM sync_deltas`,
-		`DELETE FROM transfer_jobs`,
 	}
 	for _, s := range stmts {
 		if _, err := tx.ExecContext(ctx, s); err != nil {

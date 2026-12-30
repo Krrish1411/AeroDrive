@@ -92,22 +92,6 @@ CREATE TABLE IF NOT EXISTS node_props (
 );
 CREATE INDEX IF NOT EXISTS idx_node_props_ns_key ON node_props(namespace, key);
 
-CREATE TABLE IF NOT EXISTS transfer_jobs (
-    id TEXT PRIMARY KEY,
-    direction TEXT NOT NULL CHECK(direction IN ('upload','download','repack')),
-    drive TEXT NOT NULL CHECK(drive IN ('normal','vault')),
-    node_id TEXT,
-    display_name TEXT NOT NULL,
-    dest_path TEXT,
-    total_bytes INTEGER NOT NULL,
-    done_bytes INTEGER NOT NULL DEFAULT 0,
-    flushed_bytes INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL CHECK(status IN ('queued','running','paused','completed','failed','cancelled')),
-    error_msg TEXT,
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS sync_deltas (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     op TEXT NOT NULL,
@@ -116,23 +100,6 @@ CREATE TABLE IF NOT EXISTS sync_deltas (
     payload_json TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     uploaded INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS sync_folders (
-    id TEXT PRIMARY KEY,
-    local_path TEXT NOT NULL UNIQUE,
-    remote_folder_id TEXT NOT NULL,
-    drive TEXT NOT NULL CHECK(drive IN ('normal','vault')),
-    enabled INTEGER NOT NULL DEFAULT 1,
-    last_scan_at INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS pending_tg_deletes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    channel_id INTEGER NOT NULL,
-    message_id INTEGER NOT NULL,
-    created_at INTEGER NOT NULL,
-    UNIQUE(channel_id, message_id)
 );
 `
 

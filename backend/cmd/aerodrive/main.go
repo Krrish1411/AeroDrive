@@ -77,21 +77,14 @@ func run() error {
 	}
 	debug.SetMemoryLimit(int64(cfg.RAMCapMB) << 20)
 
-	normalDB, err := vfs.OpenNormalDB(ctx, paths.NormalDBPath())
+	dbs, err := openAppDatabases(ctx, paths)
 	if err != nil {
-		return fmt.Errorf("main.run: open normal db: %w", err)
+		return err
 	}
-	if repaired, rErr := vfs.RepairOrphanAndCycleNodes(ctx, normalDB.DB()); rErr == nil && repaired > 0 {
-		log.Printf("aerodrive: repaired %d orphan/cycle nodes on startup", repaired)
-	}
-	defer func() {
-		if err := normalDB.Close(); err != nil {
-			log.Printf("aerodrive: close normal db: %v", err)
-		}
-	}()
-
-	vaultDB := vfs.NewVaultDB(paths.VaultDBPath())
-	defer func() { _ = vaultDB.Lock() }()
+	defer dbs.Close()
+	normalDB := dbs.normalDB
+	localDB := dbs.localDB
+	vaultDB := dbs.vaultDB
 
 	token, err := api.GenerateLaunchToken()
 	if err != nil {
@@ -205,7 +198,7 @@ func run() error {
 	}
 
 	pcUploader := newPCSyncUploader(normalDB, blobStore, cloudSync, func() *api.Server { return srv })
-	pcSync, pcErr := pcsync.NewFolderWatcher(normalDB.DB(), 0, pcUploader.HandleFileReady)
+	pcSync, pcErr := pcsync.NewFolderWatcher(localDB.DB(), 0, pcUploader.HandleFileReady)
 	if pcErr == nil {
 		pcSync.SetOnDirReady(makePCSyncDirHandler(normalDB, cloudSync, func() *api.Server { return srv }))
 		pcSync.SetOnRemove(makePCSyncRemoveHandler(normalDB, cloudSync, func() *api.Server { return srv }))
@@ -222,6 +215,7 @@ func run() error {
 		Paths:       paths,
 		Config:      cfg,
 		NormalDB:    normalDB,
+		LocalDB:     localDB,
 		VaultDB:     vaultDB,
 		VaultHolder: vaultHolder,
 		VaultKeyFn:  vaultHolder.CopyKey,

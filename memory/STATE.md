@@ -1,7 +1,12 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc28` — Surgical Fix Complete (Ready to Push & Tag)
-**Active Branch:** `main` (`0.9.0-rc28`, Android `versionCode 47`)
+**Current Phase:** `VFS v2 Wave 1` Complete (3 atomic commits on top of `6ce0a44` / `v0.9.0-rc28`)
+**Active Branch:** `main` (`0.9.0-rc28`, Android `versionCode 47`, version bump deferred to Wave 4)
+
+## VFS v2 Wave 1 Complete (3 of 3)
+1. `[x]` **Phase 1.1 (`5d808ba`)** — Added `docs/VFS_ARCHITECTURE.md` living 4-layer VFS v2 blueprint & wave tracker.
+2. `[x]` **Phase 1.2 (`efce82f`)** — Added VFS v2 schema versioning (`PRAGMA user_version = 2` + `meta.min_reader_version`), `ERR_VFS_VERSION_TOO_NEW` guard, removed rigid `CHECK` locks, added `ext_json`, `node_props` (+ `props.go` helpers), Layer 4 hooks (`rev`, `updated_by_device`), and `vfs_v2_test.go`.
+3. `[x]` **Phase 1.3** — Split device-local `local_state.db` (`transfer_jobs`, `sync_folders`, `pending_tg_deletes`) from cloud `normal_vfs.db` (`paths.go`, `local_db.go`, `db_wire.go`, `main.go`, `api`, `pcsync`, `local_db_test.go`).
 
 ## `v0.9.0-rc28` Complete (3 of 3)
 1. `[x]` **CSS Scrollbars** — Added global `*::-webkit-scrollbar` before `.no-scrollbar` (`tokens.css`) to disable Linux WebKitGTK overlay scrollbars bleeding through modals.
@@ -72,4 +77,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Monitor `v0.9.0-rc28` CI/release builds; complete `RELEASE_BEFORE_NOTES.md` before `v1.0.0`.
+- Proceed to VFS v2 **Wave 2** (Pre-upload Integrity Gate + GFS Time-Machine Snapshots); keep `v0.9.0-rc28` manifests until Wave 4.
