@@ -1,0 +1,201 @@
+package tg
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"unicode/utf8"
+)
+
+const (
+	MaxTelegramCaptionRunes = 1024
+	NormalCaptionPrefix     = "ADv1|"
+	VaultCaptionPrefix      = "ADV1:"
+	maxCaptionHeaderRunes   = 160
+	maxCaptionNameRunes     = 255
+	vaultCaptionNonceSize   = 12
+)
+
+// CaptionMeta stores compact self-describing node metadata inside Telegram captions.
+type CaptionMeta struct {
+	Version  int    `json:"v"`
+	NodeID   string `json:"id"`
+	ParentID string `json:"pid"`
+	Name     string `json:"name"`
+	Path     string `json:"path,omitempty"`
+	NodeType string `json:"type"`
+	MimeType string `json:"mime,omitempty"`
+	Size     int64  `json:"size,omitempty"`
+	PartIdx  int    `json:"pi,omitempty"`
+	PartTot  int    `json:"pt,omitempty"`
+	PartGrp  string `json:"pg,omitempty"`
+}
+
+// ClampTelegramCaption truncates s to at most MaxTelegramCaptionRunes Unicode runes.
+func ClampTelegramCaption(s string) string {
+	if utf8.RuneCountInString(s) <= MaxTelegramCaptionRunes {
+		return s
+	}
+	runes := []rune(s)
+	return string(runes[:MaxTelegramCaptionRunes])
+}
+
+func middleTruncateRunes(s string, maxRunes int) string {
+	runes := []rune(s)
+	if len(runes) <= maxRunes || maxRunes < 8 {
+		return s
+	}
+	keepLeft := (maxRunes - 3) / 2
+	keepRight := maxRunes - 3 - keepLeft
+	return string(runes[:keepLeft]) + "..." + string(runes[len(runes)-keepRight:])
+}
+
+func clampRunes(s string, maxRunes int) string {
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	return string(runes[:maxRunes])
+}
+
+// EncodeNormalCaption builds a 1024-safe 2-line Normal Drive caption:
+// Line 1: readable middle-truncated display path
+// Line 2: compact ADv1|<base64url-json> metadata keyed by ParentID + Name.
+func EncodeNormalCaption(m CaptionMeta) string {
+	m.Version = 1
+	displayPath := strings.TrimSpace(m.Path)
+	if displayPath == "" {
+		displayPath = "/" + m.Name
+	}
+	header := "📁 " + middleTruncateRunes(displayPath, maxCaptionHeaderRunes)
+
+	wire := m
+	wire.Path = ""
+	wire.Name = clampRunes(wire.Name, maxCaptionNameRunes)
+	raw, err := json.Marshal(wire)
+	if err != nil {
+		return ClampTelegramCaption(header)
+	}
+	footer := NormalCaptionPrefix + base64.RawURLEncoding.EncodeToString(raw)
+	out := header + "\n" + footer
+	if utf8.RuneCountInString(out) > MaxTelegramCaptionRunes {
+		return ClampTelegramCaption(footer)
+	}
+	return out
+}
+
+// DecodeNormalCaption extracts and parses an ADv1| CaptionMeta line from caption.
+func DecodeNormalCaption(caption string) (CaptionMeta, bool) {
+	for _, line := range strings.Split(caption, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, NormalCaptionPrefix) {
+			continue
+		}
+		enc := strings.TrimPrefix(trimmed, NormalCaptionPrefix)
+		raw, err := base64.RawURLEncoding.DecodeString(enc)
+		if err != nil {
+			continue
+		}
+		var m CaptionMeta
+		if err := json.Unmarshal(raw, &m); err != nil {
+			continue
+		}
+		return m, true
+	}
+	return CaptionMeta{}, false
+}
+
+func deriveVaultCaptionKey(masterKey []byte) ([]byte, error) {
+	if len(masterKey) != 32 {
+		return nil, fmt.Errorf("tg.vaultCaption: expected 32-byte master key, got %d", len(masterKey))
+	}
+	buf := make([]byte, 0, len("aerodrive-vault-caption-v1:")+len(masterKey))
+	buf = append(buf, "aerodrive-vault-caption-v1:"...)
+	buf = append(buf, masterKey...)
+	sum := sha256.Sum256(buf)
+	clear(buf)
+	return sum[:], nil
+}
+
+// EncodeVaultCaption encrypts CaptionMeta with AES-256-GCM using a key derived from masterKey.
+// Contains ZERO plaintext filenames, paths, or MIME types.
+func EncodeVaultCaption(m CaptionMeta, masterKey []byte) (string, error) {
+	subkey, err := deriveVaultCaptionKey(masterKey)
+	if err != nil {
+		return "", err
+	}
+	defer clear(subkey)
+
+	wire := m
+	wire.Version = 1
+	wire.Path = ""
+	wire.Name = clampRunes(wire.Name, maxCaptionNameRunes)
+	plain, err := json.Marshal(wire)
+	if err != nil {
+		return "", fmt.Errorf("tg.encodeVaultCaption: marshal: %w", err)
+	}
+	defer clear(plain)
+
+	block, err := aes.NewCipher(subkey)
+	if err != nil {
+		return "", fmt.Errorf("tg.encodeVaultCaption: cipher: %w", err)
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", fmt.Errorf("tg.encodeVaultCaption: gcm: %w", err)
+	}
+	nonce := make([]byte, vaultCaptionNonceSize)
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return "", fmt.Errorf("tg.encodeVaultCaption: nonce: %w", err)
+	}
+	sealed := aead.Seal(nonce, nonce, plain, []byte(VaultCaptionPrefix))
+	out := VaultCaptionPrefix + base64.RawURLEncoding.EncodeToString(sealed)
+	if utf8.RuneCountInString(out) > MaxTelegramCaptionRunes {
+		return "", errors.New("tg.encodeVaultCaption: encrypted caption exceeds 1024 runes")
+	}
+	return out, nil
+}
+
+// DecodeVaultCaption decrypts an ADV1:<ciphertext> caption using masterKey.
+func DecodeVaultCaption(caption string, masterKey []byte) (CaptionMeta, bool, error) {
+	trimmed := strings.TrimSpace(caption)
+	if !strings.HasPrefix(trimmed, VaultCaptionPrefix) {
+		return CaptionMeta{}, false, nil
+	}
+	subkey, err := deriveVaultCaptionKey(masterKey)
+	if err != nil {
+		return CaptionMeta{}, true, err
+	}
+	defer clear(subkey)
+
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(trimmed, VaultCaptionPrefix))
+	if err != nil || len(raw) <= vaultCaptionNonceSize {
+		return CaptionMeta{}, true, errors.New("tg.decodeVaultCaption: invalid ciphertext")
+	}
+	block, err := aes.NewCipher(subkey)
+	if err != nil {
+		return CaptionMeta{}, true, err
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return CaptionMeta{}, true, err
+	}
+	plain, err := aead.Open(nil, raw[:vaultCaptionNonceSize], raw[vaultCaptionNonceSize:], []byte(VaultCaptionPrefix))
+	if err != nil {
+		return CaptionMeta{}, true, fmt.Errorf("tg.decodeVaultCaption: decrypt: %w", err)
+	}
+	defer clear(plain)
+
+	var m CaptionMeta
+	if err := json.Unmarshal(plain, &m); err != nil {
+		return CaptionMeta{}, true, fmt.Errorf("tg.decodeVaultCaption: unmarshal: %w", err)
+	}
+	return m, true, nil
+}

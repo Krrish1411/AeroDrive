@@ -144,7 +144,11 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				"direction": "upload", "bytes_done": 0, "bytes_total": fi.Size(),
 				"parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running",
 			})
+			nodeID := uuid.NewString()
 			upCtx := tg.WithUploadMeta(fileCtx, name, mime)
+			upCtx = attachNodeUploadCaption(upCtx, db, drive, vaultMK, tg.CaptionMeta{
+				NodeID: nodeID, ParentID: pID, Name: name, NodeType: "file", MimeType: mime, Size: fi.Size(),
+			})
 			blobID, chatID, topicID, msgID, upErr := s.commitVol(upCtx, blobKind, uploadSrc)
 			fileCancel()
 			s.unregisterTransferCancel(jobID)
@@ -162,7 +166,6 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 			if drive == "vault" {
 				hashVal = nil
 			}
-			nodeID := uuid.NewString()
 			ts := time.Now().Unix()
 			tx, txErr := db.BeginTx(batchCtx, nil)
 			if txErr != nil {

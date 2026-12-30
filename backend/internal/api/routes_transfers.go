@@ -205,7 +205,11 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 					}
 					uploadSrc = encReader
 				}
-				uploadCtx := tg.WithUploadMeta(upCtxBase, fileName, inferMimeType(fileName))
+				mimeForCap := inferMimeType(fileName)
+				uploadCtx := tg.WithUploadMeta(upCtxBase, fileName, mimeForCap)
+				uploadCtx = attachNodeUploadCaption(uploadCtx, db, drive, vaultMK, tg.CaptionMeta{
+					ParentID: parentID, Name: fileName, NodeType: "file", MimeType: mimeForCap, Size: hintTotal,
+				})
 				bID, cID, tID, mID, cErr := s.commitVol(uploadCtx, commitKind, uploadSrc)
 				_ = part.Close()
 				if cErr != nil {

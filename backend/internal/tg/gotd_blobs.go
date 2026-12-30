@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,15 +20,26 @@ const gotdChunkAlign = int64(512 * 1024)
 
 type uploadMetaKey struct{}
 
-// UploadMeta carries the original filename and MIME type for individual MTProto uploads.
+// UploadMeta carries the original filename, MIME type, and optional caption for MTProto uploads.
 type UploadMeta struct {
 	FileName string
 	MimeType string
+	Caption  string
 }
 
 // WithUploadMeta attaches original filename and MIME metadata onto ctx for CommitVolume.
 func WithUploadMeta(ctx context.Context, fileName, mimeType string) context.Context {
-	return context.WithValue(ctx, uploadMetaKey{}, UploadMeta{FileName: fileName, MimeType: mimeType})
+	meta, _ := ctx.Value(uploadMetaKey{}).(UploadMeta)
+	meta.FileName = fileName
+	meta.MimeType = mimeType
+	return context.WithValue(ctx, uploadMetaKey{}, meta)
+}
+
+// WithUploadCaption attaches a caption onto ctx while preserving any existing UploadMeta fields.
+func WithUploadCaption(ctx context.Context, caption string) context.Context {
+	meta, _ := ctx.Value(uploadMetaKey{}).(UploadMeta)
+	meta.Caption = caption
+	return context.WithValue(ctx, uploadMetaKey{}, meta)
 }
 
 // GotdBlobStore implements engine.BlobRangeFetcher and engine.VolumeCommitFunc over live gotd/td MTProto.
@@ -138,13 +150,22 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 	}
 	fileName := "aerodrive_volume.zip"
 	mimeType := "application/octet-stream"
+	msgCaption := "AeroDrive " + kind
 	if meta, ok := ctx.Value(uploadMetaKey{}).(UploadMeta); ok {
+		if strings.TrimSpace(meta.Caption) != "" {
+			msgCaption = ClampTelegramCaption(meta.Caption)
+		}
 		if strings.Contains(kind, "vault") && !strings.Contains(kind, "vfs") {
 			fileName = "aerodrive_volume.vault"
 		} else if kind == "zip_volume" {
 			mimeType = "application/zip"
-			if strings.HasSuffix(strings.ToLower(meta.FileName), ".zip") {
-				fileName = meta.FileName
+			cleanBase := strings.TrimSpace(filepath.Base(meta.FileName))
+			if cleanBase != "" && cleanBase != "." && cleanBase != string(filepath.Separator) {
+				if strings.HasSuffix(strings.ToLower(cleanBase), ".zip") {
+					fileName = cleanBase
+				} else {
+					fileName = cleanBase + ".zip"
+				}
 			} else {
 				fileName = "aerodrive_bundle.zip"
 			}
@@ -183,7 +204,7 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 					&tg.DocumentAttributeFilename{FileName: fileName},
 				},
 			},
-			Message: "AeroDrive " + kind,
+			Message: msgCaption,
 		}
 		if topicID > 0 {
 			req.SetReplyTo(&tg.InputReplyToMessage{ReplyToMsgID: int(topicID)})

@@ -204,6 +204,9 @@ func (s *Server) runLocalDirZipUpload(
 
 	broadcast("uploading", "running", 0, zipFileSize, 0, "")
 	upCtx := tg.WithUploadMeta(ctx, bundleName+".zip", "application/zip")
+	upCtx = attachNodeUploadCaption(upCtx, db, drive, vaultMK, tg.CaptionMeta{
+		NodeID: zipNodeID, ParentID: parentID, Name: bundleName, NodeType: "zip_folder", MimeType: "application/zip", Size: totalRawSize,
+	})
 	blobID, chatID, topicID, msgID, upErr := s.commitVol(upCtx, blobKind, uploadSrc)
 	if upErr != nil {
 		fail(zipFileSize, "telegram upload: "+upErr.Error())
