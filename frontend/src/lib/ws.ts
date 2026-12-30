@@ -150,7 +150,14 @@ function dispatchFrame(frame: WSFrame): void {
       break;
     }
     case 'transfer.progress': {
+      const jobId = typeof p.job_id === 'string' ? p.job_id : '';
+      const wasCompleted =
+        jobId !== '' &&
+        useTransferStore.getState().jobs.some((j) => j.id === jobId && j.status === 'completed');
       useTransferStore.getState().upsertProgress(p);
+      if (p.direction === 'download' && p.status === 'completed' && !wasCompleted) {
+        useUiStore.getState().showToast(`Saved to Downloads: ${String(p.name ?? 'file')}`);
+      }
       if (p.status === 'running') {
         useUiStore.getState().setTransferWidgetOpen(true);
       }

@@ -17,8 +17,9 @@ const TRANSFER_STATUS_RANK: Record<string, number> = {
   paused: 1,
   queued: 2,
   failed: 3,
-  done: 4,
-  cancelled: 5,
+  completed: 4,
+  deduped: 5,
+  cancelled: 6,
 };
 
 export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
@@ -56,7 +57,16 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
     }
   };
 
-  const activeCount = jobs.filter((j) => j.status === 'running' || j.status === 'queued').length;
+  const activeJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued');
+  const activeCount = activeJobs.length;
+  const activeDlCount = activeJobs.filter((j) => j.direction === 'download').length;
+  const activeUpCount = activeJobs.filter((j) => j.direction === 'upload').length;
+  const activeLabel =
+    activeDlCount > 0 && activeUpCount === 0
+      ? 'Downloading'
+      : activeUpCount > 0 && activeDlCount === 0
+        ? 'Uploading'
+        : 'Syncing';
   const pausedCount = jobs.filter((j) => j.status === 'paused').length;
   const hasFailed = jobs.some((j) => j.status === 'failed');
   const sortedJobs = useMemo(
@@ -114,7 +124,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
               'Live Transfers'
             ) : activeCount > 0 ? (
               <>
-                Uploading/Syncing <AnimatedCounter value={activeCount} />
+                {activeLabel} <AnimatedCounter value={activeCount} />
               </>
             ) : (
               <>
