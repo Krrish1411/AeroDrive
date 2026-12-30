@@ -140,6 +140,18 @@ func (s *Server) handleVerifyStorageChannel(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	exists, id, title, reason := s.channelMgr.VerifyActiveChannel(r.Context())
+	if !exists && reason == "channel_missing" {
+		if s.syncPullFn != nil {
+			go func() {
+				pCtx, cancel := context.WithTimeout(s.baseCtx, 20*time.Second)
+				defer cancel()
+				_, _ = s.syncPullFn(pCtx)
+			}()
+		} else if s.hub != nil {
+			s.hub.Broadcast("storage.channel_missing", map[string]any{"reason": "Telegram storage channel was deleted or is no longer accessible."})
+			s.hub.Broadcast("sync.status", map[string]any{"state": "error", "error": "Storage channel not found", "last_sync_at": ""})
+		}
+	}
 	resp := map[string]any{
 		"exists":               exists,
 		"active_channel_id":    id,

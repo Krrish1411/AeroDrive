@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"time"
 )
 
@@ -54,6 +55,7 @@ func (s *Server) StartNetMonitor(ctx context.Context, interval time.Duration) {
 		interval = 4 * time.Second
 	}
 	go func() {
+		var reconnectRunning atomic.Bool
 		check := func(forceBroadcast bool) {
 			online := ProbeConnectivity(2 * time.Second)
 			prevOffline := s.netOffline.Swap(!online)
@@ -63,6 +65,14 @@ func (s *Server) StartNetMonitor(ctx context.Context, interval time.Duration) {
 					"online":       online,
 					"offline_mode": s.IsOffline(),
 				})
+			}
+			if (forceBroadcast && online) || (prevOffline && online) {
+				if reconnectRunning.CompareAndSwap(false, true) {
+					go func() {
+						defer reconnectRunning.Store(false)
+						s.verifyAndPullOnOnline(ctx)
+					}()
+				}
 			}
 		}
 		check(true)
@@ -77,4 +87,29 @@ func (s *Server) StartNetMonitor(ctx context.Context, interval time.Duration) {
 			}
 		}
 	}()
+}
+
+func (s *Server) verifyAndPullOnOnline(ctx context.Context) {
+	if s.IsOffline() || s.channelMgr == nil {
+		return
+	}
+	tCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	activeID, _ := s.channelMgr.ActiveChannel(tCtx)
+	if activeID <= 0 {
+		return
+	}
+	exists, _, _, reason := s.channelMgr.VerifyActiveChannel(tCtx)
+	if !exists && reason == "channel_missing" {
+		if s.syncPullFn != nil {
+			_, _ = s.syncPullFn(tCtx)
+		} else if s.hub != nil {
+			s.hub.Broadcast("storage.channel_missing", map[string]any{"reason": "Telegram storage channel was deleted or is no longer accessible."})
+			s.hub.Broadcast("sync.status", map[string]any{"state": "error", "error": "Storage channel not found", "last_sync_at": ""})
+		}
+		return
+	}
+	if exists && s.syncPullFn != nil {
+		_, _ = s.syncPullFn(tCtx)
+	}
 }

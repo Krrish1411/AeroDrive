@@ -3,9 +3,30 @@ package tg
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/gotd/td/telegram"
 )
+
+func isChannelGoneErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	u := strings.ToUpper(err.Error())
+	for _, tok := range []string{
+		"CHANNEL_INVALID",
+		"CHANNEL_PRIVATE",
+		"CHANNEL_PUBLIC_GROUP_NA",
+		"CHAT_ID_INVALID",
+		"PEER_ID_INVALID",
+		"CHANNEL_MISSING",
+	} {
+		if strings.Contains(u, tok) {
+			return true
+		}
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "not found")
+}
 
 // VerifyActiveChannel checks whether the linked Telegram storage channel still exists
 // and the user has not left it. Network errors return exists=true so flaky connections
@@ -33,6 +54,9 @@ func (m *ChannelManager) VerifyActiveChannel(ctx context.Context) (exists bool, 
 	if runErr != nil {
 		if errors.Is(runErr, ErrSessionExpired) || IsSessionRevokedErr(runErr) {
 			return false, activeID, resolvedTitle, "session_expired"
+		}
+		if isChannelGoneErr(runErr) {
+			return false, activeID, resolvedTitle, "channel_missing"
 		}
 		return true, activeID, resolvedTitle, "network_error"
 	}
