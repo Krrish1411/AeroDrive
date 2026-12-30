@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { apiRequest } from '../../lib/api';
 import { useDriveKeyboardNav } from '../../hooks/useDriveKeyboardNav';
+import { useLinuxWheelAccel } from '../../hooks/useLinuxWheelAccel';
 import { useMarqueeSelect } from '../../hooks/useMarqueeSelect';
 import { useTouchDrag } from '../../hooks/useTouchDrag';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -28,6 +29,7 @@ function computeColumns(width: number, listMode: boolean): number {
 
 export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?: () => void; onNewFolder?: () => void }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  useLinuxWheelAccel(scrollRef);
   const filesContainerRef = useRef<HTMLDivElement | null>(null);
   const [filesOffsetTop, setFilesOffsetTop] = useState(0);
   const [containerWidth, setContainerWidth] = useState(1024);

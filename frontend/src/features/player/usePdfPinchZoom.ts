@@ -26,6 +26,7 @@ export function usePdfPinchZoom(
 
   const zoomRef = useRef(1);
   const previewScaleRef = useRef(1);
+  const previewDeltaRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const justPinchedRef = useRef(false);
   const startDistRef = useRef<number | null>(null);
   const startZoomRef = useRef(1);
@@ -38,12 +39,29 @@ export function usePdfPinchZoom(
   useLayoutEffect(() => {
     const a = pendingScrollRef.current;
     const el = scrollRef.current;
-    if (!a || !el) return;
+    if (!el) return;
+    if (!a && zoomFactor > 1.01) return;
     pendingScrollRef.current = null;
-    const maxLeft = Math.max(0, el.scrollWidth - el.clientWidth);
-    const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
-    el.scrollLeft = Math.min(maxLeft, Math.max(0, a.rx * el.scrollWidth - a.midX));
-    el.scrollTop = Math.min(maxTop, Math.max(0, a.ry * el.scrollHeight - a.midY));
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        if (zoomFactor <= 1.01) {
+          el.scrollLeft = 0;
+        } else if (a) {
+          const maxLeft = Math.max(0, el.scrollWidth - el.clientWidth);
+          el.scrollLeft = Math.min(maxLeft, Math.max(0, a.rx * el.scrollWidth - a.midX));
+        }
+        if (a) {
+          const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+          el.scrollTop = Math.min(maxTop, Math.max(0, a.ry * el.scrollHeight - a.midY));
+        }
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
   }, [zoomFactor, scrollRef]);
 
   useEffect(() => {
@@ -53,10 +71,20 @@ export function usePdfPinchZoom(
     const commitPinch = () => {
       if (!startDistRef.current) return;
       const committed = clampPdfZoom(+(startZoomRef.current * previewScaleRef.current).toFixed(2));
+      const baseAnchor = anchorRef.current;
+      const finalDelta = previewDeltaRef.current;
       startDistRef.current = null;
       startMidRef.current = null;
       previewScaleRef.current = 1;
-      pendingScrollRef.current = anchorRef.current;
+      previewDeltaRef.current = { dx: 0, dy: 0 };
+      pendingScrollRef.current = baseAnchor
+        ? {
+            rx: baseAnchor.rx,
+            ry: baseAnchor.ry,
+            midX: baseAnchor.midX + finalDelta.dx,
+            midY: baseAnchor.midY + finalDelta.dy,
+          }
+        : null;
       anchorRef.current = null;
       setPreviewScale(1);
       setPreviewDelta({ dx: 0, dy: 0 });
@@ -105,7 +133,9 @@ export function usePdfPinchZoom(
     const onTouchMove = (e: TouchEvent) => {
       if (e.touches.length === 2 && startDistRef.current) {
         e.preventDefault();
-        const ratio = measureTouchDistance(e.touches as unknown as React.TouchList) / startDistRef.current;
+        const dist = measureTouchDistance(e.touches as unknown as React.TouchList);
+        if (dist < 16 || startDistRef.current < 16) return;
+        const ratio = dist / startDistRef.current;
         const nextScale = clampPdfZoom(startZoomRef.current * ratio) / startZoomRef.current;
         previewScaleRef.current = nextScale;
         setPreviewScale(nextScale);
@@ -113,7 +143,9 @@ export function usePdfPinchZoom(
           const rect = el.getBoundingClientRect();
           const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
           const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top;
-          setPreviewDelta({ dx: midX - startMidRef.current.x, dy: midY - startMidRef.current.y });
+          const nextDelta = { dx: midX - startMidRef.current.x, dy: midY - startMidRef.current.y };
+          previewDeltaRef.current = nextDelta;
+          setPreviewDelta(nextDelta);
         }
       } else if (justPinchedRef.current && e.touches.length === 1) {
         e.preventDefault();
