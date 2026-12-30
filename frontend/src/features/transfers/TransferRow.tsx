@@ -74,6 +74,8 @@ export function TransferRow({ job, onAction }: TransferRowProps) {
           <span className="inline-flex items-center gap-1 text-vault">
             <CheckCircle2 className="w-3 h-3" /> Completed • Deduped (0s)
           </span>
+        ) : job.phase === 'waiting_network' ? (
+          <span className="text-warn">Waiting for network...</span>
         ) : (
           <span className={job.status === 'failed' ? 'text-danger' : 'text-ink-muted'}>
             {job.status.toUpperCase()} • {pct}%

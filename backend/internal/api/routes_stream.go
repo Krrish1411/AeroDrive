@@ -173,14 +173,14 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for remaining > 0 {
-		if jobID != "" && s.pauseGate.WaitIfPaused(streamCtx, jobID, nil) != nil {
-			return
-		}
-		if streamCtx.Err() != nil {
+		if (jobID != "" && s.pauseGate.WaitIfPaused(streamCtx, jobID, nil) != nil) || streamCtx.Err() != nil {
 			return
 		}
 		chunkLen := min(remaining, streamBlockSize)
 		chunk, readErr := readAligned(streamCtx, offset, chunkLen)
+		if (readErr != nil || len(chunk) == 0) && s.waitForStreamNetwork(streamCtx, jobID) {
+			continue
+		}
 		if readErr != nil || len(chunk) == 0 {
 			return
 		}

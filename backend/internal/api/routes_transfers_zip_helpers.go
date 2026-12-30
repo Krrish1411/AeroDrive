@@ -42,6 +42,7 @@ func readZipStatAndOffsets(tmpZip *os.File) ([]zipEntryMeta, int64, error) {
 }
 
 type zipEntryMeta struct {
+	nodeID string
 	name   string
 	size   int64
 	offset int64
@@ -133,7 +134,10 @@ VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, NULL, 0, ?, ?)`,
 		if u, uErr := vfs.UniqueChildNameTx(ctx, tx, parentID, baseName, false); uErr == nil {
 			baseName = u
 		}
-		entryID := uuid.NewString()
+		entryID := e.nodeID
+		if entryID == "" {
+			entryID = uuid.NewString()
+		}
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'zip_entry', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,

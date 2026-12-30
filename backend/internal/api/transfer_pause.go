@@ -10,6 +10,7 @@ import (
 type transferPauseGate struct {
 	mu           sync.Mutex
 	globalPaused bool
+	netOffline   bool
 	pausedJobs   map[string]struct{}
 	wakeCh       chan struct{}
 }
@@ -58,6 +59,28 @@ func (g *transferPauseGate) ResumeJob(jobID string) {
 	g.mu.Unlock()
 }
 
+func (g *transferPauseGate) SetNetworkOffline(offline bool) {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	was := g.netOffline
+	g.netOffline = offline
+	if was && !offline {
+		g.notifyLocked()
+	}
+	g.mu.Unlock()
+}
+
+func (g *transferPauseGate) IsNetworkOffline() bool {
+	if g == nil {
+		return false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.netOffline
+}
+
 func (g *transferPauseGate) SetGlobalPaused(paused bool) {
 	if g == nil {
 		return
@@ -79,7 +102,7 @@ func (g *transferPauseGate) WaitIfPaused(ctx context.Context, jobID string, onSt
 	for {
 		g.mu.Lock()
 		_, jobPaused := g.pausedJobs[jobID]
-		paused := g.globalPaused || jobPaused
+		paused := g.globalPaused || g.netOffline || jobPaused
 		ch := g.wakeCh
 		g.mu.Unlock()
 		if !paused {
@@ -115,7 +138,11 @@ func (s *Server) pauseWaitFunc(ctx context.Context, jobID, name, drive, directio
 			}
 			if paused {
 				status = "paused"
-				phase = "paused"
+				if s.pauseGate.IsNetworkOffline() {
+					phase = "waiting_network"
+				} else {
+					phase = "paused"
+				}
 			}
 			s.hub.Broadcast("transfer.progress", map[string]any{
 				"job_id": jobID, "name": name, "drive": drive,

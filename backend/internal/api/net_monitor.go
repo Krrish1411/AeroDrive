@@ -35,6 +35,7 @@ func (s *Server) CurrentNetworkStatus() (online bool, offlineMode bool) {
 func (s *Server) handleNetCheck(w http.ResponseWriter, _ *http.Request) {
 	online := ProbeConnectivity(2 * time.Second)
 	s.netOffline.Store(!online)
+	s.pauseGate.SetNetworkOffline(!online)
 	offlineMode := s.IsOffline()
 	s.hub.Broadcast("network.status", map[string]any{
 		"online":       online,
@@ -50,12 +51,13 @@ func (s *Server) handleNetCheck(w http.ResponseWriter, _ *http.Request) {
 // broadcasts network.status WS events whenever reachability changes.
 func (s *Server) StartNetMonitor(ctx context.Context, interval time.Duration) {
 	if interval <= 0 {
-		interval = 8 * time.Second
+		interval = 4 * time.Second
 	}
 	go func() {
 		check := func(forceBroadcast bool) {
 			online := ProbeConnectivity(2 * time.Second)
 			prevOffline := s.netOffline.Swap(!online)
+			s.pauseGate.SetNetworkOffline(!online)
 			if forceBroadcast || prevOffline == online {
 				s.hub.Broadcast("network.status", map[string]any{
 					"online":       online,

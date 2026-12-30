@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"log"
 	"net/http"
 	"runtime"
@@ -166,14 +167,16 @@ WHERE blob_id = ? AND node_type != 'zip_entry' AND thumb_blob_id IS NOT NULL AND
 	thumbFlights[key] = call
 	thumbFlightMu.Unlock()
 
-	fetchCtx, cancel := context.WithTimeout(r.Context(), thumbFetchTimeout)
-	defer cancel()
+	queueCtx, queueCancel := context.WithTimeout(r.Context(), thumbQueueTimeout)
 	select {
 	case thumbFetchSem <- struct{}{}:
 		defer func() { <-thumbFetchSem }()
-	case <-fetchCtx.Done():
-		call.err = fetchCtx.Err()
+	case <-queueCtx.Done():
+		call.err = queueCtx.Err()
 	}
+	queueCancel()
+	fetchCtx, cancel := context.WithTimeout(r.Context(), thumbFetchTimeout)
+	defer cancel()
 
 	var buf []byte
 	var off int64
@@ -223,7 +226,9 @@ WHERE blob_id = ? AND node_type != 'zip_entry' AND thumb_blob_id IS NOT NULL AND
 	close(call.done)
 	thumbFlightMu.Lock()
 	delete(thumbFlights, key)
-	if call.err != nil || len(call.data) == 0 {
+	if call.err == nil && len(call.data) == 0 && !s.IsOffline() {
+		thumbNegCache[key] = time.Now().Add(thumbNegTTL)
+	} else if call.err != nil && !errors.Is(call.err, context.Canceled) && !errors.Is(call.err, context.DeadlineExceeded) && !s.IsOffline() {
 		thumbNegCache[key] = time.Now().Add(thumbNegTTL)
 	}
 	thumbFlightMu.Unlock()
@@ -243,6 +248,7 @@ func (s *Server) handleClearThumbCache(w http.ResponseWriter, _ *http.Request) {
 	if s.thumbCache != nil {
 		freed = s.thumbCache.ClearDisk()
 	}
+	ClearThumbNegCache()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"cleared":                true,
 		"freed_bytes":            freed,

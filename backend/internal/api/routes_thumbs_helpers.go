@@ -24,19 +24,20 @@ const (
 	packCacheTTL      = 45 * time.Second
 	maxPackCacheLen   = 4
 	maxThumbPackRead  = int64(1024 * 1024)
-	thumbFetchTimeout = 12 * time.Second
-	thumbNegTTL       = 10 * time.Minute
+	thumbFetchTimeout = 18 * time.Second
+	thumbQueueTimeout = 25 * time.Second
+	thumbNegTTL       = 2 * time.Minute
 )
 
 func maxThumbFallbackSourceSize() int64 {
-	return 12 * 1024 * 1024
+	return 25 * 1024 * 1024
 }
 
 var (
 	thumbFlightMu sync.Mutex
 	thumbFlights  = make(map[string]*thumbCall)
 	thumbNegCache = make(map[string]time.Time)
-	thumbFetchSem = make(chan struct{}, 2)
+	thumbFetchSem = make(chan struct{}, 4)
 	packCacheMu   sync.Mutex
 	packCache     = make(map[string]cachedPack)
 	packFlights   = make(map[string]*thumbCall)
@@ -107,6 +108,12 @@ func purgeIdlePackCache() {
 	packCacheMu.Lock()
 	clear(packCache)
 	packCacheMu.Unlock()
+}
+
+func ClearThumbNegCache() {
+	thumbFlightMu.Lock()
+	clear(thumbNegCache)
+	thumbFlightMu.Unlock()
 }
 
 func normalThumbContentKey(drive, blake3Hash, blobID string) string {

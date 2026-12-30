@@ -75,6 +75,7 @@ export interface TransferJobDTO {
   parts_done: number;
   parts_total: number;
   status: 'queued' | 'running' | 'paused' | 'completed' | 'deduped' | 'failed' | 'cancelled';
+  phase?: string;
   error_msg?: string;
 }
 

@@ -88,6 +88,7 @@ func (s *Server) runLocalDirZipUpload(
 	zw := zip.NewWriter(tmpZip)
 	var totalRawSize int64
 	writtenFiles := 0
+	relToPath := make(map[string]string, len(filePaths))
 	for _, fp := range filePaths {
 		if ctx.Err() != nil {
 			fail(totalRawSize, "cancelled")
@@ -102,6 +103,7 @@ func (s *Server) runLocalDirZipUpload(
 			rel = filepath.Base(fp)
 		}
 		rel = filepath.ToSlash(rel)
+		relToPath[rel] = fp
 		hdr := &zip.FileHeader{Name: rel, Method: zip.Store, Modified: fi.ModTime()}
 		fw, cErr := zw.CreateHeader(hdr)
 		if cErr != nil {
@@ -166,6 +168,7 @@ func (s *Server) runLocalDirZipUpload(
 			return
 		}
 		entries = append(entries, zipEntryMeta{
+			nodeID: uuid.NewString(),
 			name:   zf.Name,
 			size:   int64(zf.CompressedSize64),
 			offset: off,
@@ -220,6 +223,7 @@ func (s *Server) runLocalDirZipUpload(
 	if drive == "vault" {
 		s.persistVaultIfUnlocked(ctx)
 	}
+	s.generateAndStoreZipThumbs(drive, entries, relToPath)
 	s.markDriveDirty(drive)
 	broadcast("completed", "completed", zipFileSize, zipFileSize, 0, "")
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})
