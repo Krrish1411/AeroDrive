@@ -1,14 +1,17 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc21` — Pre-v1.0.0 Surgical Fix Complete (Committed Locally; Ready to Push)
-**Active Branch:** `main` (`0.9.0-rc21`, Android `versionCode 40`)
+**Current Phase:** `v0.9.0-rc22` — Surgical Fix & Pre-Release Docs Complete (Committed Locally; Ready to Push)
+**Active Branch:** `main` (`0.9.0-rc22`, Android `versionCode 41`)
+
+## `v0.9.0-rc22` Complete (5 of 5)
+1. `[x]` **Phase 1 (`0d4578d`)** — FUSE PDF/image real thumbnail extraction & sync (`fuse_write_handle_linux.go`, `fuse_thumb_wire.go`, `main.go`, `R21-01`), `waiting_network` stream pause/retry (`routes_stream_job.go`, `routes_stream.go`, `R21-03`), and 15s live sync fallback (`sync_watcher.go`, `R21-04`).
+2. `[x]` **Phase 2 (`ea898cb`)** — Deleted channel detection (`gotd_verify.go`, `gotd_verify_test.go`, `routes_storage.go`), startup & offline→online reconnect guard (`net_monitor.go`, `UX-ANDROID`), and restored `routes_update_test.go` tests.
+3. `[x]` **Phase 3 (`91f2ef4`)** — Range-resumable Android MediaStore downloads (`SafDownloadHelper.kt`, `SafTransferPlugin.kt`, `R21-03`) and native `DownloadManager` APK updater (`EngineBridgePlugin.kt`, `externalLink.ts`, `UpdateAvailableModal.tsx`).
+4. `[x]` **Phase 4 (`07de4e9`)** — Stacked full-width Trash grid buttons (`TrashItemCard.tsx`, `R21-06`), pan-delta + double-rAF PDF pinch-zoom (`usePdfPinchZoom.ts`, `R21-08`), and Linux PC wheel acceleration (`useLinuxWheelAccel.ts`, `VirtualFileGrid.tsx`).
+5. `[x]` **Phase 5 (`rc22-p5`)** — Added `RELEASE_BEFORE_NOTES.md` & `PENDING_FEATURES.md`; bumped all 6 manifests to `0.9.0-rc22` (Android `versionCode 41`); passed full race/lint/build/line-cap/parity gates.
 
 ## `v0.9.0-rc21` Complete (5 of 5)
-1. `[x]` **Phase 1 (`8c2a203`)** — FUSE in-place dedup/upsert + zero duplicate rows + `EnqueueThumb` (`fuse_commit_helpers_linux.go`, `fuse_write_handle_linux.go`, `fuse_write_linux.go`, `write_hooks.go`, `main.go`) + real dynamic SQLite `Statfs` (`fuse_attrs_linux.go`, `R20-06`/`R20-07`).
-2. `[x]` **Phase 2 (`a910280`)** — Hardened thumbnail semaphore/queue/negCache (`routes_thumbs.go`, `routes_thumbs_helpers.go`), Virtual ZIP image thumbs (`routes_transfers_dir_zip_thumbs.go`, `routes_transfers_dir_zip.go`, `routes_transfers_zip_helpers.go`), network-drop auto-pause/resume (`transfer_pause.go`, `net_monitor.go`, `routes_stream_job.go`, `routes_stream.go`, `TransferRow.tsx`, `types.ts`, `useTransferStore.ts`, `R20-01`/`R20-02`/`R20-11`).
-3. `[x]` **Phase 3 (`cb8e7e8`)** — Complete `drive.refresh` broadcasts (`routes_nodes.go`, `routes_nodes_copy.go`, `routes_transfers_commit.go`), silent debounced refresh + `visibilitychange` + `lastSeenVfsMsgId` (`useDriveStore.ts`, `ws.ts`), Trash grid 2-col `HoldToConfirmButton` overflow fix (`HoldToConfirmButton.tsx`, `TrashItemCard.tsx`, `R20-03`/`R20-09`/`R20-10`).
-4. `[x]` **Phase 4 (`51becf5`)** — Smooth double-buffered PDF pinch-zoom + 2-finger pan + double-tap (`usePdfPinchZoom.ts`, `pdfPinchMath.ts`, `PdfPageCanvas.tsx`, `PdfViewer.tsx`, `R20-05`), `fish`-safe `sh -c` update command (`routes_update.go`, `routes_update_test.go`, `R20-08`), polished `UpdateAvailableModal.tsx`, `+91` country code picker (`countryCodes.ts`, `PhoneOtpForm.tsx`).
-5. `[x]` **Phase 5 (`rc21-p5`)** — Bumped all 6 manifests to `0.9.0-rc21` (Android `versionCode 40`), passed full race/lint/build/line-cap/parity gates.
+1. `[x]` **Phases 1–5 (`8c2a203`..`0d83f32`)** — FUSE in-place dedup/upsert & real `Statfs`, thumb hardening & Virtual ZIP thumbs, network-drop auto-pause, silent `drive.refresh`, Trash grid fix, double-buffered PDF pinch-zoom, `fish`-safe updater, `+91` picker, `versionCode 40`.
 
 ## `v0.9.0-rc20` Complete (4 of 4)
 1. `[x]` **Phases 1–4 (`91cc9c3`..`e47a270`)** — `LogoutLocal()` + primary-DC session verification (`R19-08`), isolated `zip_entry` thumbs, stream `job_id` pause/cancel, FUSE atomic replace + transfer progress, native OS browser links, Trash dblclick, non-passive PDF pinch, touch-drag top-edge fix, `versionCode 39`.
@@ -43,4 +46,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Push `origin main` and tag `v0.9.0-rc21` from authenticated terminal; run QA before explicit `v1.0.0` bump.
+- Push `origin main` and tag `v0.9.0-rc22` from authenticated terminal; complete `RELEASE_BEFORE_NOTES.md` before `v1.0.0`.
