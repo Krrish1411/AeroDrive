@@ -156,7 +156,7 @@ function dispatchFrame(frame: WSFrame): void {
         useTransferStore.getState().jobs.some((j) => j.id === jobId && j.status === 'completed');
       useTransferStore.getState().upsertProgress(p);
       if (p.direction === 'download' && p.status === 'completed' && !wasCompleted) {
-        useUiStore.getState().showToast(`Saved to Downloads: ${String(p.name ?? 'file')}`);
+        useUiStore.getState().showToast(`Saved to Downloads/AeroDrive: ${String(p.name ?? 'file')}`);
       }
       if (p.status === 'running') {
         useUiStore.getState().setTransferWidgetOpen(true);

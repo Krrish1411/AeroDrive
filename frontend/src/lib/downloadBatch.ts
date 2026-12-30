@@ -136,9 +136,9 @@ export async function downloadBatch(
           });
         }
         useUiStore.getState().setTransferWidgetOpen(true);
-        return `Downloading ${res.jobs.length} file(s) to Downloads/${res.name}...`;
+        return `Downloading ${res.jobs.length} file(s) to Downloads/AeroDrive...`;
       }
-      return `Saved ${res.files} file(s) to Downloads/${res.name}`;
+      return `Saved ${res.files} file(s) to Downloads/AeroDrive`;
     }
     if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status === 'cancelled') {
       return 'Download cancelled';
@@ -147,7 +147,7 @@ export async function downloadBatch(
       return `Downloading ZIP: ${res.name}...`;
     }
     useTransferStore.getState().updateJobStatus(jobId, 'completed');
-    return `Saved ZIP to Downloads: ${res.name}`;
+    return `Saved ZIP to Downloads/AeroDrive: ${res.name}`;
   } catch (err) {
     if (mode === 'zip') {
       if (isCancelError(err)) {

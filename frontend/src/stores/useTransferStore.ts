@@ -68,6 +68,7 @@ export const useTransferStore = create<TransferState>((set) => ({
             status: nextStatus,
             phase: incomingPhase ?? j.phase,
             error_msg: errorMsg ?? (nextStatus === 'failed' ? j.error_msg : undefined),
+            updated_at: Date.now(),
           };
         });
       } else {
@@ -90,6 +91,7 @@ export const useTransferStore = create<TransferState>((set) => ({
             status: incomingStatus,
             phase: incomingPhase,
             error_msg: errorMsg,
+            updated_at: Date.now(),
           },
           ...state.jobs,
         ];
@@ -107,7 +109,7 @@ export const useTransferStore = create<TransferState>((set) => ({
       return { jobs: nextJobs, totalSpeedBps, ramUsedMB };
     }),
 
-  addJob: (job) => set((state) => ({ jobs: [job, ...state.jobs] })),
+  addJob: (job) => set((state) => ({ jobs: [{ ...job, updated_at: job.updated_at ?? Date.now() }, ...state.jobs] })),
 
   updateJobStatus: (id, status, errorMsg) =>
     set((state) => ({
@@ -120,6 +122,7 @@ export const useTransferStore = create<TransferState>((set) => ({
               speed_bps: status === 'running' ? j.speed_bps : 0,
               bytes_done: status === 'completed' || status === 'deduped' ? j.bytes_total : j.bytes_done,
               parts_done: status === 'completed' || status === 'deduped' ? Math.max(1, j.parts_total) : j.parts_done,
+              updated_at: Date.now(),
             }
           : j
       ),

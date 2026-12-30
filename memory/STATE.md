@@ -1,7 +1,11 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc25` — Surgical Fix Complete (Ready to Push & Tag)
-**Active Branch:** `main` (`0.9.0-rc25`, Android `versionCode 44`)
+**Current Phase:** `v0.9.0-rc26` — Surgical Fix Complete (Ready to Push & Tag)
+**Active Branch:** `main` (`0.9.0-rc26`, Android `versionCode 45`)
+
+## `v0.9.0-rc26` Complete (2 of 2)
+1. `[x]` **Phase 1 (`306963a`)** — Fixed FUSE `Rename` SQLite columns (`zip_offset`/`zip_comp_size`/`zip_comp_method`, `fuse_write_linux.go`), cleaned `.draft-*.tmp` Telegram upload names (`cleanFuseTelegramMeta`), added `fuse_rename_linux_test.go`, unified desktop downloads into `~/Downloads/AeroDrive/`.
+2. `[x]` **Phase 2 (`rc26`)** — Timestamp transfer sorting (`types.ts`, `useTransferStore.ts`, `TransferDrawer.tsx`), Vault `"In Development"` modal with **Ignore** button (`VaultTopBanner.tsx`), `Downloads/AeroDrive` toast text (`ws.ts`, `downloadBatch.ts`), bumped all 6 manifests to `0.9.0-rc26` (`versionCode 45`).
 
 ## `v0.9.0-rc25` Complete (2 of 2)
 1. `[x]` **Phase 1 (`1bec40e`)** — FUSE PDF `tg.WithUploadMeta` + `Rename` MIME/category/offset reset (`fuse_write_handle_linux.go`, `fuse_write_linux.go`), async `202 Accepted` desktop downloads + 2-worker individual batch jobs + `ResumeJob` on cancel (`routes_download.go`, `routes_download_batch.go`, `routes_download_batch_individual.go`).
@@ -59,4 +63,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Monitor `v0.9.0-rc25` CI/release builds; complete `RELEASE_BEFORE_NOTES.md` before `v1.0.0`.
+- Monitor `v0.9.0-rc26` CI/release builds; complete `RELEASE_BEFORE_NOTES.md` before `v1.0.0`.

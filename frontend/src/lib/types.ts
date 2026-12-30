@@ -77,6 +77,7 @@ export interface TransferJobDTO {
   status: 'queued' | 'running' | 'paused' | 'completed' | 'deduped' | 'failed' | 'cancelled';
   phase?: string;
   error_msg?: string;
+  updated_at?: number;
 }
 
 export interface BotInfoDTO {
