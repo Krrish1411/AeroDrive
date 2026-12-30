@@ -51,7 +51,9 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	node, err := vfs.GetNode(r.Context(), db, nodeID)
+	streamCtx, jobID, releaseJob := s.attachStreamJob(r)
+	defer releaseJob()
+	node, err := vfs.GetNode(streamCtx, db, nodeID)
 	if err != nil {
 		if errors.Is(err, vfs.ErrNodeNotFound) {
 			writeError(w, http.StatusNotFound, "NODE_NOT_FOUND", "Node not found.")
@@ -110,15 +112,18 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 
 	var firstChunk []byte
 	if totalLen > 0 {
+		if jobID != "" && s.pauseGate.WaitIfPaused(streamCtx, jobID, nil) != nil {
+			return
+		}
 		firstLen := min(totalLen, streamBlockSize)
 		var readErr error
-		firstChunk, readErr = readAligned(r.Context(), start, firstLen)
-		if (readErr != nil || len(firstChunk) == 0) && !errors.Is(readErr, tg.ErrSessionExpired) && r.Context().Err() == nil {
+		firstChunk, readErr = readAligned(streamCtx, start, firstLen)
+		if (readErr != nil || len(firstChunk) == 0) && !errors.Is(readErr, tg.ErrSessionExpired) && streamCtx.Err() == nil {
 			select {
 			case <-time.After(250 * time.Millisecond):
-				firstChunk, readErr = readAligned(r.Context(), start, firstLen)
-			case <-r.Context().Done():
-				readErr = r.Context().Err()
+				firstChunk, readErr = readAligned(streamCtx, start, firstLen)
+			case <-streamCtx.Done():
+				readErr = streamCtx.Err()
 			}
 		}
 		if readErr != nil || len(firstChunk) == 0 {
@@ -168,11 +173,14 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for remaining > 0 {
-		if r.Context().Err() != nil {
+		if jobID != "" && s.pauseGate.WaitIfPaused(streamCtx, jobID, nil) != nil {
+			return
+		}
+		if streamCtx.Err() != nil {
 			return
 		}
 		chunkLen := min(remaining, streamBlockSize)
-		chunk, readErr := readAligned(r.Context(), offset, chunkLen)
+		chunk, readErr := readAligned(streamCtx, offset, chunkLen)
 		if readErr != nil || len(chunk) == 0 {
 			return
 		}

@@ -73,7 +73,11 @@ func (d *fuseDirNode) Create(ctx context.Context, name string, _ uint32, _ uint3
 	if db == nil {
 		return nil, nil, 0, syscall.EACCES
 	}
-	nodeID := uuid.NewString()
+	var nodeID string
+	_ = db.QueryRowContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'file' AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&nodeID)
+	if nodeID == "" {
+		nodeID = uuid.NewString()
+	}
 	fn := &fuseFileNode{mgr: d.mgr, drive: d.drive, nodeID: nodeID, size: 0, mtime: uint64(time.Now().Unix())}
 	fh := &fuseWriteHandle{
 		mgr:      d.mgr,
@@ -130,11 +134,39 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 	if db == nil {
 		return syscall.EACCES
 	}
-	var id string
-	if err := db.QueryRowContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id); err != nil {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return syscall.EIO
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var srcID, srcMime, srcCat string
+	var srcBlob any
+	var srcSize int64
+	if err := tx.QueryRowContext(ctx, `SELECT id, mime_type, category, size_bytes, blob_id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).
+		Scan(&srcID, &srcMime, &srcCat, &srcSize, &srcBlob); err != nil {
 		return syscall.ENOENT
 	}
-	if _, err := db.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, name = ?, updated_at = ? WHERE id = ?`, np.nodeID, newName, time.Now().Unix(), id); err != nil {
+	now := time.Now().Unix()
+	var dstID string
+	_ = tx.QueryRowContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 AND id != ? LIMIT 1`, np.nodeID, newName, srcID).Scan(&dstID)
+	if dstID != "" {
+		// POSIX atomic replace: update existing destination node in-place and remove temp source row.
+		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET mime_type = ?, category = ?, size_bytes = ?, blob_id = ?, thumb_blob_id = NULL, thumb_offset = 0, thumb_size = 0, updated_at = ? WHERE id = ?`, srcMime, srcCat, srcSize, srcBlob, now, dstID); err != nil {
+			return syscall.EIO
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, srcID); err != nil {
+			return syscall.EIO
+		}
+		if d.mgr.cache != nil {
+			d.mgr.cache.InvalidatePrefix(d.drive + ":" + dstID + ":")
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, name = ?, updated_at = ? WHERE id = ?`, np.nodeID, newName, now, srcID); err != nil {
+			return syscall.EIO
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return syscall.EIO
 	}
 	d.mgr.notifyChanged(ctx, d.drive)
