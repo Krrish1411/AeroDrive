@@ -1,13 +1,16 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc19` — Surgical Fix & Trash UX Complete (Committed Locally; Ready to Push)
-**Active Branch:** `main` (`0.9.0-rc19`, Android `versionCode 38`)
+**Current Phase:** `v0.9.0-rc20` — Surgical Fix Complete (Committed Locally; Ready to Push)
+**Active Branch:** `main` (`0.9.0-rc20`, Android `versionCode 39`)
+
+## `v0.9.0-rc20` Complete (4 of 4)
+1. `[x]` **Phase 1 (`91cc9c3`)** — Added `LogoutLocal()` (`auth_flow.go`), `handlePotentialRevocation` primary-DC probe (`user_client_session.go`, `user_client.go`), serialized `fileMigrateMu` (`gotd_migrate.go`), and switched `main.go` expiry callback to `LogoutLocal()` (`R19-08`); isolated `zip_entry` thumbnails + test (`routes_thumbs.go`, `thumbs_route_test.go`, `R19-06`).
+2. `[x]` **Phase 2 (`15711e5`)** — Added `attachStreamJob` + `pauseGate.WaitIfPaused` on `/api/v1/stream` (`routes_stream_job.go`, `routes_stream.go`, `R19-07`); reused node ID in FUSE `Create`, atomic SQLite replace in `Rename`, and added `ReportTransfer` / `wrapFuseProgressReader` (`fuse_write_linux.go`, `write_hooks.go`, `fuse_transfer_progress_linux.go`, `fuse_write_handle_linux.go`, `main.go`, `R19-12`).
+3. `[x]` **Phase 3 (`46d4373`)** — Added native OS browser launcher (`desktop/main.go`, `EngineBridgePlugin.kt`, `externalLink.ts`, `UpdateAvailableModal.tsx`, `MountStatusSection.tsx`); Android single/batch `?job_id=` + `cancelled`/`paused` guard (`download.ts`, `R19-07`); Trash double-click on PC / 1-tap on touch (`TrashItemCard.tsx`, `TrashAndRepackView.tsx`, `R19-06`); native non-passive PDF pinch-zoom + `100%` canvas scaling (`PdfPageCanvas.tsx`, `PdfViewer.tsx`, `R19-09`); removed touch-drag top-edge self-cancel & `pointercancel` + clamped pill `y >= 48` (`useTouchDrag.ts`, `TouchDragGhost.tsx`, `R19-15`).
+4. `[x]` **Phase 4 (`rc20-p4`)** — Bumped all 6 manifests to `0.9.0-rc20` (Android `versionCode 39`) and passed full race/vet/build/line-cap gates.
 
 ## `v0.9.0-rc19` Complete (4 of 4)
-1. `[x]` **Phase 1 (`aabda91`)** — `markAsyncThumbReady` updates `nodes.thumb_size` + broadcasts `drive.refresh` (`routes_transfers_dir_helpers.go`, `R18-12`); `syncPullFn` emits `drive.refresh` when `pulled` is true (`main.go`, `R18-18`).
-2. `[x]` **Phase 2 (`fced4e3`)** — Removed `< 140ms` drag-cancel + reset `thumbFailed` (`FileCard.tsx`, `R18-07`/`R18-12`); Linux `text/uri-list` / `x-moz-file` + `documentElement` observer + 450ms reset (`useNativeFileDrop.ts`) & Google Drive-style dashed overlay (`App.tsx`, `R18-08`); hid password Caps-Lock pill (`tokens.css`, `R18-10`); `clearClipboard()` on paste (`drivePaste.ts`, `R18-06`); `triggerLiveDriveRefresh` + `aerodrive:drive-refresh` + reconnect refresh (`ws.ts`, `R18-18`).
-3. `[x]` **Phase 3 (`e6ae8bd`)** — Created `TrashItemCard.tsx` (169L) & upgraded `TrashAndRepackView.tsx` (287L) to Normal-Drive Grid/List view, cycle-safe deep folder breadcrumbs, live thumbnails, `openPlayer` preview, `limit=500`, and `aerodrive:drive-refresh` auto-reset (`R18-11`/`R18-18`).
-4. `[x]` **Phase 4 (`rc19-p4`)** — Android single-file & accumulated individual batch live progress (`download.ts`, `SafTransferPlugin.kt` `150L` ms + initial `0L` emit, `R18-14`); synchronous PDF `dims` + midpoint `transformOrigin` + `useLayoutEffect` scroll restore (`PdfPageCanvas.tsx`, `PdfViewer.tsx`, `pdfPinchMath.ts`, `R18-16`); added `### 4.6` post-v1.0 roadmap backlog; bumped all 6 manifests to `0.9.0-rc19` (`versionCode 38`).
+1. `[x]` **Phases 1–4 (`aabda91`..`504201e`)** — Async PDF/video `thumb_size` + `drive.refresh`, drag-cancel & `thumbFailed` reset, Linux dashed drop overlay, password Caps-Lock CSS, `clearClipboard()`, Trash Grid/List view & deep breadcrumbs, Android live download progress, synchronous PDF pinch-zoom, post-v1.0 backlog (`### 4.6`), `versionCode 38`.
 
 ## `v0.9.0-rc18` Hotfix Complete
 1. `[x]` **`AUTH_KEY_DUPLICATED` (406) & Honest Verify Channel** — Added `AUTH_KEY_DUPLICATED` to `IsSessionRevokedErr` (`user_client.go`) & `auth_helpers.go`; returned `exists: false, reason: "session_expired"` in `gotd_verify.go` & updated `SettingsAppearanceAndStorage.tsx` toast handling; persisted daily tray hint (`desktop/main.go`); switched `Sidebar.tsx` storage bar to 100 GB linear scale (no "100 GB"/"%" labels); added FUSE `Open`/`Read` `log.Printf` diagnostics (`fuse_file_linux.go`); bumped all 6 manifests to `0.9.0-rc18` (`versionCode 37`).
@@ -36,4 +39,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Push `origin main` and tag `v0.9.0-rc19` from authenticated terminal; monitor CI (`ci.yml`) & release builds.
+- Push `origin main` and tag `v0.9.0-rc20` from authenticated terminal; monitor CI (`ci.yml`) & release builds.
