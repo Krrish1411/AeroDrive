@@ -88,6 +88,14 @@ func startAutoSyncWatcher(
 					if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 						continue
 					}
+					vCtx, vCancel := context.WithTimeout(ctx, 12*time.Second)
+					exists, _, _, reason := channelMgr.VerifyActiveChannel(vCtx)
+					vCancel()
+					if !exists && reason == "channel_missing" && pullFn != nil {
+						pCtx, pCancel := context.WithTimeout(ctx, 15*time.Second)
+						_, _ = pullFn(pCtx)
+						pCancel()
+					}
 					continue
 				}
 				lastN := readMetaInt64(ctx, db, "last_pulled_normal_msg_id")

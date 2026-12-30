@@ -16,6 +16,10 @@ func TestCleanFuseTelegramMeta(t *testing.T) {
 	if name != "S4-06_Selectable_Text_2Pages.pdf" || mimeType != "application/pdf" {
 		t.Fatalf("cleanFuseTelegramMeta got (%q, %q)", name, mimeType)
 	}
+	craftName, craftMime := cleanFuseTelegramMeta(".S4-07_Scanned_Image_Only.pdf.pdfcraft-65c141a", "application/octet-stream")
+	if craftName != "S4-07_Scanned_Image_Only.pdf" || craftMime != "application/pdf" {
+		t.Fatalf("cleanFuseTelegramMeta pdfcraft got (%q, %q)", craftName, craftMime)
+	}
 	plainName, plainMime := cleanFuseTelegramMeta("notes.txt", "text/plain")
 	if plainName != "notes.txt" || plainMime != "text/plain" {
 		t.Fatalf("unexpected change for plain file: (%q, %q)", plainName, plainMime)
@@ -44,10 +48,17 @@ func TestFuseAtomicRenamePDFReplacesTarget(t *testing.T) {
 	}
 
 	thumbCh := make(chan string, 1)
+	delCh := make(chan [2]int64, 1)
 	mgr := NewManager(normalDB, nil, nil, NewAdapter(25, true, nil), nil)
 	mgr.SetWriteHooks(WriteHooks{
 		EnqueueThumb: func(_, nodeID string) {
 			thumbCh <- nodeID
+		},
+		DeleteMessages: func(_ context.Context, chID int64, msgIDs []int) error {
+			if len(msgIDs) > 0 {
+				delCh <- [2]int64{chID, int64(msgIDs[0])}
+			}
+			return nil
 		},
 	})
 
@@ -79,5 +90,20 @@ func TestFuseAtomicRenamePDFReplacesTarget(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatalf("expected EnqueueThumb to be called for dst-pdf")
+	}
+	var oldBlobCount int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM blobs WHERE id = 'b-old'`).Scan(&oldBlobCount); err != nil {
+		t.Fatalf("count b-old: %v", err)
+	}
+	if oldBlobCount != 0 {
+		t.Fatalf("expected b-old to be deleted from blobs, got count=%d", oldBlobCount)
+	}
+	select {
+	case got := <-delCh:
+		if got != [2]int64{1, 10} {
+			t.Fatalf("DeleteMessages got %v, want [1 10]", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("expected DeleteMessages to be called for old PDF blob")
 	}
 }

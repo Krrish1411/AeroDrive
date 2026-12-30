@@ -117,5 +117,6 @@ func makeFuseThumbHook(
 		if drive != "vault" && thumbSyncer != nil {
 			thumbSyncer.SyncThumbnail(tCtx, drive, nodeID, thumb)
 		}
+		broadcast()
 	}
 }

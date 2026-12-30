@@ -249,6 +249,7 @@ func run() error {
 		RefreshUI:      func(d string) { srv.Hub().Broadcast("drive.refresh", map[string]any{"drive": d}) },
 		ReportTransfer: func(p map[string]any) { srv.Hub().Broadcast("transfer.progress", p) },
 		EnqueueThumb:   makeFuseThumbHook(ctx, normalDB, vaultDB, vaultHolder, blobStore, thumbCache, thumbSyncer, func() *api.Server { return srv }),
+		DeleteMessages: blobStore.DeleteMessages,
 	})
 
 	addr, err := srv.Start(*port)

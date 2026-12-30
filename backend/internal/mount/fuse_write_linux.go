@@ -162,8 +162,10 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 	finalCat := inferMountCategory(newName, finalMime)
 	isPdf := finalMime == "application/pdf" || strings.HasSuffix(strings.ToLower(newName), ".pdf")
 	var dstID string
-	_ = tx.QueryRowContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 AND id != ? LIMIT 1`, np.nodeID, newName, srcID).Scan(&dstID)
+	var dstOldBlob sql.NullString
+	_ = tx.QueryRowContext(ctx, `SELECT id, blob_id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 AND id != ? LIMIT 1`, np.nodeID, newName, srcID).Scan(&dstID, &dstOldBlob)
 	needThumb := ""
+	var delChID, delMsgID int64
 	if dstID != "" {
 		// POSIX atomic replace: update existing destination node in-place, preserve thumb if present, and remove temp/duplicate rows.
 		var tBlob any
@@ -182,6 +184,18 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ? OR (parent_id = ? AND name = ? AND node_type = 'file' AND is_trashed = 0 AND id != ?)`, srcID, np.nodeID, newName, dstID); err != nil {
 			return syscall.EIO
 		}
+		if dstOldBlob.Valid && dstOldBlob.String != "" && (!srcBlob.Valid || dstOldBlob.String != srcBlob.String) {
+			var refs int
+			_ = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE blob_id = ?`, dstOldBlob.String).Scan(&refs)
+			if refs == 0 {
+				var kind string
+				if qErr := tx.QueryRowContext(ctx, `SELECT kind, channel_id, message_id FROM blobs WHERE id = ?`, dstOldBlob.String).Scan(&kind, &delChID, &delMsgID); qErr == nil && kind == "individual" {
+					_, _ = tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, dstOldBlob.String)
+				} else {
+					delChID, delMsgID = 0, 0
+				}
+			}
+		}
 		if d.mgr.cache != nil {
 			d.mgr.cache.InvalidatePrefix(d.drive + ":" + dstID + ":")
 		}
@@ -195,6 +209,15 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 	}
 	if err := tx.Commit(); err != nil {
 		return syscall.EIO
+	}
+	if delChID != 0 && delMsgID > 0 {
+		if h := d.mgr.getWriteHooks(); h.DeleteMessages != nil {
+			go func(ch, msg int64) {
+				dCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				defer cancel()
+				_ = h.DeleteMessages(dCtx, ch, []int{int(msg)})
+			}(delChID, delMsgID)
+		}
 	}
 	if needThumb != "" {
 		if h := d.mgr.getWriteHooks(); h.EnqueueThumb != nil {
