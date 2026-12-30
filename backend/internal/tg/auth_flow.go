@@ -266,19 +266,18 @@ func (m *AuthManager) Logout(ctx context.Context) error {
 			log.Printf("aerodrive: best-effort remote Telegram logout skipped: %v", err)
 		}
 	}
+	return m.LogoutLocal()
+}
+
+// LogoutLocal clears local auth state and stored session blobs without calling remote auth.logOut.
+func (m *AuthManager) LogoutLocal() error {
 	m.mu.Lock()
 	qr := m.qrMgr
-	m.status = AuthStateIdle
-	m.phone = ""
-	m.phoneCodeHash = ""
-	m.hint = ""
-	m.user = nil
+	m.status, m.phone, m.phoneCodeHash, m.hint, m.user = AuthStateIdle, "", "", "", nil
 	m.mu.Unlock()
-
 	if qr != nil {
 		qr.Cancel()
 	}
-
 	m.storeMu.Lock()
 	defer m.storeMu.Unlock()
 	payload, err := m.store.Unseal()
@@ -288,8 +287,7 @@ func (m *AuthManager) Logout(ctx context.Context) error {
 		}
 		return fmt.Errorf("tg.auth.logout: unseal: %w", err)
 	}
-	payload.AuthVerified = false
-	payload.UserSessionBlob = nil
+	payload.AuthVerified, payload.UserSessionBlob = false, nil
 	if err := m.store.Seal(payload); err != nil {
 		return fmt.Errorf("tg.auth.logout: seal: %w", err)
 	}

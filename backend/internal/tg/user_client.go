@@ -67,6 +67,7 @@ type UserClient struct {
 	store      *secrets.Store
 	storeMu    *sync.Mutex
 	onExpired  func()
+	verifyMu   sync.Mutex
 	mu         sync.Mutex
 	client     *telegram.Client
 	readyCh    chan struct{}
@@ -205,7 +206,11 @@ func (u *UserClient) ensureConnected(ctx context.Context) (*telegram.Client, err
 		u.mu.Unlock()
 		closeReady()
 		if revoked && u.onExpired != nil {
-			u.onExpired()
+			go func(e error) {
+				if u.handlePotentialRevocation(e) && u.onExpired != nil {
+					u.onExpired()
+				}
+			}(runErr)
 		}
 	}()
 
@@ -238,11 +243,13 @@ func (u *UserClient) Run(ctx context.Context, fn func(runCtx context.Context, cl
 	}
 	runErr := fn(ctx, client)
 	if IsSessionRevokedErr(runErr) {
-		u.Reset()
-		if u.onExpired != nil {
-			u.onExpired()
+		if u.handlePotentialRevocation(runErr) {
+			if u.onExpired != nil {
+				u.onExpired()
+			}
+			return fmt.Errorf("%w: %v", ErrSessionExpired, runErr)
 		}
-		return fmt.Errorf("%w: %v", ErrSessionExpired, runErr)
+		return runErr
 	}
 	if isBrokenConnErr(runErr) {
 		u.Reset()

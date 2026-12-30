@@ -138,7 +138,7 @@ func run() error {
 		if userClient != nil {
 			userClient.Reset()
 		}
-		_ = authMgr.Logout(context.Background())
+		_ = authMgr.LogoutLocal()
 		if srv != nil {
 			srv.Hub().Broadcast("auth.session_expired", map[string]any{"reason": "AUTH_KEY_UNREGISTERED"})
 		}

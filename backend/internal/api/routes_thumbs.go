@@ -71,13 +71,17 @@ func (s *Server) handleGetThumb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	var blobID, nodeBlobID, blake3Hash sql.NullString
+	var blobID, nodeBlobID, blake3Hash, nodeType sql.NullString
 	var offset, size int64
 	err = db.QueryRowContext(r.Context(), `
-SELECT n.thumb_blob_id, n.thumb_offset, n.thumb_size, n.blob_id, b.blake3_hash
+SELECT n.thumb_blob_id, n.thumb_offset, n.thumb_size, n.blob_id, b.blake3_hash, n.node_type
 FROM nodes n LEFT JOIN blobs b ON b.id = n.blob_id WHERE n.id = ?`, nodeID).
-		Scan(&blobID, &offset, &size, &nodeBlobID, &blake3Hash)
-	contentKey := normalThumbContentKey(drive, blake3Hash.String, nodeBlobID.String)
+		Scan(&blobID, &offset, &size, &nodeBlobID, &blake3Hash, &nodeType)
+	isZipEntry := nodeType.String == "zip_entry"
+	contentKey := ""
+	if !isZipEntry {
+		contentKey = normalThumbContentKey(drive, blake3Hash.String, nodeBlobID.String)
+	}
 	if drive == "normal" && contentKey != "" && s.thumbCache != nil {
 		if cached, _, hit := s.thumbCache.GetByKey(contentKey); hit {
 			writeThumbResponse(w, drive, cached)
@@ -89,10 +93,10 @@ FROM nodes n LEFT JOIN blobs b ON b.id = n.blob_id WHERE n.id = ?`, nodeID).
 		writeError(w, http.StatusNotFound, "THUMB_NOT_CACHED_OFFLINE", "Thumbnail not cached offline.")
 		return
 	}
-	if (!blobID.Valid || blobID.String == "" || size <= 0) && nodeBlobID.Valid && nodeBlobID.String != "" {
+	if !isZipEntry && (!blobID.Valid || blobID.String == "" || size <= 0) && nodeBlobID.Valid && nodeBlobID.String != "" {
 		_ = db.QueryRowContext(r.Context(), `
 SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes
-WHERE blob_id = ? AND thumb_blob_id IS NOT NULL AND thumb_size > 0 LIMIT 1`, nodeBlobID.String).
+WHERE blob_id = ? AND node_type != 'zip_entry' AND thumb_blob_id IS NOT NULL AND thumb_size > 0 LIMIT 1`, nodeBlobID.String).
 			Scan(&blobID, &offset, &size)
 	}
 	if err == nil && blobID.Valid && blobID.String != "" && size > 0 && s.blobFetcher != nil {

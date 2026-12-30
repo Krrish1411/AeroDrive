@@ -4,11 +4,14 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
 	"github.com/gotd/td/tgerr"
 )
+
+var fileMigrateMu sync.Mutex
 
 func uploadGetFileWithMigrate(
 	ctx context.Context,
@@ -34,6 +37,8 @@ func uploadGetFileWithMigrate(
 	if targetDC <= 0 {
 		return nil, err
 	}
+	fileMigrateMu.Lock()
+	defer fileMigrateMu.Unlock()
 	inv, dcErr := client.DC(ctx, targetDC, 1)
 	if dcErr != nil {
 		return nil, err
