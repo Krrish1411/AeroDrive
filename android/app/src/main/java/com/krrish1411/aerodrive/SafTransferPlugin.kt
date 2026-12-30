@@ -15,7 +15,6 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.net.HttpURLConnection
-import java.net.URL
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -232,55 +231,24 @@ class SafTransferPlugin : Plugin() {
                 return@execute
             }
             entry.itemUri = itemUri
-            var conn: HttpURLConnection? = null
             try {
-                conn = (URL("${endpoint.url}$streamPath").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    setRequestProperty("Authorization", "Bearer ${endpoint.token}")
-                    connectTimeout = 15_000
-                    readTimeout = 0
-                }
-                entry.conn = conn
-                if (entry.cancelled) {
-                    resolver.delete(itemUri, null, null)
-                    call.reject("cancelled", "CANCELLED")
-                    return@execute
-                }
-                if (conn.responseCode !in 200..299) {
-                    resolver.delete(itemUri, null, null)
-                    call.reject("download_failed_http_${conn.responseCode}")
-                    return@execute
-                }
-                val buf = ByteArray(CHUNK_SIZE)
-                var total = 0L
-                val bytesTotal = conn.contentLengthLong.coerceAtLeast(0L)
-                val startMs = System.currentTimeMillis()
-                var lastEmitMs = startMs
-                notifyListeners("safDownloadProgress", JSObject().apply { put("jobId", jobId); put("bytesDone", 0L); put("bytesTotal", bytesTotal); put("speedBps", 0L) })
-                conn.inputStream.use { input ->
-                    resolver.openOutputStream(itemUri)?.use { output ->
-                        while (!entry.cancelled) {
-                            val n = input.read(buf)
-                            if (n <= 0) break
-                            output.write(buf, 0, n)
-                            total += n
-                            val now = System.currentTimeMillis()
-                            if (now - lastEmitMs >= 150L) {
-                                lastEmitMs = now
-                                val speedBps = if (now > startMs) (total * 1000L) / (now - startMs) else 0L
-                                notifyListeners("safDownloadProgress", JSObject().apply { put("jobId", jobId); put("bytesDone", total); put("bytesTotal", bytesTotal); put("speedBps", speedBps) })
-                            }
-                        }
-                        if (!entry.cancelled) output.flush()
-                    } ?: throw IllegalStateException("mediastore_output_stream_null")
-                }
-                if (entry.cancelled) {
-                    resolver.delete(itemUri, null, null)
-                    call.reject("cancelled", "CANCELLED")
-                    return@execute
-                }
-                val doneValues = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-                resolver.update(itemUri, doneValues, null, null)
+                val total = SafDownloadHelper.downloadResumableToMediaStore(
+                    resolver = resolver,
+                    itemUri = itemUri,
+                    endpointUrl = endpoint.url,
+                    streamPath = streamPath,
+                    token = endpoint.token,
+                    chunkSize = CHUNK_SIZE,
+                    isCancelled = { entry.cancelled },
+                    onConn = { entry.conn = it },
+                    onProgress = { done, totalBytes, speedBps, phase ->
+                        notifyListeners("safDownloadProgress", JSObject().apply {
+                            put("jobId", jobId); put("bytesDone", done)
+                            put("bytesTotal", totalBytes); put("speedBps", speedBps)
+                            put("phase", phase)
+                        })
+                    }
+                )
                 call.resolve(JSObject().apply {
                     put("uri", itemUri.toString())
                     put("file_name", fileName)
@@ -292,7 +260,7 @@ class SafTransferPlugin : Plugin() {
                 else call.reject("download_error: ${e.message}", e)
             } finally {
                 activeDownloads.remove(jobId)
-                try { conn?.disconnect() } catch (_: Exception) {}
+                try { entry.conn?.disconnect() } catch (_: Exception) {}
             }
         }
     }
