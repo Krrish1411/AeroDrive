@@ -72,6 +72,13 @@ func TestBuildTailoredCommandFishSafe(t *testing.T) {
 	if strings.HasPrefix(cmd, "( TMPD=") {
 		t.Fatalf("command must not start with subshell syntax incompatible with fish: %q", cmd)
 	}
+	stopDesktop := "pkill -TERM -x aerodrive-desktop 2>/dev/null || true"
+	stopEngine := "pkill -TERM -x aerodrive 2>/dev/null || true"
+	stopIdx := strings.Index(cmd, stopDesktop)
+	installIdx := strings.Index(cmd, "sudo pacman -U")
+	if stopIdx < 0 || !strings.Contains(cmd, stopEngine) || installIdx < 0 || stopIdx > installIdx {
+		t.Fatalf("command must stop running aerodrive processes before install: %q", cmd)
+	}
 }
 
 func TestHandleUpdateCheckWithMockGitHub(t *testing.T) {

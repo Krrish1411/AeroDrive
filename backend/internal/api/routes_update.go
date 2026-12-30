@@ -291,7 +291,7 @@ func buildTailoredCommand(pkgFormat, assetName, downloadURL string) string {
 		return ""
 	}
 	inner := fmt.Sprintf(
-		`TMPD=$(mktemp -d) && curl -fsSL "%s" -o "$TMPD/%s" && ( ! curl -fsSL "%s" -o "$TMPD/SHA256SUMS.txt" || (cd "$TMPD" && sha256sum -c --ignore-missing SHA256SUMS.txt) ) && %s; rc=$?; rm -rf "$TMPD"; exit $rc`,
+		`TMPD=$(mktemp -d) && curl -fsSL "%s" -o "$TMPD/%s" && ( ! curl -fsSL "%s" -o "$TMPD/SHA256SUMS.txt" || (cd "$TMPD" && sha256sum -c --ignore-missing SHA256SUMS.txt) ) && { pkill -TERM -x aerodrive-desktop 2>/dev/null || true; pkill -TERM -x aerodrive 2>/dev/null || true; sleep 1; %s; }; rc=$?; rm -rf "$TMPD"; exit $rc`,
 		downloadURL, assetName, sumsURL, installCmd,
 	)
 	return fmt.Sprintf("sh -c '%s'", strings.ReplaceAll(inner, "'", "'\\''"))

@@ -53,6 +53,8 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("main.run: resolve paths: %w", err)
 	}
+	releaseInstance := claimSingleEngineInstance(paths.DataDir)
+	defer releaseInstance()
 
 	cfg, err := config.Load(paths)
 	if err != nil {
@@ -253,7 +255,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("main.run: start server: %w", err)
 	}
-	srv.StartNetMonitor(ctx, 8*time.Second)
+	srv.StartNetMonitor(ctx, 3*time.Second)
 	startBackgroundJobs(ctx, &cfg, normalDB.DB(), channelMgr, blobStore, userClient, cloudSync, srv, syncPullFn)
 	if cfg.AutoMountOnStartup && mountMgr != nil {
 		go func() {
