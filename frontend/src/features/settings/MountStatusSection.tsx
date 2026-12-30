@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { HardDrive, ExternalLink } from 'lucide-react';
 import { AeroToggle } from '../../components/ui/AeroToggle';
 import { apiRequest } from '../../lib/api';
+import { openExternalUrl } from '../../lib/externalLink';
 import type { AppConfigDTO } from '../../lib/types';
 
 interface MountStatusDTO {
@@ -83,15 +84,14 @@ export function MountStatusSection() {
 
         <div className="flex items-center gap-2">
           {!status.available && status.reason === 'winfsp_missing' && status.download_url && (
-            <a
-              href={status.download_url}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={() => void openExternalUrl(status.download_url!)}
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 text-xs text-[var(--accent-drive)] hover:bg-[var(--bg-surface-elevated)]"
             >
               Install WinFsp
               <ExternalLink size={12} />
-            </a>
+            </button>
           )}
           <button
             type="button"

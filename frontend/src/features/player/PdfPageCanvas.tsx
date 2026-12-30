@@ -81,8 +81,6 @@ export function PdfPageCanvas({
         if (!ctx) return;
         canvas.width = Math.max(1, Math.floor(drawVp.width));
         canvas.height = Math.max(1, Math.floor(drawVp.height));
-        canvas.style.width = `${cssVp.width}px`;
-        canvas.style.height = `${cssVp.height}px`;
 
         renderTask = page.render({ canvas, canvasContext: ctx, viewport: drawVp, intent: 'display' });
         await renderTask.promise;
@@ -121,7 +119,7 @@ export function PdfPageCanvas({
     <div
       ref={wrapRef}
       style={{ minHeight: `${dims.h}px` }}
-      className="flex justify-center w-full"
+      className="w-fit min-w-full"
     >
       {pageError ? (
         <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-[var(--border-subtle)] bg-surface px-4 py-8 text-xs text-danger">
@@ -135,9 +133,10 @@ export function PdfPageCanvas({
           </button>
         </div>
       ) : (
-        <div className="relative" style={{ width: `${dims.w}px`, height: `${dims.h}px` }}>
+        <div className="relative mx-auto" style={{ width: `${dims.w}px`, height: `${dims.h}px` }}>
           <canvas
             ref={canvasRef}
+            style={{ width: '100%', height: '100%' }}
             className={`rounded-md shadow-lg bg-white max-w-none block ${invert ? 'invert hue-rotate-180' : ''}`}
           />
           <div

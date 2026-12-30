@@ -1,6 +1,7 @@
 package com.krrish1411.aerodrive
 
 import android.content.Intent
+import android.net.Uri
 import android.view.WindowManager
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -97,6 +98,24 @@ class EngineBridgePlugin : Plugin() {
             call.resolve()
         } catch (e: Exception) {
             call.reject("Unable to open notification settings: ${e.message}", e)
+        }
+    }
+
+    @PluginMethod
+    fun openExternalUrl(call: PluginCall) {
+        val raw = call.getString("url")?.trim() ?: ""
+        if (!raw.startsWith("https://") && !raw.startsWith("http://")) {
+            call.reject("invalid_url")
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(raw)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            call.resolve(JSObject().apply { put("opened", true) })
+        } catch (e: Exception) {
+            call.reject("open_url_failed: ${e.message}", e)
         }
     }
 }

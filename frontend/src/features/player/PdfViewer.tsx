@@ -22,11 +22,15 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   const [zoomFactor, setZoomFactor] = useState(1);
   const [pinchPreview, setPinchPreview] = useState(1);
   const [pinchOrigin, setPinchOrigin] = useState<PinchOrigin>({ x: 0, y: 0 });
+  const zoomRef = useRef(1);
+  const pinchPreviewRef = useRef(1);
+  const justPinchedRef = useRef(false);
   const pinchStartDistRef = useRef<number | null>(null);
   const pinchStartZoomRef = useRef(1);
   const pinchAnchorRef = useRef<PinchAnchor | null>(null);
   const pendingScrollRef = useRef<PinchAnchor | null>(null);
   const panStartRef = useRef<{ x: number; y: number; sl: number; st: number } | null>(null);
+  zoomRef.current = zoomFactor;
   const [containerWidth, setContainerWidth] = useState(680);
   const [invert, setInvert] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -122,49 +126,53 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     el.scrollTop = Math.min(maxTop, Math.max(0, a.ry * el.scrollHeight - a.midY));
   }, [zoomFactor]);
 
-  const handleTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length === 2) {
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
       panStartRef.current = null;
-      pinchStartDistRef.current = measureTouchDistance(e.touches);
-      pinchStartZoomRef.current = zoomFactor;
-      const el = scrollRef.current;
-      if (el) {
-        const { anchor, origin } = computePinchAnchor(e.touches, el);
-        pinchAnchorRef.current = anchor;
-        setPinchOrigin(origin);
+      justPinchedRef.current = true;
+      pinchStartDistRef.current = measureTouchDistance(e.touches as unknown as React.TouchList);
+      pinchStartZoomRef.current = zoomRef.current;
+      const { anchor, origin } = computePinchAnchor(e.touches as unknown as React.TouchList, el);
+      pinchAnchorRef.current = anchor;
+      setPinchOrigin(origin);
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2 && pinchStartDistRef.current) {
+        e.preventDefault();
+        const ratio = measureTouchDistance(e.touches as unknown as React.TouchList) / pinchStartDistRef.current;
+        const nextPreview = clampPdfZoom(pinchStartZoomRef.current * ratio) / pinchStartZoomRef.current;
+        pinchPreviewRef.current = nextPreview;
+        setPinchPreview(nextPreview);
+      } else if (justPinchedRef.current && e.touches.length === 1) {
+        e.preventDefault();
       }
-      return;
-    }
-    const el = scrollRef.current;
-    if (e.touches.length === 1 && zoomFactor > 1 && el) {
-      panStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, sl: el.scrollLeft, st: el.scrollTop };
-    }
-  };
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (e.touches.length === 2 && pinchStartDistRef.current) {
-      e.preventDefault();
-      const ratio = measureTouchDistance(e.touches) / pinchStartDistRef.current;
-      const targetZoom = clampPdfZoom(pinchStartZoomRef.current * ratio);
-      setPinchPreview(targetZoom / pinchStartZoomRef.current);
-      return;
-    }
-    const el = scrollRef.current;
-    if (e.touches.length === 1 && panStartRef.current && zoomFactor > 1 && el) {
-      e.preventDefault();
-      el.scrollLeft = panStartRef.current.sl - (e.touches[0].clientX - panStartRef.current.x);
-      el.scrollTop = panStartRef.current.st - (e.touches[0].clientY - panStartRef.current.y);
-    }
-  };
-  const handleTouchEnd = () => {
-    panStartRef.current = null;
-    if (!pinchStartDistRef.current) return;
-    const committed = clampPdfZoom(+(pinchStartZoomRef.current * pinchPreview).toFixed(2));
-    pinchStartDistRef.current = null;
-    pendingScrollRef.current = pinchAnchorRef.current;
-    pinchAnchorRef.current = null;
-    setPinchPreview(1);
-    setZoomFactor(committed);
-  };
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (pinchStartDistRef.current && e.touches.length < 2) {
+        const committed = clampPdfZoom(+(pinchStartZoomRef.current * pinchPreviewRef.current).toFixed(2));
+        pinchStartDistRef.current = null;
+        pinchPreviewRef.current = 1;
+        pendingScrollRef.current = pinchAnchorRef.current;
+        pinchAnchorRef.current = null;
+        setPinchPreview(1);
+        setZoomFactor(committed);
+      }
+      if (e.touches.length === 0) justPinchedRef.current = false;
+    };
+    el.addEventListener('touchstart', onTouchStart, { passive: false });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+    el.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [doc]);
   const handleMouseDown = (e: React.MouseEvent) => {
     const el = scrollRef.current;
     if (e.button !== 0 || zoomFactor <= 1 || !el) return;
@@ -233,10 +241,6 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
       <div
         ref={scrollRef}
         data-current-page={currentPage}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        onTouchCancel={handleTouchEnd}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
@@ -266,7 +270,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
             className="min-w-fit space-y-4"
           >
             {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-              <div key={p} data-pdf-page={p} className="w-fit min-w-full flex justify-center">
+              <div key={p} data-pdf-page={p} className="w-fit min-w-full">
                 <PdfPageCanvas
                   doc={doc}
                   pageNumber={p}

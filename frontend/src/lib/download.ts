@@ -31,10 +31,13 @@ export interface SafTransferNative {
 async function subscribeSafDownloadProgress(jobId: string): Promise<{ remove: () => Promise<void> } | null> {
   return SafTransfer.addListener('safDownloadProgress', (data) => {
     if (String(data?.jobId ?? data?.job_id ?? '') !== jobId) return;
+    const cur = useTransferStore.getState().jobs.find((j) => j.id === jobId);
+    if (cur?.status === 'cancelled') return;
+    const nextStatus = cur?.status === 'paused' ? 'paused' : 'running';
     useTransferStore.getState().upsertProgress({
       job_id: jobId, bytes_done: Number(data?.bytesDone ?? data?.bytes_done ?? 0),
       bytes_total: Number(data?.bytesTotal ?? data?.bytes_total ?? 0),
-      speed_bps: Number(data?.speedBps ?? data?.speed_bps ?? 0), status: 'running',
+      speed_bps: Number(data?.speedBps ?? data?.speed_bps ?? 0), status: nextStatus,
     });
   }).catch(() => null);
 }
@@ -136,7 +139,7 @@ export async function downloadDriveFile(
     const dlListener = await subscribeSafDownloadProgress(jobId);
     try {
       const res = await SafTransfer.downloadToMediaStore({
-        streamPath: `/api/v1/stream/${drive}/${encodeURIComponent(nodeId)}`,
+        streamPath: `/api/v1/stream/${drive}/${encodeURIComponent(nodeId)}?job_id=${encodeURIComponent(jobId)}`,
         fileName,
         jobId,
       });
@@ -222,13 +225,16 @@ export async function downloadBatch(
       });
       dlListener = await SafTransfer.addListener('safDownloadProgress', (data) => {
         if (String(data?.jobId ?? data?.job_id ?? '') !== jobId) return;
+        const cur = useTransferStore.getState().jobs.find((j) => j.id === jobId);
+        if (cur?.status === 'cancelled') return;
+        const nextStatus = cur?.status === 'paused' ? 'paused' : 'running';
         const curDone = Number(data?.bytesDone ?? data?.bytes_done ?? 0);
         const curTotal = Number(data?.bytesTotal ?? data?.bytes_total ?? 0);
         useTransferStore.getState().upsertProgress({
           job_id: jobId, bytes_done: completedBytes + curDone,
           bytes_total: Math.max(totalBatchBytes, completedBytes + curTotal),
           speed_bps: Number(data?.speedBps ?? data?.speed_bps ?? 0),
-          parts_done: saved, parts_total: files.length, status: 'running',
+          parts_done: saved, parts_total: files.length, status: nextStatus,
         });
       }).catch(() => null);
       for (const item of files) {
@@ -238,7 +244,7 @@ export async function downloadBatch(
         }
         if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status === 'cancelled') return 'Download cancelled';
         await SafTransfer.downloadToMediaStore({
-          streamPath: `/api/v1/stream/${drive}/${encodeURIComponent(item.id)}`, fileName: item.name, jobId,
+          streamPath: `/api/v1/stream/${drive}/${encodeURIComponent(item.id)}?job_id=${encodeURIComponent(jobId)}`, fileName: item.name, jobId,
         });
         completedBytes += item.size_bytes || 0;
         saved++;

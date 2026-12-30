@@ -12,6 +12,7 @@ export default function TrashAndRepackView() {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [trashed, setTrashed] = useState<NodeDTO[]>([]);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<RepackCandidateDTO[]>([]);
   const [repackingId, setRepackingId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -39,8 +40,11 @@ export default function TrashAndRepackView() {
 
   useEffect(() => {
     setCurrentFolderId(null);
+    setSelectedId(null);
     void loadData();
   }, [drive, loadData]);
+
+  useEffect(() => { setSelectedId(null); }, [currentFolderId]);
 
   useEffect(() => {
     const onRefresh = () => { void loadData(); };
@@ -236,6 +240,8 @@ export default function TrashAndRepackView() {
                   drive={drive}
                   listMode={viewMode === 'list'}
                   childCount={(childrenByParent.get(n.id) ?? []).length}
+                  selected={selectedId === n.id}
+                  onSelect={setSelectedId}
                   onOpenFolder={(folder) => setCurrentFolderId(folder.id)}
                   onPreviewFile={(file) => useUiStore.getState().openPlayer(file)}
                   onRestore={(id) => void restore(id)}

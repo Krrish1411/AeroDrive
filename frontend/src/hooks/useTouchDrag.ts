@@ -33,7 +33,6 @@ export function useTouchDrag(
   const pointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
   const edgeHoldStartRef = useRef<number | null>(null);
-  const lastMoveAtRef = useRef(0);
 
   const stopAutoScroll = useCallback(() => {
     if (rafRef.current !== null) {
@@ -68,11 +67,9 @@ export function useTouchDrag(
     idsRef.current = ids;
     pointerRef.current = { x, y };
     startPosRef.current = { x, y };
-    lastMoveAtRef.current = Date.now();
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
       activeRef.current = true;
-      lastMoveAtRef.current = Date.now();
       try { navigator.vibrate?.(15); } catch { /* ignore */ }
       setDrag({ active: true, x, y, ids, label, hoveredFolderId: null });
     }, 260);
@@ -80,7 +77,6 @@ export function useTouchDrag(
 
   const move = useCallback((x: number, y: number) => {
     pointerRef.current = { x, y };
-    lastMoveAtRef.current = Date.now();
     if (!activeRef.current && startPosRef.current) {
       if (Math.hypot(x - startPosRef.current.x, y - startPosRef.current.y) > 8) {
         cancel();
@@ -114,10 +110,6 @@ export function useTouchDrag(
     const tick = () => {
       const container = scrollRef?.current;
       if (container && activeRef.current) {
-        if (container.scrollTop <= 0 && pointerRef.current.y < 72 && Date.now() - lastMoveAtRef.current > 1800) {
-          cancel();
-          return;
-        }
         const rect = container.getBoundingClientRect();
         const py = pointerRef.current.y;
         let dir = 0;
@@ -167,7 +159,6 @@ export function useTouchDrag(
     window.addEventListener('touchmove', onTouchMove, { passive: false });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
     window.addEventListener('touchcancel', onCancel, { passive: true });
-    window.addEventListener('pointercancel', onCancel, { passive: true });
     window.addEventListener('blur', onCancel);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
@@ -175,7 +166,6 @@ export function useTouchDrag(
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onCancel);
-      window.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('blur', onCancel);
       document.removeEventListener('visibilitychange', onVisibility);
     };

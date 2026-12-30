@@ -12,6 +12,8 @@ interface TrashItemCardProps {
   drive: DriveType;
   listMode: boolean;
   childCount: number;
+  selected?: boolean;
+  onSelect?: (id: string) => void;
   onOpenFolder: (node: NodeDTO) => void;
   onPreviewFile: (node: NodeDTO) => void;
   onRestore: (id: string) => void;
@@ -37,6 +39,8 @@ export function TrashItemCard({
   drive,
   listMode,
   childCount,
+  selected = false,
+  onSelect,
   onOpenFolder,
   onPreviewFile,
   onRestore,
@@ -56,10 +60,19 @@ export function TrashItemCard({
   const { src: thumbSrc, failed: fetchFailed } = useAuthedMediaUrl(thumbUrl, `${node.updated_at || node.id}:${thumbCacheVersion}`);
   const showThumb = wantsThumb && Boolean(thumbSrc) && !fetchFailed;
 
+  const isTouchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
   const handleOpen = () => {
     if (isDir) onOpenFolder(node);
     else onPreviewFile(node);
   };
+  const handleCardClick = () => {
+    if (isTouchDevice) handleOpen();
+    else onSelect?.(node.id);
+  };
+  const handleCardDoubleClick = () => {
+    if (!isTouchDevice) handleOpen();
+  };
+  const selectedClass = selected ? 'ring-2 ring-drive border-drive/60' : '';
 
   const subtitle = isDir
     ? (childCount > 0 ? `${childCount} item${childCount === 1 ? '' : 's'} inside` : 'Empty folder')
@@ -70,9 +83,10 @@ export function TrashItemCard({
       <div
         role="button"
         tabIndex={0}
-        onClick={handleOpen}
+        onClick={handleCardClick}
+        onDoubleClick={handleCardDoubleClick}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleOpen(); } }}
-        className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 p-2.5 rounded-xl bg-surface border border-[var(--border-subtle)] hover:bg-hover/40 transition-colors cursor-pointer"
+        className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 p-2.5 rounded-xl bg-surface border border-[var(--border-subtle)] hover:bg-hover/40 transition-colors cursor-pointer ${selectedClass}`}
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div className="w-9 h-9 rounded-lg bg-elevated flex items-center justify-center overflow-hidden shrink-0">
@@ -120,9 +134,10 @@ export function TrashItemCard({
     <div
       role="button"
       tabIndex={0}
-      onClick={handleOpen}
+      onClick={handleCardClick}
+      onDoubleClick={handleCardDoubleClick}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleOpen(); } }}
-      className="group rounded-xl bg-surface border border-[var(--border-subtle)] hover:border-[var(--border-strong)] overflow-hidden flex flex-col cursor-pointer transition-all aero-hover-lift"
+      className={`group rounded-xl bg-surface border border-[var(--border-subtle)] hover:border-[var(--border-strong)] overflow-hidden flex flex-col cursor-pointer transition-all aero-hover-lift ${selectedClass}`}
     >
       <div className="relative aspect-[16/10] w-full bg-elevated/90 dark:bg-black/35 p-1 flex items-center justify-center overflow-hidden">
         {showThumb && thumbSrc ? (

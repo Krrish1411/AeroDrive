@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, ExternalLink, Sparkles } from 'lucide-react';
 import { IconCrossfade } from '../../components/ui/IconCrossfade';
+import { openExternalUrl } from '../../lib/externalLink';
 import type { UpdateCheckDTO } from '../../lib/types';
 
 type NoteBlock =
@@ -167,26 +168,24 @@ export function UpdateAvailableModal({
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             {info.download_url && (
-              <a
-                href={info.download_url}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={() => void openExternalUrl(info.download_url!)}
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[8px] bg-[var(--accent-drive)] px-3 text-xs font-semibold text-canvas"
               >
                 <Download size={13} />
                 Download Package
-              </a>
+              </button>
             )}
             {info.release_url && (
-              <a
-                href={info.release_url}
-                target="_blank"
-                rel="noreferrer"
+              <button
+                type="button"
+                onClick={() => void openExternalUrl(info.release_url!)}
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[8px] border border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)]"
               >
                 GitHub
                 <ExternalLink size={12} />
-              </a>
+              </button>
             )}
           </div>
           <div className="flex items-center gap-2">

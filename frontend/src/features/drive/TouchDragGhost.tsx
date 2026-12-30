@@ -13,7 +13,7 @@ interface TouchDragGhostProps {
 export function TouchDragGhost({ active, x, y, label, count, isFolder }: TouchDragGhostProps) {
   if (!active || typeof document === 'undefined') return null;
   const clampedX = Math.max(12, Math.min(x - 40, window.innerWidth - 180));
-  const clampedY = Math.max(16, y - 56);
+  const clampedY = Math.max(48, Math.min(y - 56, window.innerHeight - 64));
   return createPortal(
     <div
       aria-hidden="true"

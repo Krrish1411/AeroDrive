@@ -49,6 +49,19 @@ func (b *DesktopBridge) PickFolder() (string, error) {
 	})
 }
 
+// OpenExternalURL opens a validated http(s) URL in the user's native OS browser.
+func (b *DesktopBridge) OpenExternalURL(rawURL string) error {
+	clean := strings.TrimSpace(rawURL)
+	if !strings.HasPrefix(clean, "https://") && !strings.HasPrefix(clean, "http://") {
+		return fmt.Errorf("desktop.openExternalURL: only http(s) URLs allowed")
+	}
+	if b.ctx != nil {
+		wailsruntime.BrowserOpenURL(b.ctx, clean)
+		return nil
+	}
+	return fmt.Errorf("desktop.openExternalURL: window context not ready")
+}
+
 // OpenExternalPlayer launches an installed desktop media player (vlc, mpv, or OS default)
 // for a strictly validated loopback AeroDrive stream URL.
 func (b *DesktopBridge) OpenExternalPlayer(streamURL string) error {

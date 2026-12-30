@@ -1,0 +1,26 @@
+import { registerPlugin } from '@capacitor/core';
+import { isAndroidNative, isDesktopPlatform } from './platform';
+
+interface EngineBridgeExt {
+  openExternalUrl(opts: { url: string }): Promise<{ opened: boolean }>;
+}
+const EngineBridge = registerPlugin<EngineBridgeExt>('EngineBridge');
+
+export async function openExternalUrl(url: string): Promise<void> {
+  const clean = url.trim();
+  if (!/^https?:\/\//i.test(clean)) return;
+  if (isAndroidNative()) {
+    try {
+      await EngineBridge.openExternalUrl({ url: clean });
+      return;
+    } catch { /* fallback below */ }
+  }
+  if (isDesktopPlatform()) {
+    const w = window as unknown as { go?: { main?: { DesktopBridge?: { OpenExternalURL?: (u: string) => Promise<void> } } } };
+    if (w.go?.main?.DesktopBridge?.OpenExternalURL) {
+      await w.go.main.DesktopBridge.OpenExternalURL(clean);
+      return;
+    }
+  }
+  window.open(clean, '_blank', 'noopener,noreferrer');
+}
