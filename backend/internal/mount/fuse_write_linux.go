@@ -5,6 +5,8 @@ package mount
 import (
 	"context"
 	"database/sql"
+	"mime"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -150,23 +152,31 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 		return syscall.ENOENT
 	}
 	now := time.Now().Unix()
+	finalMime := mime.TypeByExtension(strings.ToLower(filepath.Ext(newName)))
+	if finalMime == "" {
+		finalMime = srcMime
+	}
+	if finalMime == "" {
+		finalMime = "application/octet-stream"
+	}
+	finalCat := inferMountCategory(newName, finalMime)
+	isPdf := finalMime == "application/pdf" || strings.HasSuffix(strings.ToLower(newName), ".pdf")
 	var dstID string
 	_ = tx.QueryRowContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 AND id != ? LIMIT 1`, np.nodeID, newName, srcID).Scan(&dstID)
 	needThumb := ""
 	if dstID != "" {
 		// POSIX atomic replace: update existing destination node in-place, preserve thumb if present, and remove temp/duplicate rows.
 		var tBlob any
-		isPdf := srcMime == "application/pdf" || strings.HasSuffix(strings.ToLower(newName), ".pdf")
 		if srcThumbBlob.Valid && srcThumbBlob.String != "" && srcThumbSize > 0 {
 			tBlob = srcThumbBlob.String
-		} else if srcCat == "photo" || strings.HasPrefix(srcMime, "image/") || isPdf {
+		} else if finalCat == "photo" || strings.HasPrefix(finalMime, "image/") || isPdf {
 			needThumb = dstID
 		}
 		var bVal any
 		if srcBlob.Valid {
 			bVal = srcBlob.String
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET mime_type = ?, category = ?, size_bytes = ?, blob_id = ?, thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = ? WHERE id = ?`, srcMime, srcCat, srcSize, bVal, tBlob, srcThumbOff, srcThumbSize, now, dstID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET mime_type = ?, category = ?, size_bytes = ?, blob_id = ?, blob_offset = 0, blob_length = 0, zip_entry_name = '', thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = ? WHERE id = ?`, finalMime, finalCat, srcSize, bVal, tBlob, srcThumbOff, srcThumbSize, now, dstID); err != nil {
 			return syscall.EIO
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ? OR (parent_id = ? AND name = ? AND node_type = 'file' AND is_trashed = 0 AND id != ?)`, srcID, np.nodeID, newName, dstID); err != nil {
@@ -176,8 +186,11 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 			d.mgr.cache.InvalidatePrefix(d.drive + ":" + dstID + ":")
 		}
 	} else {
-		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, name = ?, updated_at = ? WHERE id = ?`, np.nodeID, newName, now, srcID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, name = ?, mime_type = ?, category = ?, updated_at = ? WHERE id = ?`, np.nodeID, newName, finalMime, finalCat, now, srcID); err != nil {
 			return syscall.EIO
+		}
+		if srcThumbSize == 0 && (finalCat == "photo" || strings.HasPrefix(finalMime, "image/") || isPdf) {
+			needThumb = srcID
 		}
 	}
 	if err := tx.Commit(); err != nil {

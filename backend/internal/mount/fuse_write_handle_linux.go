@@ -18,6 +18,7 @@ import (
 	"github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
+	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/zeebo/blake3"
 )
 
@@ -265,7 +266,7 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 		uploadSrc = encR
 	}
 	uploadSrc, finishTransfer := wrapFuseProgressReader(uploadSrc, h.drive, h.name, size, hooks.ReportTransfer)
-	blobID, chID, topicID, msgID, err := hooks.CommitVolume(ctx, kind, uploadSrc)
+	blobID, chID, topicID, msgID, err := hooks.CommitVolume(tg.WithUploadMeta(ctx, h.name, mimeType), kind, uploadSrc)
 	finishTransfer(err)
 	if err != nil {
 		return syscall.EIO

@@ -23,7 +23,6 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.ramPurger.Touch()
-	defer s.ramPurger.PurgeNow(false)
 	var body struct {
 		Drive   string   `json:"drive"`
 		NodeIDs []string `json:"node_ids"`
@@ -61,30 +60,34 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
 			return
 		}
-		defer clear(masterKey)
 	}
 
 	db, ok := s.resolveDriveDB(w, body.Drive)
 	if !ok {
+		clear(masterKey)
 		return
 	}
 	items, totalBytes, firstLabel, err := expandDownloadNodes(r.Context(), db, body.NodeIDs)
 	if err != nil {
+		clear(masterKey)
 		writeError(w, http.StatusInternalServerError, "DOWNLOAD_EXPAND_FAILED", err.Error())
 		return
 	}
 	if len(items) == 0 {
+		clear(masterKey)
 		writeError(w, http.StatusBadRequest, "EMPTY_FOLDER", "Selected folder(s) contain no files.")
 		return
 	}
 
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
+		clear(masterKey)
 		writeError(w, http.StatusInternalServerError, "DOWNLOAD_DIR_FAILED", "Could not locate home directory.")
 		return
 	}
 	dlDir := filepath.Join(home, "Downloads")
 	if err := os.MkdirAll(dlDir, 0o755); err != nil {
+		clear(masterKey)
 		writeError(w, http.StatusInternalServerError, "DOWNLOAD_DIR_FAILED", err.Error())
 		return
 	}
@@ -97,12 +100,27 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 		label = "AeroDrive_Download"
 	}
 
-	dlCtx, cancel := context.WithCancel(r.Context())
+	parentCtx := s.baseCtx
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+	if body.Mode == "individual" {
+		destRoot := uniqueDownloadPath(dlDir, label)
+		jobSpecs := s.startIndividualBatchDownloads(parentCtx, body.Drive, destRoot, items, masterKey)
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"job_id": jobID,
+			"name":   filepath.Base(destRoot),
+			"files":  len(items),
+			"queued": true,
+			"jobs":   jobSpecs,
+		})
+		return
+	}
+
+	target := uniqueDownloadPath(dlDir, label+".zip")
+	tmpPath := target + ".part"
+	dlCtx, cancel := context.WithCancel(parentCtx)
 	s.registerTransferCancel(jobID, cancel)
-	defer func() {
-		cancel()
-		s.unregisterTransferCancel(jobID)
-	}()
 
 	startTime := time.Now()
 	lastEmit := time.Time{}
@@ -124,132 +142,103 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 		}
 		s.hub.Broadcast("transfer.progress", p)
 	}
+	emit(filepath.Base(target), 0, "running", "")
 
-	streamNodeTo := func(item batchDownloadItem, idx int, displayName string, writeFn func([]byte) error) error {
-		var off int64
-		rem := item.node.SizeBytes
-		for rem > 0 {
-			if pErr := s.pauseGate.WaitIfPaused(dlCtx, jobID, func(paused bool) {
-				if paused {
-					emit(displayName, idx, "paused", "")
-				} else {
-					emit(displayName, idx, "running", "")
-				}
-			}); pErr != nil {
-				return pErr
-			}
-			cl := int64(engine.ChunkSize)
-			if rem < cl {
-				cl = rem
-			}
-			chunk, rErr := engine.ReadNodeRange(dlCtx, item.node, s.blobFetcher, masterKey, off, cl)
-			if rErr != nil || len(chunk) == 0 {
-				if rErr != nil {
-					return rErr
-				}
-				return errors.New("empty response from Telegram")
-			}
-			wErr := writeFn(chunk)
-			n := int64(len(chunk))
-			clear(chunk)
-			if wErr != nil {
-				return wErr
-			}
-			off += n
-			rem -= n
-			bytesDone += n
-			if now := time.Now(); now.Sub(lastEmit) >= 250*time.Millisecond {
-				emit(displayName, idx, "running", "")
-				lastEmit = now
-			}
-		}
-		return nil
-	}
-
-	if body.Mode == "zip" {
-		target := uniqueDownloadPath(dlDir, label+".zip")
-		tmpPath := target + ".part"
+	go func() {
+		defer func() {
+			clear(masterKey)
+			cancel()
+			s.unregisterTransferCancel(jobID)
+			s.ramPurger.PurgeNow(false)
+		}()
 		f, oErr := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 		if oErr != nil {
-			writeError(w, http.StatusInternalServerError, "DOWNLOAD_WRITE_FAILED", oErr.Error())
+			emit(filepath.Base(target), 0, "failed", oErr.Error())
 			return
 		}
 		zw := zip.NewWriter(f)
-		emit(filepath.Base(target), 0, "running", "")
 		for i, item := range items {
 			hdr := &zip.FileHeader{Name: filepath.ToSlash(item.relPath), Method: zipMethodForCategory(item.node.Category), Modified: time.Now()}
 			fw, cErr := zw.CreateHeader(hdr)
 			if cErr != nil {
 				_ = zw.Close(); _ = f.Close(); _ = os.Remove(tmpPath)
 				emit(filepath.Base(target), i, "failed", cErr.Error())
-				writeError(w, http.StatusInternalServerError, "ZIP_CREATE_FAILED", cErr.Error())
 				return
 			}
-			if sErr := streamNodeTo(item, i, filepath.Base(target), func(b []byte) error { _, we := fw.Write(b); return we }); sErr != nil {
-				_ = zw.Close(); _ = f.Close(); _ = os.Remove(tmpPath)
-				if errors.Is(sErr, context.Canceled) || dlCtx.Err() == context.Canceled {
-					emit(filepath.Base(target), i, "cancelled", "")
-					runtime.GC()
-					writeJSON(w, http.StatusOK, map[string]any{"job_id": jobID, "cancelled": true})
+			var off int64
+			rem := item.node.SizeBytes
+			for rem > 0 {
+				if pErr := s.pauseGate.WaitIfPaused(dlCtx, jobID, func(paused bool) {
+					if paused {
+						emit(filepath.Base(target), i, "paused", "")
+					} else {
+						emit(filepath.Base(target), i, "running", "")
+					}
+				}); pErr != nil {
+					_ = zw.Close(); _ = f.Close(); _ = os.Remove(tmpPath)
+					if errors.Is(pErr, context.Canceled) || dlCtx.Err() == context.Canceled {
+						emit(filepath.Base(target), i, "cancelled", "")
+						runtime.GC()
+					} else {
+						emit(filepath.Base(target), i, "failed", pErr.Error())
+					}
 					return
 				}
-				emit(filepath.Base(target), i, "failed", sErr.Error())
-				writeError(w, http.StatusBadGateway, "DOWNLOAD_FETCH_FAILED", sErr.Error())
-				return
+				cl := int64(engine.ChunkSize)
+				if rem < cl {
+					cl = rem
+				}
+				chunk, rErr := engine.ReadNodeRange(dlCtx, item.node, s.blobFetcher, masterKey, off, cl)
+				if rErr != nil || len(chunk) == 0 {
+					_ = zw.Close(); _ = f.Close(); _ = os.Remove(tmpPath)
+					if rErr != nil && (errors.Is(rErr, context.Canceled) || dlCtx.Err() == context.Canceled) {
+						emit(filepath.Base(target), i, "cancelled", "")
+						runtime.GC()
+						return
+					}
+					msg := "empty response from Telegram"
+					if rErr != nil {
+						msg = rErr.Error()
+					}
+					emit(filepath.Base(target), i, "failed", msg)
+					return
+				}
+				_, wErr := fw.Write(chunk)
+				n := int64(len(chunk))
+				clear(chunk)
+				if wErr != nil {
+					_ = zw.Close(); _ = f.Close(); _ = os.Remove(tmpPath)
+					emit(filepath.Base(target), i, "failed", wErr.Error())
+					return
+				}
+				off += n
+				rem -= n
+				bytesDone += n
+				if now := time.Now(); now.Sub(lastEmit) >= 250*time.Millisecond {
+					emit(filepath.Base(target), i, "running", "")
+					lastEmit = now
+				}
 			}
 		}
-		if err := zw.Close(); err != nil {
+		if cErr := zw.Close(); cErr != nil {
 			_ = f.Close(); _ = os.Remove(tmpPath)
-			writeError(w, http.StatusInternalServerError, "ZIP_CLOSE_FAILED", err.Error())
+			emit(filepath.Base(target), len(items), "failed", cErr.Error())
 			return
 		}
 		_ = f.Close()
-		if err := os.Rename(tmpPath, target); err != nil {
+		if rErr := os.Rename(tmpPath, target); rErr != nil {
 			_ = os.Remove(tmpPath)
-			writeError(w, http.StatusInternalServerError, "DOWNLOAD_RENAME_FAILED", err.Error())
+			emit(filepath.Base(target), len(items), "failed", rErr.Error())
 			return
 		}
 		emit(filepath.Base(target), len(items), "completed", "")
-		writeJSON(w, http.StatusOK, map[string]any{"job_id": jobID, "saved_path": target, "name": filepath.Base(target), "files": len(items), "bytes": bytesDone})
-		return
-	}
+	}()
 
-	destRoot := uniqueDownloadPath(dlDir, label)
-	emit(filepath.Base(destRoot), 0, "running", "")
-	for i, item := range items {
-		fullDest := filepath.Join(destRoot, item.relPath)
-		if mkErr := os.MkdirAll(filepath.Dir(fullDest), 0o755); mkErr != nil {
-			emit(filepath.Base(destRoot), i, "failed", mkErr.Error())
-			writeError(w, http.StatusInternalServerError, "DOWNLOAD_DIR_FAILED", mkErr.Error())
-			return
-		}
-		tmp := fullDest + ".part"
-		f, oErr := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if oErr != nil {
-			emit(filepath.Base(destRoot), i, "failed", oErr.Error())
-			writeError(w, http.StatusInternalServerError, "DOWNLOAD_WRITE_FAILED", oErr.Error())
-			return
-		}
-		sErr := streamNodeTo(item, i, filepath.Base(destRoot), func(b []byte) error { _, we := f.Write(b); return we })
-		_ = f.Close()
-		if sErr != nil {
-			_ = os.Remove(tmp)
-			if errors.Is(sErr, context.Canceled) || dlCtx.Err() == context.Canceled {
-				emit(filepath.Base(destRoot), i, "cancelled", "")
-				runtime.GC()
-				writeJSON(w, http.StatusOK, map[string]any{"job_id": jobID, "cancelled": true})
-				return
-			}
-			emit(filepath.Base(destRoot), i, "failed", sErr.Error())
-			writeError(w, http.StatusBadGateway, "DOWNLOAD_FETCH_FAILED", sErr.Error())
-			return
-		}
-		if rErr := os.Rename(tmp, fullDest); rErr != nil {
-			_ = os.Remove(tmp)
-			writeError(w, http.StatusInternalServerError, "DOWNLOAD_RENAME_FAILED", rErr.Error())
-			return
-		}
-	}
-	emit(filepath.Base(destRoot), len(items), "completed", "")
-	writeJSON(w, http.StatusOK, map[string]any{"job_id": jobID, "saved_path": destRoot, "name": filepath.Base(destRoot), "files": len(items), "bytes": bytesDone})
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"job_id":     jobID,
+		"saved_path": target,
+		"name":       filepath.Base(target),
+		"files":      len(items),
+		"queued":     true,
+	})
 }
