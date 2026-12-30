@@ -199,6 +199,17 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "UPDATE_NODE_FAILED", err.Error())
 		return
 	}
+	if body.Name != nil || body.ParentID != nil {
+		op := "rename"
+		if body.ParentID != nil {
+			op = "move"
+		}
+		parentIDStr := ""
+		if node.ParentID != nil {
+			parentIDStr = *node.ParentID
+		}
+		s.emitOpsEventAsync(body.Drive, op, node.ID, node.Name, parentIDStr)
+	}
 	if body.Drive == "vault" {
 		s.persistVaultIfUnlocked(r.Context())
 	}

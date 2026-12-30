@@ -1,7 +1,11 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `VFS v2 Wave 2` Complete (2 atomic commits on top of `ec23205` / Wave 1)
+**Current Phase:** `VFS v2 Wave 3` Complete (2 atomic commits on top of `bc7f37f` / Wave 2)
 **Active Branch:** `main` (`0.9.0-rc28`, Android `versionCode 47`, version bump deferred to Wave 4)
+
+## VFS v2 Wave 3 Complete (2 of 2)
+1. `[x]` **Phase 3.1 (`86e419f`)** — Added 1024-safe Normal Drive (`ADv1|`) & Zero-Knowledge Vault (`ADV1:`, AES-256-GCM) caption codec (`caption_codec.go`, `caption_codec_test.go`), `WithUploadCaption` + clean real `.zip` filenames (`gotd_blobs.go`), and wired captions across single/ZIP/dir uploads (`upload_caption.go`).
+2. `[x]` **Phase 3.2** — Added embedded `.aerodrive_manifest.json` (`zip_manifest.go`, hidden from UI in `readZipStatAndOffsets` & `routes_transfers_dir_zip.go`), append-only Normal/Vault Ops Events (`ops_events.go`, `ops_events_test.go`), non-blocking rename/move emission (`routes_nodes.go`, `server.go`, `main.go`), and updated `docs/VFS_ARCHITECTURE.md`.
 
 ## VFS v2 Wave 2 Complete (2 of 2)
 1. `[x]` **Phase 2.1 (`1306c88`)** — Added pre-upload SQLite `PRAGMA quick_check` + sudden-drop guard (`integrity_gate.go`, `integrity_gate_test.go`), wired `CheckPreUploadIntegrity` & `RecordLastSyncedNodeCount` in `sync_wire.go`, and wired `AllowExplicitBulkDrop` in `reset.go` & `repo_trash.go`.
@@ -81,4 +85,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Proceed to VFS v2 **Wave 3** (Normal + Vault Caption Codec, ZIP Manifest & Bulk Rename Ops Event); keep `v0.9.0-rc28` manifests until Wave 4.
+- Proceed to VFS v2 **Wave 4** (Zero-VFS Rebuild Engine + Settings Rebuild UI + Version Lock Banner + E2E tests & RC bump).

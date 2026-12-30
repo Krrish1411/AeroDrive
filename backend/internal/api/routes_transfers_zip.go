@@ -168,6 +168,8 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "MISSING_FILES", "No 'file' parts found in bundle.")
 		return
 	}
+	zipFolderID := uuid.NewString()
+	writeZipBundleManifest(zw, zipFolderID, parentID, bundleName, entries, emptyDirs)
 	if err := zw.Close(); err != nil {
 		writeError(w, http.StatusInternalServerError, "ZIP_CLOSE_FAILED", err.Error())
 		return
@@ -251,7 +253,6 @@ VALUES (?, ?, ?, ?, ?, ?, NULL, 1, 0, ?, ?)`,
 		nullableBlob = sql.NullString{String: blobID, Valid: true}
 	}
 
-	zipFolderID := uuid.NewString()
 	if _, err := tx.ExecContext(r.Context(), `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'zip_folder', 'application/zip', 'other', ?, ?, 0, ?, ?)`,

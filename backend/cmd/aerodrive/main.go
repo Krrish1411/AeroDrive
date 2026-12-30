@@ -229,6 +229,7 @@ func run() error {
 		BlobFetcher: blobStore,
 		CommitVol:      blobStore.CommitVolume,
 		DeleteMessages: blobStore.DeleteMessages,
+		PostOpsEvent:   blobStore.PostOpsEvent,
 		CloudSync:   cloudSync,
 		PCSync:      pcSync,
 		MountMgr:    mountMgr,

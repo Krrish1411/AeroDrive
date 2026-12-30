@@ -41,6 +41,7 @@ type Deps struct {
 	BlobFetcher engine.BlobRangeFetcher
 	CommitVol      engine.VolumeCommitFunc
 	DeleteMessages func(ctx context.Context, channelID int64, msgIDs []int) error
+	PostOpsEvent   func(ctx context.Context, text string) (int64, error)
 	VaultKeyFn  func() ([]byte, error)
 	CloudSync   *syncer.CloudSync
 	PCSync      *pcsync.FolderWatcher
@@ -70,6 +71,7 @@ type Server struct {
 	blobFetcher engine.BlobRangeFetcher
 	commitVol   engine.VolumeCommitFunc
 	deleteMsgs  func(ctx context.Context, channelID int64, msgIDs []int) error
+	postOpsEv   func(ctx context.Context, text string) (int64, error)
 	vaultKeyFn  func() ([]byte, error)
 	cloudSync   *syncer.CloudSync
 	pcSync      *pcsync.FolderWatcher
@@ -129,6 +131,7 @@ func NewServer(deps Deps) (*Server, error) {
 		blobFetcher: deps.BlobFetcher,
 		commitVol:   deps.CommitVol,
 		deleteMsgs:  deps.DeleteMessages,
+		postOpsEv:   deps.PostOpsEvent,
 		vaultKeyFn:  deps.VaultKeyFn,
 		cloudSync:   deps.CloudSync,
 		pcSync:      deps.PCSync,

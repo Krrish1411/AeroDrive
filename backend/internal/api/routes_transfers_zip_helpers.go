@@ -27,6 +27,9 @@ func readZipStatAndOffsets(tmpZip *os.File) ([]zipEntryMeta, int64, error) {
 	}
 	entries := make([]zipEntryMeta, 0, len(zr.File))
 	for _, zf := range zr.File {
+		if zf.Name == vfs.ZipManifestEntryName {
+			continue
+		}
 		off, oErr := zf.DataOffset()
 		if oErr != nil {
 			return nil, 0, oErr
@@ -47,6 +50,25 @@ type zipEntryMeta struct {
 	size   int64
 	offset int64
 	method uint16
+}
+
+func writeZipBundleManifest(zw *zip.Writer, folderID, parentID, folderName string, entries []zipEntryMeta, emptyDirs []string) {
+	mEntries := make([]vfs.ZipManifestEntry, 0, len(entries))
+	for _, e := range entries {
+		mEntries = append(mEntries, vfs.ZipManifestEntry{
+			NodeID:   e.nodeID,
+			RelPath:  e.name,
+			Size:     e.size,
+			MimeType: inferMimeType(path.Base(e.name)),
+		})
+	}
+	_ = vfs.WriteZipManifestEntry(zw, vfs.ZipManifest{
+		FolderID:   folderID,
+		ParentID:   parentID,
+		FolderName: folderName,
+		Entries:    mEntries,
+		EmptyDirs:  emptyDirs,
+	})
 }
 
 func (s *Server) emitZipStatus(jobID, name, drive, status string) {

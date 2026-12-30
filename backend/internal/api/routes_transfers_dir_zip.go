@@ -89,6 +89,7 @@ func (s *Server) runLocalDirZipUpload(
 	var totalRawSize int64
 	writtenFiles := 0
 	relToPath := make(map[string]string, len(filePaths))
+	var manifestEntries []zipEntryMeta
 	for _, fp := range filePaths {
 		if ctx.Err() != nil {
 			fail(totalRawSize, "cancelled")
@@ -121,6 +122,7 @@ func (s *Server) runLocalDirZipUpload(
 			return
 		}
 		totalRawSize += n
+		manifestEntries = append(manifestEntries, zipEntryMeta{name: rel, size: n})
 		writtenFiles++
 	}
 	if writtenFiles == 0 && len(emptyDirs) == 0 {
@@ -144,6 +146,7 @@ func (s *Server) runLocalDirZipUpload(
 		s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})
 		return
 	}
+	writeZipBundleManifest(zw, zipNodeID, parentID, bundleName, manifestEntries, emptyDirs)
 	if err := zw.Close(); err != nil {
 		fail(totalRawSize, "zip close: "+err.Error())
 		return
@@ -162,6 +165,9 @@ func (s *Server) runLocalDirZipUpload(
 	}
 	entries := make([]zipEntryMeta, 0, len(zr.File))
 	for _, zf := range zr.File {
+		if zf.Name == vfs.ZipManifestEntryName {
+			continue
+		}
 		off, oErr := zf.DataOffset()
 		if oErr != nil {
 			fail(zipFileSize, "zip offset: "+oErr.Error())

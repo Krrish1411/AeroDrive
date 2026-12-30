@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"strings"
+	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
@@ -61,4 +62,44 @@ func attachNodeUploadCaption(ctx context.Context, db *sql.DB, drive string, vaul
 		return ctx
 	}
 	return tg.WithUploadCaption(ctx, capStr)
+}
+
+func (s *Server) emitOpsEventAsync(drive, op, nodeID, newName, newParentID string) {
+	if s == nil || s.postOpsEv == nil || s.IsOffline() {
+		return
+	}
+	if drive == "" {
+		drive = "normal"
+	}
+	var vaultMK []byte
+	if drive == "vault" {
+		if s.vaultKeyFn == nil {
+			return
+		}
+		mk, err := s.vaultKeyFn()
+		if err != nil || len(mk) != 32 {
+			return
+		}
+		vaultMK = mk
+	}
+	ev := tg.OpsEvent{
+		Op:          op,
+		Drive:       drive,
+		NodeID:      nodeID,
+		NewName:     newName,
+		NewParentID: newParentID,
+		Timestamp:   time.Now().Unix(),
+	}
+	go func(key []byte) {
+		if len(key) > 0 {
+			defer clear(key)
+		}
+		encoded, err := tg.EncodeOpsEvent(ev, key)
+		if err != nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(s.baseCtx, 15*time.Second)
+		defer cancel()
+		_, _ = s.postOpsEv(ctx, encoded)
+	}(vaultMK)
 }
