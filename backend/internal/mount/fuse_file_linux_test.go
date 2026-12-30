@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
@@ -266,5 +267,33 @@ func TestFuseExistingFileWriteTruncateAndTimestamps(t *testing.T) {
 	}
 	if _, hit := cache.Get("normal:n-edit:0:5"); hit {
 		t.Fatalf("expected stale cache entry to be invalidated after commit")
+	}
+}
+
+func TestFuseNoDuplicateRowsOnRepeatedSave(t *testing.T) {
+	ctx := context.Background()
+	normalDB, err := vfs.OpenNormalDB(ctx, filepath.Join(t.TempDir(), "normal.db"))
+	if err != nil {
+		t.Fatalf("OpenNormalDB: %v", err)
+	}
+	defer func() { _ = normalDB.Close() }()
+	db := normalDB.DB()
+	now := time.Now().Unix()
+
+	if err := upsertFuseUploadedNode(ctx, db, "n-1", vfs.NormalRootID, "doc.pdf", "application/pdf", "doc", "b-1", "individual", 1, 0, 10, 128, "hash-a", 0, now); err != nil {
+		t.Fatalf("first upsert: %v", err)
+	}
+	if err := upsertFuseUploadedNode(ctx, db, "n-2", vfs.NormalRootID, "doc.pdf", "application/pdf", "doc", "b-2", "individual", 1, 0, 11, 140, "hash-b", 0, now+1); err != nil {
+		t.Fatalf("second upsert: %v", err)
+	}
+	if _, hit, err := commitFuseDedupInPlace(ctx, db, "n-3", vfs.NormalRootID, "doc.pdf", "application/pdf", "doc", "hash-b"); err != nil || !hit {
+		t.Fatalf("dedup commit hit=%v err=%v", hit, err)
+	}
+	var count int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE parent_id = ? AND name = 'doc.pdf' AND is_trashed = 0`, vfs.NormalRootID).Scan(&count); err != nil {
+		t.Fatalf("count query: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("expected exactly 1 active row for doc.pdf, got %d", count)
 	}
 }

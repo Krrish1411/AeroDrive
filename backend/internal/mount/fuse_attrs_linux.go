@@ -85,14 +85,39 @@ func applyFileAttrWithTime(attr *fuse.Attr, size, mtime uint64) {
 	applyTimestamps(attr, mtime)
 }
 
-func fillVirtualStatfs(out *fuse.StatfsOut) {
+func fillVirtualStatfs(ctx context.Context, mgr *Manager, drive string, out *fuse.StatfsOut) {
 	const blockSize = 4096
-	// Report generous virtual capacity (1 TB total / 512 GB free) so Nautilus/Dolphin permit writes.
-	const totalBlocks = uint64(1<<40) / blockSize
-	const freeBlocks = uint64(512<<30) / blockSize
-	out.Blocks = totalBlocks
-	out.Bfree = freeBlocks
-	out.Bavail = freeBlocks
+	const baseTotalBytes = uint64(1 << 40)
+	var usedBytes uint64
+	sumDrive := func(d string) {
+		if mgr == nil {
+			return
+		}
+		db := mgr.driveDB(d)
+		if db == nil {
+			return
+		}
+		var n int64
+		if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0) FROM nodes WHERE node_type != 'folder' AND is_trashed = 0`).Scan(&n); err == nil && n > 0 {
+			usedBytes += uint64(n)
+		}
+	}
+	if drive == "normal" || drive == "vault" {
+		sumDrive(drive)
+	} else {
+		sumDrive("normal")
+		if mgr != nil && mgr.isVaultUnlocked() {
+			sumDrive("vault")
+		}
+	}
+	totalBytes := baseTotalBytes
+	if usedBytes >= baseTotalBytes/2 {
+		totalBytes = usedBytes + uint64(512<<30)
+	}
+	freeBytes := totalBytes - usedBytes
+	out.Blocks = totalBytes / blockSize
+	out.Bfree = freeBytes / blockSize
+	out.Bavail = out.Bfree
 	out.Files = 1_000_000
 	out.Ffree = 900_000
 	out.Bsize = blockSize
@@ -105,13 +130,13 @@ var _ = (fs.NodeStatfser)((*fuseDirNode)(nil))
 var _ = (fs.NodeSetattrer)((*fuseDirNode)(nil))
 var _ = (fs.NodeSetattrer)((*fuseFileNode)(nil))
 
-func (r *fuseRootNode) Statfs(_ context.Context, out *fuse.StatfsOut) syscall.Errno {
-	fillVirtualStatfs(out)
+func (r *fuseRootNode) Statfs(ctx context.Context, out *fuse.StatfsOut) syscall.Errno {
+	fillVirtualStatfs(ctx, r.mgr, "", out)
 	return 0
 }
 
-func (d *fuseDirNode) Statfs(_ context.Context, out *fuse.StatfsOut) syscall.Errno {
-	fillVirtualStatfs(out)
+func (d *fuseDirNode) Statfs(ctx context.Context, out *fuse.StatfsOut) syscall.Errno {
+	fillVirtualStatfs(ctx, d.mgr, d.drive, out)
 	return 0
 }
 

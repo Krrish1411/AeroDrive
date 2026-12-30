@@ -18,7 +18,6 @@ import (
 	"github.com/hanwen/go-fuse/v2/fs"
 	"github.com/hanwen/go-fuse/v2/fuse"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
-	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/zeebo/blake3"
 )
 
@@ -230,7 +229,13 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 			return syscall.EIO
 		}
 		hashHex := hex.EncodeToString(hasher.Sum(nil))
-		if _, hit, dErr := engine.CheckAndLinkIndividualDedup(ctx, db, h.parentID, h.name, mimeType, cat, hashHex); dErr == nil && hit {
+		if sizeBytes, hit, dErr := commitFuseDedupInPlace(ctx, db, h.nodeID, h.parentID, h.name, mimeType, cat, hashHex); dErr == nil && hit {
+			if h.fileNode != nil {
+				h.fileNode.setSizeAndTime(uint64(sizeBytes), uint64(time.Now().Unix()))
+			}
+			if h.mgr.cache != nil {
+				h.mgr.cache.InvalidatePrefix(h.drive + ":" + h.nodeID + ":")
+			}
 			h.flushed = true
 			h.mgr.notifyChanged(ctx, h.drive)
 			return 0
@@ -270,18 +275,7 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 	if h.drive == "vault" {
 		hashVal = nil
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return syscall.EIO
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`, blobID, kind, chID, topicID, msgID, size, hashVal, isEnc, now); err != nil {
-		return syscall.EIO
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at) VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`, h.nodeID, h.parentID, h.name, mimeType, cat, size, blobID, now, now); err != nil {
-		return syscall.EIO
-	}
-	if err := tx.Commit(); err != nil {
+	if err := upsertFuseUploadedNode(ctx, db, h.nodeID, h.parentID, h.name, mimeType, cat, blobID, kind, chID, topicID, msgID, size, hashVal, isEnc, now); err != nil {
 		return syscall.EIO
 	}
 	if h.fileNode != nil {
@@ -289,6 +283,9 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 	}
 	if h.mgr.cache != nil {
 		h.mgr.cache.InvalidatePrefix(h.drive + ":" + h.nodeID + ":")
+	}
+	if hooks.EnqueueThumb != nil && (cat == "photo" || strings.HasPrefix(mimeType, "image/")) {
+		go hooks.EnqueueThumb(h.drive, h.nodeID)
 	}
 	h.flushed = true
 	h.mgr.notifyChanged(ctx, h.drive)

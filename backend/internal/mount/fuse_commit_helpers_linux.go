@@ -1,0 +1,102 @@
+//go:build linux && !android && (amd64 || arm64)
+
+package mount
+
+import (
+	"context"
+	"database/sql"
+	"time"
+)
+
+func commitFuseDedupInPlace(
+	ctx context.Context,
+	db *sql.DB,
+	nodeID, parentID, name, mimeType, cat, hashHex string,
+) (int64, bool, error) {
+	var blobID string
+	var sizeBytes int64
+	if err := db.QueryRowContext(ctx, `
+SELECT id, size_bytes FROM blobs WHERE kind = 'individual' AND blake3_hash = ? LIMIT 1`, hashHex).
+		Scan(&blobID, &sizeBytes); err != nil {
+		if err == sql.ErrNoRows {
+			return 0, false, nil
+		}
+		return 0, false, err
+	}
+
+	var tBlob sql.NullString
+	var tOff, tSize int64
+	_ = db.QueryRowContext(ctx, `
+SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes
+WHERE blob_id = ? AND node_type != 'zip_entry' AND thumb_blob_id IS NOT NULL AND thumb_size > 0 LIMIT 1`, blobID).
+		Scan(&tBlob, &tOff, &tSize)
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var prevBlob sql.NullString
+	_ = tx.QueryRowContext(ctx, `SELECT blob_id FROM nodes WHERE id = ?`, nodeID).Scan(&prevBlob)
+	if !prevBlob.Valid || prevBlob.String != blobID {
+		if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, blobID); err != nil {
+			return 0, false, err
+		}
+	}
+
+	now := time.Now().Unix()
+	var tBlobVal any
+	if tBlob.Valid && tBlob.String != "" && tSize > 0 {
+		tBlobVal = tBlob.String
+	}
+	if _, err := tx.ExecContext(ctx, `
+INSERT OR REPLACE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, thumb_blob_id, thumb_offset, thumb_size, is_trashed, created_at, updated_at)
+VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+		nodeID, parentID, name, mimeType, cat, sizeBytes, blobID, tBlobVal, tOff, tSize, now, now); err != nil {
+		return 0, false, err
+	}
+	if _, err := tx.ExecContext(ctx, `
+DELETE FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'file' AND is_trashed = 0 AND id != ?`,
+		parentID, name, nodeID); err != nil {
+		return 0, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, false, err
+	}
+	return sizeBytes, true, nil
+}
+
+func upsertFuseUploadedNode(
+	ctx context.Context,
+	db *sql.DB,
+	nodeID, parentID, name, mimeType, cat, blobID, kind string,
+	chID, topicID, msgID, size int64,
+	hashVal any,
+	isEnc int,
+	now int64,
+) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `
+INSERT OR IGNORE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
+		blobID, kind, chID, topicID, msgID, size, hashVal, isEnc, now); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+INSERT OR REPLACE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
+VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
+		nodeID, parentID, name, mimeType, cat, size, blobID, now, now); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+DELETE FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'file' AND is_trashed = 0 AND id != ?`,
+		parentID, name, nodeID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

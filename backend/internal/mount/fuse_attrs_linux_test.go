@@ -29,6 +29,10 @@ func TestFuseApplyOwnerAndVirtualStatfs(t *testing.T) {
 	if st.Bavail == 0 || st.Blocks == 0 || st.Bsize == 0 {
 		t.Fatalf("expected non-zero statfs capacity, got %+v", st)
 	}
+	usedPct := float64(st.Blocks-st.Bavail) / float64(st.Blocks) * 100
+	if usedPct >= 5.0 {
+		t.Fatalf("expected <5%% used on light/empty DB, got %.2f%%", usedPct)
+	}
 }
 
 func TestFuseSetattrAndTruncate(t *testing.T) {

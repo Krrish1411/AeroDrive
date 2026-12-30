@@ -4,6 +4,8 @@ package mount
 
 import (
 	"context"
+	"database/sql"
+	"strings"
 	"syscall"
 	"time"
 
@@ -141,21 +143,32 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 	defer func() { _ = tx.Rollback() }()
 
 	var srcID, srcMime, srcCat string
-	var srcBlob any
-	var srcSize int64
-	if err := tx.QueryRowContext(ctx, `SELECT id, mime_type, category, size_bytes, blob_id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).
-		Scan(&srcID, &srcMime, &srcCat, &srcSize, &srcBlob); err != nil {
+	var srcBlob, srcThumbBlob sql.NullString
+	var srcSize, srcThumbOff, srcThumbSize int64
+	if err := tx.QueryRowContext(ctx, `SELECT id, mime_type, category, size_bytes, blob_id, thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).
+		Scan(&srcID, &srcMime, &srcCat, &srcSize, &srcBlob, &srcThumbBlob, &srcThumbOff, &srcThumbSize); err != nil {
 		return syscall.ENOENT
 	}
 	now := time.Now().Unix()
 	var dstID string
 	_ = tx.QueryRowContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 AND id != ? LIMIT 1`, np.nodeID, newName, srcID).Scan(&dstID)
+	needThumb := ""
 	if dstID != "" {
-		// POSIX atomic replace: update existing destination node in-place and remove temp source row.
-		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET mime_type = ?, category = ?, size_bytes = ?, blob_id = ?, thumb_blob_id = NULL, thumb_offset = 0, thumb_size = 0, updated_at = ? WHERE id = ?`, srcMime, srcCat, srcSize, srcBlob, now, dstID); err != nil {
+		// POSIX atomic replace: update existing destination node in-place, preserve thumb if present, and remove temp/duplicate rows.
+		var tBlob any
+		if srcThumbBlob.Valid && srcThumbBlob.String != "" && srcThumbSize > 0 {
+			tBlob = srcThumbBlob.String
+		} else if srcCat == "photo" || strings.HasPrefix(srcMime, "image/") {
+			needThumb = dstID
+		}
+		var bVal any
+		if srcBlob.Valid {
+			bVal = srcBlob.String
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET mime_type = ?, category = ?, size_bytes = ?, blob_id = ?, thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = ? WHERE id = ?`, srcMime, srcCat, srcSize, bVal, tBlob, srcThumbOff, srcThumbSize, now, dstID); err != nil {
 			return syscall.EIO
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, srcID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ? OR (parent_id = ? AND name = ? AND node_type = 'file' AND is_trashed = 0 AND id != ?)`, srcID, np.nodeID, newName, dstID); err != nil {
 			return syscall.EIO
 		}
 		if d.mgr.cache != nil {
@@ -168,6 +181,11 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 	}
 	if err := tx.Commit(); err != nil {
 		return syscall.EIO
+	}
+	if needThumb != "" {
+		if h := d.mgr.getWriteHooks(); h.EnqueueThumb != nil {
+			go h.EnqueueThumb(d.drive, needThumb)
+		}
 	}
 	d.mgr.notifyChanged(ctx, d.drive)
 	return 0

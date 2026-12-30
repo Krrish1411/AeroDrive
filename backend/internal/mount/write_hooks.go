@@ -13,4 +13,5 @@ type WriteHooks struct {
 	RefreshUI      func(drive string)
 	PersistVault   func(ctx context.Context)
 	ReportTransfer func(payload map[string]any)
+	EnqueueThumb   func(drive, nodeID string)
 }

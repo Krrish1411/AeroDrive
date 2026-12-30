@@ -246,6 +246,7 @@ func run() error {
 		MarkDirty:      func(d string) { cloudSync.MarkDirty(d) },
 		RefreshUI:      func(d string) { srv.Hub().Broadcast("drive.refresh", map[string]any{"drive": d}) },
 		ReportTransfer: func(p map[string]any) { srv.Hub().Broadcast("transfer.progress", p) },
+		EnqueueThumb:   func(d, _ string) { srv.Hub().Broadcast("drive.refresh", map[string]any{"drive": d, "reason": "fuse_thumb"}) },
 	})
 
 	addr, err := srv.Start(*port)
