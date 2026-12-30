@@ -13,10 +13,13 @@ function cleanInlineMarkdown(s: string): string {
   return s.replace(/\*\*(.*?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1').trim();
 }
 
-function parseReleaseNotes(raw: string): NoteBlock[] {
+const DISTRO_LABEL_RE = /^(Arch Linux\s*\/\s*CachyOS|Debian\s*\/\s*Ubuntu|Fedora\s*\/\s*RHEL|Universal Linux)\b.*:$/i;
+
+function parseReleaseNotes(raw: string, hasTailoredCommand: boolean): NoteBlock[] {
   const lines = raw.split(/\r?\n/);
   const out: NoteBlock[] = [];
   let inCodeFence = false;
+  let skippingQuickInstall = false;
   for (const line of lines) {
     const trimmed = line.trim();
     if (trimmed.startsWith('```')) {
@@ -26,9 +29,16 @@ function parseReleaseNotes(raw: string): NoteBlock[] {
     if (inCodeFence || !trimmed) continue;
     if (/^#{1,6}\s+/.test(trimmed)) {
       const text = cleanInlineMarkdown(trimmed.replace(/^#{1,6}\s+/, ''));
+      if (hasTailoredCommand && /quick install|update commands/i.test(text)) {
+        skippingQuickInstall = true;
+        continue;
+      }
+      skippingQuickInstall = false;
       if (text) out.push({ kind: 'heading', text });
       continue;
     }
+    if (skippingQuickInstall) continue;
+    if (hasTailoredCommand && DISTRO_LABEL_RE.test(cleanInlineMarkdown(trimmed))) continue;
     if (/^[-*]\s+/.test(trimmed)) {
       const text = cleanInlineMarkdown(trimmed.replace(/^[-*]\s+/, ''));
       if (text) out.push({ kind: 'bullet', text });
@@ -54,8 +64,8 @@ export function UpdateAvailableModal({
 }: UpdateAvailableModalProps) {
   const [copied, setCopied] = useState(false);
   const noteBlocks = useMemo(
-    () => (info?.release_notes ? parseReleaseNotes(info.release_notes) : []),
-    [info?.release_notes],
+    () => (info?.release_notes ? parseReleaseNotes(info.release_notes, Boolean(info.update_command)) : []),
+    [info?.release_notes, info?.update_command],
   );
 
   useEffect(() => {
@@ -91,7 +101,7 @@ export function UpdateAvailableModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="aero-modal w-full max-w-md rounded-[14px] p-5"
+        className="aero-modal w-full max-w-lg rounded-2xl p-5 bg-surface border border-[var(--border-strong)] shadow-2xl"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -136,7 +146,7 @@ export function UpdateAvailableModal({
                 {copied ? 'Copied!' : 'Copy Command'}
               </button>
             </div>
-            <pre className="overflow-x-auto font-mono text-[11px] leading-relaxed text-[var(--text-primary)]">
+            <pre className="whitespace-pre-wrap break-all max-h-24 overflow-y-auto rounded-lg bg-canvas/80 p-2.5 text-[11px] font-mono leading-relaxed text-[var(--text-primary)] border border-[var(--border-subtle)]">
               {info.update_command}
             </pre>
           </div>
@@ -165,7 +175,7 @@ export function UpdateAvailableModal({
           </div>
         )}
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--border-subtle)]">
           <div className="flex flex-wrap items-center gap-2">
             {info.download_url && (
               <button

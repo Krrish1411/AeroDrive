@@ -277,10 +277,6 @@ func buildTailoredCommand(pkgFormat, assetName, downloadURL string) string {
 	if idx := strings.LastIndex(downloadURL, "/"); idx > 0 {
 		sumsURL = downloadURL[:idx+1] + "SHA256SUMS.txt"
 	}
-	verifyPrefix := fmt.Sprintf(
-		`( TMPD=$(mktemp -d) && curl -fsSL %q -o "$TMPD/%s" && ( ! curl -fsSL %q -o "$TMPD/SHA256SUMS.txt" || (cd "$TMPD" && sha256sum -c --ignore-missing SHA256SUMS.txt) )`,
-		downloadURL, assetName, sumsURL,
-	)
 	var installCmd string
 	switch pkgFormat {
 	case "arch":
@@ -290,9 +286,13 @@ func buildTailoredCommand(pkgFormat, assetName, downloadURL string) string {
 	case "rpm":
 		installCmd = fmt.Sprintf(`sudo dnf install "$TMPD/%s"`, assetName)
 	case "appimage":
-		installCmd = fmt.Sprintf(`mv "$TMPD/%s" ./%q && chmod +x ./%q && ./%q`, assetName, assetName, assetName, assetName)
+		installCmd = fmt.Sprintf(`mv "$TMPD/%s" "./%s" && chmod +x "./%s" && "./%s"`, assetName, assetName, assetName, assetName)
 	default:
 		return ""
 	}
-	return fmt.Sprintf(`%s && %s; rc=$?; rm -rf "$TMPD"; exit $rc )`, verifyPrefix, installCmd)
+	inner := fmt.Sprintf(
+		`TMPD=$(mktemp -d) && curl -fsSL "%s" -o "$TMPD/%s" && ( ! curl -fsSL "%s" -o "$TMPD/SHA256SUMS.txt" || (cd "$TMPD" && sha256sum -c --ignore-missing SHA256SUMS.txt) ) && %s; rc=$?; rm -rf "$TMPD"; exit $rc`,
+		downloadURL, assetName, sumsURL, installCmd,
+	)
+	return fmt.Sprintf("sh -c '%s'", strings.ReplaceAll(inner, "'", "'\\''"))
 }

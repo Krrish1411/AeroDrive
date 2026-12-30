@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Contrast, Loader2, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { buildStreamUrl, getLaunchToken } from '../../lib/api';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { PdfPageCanvas } from './PdfPageCanvas';
-import { clampPdfZoom, computePinchAnchor, measureTouchDistance, type PinchAnchor, type PinchOrigin } from './pdfPinchMath';
+import { usePdfPinchZoom } from './usePdfPinchZoom';
 
 interface PdfViewerProps {
   node: NodeDTO;
@@ -19,18 +19,8 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   const [totalPages, setTotalPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageInput, setPageInput] = useState('1');
-  const [zoomFactor, setZoomFactor] = useState(1);
-  const [pinchPreview, setPinchPreview] = useState(1);
-  const [pinchOrigin, setPinchOrigin] = useState<PinchOrigin>({ x: 0, y: 0 });
-  const zoomRef = useRef(1);
-  const pinchPreviewRef = useRef(1);
-  const justPinchedRef = useRef(false);
-  const pinchStartDistRef = useRef<number | null>(null);
-  const pinchStartZoomRef = useRef(1);
-  const pinchAnchorRef = useRef<PinchAnchor | null>(null);
-  const pendingScrollRef = useRef<PinchAnchor | null>(null);
+  const { zoomFactor, setZoomFactor, isPinching, pinchStyle } = usePdfPinchZoom(scrollRef, doc);
   const panStartRef = useRef<{ x: number; y: number; sl: number; st: number } | null>(null);
-  zoomRef.current = zoomFactor;
   const [containerWidth, setContainerWidth] = useState(680);
   const [invert, setInvert] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,64 +105,6 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  useLayoutEffect(() => {
-    const a = pendingScrollRef.current;
-    const el = scrollRef.current;
-    if (!a || !el) return;
-    pendingScrollRef.current = null;
-    const maxLeft = Math.max(0, el.scrollWidth - el.clientWidth);
-    const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
-    el.scrollLeft = Math.min(maxLeft, Math.max(0, a.rx * el.scrollWidth - a.midX));
-    el.scrollTop = Math.min(maxTop, Math.max(0, a.ry * el.scrollHeight - a.midY));
-  }, [zoomFactor]);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 2) return;
-      panStartRef.current = null;
-      justPinchedRef.current = true;
-      pinchStartDistRef.current = measureTouchDistance(e.touches as unknown as React.TouchList);
-      pinchStartZoomRef.current = zoomRef.current;
-      const { anchor, origin } = computePinchAnchor(e.touches as unknown as React.TouchList, el);
-      pinchAnchorRef.current = anchor;
-      setPinchOrigin(origin);
-    };
-    const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length === 2 && pinchStartDistRef.current) {
-        e.preventDefault();
-        const ratio = measureTouchDistance(e.touches as unknown as React.TouchList) / pinchStartDistRef.current;
-        const nextPreview = clampPdfZoom(pinchStartZoomRef.current * ratio) / pinchStartZoomRef.current;
-        pinchPreviewRef.current = nextPreview;
-        setPinchPreview(nextPreview);
-      } else if (justPinchedRef.current && e.touches.length === 1) {
-        e.preventDefault();
-      }
-    };
-    const onTouchEnd = (e: TouchEvent) => {
-      if (pinchStartDistRef.current && e.touches.length < 2) {
-        const committed = clampPdfZoom(+(pinchStartZoomRef.current * pinchPreviewRef.current).toFixed(2));
-        pinchStartDistRef.current = null;
-        pinchPreviewRef.current = 1;
-        pendingScrollRef.current = pinchAnchorRef.current;
-        pinchAnchorRef.current = null;
-        setPinchPreview(1);
-        setZoomFactor(committed);
-      }
-      if (e.touches.length === 0) justPinchedRef.current = false;
-    };
-    el.addEventListener('touchstart', onTouchStart, { passive: false });
-    el.addEventListener('touchmove', onTouchMove, { passive: false });
-    el.addEventListener('touchend', onTouchEnd, { passive: true });
-    el.addEventListener('touchcancel', onTouchEnd, { passive: true });
-    return () => {
-      el.removeEventListener('touchstart', onTouchStart);
-      el.removeEventListener('touchmove', onTouchMove);
-      el.removeEventListener('touchend', onTouchEnd);
-      el.removeEventListener('touchcancel', onTouchEnd);
-    };
-  }, [doc]);
   const handleMouseDown = (e: React.MouseEvent) => {
     const el = scrollRef.current;
     if (e.button !== 0 || zoomFactor <= 1 || !el) return;
@@ -221,7 +153,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
           <button
             type="button"
             aria-label="Zoom in"
-            onClick={() => setZoomFactor((z) => Math.min(2.5, +(z + 0.25).toFixed(2)))}
+            onClick={() => setZoomFactor((z) => Math.min(4.0, +(z + 0.25).toFixed(2)))}
             className="min-h-[32px] min-w-[32px] rounded-lg bg-elevated hover:bg-hover inline-flex items-center justify-center text-ink"
           >
             <ZoomIn className="w-3.5 h-3.5" />
@@ -245,7 +177,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        style={{ touchAction: 'pan-x pan-y' }}
+        style={{ touchAction: zoomFactor > 1 ? 'pan-x pan-y' : 'pan-y' }}
         className={`flex-1 overflow-auto p-3 pb-20 bg-canvas space-y-4 ${zoomFactor > 1 ? 'cursor-grab active:cursor-grabbing' : ''}`}
       >
         {error ? (
@@ -265,10 +197,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
             <span>Loading PDF...</span>
           </div>
         ) : (
-          <div
-            style={pinchPreview !== 1 ? { transform: `scale(${pinchPreview})`, transformOrigin: `${pinchOrigin.x}px ${pinchOrigin.y}px`, willChange: 'transform' } : undefined}
-            className="min-w-fit space-y-4"
-          >
+          <div style={pinchStyle} className="min-w-fit space-y-4">
             {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
               <div key={p} data-pdf-page={p} className="w-fit min-w-full">
                 <PdfPageCanvas
@@ -277,6 +206,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
                   containerWidth={containerWidth}
                   zoomFactor={zoomFactor}
                   invert={invert}
+                  isPinching={isPinching}
                   onVisible={handleVisible}
                 />
               </div>

@@ -7,6 +7,7 @@ interface PdfPageCanvasProps {
   containerWidth: number;
   zoomFactor: number;
   invert: boolean;
+  isPinching?: boolean;
   onVisible?: (pageNumber: number) => void;
 }
 
@@ -16,6 +17,7 @@ export function PdfPageCanvas({
   containerWidth,
   zoomFactor,
   invert,
+  isPinching = false,
   onVisible,
 }: PdfPageCanvasProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -77,13 +79,22 @@ export function PdfPageCanvas({
 
         const canvas = canvasRef.current;
         if (!canvas || cancelled) return;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        canvas.width = Math.max(1, Math.floor(drawVp.width));
-        canvas.height = Math.max(1, Math.floor(drawVp.height));
+        const offscreen = document.createElement('canvas');
+        offscreen.width = Math.max(1, Math.floor(drawVp.width));
+        offscreen.height = Math.max(1, Math.floor(drawVp.height));
+        const offCtx = offscreen.getContext('2d');
+        if (!offCtx) return;
 
-        renderTask = page.render({ canvas, canvasContext: ctx, viewport: drawVp, intent: 'display' });
+        renderTask = page.render({ canvas: offscreen, canvasContext: offCtx, viewport: drawVp, intent: 'display' });
         await renderTask.promise;
+        if (cancelled || !canvasRef.current) return;
+        const liveCanvas = canvasRef.current;
+        const liveCtx = liveCanvas.getContext('2d');
+        if (liveCtx) {
+          liveCanvas.width = offscreen.width;
+          liveCanvas.height = offscreen.height;
+          liveCtx.drawImage(offscreen, 0, 0);
+        }
         if (!cancelled && textLayerRef.current) {
           const pdfjs = await import('pdfjs-dist');
           const tc = await page.getTextContent();
@@ -141,7 +152,7 @@ export function PdfPageCanvas({
           />
           <div
             ref={textLayerRef}
-            className="absolute inset-0 overflow-hidden select-text text-transparent leading-none pointer-events-auto"
+            className={`absolute inset-0 overflow-hidden select-text text-transparent leading-none ${isPinching ? 'pointer-events-none' : 'pointer-events-auto'}`}
           />
         </div>
       )}

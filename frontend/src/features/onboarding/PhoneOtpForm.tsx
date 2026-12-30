@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { COUNTRY_CODES, composeE164Phone } from './countryCodes';
+
 interface PhoneOtpFormProps {
   phoneStep: 'phone' | 'otp';
   phone: string;
@@ -21,19 +24,47 @@ export function PhoneOtpForm({
   onChangePhone,
   onResendCode,
 }: PhoneOtpFormProps) {
+  const [dialCode, setDialCode] = useState('+91');
+  const [localNumber, setLocalNumber] = useState(() =>
+    phone.startsWith('+91') ? phone.slice(3) : phone.replace(/^\+\d{1,3}/, '')
+  );
+
   return (
     <form onSubmit={onSubmit} className="space-y-3">
       {phoneStep === 'phone' && (
-        <input
-          type="tel"
-          autoComplete="tel"
-          enterKeyHint="go"
-          value={phone}
-          onChange={(e) => onPhoneChange(e.target.value)}
-          onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-          placeholder="+91 98765 43210"
-          className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-drive"
-        />
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="Country code"
+            value={dialCode}
+            onChange={(e) => {
+              const nextDial = e.target.value;
+              setDialCode(nextDial);
+              onPhoneChange(composeE164Phone(nextDial, localNumber));
+            }}
+            className="min-h-[48px] px-2.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono text-ink shrink-0 focus:outline-none focus:border-drive"
+          >
+            {COUNTRY_CODES.map((c) => (
+              <option key={c.iso} value={c.dial}>
+                {c.flag} {c.dial}
+              </option>
+            ))}
+          </select>
+          <input
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel-national"
+            enterKeyHint="go"
+            value={localNumber}
+            onChange={(e) => {
+              const nextLocal = e.target.value;
+              setLocalNumber(nextLocal);
+              onPhoneChange(composeE164Phone(dialCode, nextLocal));
+            }}
+            onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+            placeholder="98765 43210"
+            className="flex-1 min-w-0 min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-drive"
+          />
+        </div>
       )}
       {phoneStep === 'otp' && (
         <input

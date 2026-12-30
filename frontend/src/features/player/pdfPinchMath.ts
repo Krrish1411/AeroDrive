@@ -39,5 +39,5 @@ export function computePinchAnchor(
 }
 
 export function clampPdfZoom(zoom: number): number {
-  return Math.min(2.5, Math.max(0.75, zoom));
+  return Math.min(4.0, Math.max(0.75, zoom));
 }
