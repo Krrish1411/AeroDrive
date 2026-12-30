@@ -1,13 +1,17 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc20` — Surgical Fix Complete (Committed Locally; Ready to Push)
-**Active Branch:** `main` (`0.9.0-rc20`, Android `versionCode 39`)
+**Current Phase:** `v0.9.0-rc21` — Pre-v1.0.0 Surgical Fix Complete (Committed Locally; Ready to Push)
+**Active Branch:** `main` (`0.9.0-rc21`, Android `versionCode 40`)
+
+## `v0.9.0-rc21` Complete (5 of 5)
+1. `[x]` **Phase 1 (`8c2a203`)** — FUSE in-place dedup/upsert + zero duplicate rows + `EnqueueThumb` (`fuse_commit_helpers_linux.go`, `fuse_write_handle_linux.go`, `fuse_write_linux.go`, `write_hooks.go`, `main.go`) + real dynamic SQLite `Statfs` (`fuse_attrs_linux.go`, `R20-06`/`R20-07`).
+2. `[x]` **Phase 2 (`a910280`)** — Hardened thumbnail semaphore/queue/negCache (`routes_thumbs.go`, `routes_thumbs_helpers.go`), Virtual ZIP image thumbs (`routes_transfers_dir_zip_thumbs.go`, `routes_transfers_dir_zip.go`, `routes_transfers_zip_helpers.go`), network-drop auto-pause/resume (`transfer_pause.go`, `net_monitor.go`, `routes_stream_job.go`, `routes_stream.go`, `TransferRow.tsx`, `types.ts`, `useTransferStore.ts`, `R20-01`/`R20-02`/`R20-11`).
+3. `[x]` **Phase 3 (`cb8e7e8`)** — Complete `drive.refresh` broadcasts (`routes_nodes.go`, `routes_nodes_copy.go`, `routes_transfers_commit.go`), silent debounced refresh + `visibilitychange` + `lastSeenVfsMsgId` (`useDriveStore.ts`, `ws.ts`), Trash grid 2-col `HoldToConfirmButton` overflow fix (`HoldToConfirmButton.tsx`, `TrashItemCard.tsx`, `R20-03`/`R20-09`/`R20-10`).
+4. `[x]` **Phase 4 (`51becf5`)** — Smooth double-buffered PDF pinch-zoom + 2-finger pan + double-tap (`usePdfPinchZoom.ts`, `pdfPinchMath.ts`, `PdfPageCanvas.tsx`, `PdfViewer.tsx`, `R20-05`), `fish`-safe `sh -c` update command (`routes_update.go`, `routes_update_test.go`, `R20-08`), polished `UpdateAvailableModal.tsx`, `+91` country code picker (`countryCodes.ts`, `PhoneOtpForm.tsx`).
+5. `[x]` **Phase 5 (`rc21-p5`)** — Bumped all 6 manifests to `0.9.0-rc21` (Android `versionCode 40`), passed full race/lint/build/line-cap/parity gates.
 
 ## `v0.9.0-rc20` Complete (4 of 4)
-1. `[x]` **Phase 1 (`91cc9c3`)** — Added `LogoutLocal()` (`auth_flow.go`), `handlePotentialRevocation` primary-DC probe (`user_client_session.go`, `user_client.go`), serialized `fileMigrateMu` (`gotd_migrate.go`), and switched `main.go` expiry callback to `LogoutLocal()` (`R19-08`); isolated `zip_entry` thumbnails + test (`routes_thumbs.go`, `thumbs_route_test.go`, `R19-06`).
-2. `[x]` **Phase 2 (`15711e5`)** — Added `attachStreamJob` + `pauseGate.WaitIfPaused` on `/api/v1/stream` (`routes_stream_job.go`, `routes_stream.go`, `R19-07`); reused node ID in FUSE `Create`, atomic SQLite replace in `Rename`, and added `ReportTransfer` / `wrapFuseProgressReader` (`fuse_write_linux.go`, `write_hooks.go`, `fuse_transfer_progress_linux.go`, `fuse_write_handle_linux.go`, `main.go`, `R19-12`).
-3. `[x]` **Phase 3 (`46d4373`)** — Added native OS browser launcher (`desktop/main.go`, `EngineBridgePlugin.kt`, `externalLink.ts`, `UpdateAvailableModal.tsx`, `MountStatusSection.tsx`); Android single/batch `?job_id=` + `cancelled`/`paused` guard (`download.ts`, `R19-07`); Trash double-click on PC / 1-tap on touch (`TrashItemCard.tsx`, `TrashAndRepackView.tsx`, `R19-06`); native non-passive PDF pinch-zoom + `100%` canvas scaling (`PdfPageCanvas.tsx`, `PdfViewer.tsx`, `R19-09`); removed touch-drag top-edge self-cancel & `pointercancel` + clamped pill `y >= 48` (`useTouchDrag.ts`, `TouchDragGhost.tsx`, `R19-15`).
-4. `[x]` **Phase 4 (`rc20-p4`)** — Bumped all 6 manifests to `0.9.0-rc20` (Android `versionCode 39`) and passed full race/vet/build/line-cap gates.
+1. `[x]` **Phases 1–4 (`91cc9c3`..`e47a270`)** — `LogoutLocal()` + primary-DC session verification (`R19-08`), isolated `zip_entry` thumbs, stream `job_id` pause/cancel, FUSE atomic replace + transfer progress, native OS browser links, Trash dblclick, non-passive PDF pinch, touch-drag top-edge fix, `versionCode 39`.
 
 ## `v0.9.0-rc19` Complete (4 of 4)
 1. `[x]` **Phases 1–4 (`aabda91`..`504201e`)** — Async PDF/video `thumb_size` + `drive.refresh`, drag-cancel & `thumbFailed` reset, Linux dashed drop overlay, password Caps-Lock CSS, `clearClipboard()`, Trash Grid/List view & deep breadcrumbs, Android live download progress, synchronous PDF pinch-zoom, post-v1.0 backlog (`### 4.6`), `versionCode 38`.
@@ -39,4 +43,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Push `origin main` and tag `v0.9.0-rc20` from authenticated terminal; monitor CI (`ci.yml`) & release builds.
+- Push `origin main` and tag `v0.9.0-rc21` from authenticated terminal; run QA before explicit `v1.0.0` bump.
