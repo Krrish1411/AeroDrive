@@ -1,7 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { useDriveStore } from '../../stores/useDriveStore';
 import type { NodeDTO } from '../../lib/types';
 import { CategoryFilterDropdown } from './CategoryFilterDropdown';
+
+const CATEGORY_LABELS: Record<string, string> = {
+  photo: 'Photos',
+  video: 'Videos',
+  doc: 'Documents',
+  audio: 'Audio',
+  archive: 'Archives',
+  other: 'Others',
+};
 
 export interface DriveBreadcrumb {
   id: string;
@@ -34,15 +44,22 @@ export function DriveGridHeader({
   onCancelClipboard,
 }: DriveGridHeaderProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const category = useDriveStore((s) => s.category);
+  const setCategory = useDriveStore((s) => s.setCategory);
+  const isFiltered = category !== 'all';
+  const visibleCrumbs: DriveBreadcrumb[] = isFiltered
+    ? [breadcrumbs[0], { id: '__category__', name: CATEGORY_LABELS[category] ?? category }]
+    : breadcrumbs;
 
   useEffect(() => {
     const el = scrollRef.current;
     if (el) {
       el.scrollLeft = el.scrollWidth;
     }
-  }, [breadcrumbs.length]);
+  }, [visibleCrumbs.length]);
 
   const handleDrop = (bc: DriveBreadcrumb, e: React.DragEvent) => {
+    if (bc.id === '__category__') return;
     e.preventDefault();
     try {
       const ids = JSON.parse(e.dataTransfer.getData('application/x-aerodrive-nodes')) as string[];
@@ -54,16 +71,27 @@ export function DriveGridHeader({
     }
   };
 
-  const collapseMobile = breadcrumbs.length > 3;
+  const handleCrumbClick = (idx: number) => {
+    if (isFiltered) {
+      if (idx === 0) {
+        setCategory('all');
+        onNavigateBreadcrumb(0);
+      }
+      return;
+    }
+    onNavigateBreadcrumb(idx);
+  };
+
+  const collapseMobile = visibleCrumbs.length > 3;
 
   return (
     <>
       <div className="flex items-center justify-between gap-2 px-3 md:px-5 py-2.5 text-xs text-ink-2">
         <div className="flex items-center gap-1 min-w-0 flex-1">
-          {breadcrumbs.length > 1 && (
+          {visibleCrumbs.length > 1 && (
             <button
               type="button"
-              onClick={() => onNavigateBreadcrumb(breadcrumbs.length - 2)}
+              onClick={() => handleCrumbClick(visibleCrumbs.length - 2)}
               aria-label="Go up one folder"
               className="min-h-[32px] min-w-[32px] rounded-md hover:bg-hover inline-flex items-center justify-center shrink-0 text-ink-2 hover:text-ink"
             >
@@ -71,9 +99,9 @@ export function DriveGridHeader({
             </button>
           )}
           <div ref={scrollRef} className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar">
-            {breadcrumbs.map((bc, idx) => {
-              const hideOnMobile = collapseMobile && idx > 0 && idx < breadcrumbs.length - 2;
-              const showEllipsisBefore = collapseMobile && idx === breadcrumbs.length - 2;
+            {visibleCrumbs.map((bc, idx) => {
+              const hideOnMobile = collapseMobile && idx > 0 && idx < visibleCrumbs.length - 2;
+              const showEllipsisBefore = collapseMobile && idx === visibleCrumbs.length - 2;
               return (
                 <div
                   key={bc.id}
@@ -88,14 +116,14 @@ export function DriveGridHeader({
                   {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-ink-muted" />}
                   <button
                     type="button"
-                    onClick={() => onNavigateBreadcrumb(idx)}
+                    onClick={() => handleCrumbClick(idx)}
                     onDragOver={(e) => {
                       e.preventDefault();
                       e.dataTransfer.dropEffect = 'move';
                     }}
                     onDrop={(e) => handleDrop(bc, e)}
                     className={`px-2 py-1 rounded-md hover:bg-hover ${
-                      idx === breadcrumbs.length - 1 ? 'text-ink font-medium' : 'text-ink-2'
+                      idx === visibleCrumbs.length - 1 ? 'text-ink font-medium' : 'text-ink-2'
                     }`}
                   >
                     {bc.name}

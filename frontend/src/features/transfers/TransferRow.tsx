@@ -8,10 +8,19 @@ interface TransferRowProps {
   onAction: (id: string, action: 'pause' | 'resume' | 'cancel') => void;
 }
 
+function formatEta(remainingBytes: number, speedBps: number): string {
+  if (remainingBytes <= 0 || speedBps <= 0) return '';
+  const sec = Math.ceil(remainingBytes / speedBps);
+  if (sec < 60) return `~${sec}s`;
+  if (sec < 3600) return `~${Math.floor(sec / 60)}m ${sec % 60}s`;
+  return `~${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m`;
+}
+
 export function TransferRow({ job, onAction }: TransferRowProps) {
   const offline = useUiStore((s) => s.offline);
   const isActive = job.status === 'running' || job.status === 'paused' || job.status === 'queued';
   const waitingNetwork = isActive && (job.phase === 'waiting_network' || offline);
+  const eta = job.status === 'running' && !waitingNetwork ? formatEta(job.bytes_total - job.bytes_done, job.speed_bps) : '';
   const pct =
     job.bytes_total > 0
       ? Math.min(100, Math.round((job.bytes_done / job.bytes_total) * 100))
@@ -87,7 +96,9 @@ export function TransferRow({ job, onAction }: TransferRowProps) {
         )}
         {job.status === 'running' && !waitingNetwork && (
           <span className={isVault ? 'text-vault' : 'text-drive'}>
-            {job.speed_bps > 0 ? `${formatBytes(job.speed_bps)}/s` : 'Starting...'}
+            {job.speed_bps > 0
+              ? `${formatBytes(job.speed_bps)}/s${eta ? ` • ${eta} left` : ''}`
+              : 'Starting...'}
           </span>
         )}
       </div>

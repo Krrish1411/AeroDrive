@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
@@ -19,8 +20,27 @@ func (s *Server) vaultHeaderPath() string {
 	return filepath.Join(s.paths.DataDir, vaultHeaderFileName)
 }
 
-func (s *Server) handleVaultStatus(w http.ResponseWriter, _ *http.Request) {
+var (
+	vaultProbeMu   sync.Mutex
+	lastVaultProbe time.Time
+)
+
+func (s *Server) handleVaultStatus(w http.ResponseWriter, r *http.Request) {
 	_, err := os.Stat(s.vaultHeaderPath())
+	if err != nil && !s.IsOffline() && s.syncPullFn != nil {
+		vaultProbeMu.Lock()
+		shouldProbe := time.Since(lastVaultProbe) >= 15*time.Second
+		if shouldProbe {
+			lastVaultProbe = time.Now()
+		}
+		vaultProbeMu.Unlock()
+		if shouldProbe {
+			pCtx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+			_, _ = s.syncPullFn(pCtx)
+			cancel()
+			_, err = os.Stat(s.vaultHeaderPath())
+		}
+	}
 	initialized := err == nil
 	unlocked := s.vaultDB.IsUnlocked()
 	if s.vaultHolder != nil {

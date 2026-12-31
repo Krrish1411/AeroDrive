@@ -190,8 +190,9 @@ export function FileCard({
   }
   const isZipFolder = node.node_type === 'zip_folder';
   const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
+  const isVideo = node.category === 'video' || node.mime_type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(node.name);
   const isPdf = node.mime_type === 'application/pdf' || /\.pdf$/i.test(node.name);
-  const wantsThumb = !thumbFailed && ((node.thumb_available && (isImage || node.category === 'video' || isPdf)) || isImage);
+  const wantsThumb = !thumbFailed && ((node.thumb_available && (isImage || isVideo || isPdf)) || isImage || isVideo);
   const thumbUrl = wantsThumb
     ? `${buildThumbUrl(drive, node.id)}&v=${thumbCacheVersion}&u=${node.updated_at || 0}`
     : null;
@@ -259,7 +260,7 @@ export function FileCard({
         ) : (
           <NodeIcon node={node} />
         )}
-        {(node.category === 'video' || node.mime_type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(node.name)) && (
+        {isVideo && (
           <span className="w-9 h-9 rounded-full bg-black/60 backdrop-blur-sm text-white group-hover:bg-drive group-hover:text-canvas transition-colors flex items-center justify-center pointer-events-none absolute">
             <Play className="w-4 h-4 fill-current ml-0.5" />
           </span>
