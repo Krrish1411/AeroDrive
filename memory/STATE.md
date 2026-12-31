@@ -1,16 +1,16 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc39` Phase 6 Complete (6 of 7 phases committed locally)
-**Active Branch:** `main` (target `0.9.0-rc39`, Android `versionCode 58`)
+**Current Phase:** `v0.9.0-rc39` Complete (7 of 7 phases committed locally)
+**Active Branch:** `main` (released `0.9.0-rc39`, Android `versionCode 58`)
 
-## `v0.9.0-rc39` Red-Team Cleanup (6 of 7)
+## `v0.9.0-rc39` Red-Team Cleanup (7 of 7)
 1. `[x]` **Phase 1 (`b789217`)** — Keyring fail-closed, Argon2id rate limit, durable atomic writes, Vault lock persist guard & stream-ticket epoch revocation.
 2. `[x]` **Phase 2 (`b1db65f`)** — Vault thumb `waiters` race fix, binary checks & sem order, `StreamChunkCache.vaultGen`, image bomb cap, EXIF `2/4/5/7`, batch ZIP abort.
 3. `[x]` **Phase 3 (`11897ec`)** — Channel wipe fix, multipart copy isolation, `zip_volume` guard, `node_props` snapshot fidelity, full rebuild pagination/ZIP/cascade, FUSE hardening.
 4. `[x]` **Phase 4 (`a225cdc`)** — Android resumable `206` downloads, UTF-8 upload headers & 5m timeout, Capacitor 8 `android.R.id.content` IME inset coordination.
 5. `[x]` **Phase 5 (`2dcb4ea`)** — Vault Blob-URL wipe, WS duplicate guard, scrollable `VaultUnlockGate`, `max-h-[96%]` modals, lazy `CommandPalette`, `360px`/IME/`VideoPlayer` polish.
-6. `[x]` **Phase 6** — Hardened `release.yml` (`verify` job, `apksigner verify`, `--clobber`), real `vaultPassword.ts` & `ws.ts` tests, `SECURITY.md`, docs/fallback truth alignment.
-7. `[ ]` **Phase 7** — Bump all 6 manifests to `0.9.0-rc39` (`versionCode 58`), full verification gates, push & tag `v0.9.0-rc39`.
+6. `[x]` **Phase 6 (`a452f12`)** — Hardened `release.yml` (`verify` job, `apksigner verify`, `--clobber`), real `vaultPassword.ts` & `ws.ts` tests, `SECURITY.md`, docs/fallback truth alignment.
+7. `[x]` **Phase 7** — Bumped all 6 manifests to `0.9.0-rc39` (`versionCode 58`), passed full verification gates, tagged `v0.9.0-rc39`.
 
 ## Recent Completed Releases
 - **`v0.9.0-rc38` (`db135ff`, `vc 57`)** — Self-indexed `ATP1` thumbnail packs, rebuild re-linking, zero-disk Vault fallback, single-fetch ADVC header & `448 KB` streaming.
@@ -22,4 +22,4 @@
 - **`v0.9.0-rc32` (`85de8c8`, `vc 51`)** — Transfer-safe Vault lock + blur-lock hotfix, 5-topic split, Time-Machine snapshot picker.
 
 ## Next Step
-- Run **`v0.9.0-rc39` Phase 7**: 6-manifest version bump to `0.9.0-rc39` (`versionCode 58`), full gate verification, commit, push, and tag.
+- Push `main` and tag `v0.9.0-rc39` to trigger GitHub Actions release pipeline (which builds Android APK under JDK 21 and verifies `apksigner`).
