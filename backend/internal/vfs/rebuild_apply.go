@@ -2,20 +2,13 @@ package vfs
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 )
-
-func shortFolderHashID(drive, relPath string) string {
-	sum := sha256.Sum256([]byte(drive + ":" + relPath))
-	return "dir_" + hex.EncodeToString(sum[:6])
-}
 
 // RebuiltMessage represents one decoded Telegram document ready for VFS reconstruction.
 type RebuiltMessage struct {
@@ -166,127 +159,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), 0, ?, ?)`,
 		}
 	}
 
-	// Replay ops events chronologically (first collect folder names/parents from mkdir/rename/move).
-	sortedOps := make([]RebuiltOp, len(ops))
-	copy(sortedOps, ops)
-	sort.Slice(sortedOps, func(i, j int) bool { return sortedOps[i].Timestamp < sortedOps[j].Timestamp })
-	folderNames := make(map[string]string)
-	folderParents := make(map[string]string)
-	for _, op := range sortedOps {
-		if (op.Op == "mkdir" || op.Op == "rename") && op.NodeID != "" && strings.TrimSpace(op.NewName) != "" {
-			folderNames[op.NodeID] = strings.TrimSpace(op.NewName)
-		}
-		if (op.Op == "mkdir" || op.Op == "move") && op.NodeID != "" && strings.TrimSpace(op.NewParentID) != "" {
-			folderParents[op.NodeID] = strings.TrimSpace(op.NewParentID)
-		}
-	}
-	for _, m := range sortedMsgs {
-		if m.ParentID == "" || m.ParentID == rootID || strings.TrimSpace(m.ParentPath) == "" {
-			continue
-		}
-		clean := strings.Trim(strings.ReplaceAll(m.ParentPath, "\\", "/"), "/")
-		if clean == "" {
-			continue
-		}
-		segs := strings.Split(clean, "/")
-		if _, exists := folderNames[m.ParentID]; !exists {
-			if leaf := strings.TrimSpace(segs[len(segs)-1]); leaf != "" && leaf != "." {
-				folderNames[m.ParentID] = leaf
-			}
-		}
-		if len(segs) == 1 && folderParents[m.ParentID] == "" {
-			folderParents[m.ParentID] = rootID
-			continue
-		}
-		if len(segs) > 1 && folderParents[m.ParentID] == "" {
-			curParent, acc := rootID, ""
-			for _, seg := range segs[:len(segs)-1] {
-				if seg = strings.TrimSpace(seg); seg == "" || seg == "." || seg == ".." {
-					continue
-				}
-				if acc == "" { acc = seg } else { acc += "/" + seg }
-				sortedIDs := make([]string, 0, len(folderNames))
-				for id := range folderNames { sortedIDs = append(sortedIDs, id) }
-				sort.Strings(sortedIDs)
-				var synthID string
-				for _, id := range sortedIDs {
-					if folderNames[id] == seg && (folderParents[id] == curParent || (curParent == rootID && folderParents[id] == "")) {
-						synthID = id; break
-					}
-				}
-				if synthID == "" { synthID = shortFolderHashID(drive, acc) }
-				if _, ok := folderNames[synthID]; !ok { folderNames[synthID] = seg }
-				if folderParents[synthID] == "" { folderParents[synthID] = curParent }
-				referencedParents[synthID] = true
-				curParent = synthID
-			}
-			folderParents[m.ParentID] = curParent
-		}
-	}
-
-	// Synthesize missing parent folders using real names from mkdir/rename/ParentPath before shortID fallback.
-	for pid := range referencedParents {
-		if existingNodes[pid] || pid == "" {
-			continue
-		}
-		fName := folderNames[pid]
-		if fName == "" {
-			shortID := pid
-			if len(shortID) > 8 {
-				shortID = shortID[:8]
-			}
-			fName = "Folder_" + shortID
-		}
-		fParent := folderParents[pid]
-		if fParent == "" || fParent == pid {
-			fParent = rootID
-		}
-		if _, err := tx.ExecContext(ctx, `
-INSERT OR IGNORE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`,
-			pid, fParent, fName, now, now); err != nil {
-			return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: synth folder %s: %w", pid, err)
-		}
-		existingNodes[pid] = true
-		report.RebuiltNodes++
-	}
-
-	for _, op := range sortedOps {
-		ts := op.Timestamp
-		if ts <= 0 {
-			ts = now
-		}
-		switch op.Op {
-		case "mkdir":
-			if op.NodeID != "" && strings.TrimSpace(op.NewName) != "" {
-				parent := strings.TrimSpace(op.NewParentID)
-				if parent == "" {
-					parent = rootID
-				}
-				if _, err := tx.ExecContext(ctx, `
-INSERT OR IGNORE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`,
-					op.NodeID, parent, strings.TrimSpace(op.NewName), ts, ts); err == nil {
-					report.AppliedOpsEvents++
-				}
-			}
-		case "rename":
-			if op.NewName != "" {
-				if _, err := tx.ExecContext(ctx, `UPDATE nodes SET name = ?, updated_at = ? WHERE id = ?`, op.NewName, ts, op.NodeID); err == nil {
-					report.AppliedOpsEvents++
-				}
-			}
-		case "move":
-			if op.NewParentID != "" {
-				if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, name = COALESCE(NULLIF(?, ''), name), updated_at = ? WHERE id = ?`, op.NewParentID, op.NewName, ts, op.NodeID); err == nil {
-					report.AppliedOpsEvents++
-				}
-			}
-		case "delete":
-			if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, op.NodeID); err == nil {
-				report.AppliedOpsEvents++
-			}
-		}
+	if err := reconstructFoldersAndReplayOps(ctx, tx, drive, rootID, sortedMsgs, ops, existingNodes, referencedParents, &report, now); err != nil {
+		return RebuildReport{}, err
 	}
 
 	if err := tx.Commit(); err != nil {

@@ -264,7 +264,7 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 		}
 		uploadSrc = encR
 	}
-	upCtx, tgName := buildFuseUploadContext(ctx, h.drive, h.nodeID, h.parentID, h.name, mimeType, size)
+	upCtx, tgName := buildFuseUploadContext(ctx, db, h.drive, h.nodeID, h.parentID, h.name, mimeType, size)
 	uploadSrc, finishTransfer := wrapFuseProgressReader(uploadSrc, h.drive, tgName, size, hooks.ReportTransfer)
 	blobID, chID, topicID, msgID, err := hooks.CommitVolume(upCtx, kind, uploadSrc)
 	finishTransfer(err)

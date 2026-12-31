@@ -2,6 +2,7 @@ package vfs
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 )
@@ -188,5 +189,80 @@ func TestApplyTelegramRebuildDeterministicWithSiblingFolders(t *testing.T) {
 	_ = ndb.DB().QueryRowContext(ctx, `SELECT parent_id FROM nodes WHERE id = 'file-b'`).Scan(&pB)
 	if pA != "folder-one" || pB != "folder-sub" {
 		t.Fatalf("expected deterministic placement (folder-one, folder-sub), got (%q, %q)", pA, pB)
+	}
+}
+
+func TestApplyTelegramRebuildDeep12LevelWithMkdirOps(t *testing.T) {
+	ctx := context.Background()
+	ndb, err := OpenNormalDB(ctx, filepath.Join(t.TempDir(), "deep12.db"))
+	if err != nil {
+		t.Fatalf("OpenNormalDB: %v", err)
+	}
+	defer ndb.Close()
+
+	ops := make([]RebuiltOp, 0, 13)
+	parent := NormalRootID
+	for i := 0; i <= 12; i++ {
+		id := fmt.Sprintf("lvl-%02d", i)
+		name := fmt.Sprintf("L%02d_Ultra_Deep_Segment_%s", i, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+		ops = append(ops, RebuiltOp{Op: "mkdir", NodeID: id, NewName: name, NewParentID: parent, Timestamp: int64(100 + i)})
+		parent = id
+	}
+	// Leaf file whose caption ParentPath was clamped to only the rightmost 2 segments.
+	msgs := []RebuiltMessage{{
+		MsgID: 99, ChannelID: 555, TopicID: 2,
+		FileName: "deep_leaf.pdf", MimeType: "application/pdf", SizeBytes: 4096,
+		CreatedAt: 500, BlobKind: "individual",
+		NodeID: "leaf-1", ParentID: "lvl-12", ParentPath: "/L11_Ultra_Deep_Segment/L12_Ultra_Deep_Segment", NodeType: "file",
+	}}
+	if _, err := ApplyTelegramRebuild(ctx, ndb.DB(), "normal", msgs, ops); err != nil {
+		t.Fatalf("ApplyTelegramRebuild: %v", err)
+	}
+
+	var leafParent string
+	if err := ndb.DB().QueryRowContext(ctx, `SELECT parent_id FROM nodes WHERE id = 'leaf-1'`).Scan(&leafParent); err != nil || leafParent != "lvl-12" {
+		t.Fatalf("expected leaf-1 parent lvl-12, got %q (err=%v)", leafParent, err)
+	}
+	var l11Parent string
+	if err := ndb.DB().QueryRowContext(ctx, `SELECT parent_id FROM nodes WHERE id = 'lvl-11'`).Scan(&l11Parent); err != nil || l11Parent != "lvl-10" {
+		t.Fatalf("expected lvl-11 parent lvl-10 (not root), got %q (err=%v)", l11Parent, err)
+	}
+	var rootChildren int
+	_ = ndb.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE parent_id = ?`, NormalRootID).Scan(&rootChildren)
+	if rootChildren != 1 {
+		t.Fatalf("expected exactly 1 top-level folder under root, got %d", rootChildren)
+	}
+}
+
+func TestApplyTelegramRebuildRenamedFolderNoFallbackPlaceholder(t *testing.T) {
+	ctx := context.Background()
+	ndb, err := OpenNormalDB(ctx, filepath.Join(t.TempDir(), "renamed_fuse.db"))
+	if err != nil {
+		t.Fatalf("OpenNormalDB: %v", err)
+	}
+	defer ndb.Close()
+
+	ops := []RebuiltOp{
+		{Op: "mkdir", NodeID: "dir-rc32", NewName: "RC32_Original", NewParentID: NormalRootID, Timestamp: 100},
+		{Op: "rename", NodeID: "dir-rc32", NewName: "RC32_Renamed_Final", Timestamp: 200},
+	}
+	msgs := []RebuiltMessage{{
+		MsgID: 120, ChannelID: 555, TopicID: 2,
+		FileName: "RC32_Editable_Report.pdf", MimeType: "application/pdf", SizeBytes: 2048,
+		CreatedAt: 300, BlobKind: "individual",
+		NodeID: "pdf-1", ParentID: "dir-rc32", ParentPath: "", NodeType: "file",
+	}}
+	if _, err := ApplyTelegramRebuild(ctx, ndb.DB(), "normal", msgs, ops); err != nil {
+		t.Fatalf("ApplyTelegramRebuild: %v", err)
+	}
+
+	var name string
+	if err := ndb.DB().QueryRowContext(ctx, `SELECT name FROM nodes WHERE id = 'dir-rc32'`).Scan(&name); err != nil || name != "RC32_Renamed_Final" {
+		t.Fatalf("expected folder name RC32_Renamed_Final, got %q (err=%v)", name, err)
+	}
+	var placeholders int
+	_ = ndb.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE name LIKE 'Folder_%'`).Scan(&placeholders)
+	if placeholders != 0 {
+		t.Fatalf("expected 0 Folder_* placeholder nodes, got %d", placeholders)
 	}
 }

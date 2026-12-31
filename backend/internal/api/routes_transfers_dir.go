@@ -161,6 +161,7 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rootID := rootNode.ID
+	s.emitOpsEventAsync(drive, "mkdir", rootNode.ID, rootNode.Name, parentID)
 
 	folderIDs := map[string]string{dirPath: rootID}
 	var filePaths []string
@@ -180,6 +181,7 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			}
 			if fNode.ID != "" {
 				folderIDs[p] = fNode.ID
+				s.emitOpsEventAsync(drive, "mkdir", fNode.ID, fNode.Name, pID)
 			}
 			return nil
 		}
