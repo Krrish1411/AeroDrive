@@ -15,6 +15,13 @@ let lastToastMeta: { msg: string; at: number } = { msg: '', at: 0 };
 
 export type ActiveView = 'drive' | 'vault' | 'transfers' | 'trash' | 'settings';
 
+export interface PendingLocalDir {
+  path: string;
+  name: string;
+  fileCount: number;
+  totalBytes: number;
+}
+
 interface UiState {
   activeView: ActiveView;
   theme: ThemeMode;
@@ -32,7 +39,9 @@ interface UiState {
   uploadModalOpen: boolean;
   pendingFiles: File[];
   pendingUploadIsFolder: boolean;
-  pendingLocalDir: { path: string; name: string; fileCount: number; totalBytes: number } | null;
+  pendingLocalDir: PendingLocalDir | null;
+  pendingLocalDirs: PendingLocalDir[];
+  pendingLooseFiles: string[];
   qrConfigOpen: boolean;
   vaultWizardOpen: boolean;
   noticeOpen: boolean;
@@ -63,7 +72,8 @@ interface UiState {
   addConflict: (conflict: ConflictDTO) => void;
   removeConflict: (id: string) => void;
   openUploadModal: (files: File[], isFolder?: boolean) => void;
-  openLocalDirUploadModal: (dir: { path: string; name: string; fileCount: number; totalBytes: number }) => void;
+  openLocalDirUploadModal: (dir: PendingLocalDir) => void;
+  openLocalDirsUploadModal: (dirs: PendingLocalDir[], looseFiles?: string[]) => void;
   closeUploadModal: () => void;
   setQrConfigOpen: (open: boolean) => void;
   setVaultWizardOpen: (open: boolean) => void;
@@ -91,6 +101,8 @@ export const useUiStore = create<UiState>((set) => ({
   pendingFiles: [],
   pendingUploadIsFolder: false,
   pendingLocalDir: null,
+  pendingLocalDirs: [],
+  pendingLooseFiles: [],
   qrConfigOpen: false,
   vaultWizardOpen: false,
   noticeOpen: false,
@@ -145,11 +157,13 @@ export const useUiStore = create<UiState>((set) => ({
     set((s) => ({ conflicts: [...s.conflicts.filter((c) => c.id !== conflict.id), conflict] })),
   removeConflict: (id) => set((s) => ({ conflicts: s.conflicts.filter((c) => c.id !== id) })),
   openUploadModal: (pendingFiles, isFolder = false) =>
-    set({ pendingFiles, pendingUploadIsFolder: isFolder, pendingLocalDir: null, uploadModalOpen: true }),
+    set({ pendingFiles, pendingUploadIsFolder: isFolder, pendingLocalDir: null, pendingLocalDirs: [], pendingLooseFiles: [], uploadModalOpen: true }),
   openLocalDirUploadModal: (pendingLocalDir) =>
-    set({ pendingFiles: [], pendingUploadIsFolder: true, pendingLocalDir, uploadModalOpen: true }),
+    set({ pendingFiles: [], pendingUploadIsFolder: true, pendingLocalDir, pendingLocalDirs: [pendingLocalDir], pendingLooseFiles: [], uploadModalOpen: true }),
+  openLocalDirsUploadModal: (pendingLocalDirs, pendingLooseFiles = []) =>
+    set({ pendingFiles: [], pendingUploadIsFolder: true, pendingLocalDir: pendingLocalDirs[0] ?? null, pendingLocalDirs, pendingLooseFiles, uploadModalOpen: true }),
   closeUploadModal: () =>
-    set({ pendingFiles: [], pendingUploadIsFolder: false, pendingLocalDir: null, uploadModalOpen: false }),
+    set({ pendingFiles: [], pendingUploadIsFolder: false, pendingLocalDir: null, pendingLocalDirs: [], pendingLooseFiles: [], uploadModalOpen: false }),
   setQrConfigOpen: (qrConfigOpen) => set({ qrConfigOpen }),
   setVaultWizardOpen: (vaultWizardOpen) => set({ vaultWizardOpen }),
   setNoticeOpen: (noticeOpen) => set({ noticeOpen }),

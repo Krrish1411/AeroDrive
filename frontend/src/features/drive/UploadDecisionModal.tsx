@@ -14,6 +14,8 @@ interface UploadDecisionModalProps {
   files: File[];
   isFolder?: boolean;
   localDir?: LocalDirInfo | null;
+  localDirs?: LocalDirInfo[];
+  looseFileCount?: number;
   onCancel: () => void;
   onConfirm: (mode: 'individual' | 'zip_folder') => void;
 }
@@ -22,26 +24,41 @@ export function UploadDecisionModal({
   files,
   isFolder = false,
   localDir = null,
+  localDirs,
+  looseFileCount = 0,
   onCancel,
   onConfirm,
 }: UploadDecisionModalProps) {
-  const fileCount = localDir ? localDir.fileCount : files.length;
-  const totalBytes = localDir ? localDir.totalBytes : files.reduce((acc, f) => acc + f.size, 0);
-  const autoZip = fileCount > 20 && !isFolder && !localDir;
-  const defaultZip = isFolder || Boolean(localDir) || fileCount > 20;
+  const dirsList = localDirs && localDirs.length > 0 ? localDirs : localDir ? [localDir] : [];
+  const hasLocalDirs = dirsList.length > 0;
+  const fileCount = hasLocalDirs
+    ? dirsList.reduce((acc, d) => acc + d.fileCount, 0) + looseFileCount
+    : files.length;
+  const totalBytes = hasLocalDirs
+    ? dirsList.reduce((acc, d) => acc + d.totalBytes, 0)
+    : files.reduce((acc, f) => acc + f.size, 0);
+  const autoZip = fileCount > 20 && !isFolder && !hasLocalDirs;
+  const defaultZip = isFolder || hasLocalDirs || fileCount > 20;
   const [mode, setMode] = useState<'individual' | 'zip_folder'>(
     defaultZip ? 'zip_folder' : 'individual'
   );
+  const modalTitle =
+    dirsList.length > 1
+      ? `Upload ${dirsList.length} folders`
+      : dirsList.length === 1
+        ? `Upload "${dirsList[0].name}"`
+        : `Upload ${fileCount} item(s)`;
 
   return (
     <ResponsiveSheet
       open
       onOpenChange={(v) => { if (!v) onCancel(); }}
-      title={localDir ? `Upload "${localDir.name}"` : `Upload ${fileCount} item(s)`}
+      title={modalTitle}
     >
       <div className="space-y-4">
         <p className="text-xs font-mono text-ink-2 tabular-nums">
-          {fileCount} file(s) • Total size: {formatBytes(totalBytes)} •{' '}
+          {fileCount} file(s)
+          {looseFileCount > 0 ? ` (plus ${looseFileCount} loose file${looseFileCount === 1 ? '' : 's'})` : ''} • Total size: {formatBytes(totalBytes)} •{' '}
           {mode === 'zip_folder' ? 'Packed Cloud Folder' : 'Direct RAM Stream'}
         </p>
 

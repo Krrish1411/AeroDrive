@@ -9,6 +9,7 @@ interface UseNativeFileDropOpts {
   showToast: (msg: string) => void;
   refreshAfter: () => void;
   onDropFolder?: (dir: { path: string; name: string; fileCount: number; totalBytes: number }) => void;
+  onDropFolders?: (dirs: Array<{ path: string; name: string; fileCount: number; totalBytes: number }>, looseFiles: string[]) => void;
 }
 
 export function isExternalFileDrag(dt: DataTransfer | null): boolean {
@@ -35,6 +36,7 @@ export function useNativeFileDrop({
   showToast,
   refreshAfter,
   onDropFolder,
+  onDropFolders,
 }: UseNativeFileDropOpts): boolean {
   const [fileDropActive, setFileDropActive] = useState(false);
   const depthRef = useRef(0);
@@ -154,24 +156,20 @@ export function useNativeFileDrop({
             return;
           }
           if (dirs.length > 1 || (dirs.length >= 1 && looseFiles.length > 0)) {
-            await Promise.all(
-              dirs.map((d) =>
-                apiRequest('/api/v1/transfers/upload-local-dir', {
-                  method: 'POST',
-                  body: JSON.stringify({ drive, parent_id: parentId, dir_path: d.path, mode: 'individual' }),
-                })
-              )
-            );
-            if (looseFiles.length > 0) {
-              await apiRequest('/api/v1/transfers/upload-local-paths', {
-                method: 'POST',
-                body: JSON.stringify({ drive, parent_id: parentId, paths: looseFiles }),
-              });
+            const mapped = dirs.map((d) => ({
+              path: d.path,
+              name: d.name || d.path,
+              fileCount: d.file_count,
+              totalBytes: d.total_bytes,
+            }));
+            if (onDropFolders) {
+              onDropFolders(mapped, looseFiles);
+              return;
             }
-            const extra = looseFiles.length > 0 ? ` and ${looseFiles.length} file${looseFiles.length === 1 ? '' : 's'}` : '';
-            showToast(`Uploading ${dirs.length} folder${dirs.length === 1 ? '' : 's'}${extra}...`);
-            refreshAfter();
-            return;
+            if (onDropFolder && mapped[0]) {
+              onDropFolder(mapped[0]);
+              return;
+            }
           }
           if (insp.has_dirs && insp.first_dir_path && onDropFolder) {
             onDropFolder({
@@ -193,7 +191,7 @@ export function useNativeFileDrop({
           showToast(err instanceof Error ? err.message : 'Native file drop upload failed');
         });
     });
-  }, [drive, parentId, canDrop, showToast, refreshAfter, onDropFolder]);
+  }, [drive, parentId, canDrop, showToast, refreshAfter, onDropFolder, onDropFolders]);
 
   return fileDropActive;
 }

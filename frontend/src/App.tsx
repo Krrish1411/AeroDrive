@@ -7,7 +7,8 @@ import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { useDesktopShortcuts } from './hooks/useDesktopShortcuts';
 import { useNativeFileDrop, isExternalFileDrag } from './hooks/useNativeFileDrop';
 import { connectAndroidEngine, reconnectAndroidEngine } from './lib/androidBridge';
-import { SafTransfer, runAndroidSafFolderUpload } from './lib/download';
+import { SafTransfer } from './lib/download';
+import { runLocalDirsUpload } from './lib/localDirUpload';
 import { isAndroidNative } from './lib/platform';
 import { bindAndroidBackNavigation } from './lib/androidBackNav';
 import { runUploadBatch } from './lib/uploadRunner';
@@ -87,8 +88,11 @@ export default function App() {
   const transfersPanelOpen = useUiStore((s) => s.transfersPanelOpen);
   const pendingFiles = useUiStore((s) => s.pendingFiles);
   const pendingLocalDir = useUiStore((s) => s.pendingLocalDir);
+  const pendingLocalDirs = useUiStore((s) => s.pendingLocalDirs);
+  const pendingLooseFiles = useUiStore((s) => s.pendingLooseFiles);
   const openUploadModal = useUiStore((s) => s.openUploadModal);
   const openLocalDirUploadModal = useUiStore((s) => s.openLocalDirUploadModal);
+  const openLocalDirsUploadModal = useUiStore((s) => s.openLocalDirsUploadModal);
   const closeUploadModal = useUiStore((s) => s.closeUploadModal);
   const setChannelModalOpen = useUiStore((s) => s.setChannelModalOpen);
   const showToast = useUiStore((s) => s.showToast);
@@ -227,17 +231,13 @@ export default function App() {
   };
 
   const handleConfirmUpload = async (mode: 'individual' | 'zip_folder', overrideFiles?: File[]) => {
-    if (!overrideFiles && pendingLocalDir) {
-      const dir = pendingLocalDir; closeUploadModal();
+    const dirs = pendingLocalDirs.length > 0 ? pendingLocalDirs : pendingLocalDir ? [pendingLocalDir] : [];
+    if (!overrideFiles && dirs.length > 0) {
+      const loose = [...pendingLooseFiles];
+      closeUploadModal();
       try {
-        if (dir.path.startsWith('content://') && isAndroidNative()) {
-          await runAndroidSafFolderUpload(dir, drive, parentId, mode, showToast);
-          await Promise.all([fetchNodes(), fetchStats()]);
-          return;
-        }
-        await apiRequest('/api/v1/transfers/upload-local-dir', { method: 'POST', body: JSON.stringify({ drive, parent_id: parentId, dir_path: dir.path, mode }) });
-        showToast(mode === 'zip_folder' ? 'Bundling folder as Virtual ZIP...' : `Uploading ${dir.fileCount} files from folder`);
-        void fetchNodes();
+        await runLocalDirsUpload(dirs, loose, drive, parentId, mode, showToast);
+        await Promise.all([fetchNodes(), fetchStats()]);
       } catch (err) { showToast(err instanceof Error ? err.message : 'Folder upload failed'); }
       return;
     }
@@ -247,7 +247,7 @@ export default function App() {
   };
 
   const canDrop = !playerNode && (activeView === 'drive' || (activeView === 'vault' && vaultUnlocked));
-  const fileDropActive = useNativeFileDrop({ drive, parentId, canDrop: authState === 'authenticated' && canDrop, showToast, refreshAfter: () => { void fetchNodes(); }, onDropFolder: openLocalDirUploadModal });
+  const fileDropActive = useNativeFileDrop({ drive, parentId, canDrop: authState === 'authenticated' && canDrop, showToast, refreshAfter: () => { void fetchNodes(); }, onDropFolder: openLocalDirUploadModal, onDropFolders: openLocalDirsUploadModal });
   if (authState === 'checking') return <div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">Connecting to AeroDrive...</div>;
   if (authState === 'unauthenticated') return <Suspense fallback={<div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">Loading login...</div>}><LoginScreen onAuthenticated={handleAuthenticated} /></Suspense>;
   const showVaultGate = activeView === 'vault' && !vaultUnlocked;

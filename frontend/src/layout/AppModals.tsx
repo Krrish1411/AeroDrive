@@ -32,6 +32,8 @@ export function AppModals({
   const pendingFiles = useUiStore((s) => s.pendingFiles);
   const pendingUploadIsFolder = useUiStore((s) => s.pendingUploadIsFolder);
   const pendingLocalDir = useUiStore((s) => s.pendingLocalDir);
+  const pendingLocalDirs = useUiStore((s) => s.pendingLocalDirs);
+  const pendingLooseFiles = useUiStore((s) => s.pendingLooseFiles);
   const closeUploadModal = useUiStore((s) => s.closeUploadModal);
   const qrConfigOpen = useUiStore((s) => s.qrConfigOpen);
   const setQrConfigOpen = useUiStore((s) => s.setQrConfigOpen);
@@ -57,6 +59,8 @@ export function AppModals({
           files={pendingFiles}
           isFolder={pendingUploadIsFolder}
           localDir={pendingLocalDir}
+          localDirs={pendingLocalDirs}
+          looseFileCount={pendingLooseFiles.length}
           onCancel={closeUploadModal}
           onConfirm={(m) => void onConfirmUpload(m)}
         />
