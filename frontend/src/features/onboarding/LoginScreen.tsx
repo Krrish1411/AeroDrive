@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { CheckCircle2, QrCode, Smartphone } from 'lucide-react';
+import { Check, CheckCircle2, QrCode, Smartphone } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { APP_VERSION } from '../../lib/version';
 import { useSlidingPill } from '../../hooks/useSlidingPill';
@@ -164,7 +164,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
             <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs">
               <span className="flex items-center gap-1.5 text-vault font-medium">
                 <CheckCircle2 className="w-4 h-4" />
-                API Keys Encrypted ✓
+                API Keys Encrypted <Check className="w-3 h-3 inline" />
               </span>
               <button
                 type="button"

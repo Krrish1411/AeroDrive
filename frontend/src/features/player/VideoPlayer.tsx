@@ -17,6 +17,7 @@ interface VideoPlayerProps {
 export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStreamUrl, onOpenExternal, onToggleHud }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hudTimerRef = useRef<number | null>(null);
+  const skipBadgeTimerRef = useRef<number | null>(null);
   const [hudOpen, setHudOpen] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -45,7 +46,10 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
     if (hudTimerRef.current !== null) { window.clearTimeout(hudTimerRef.current); hudTimerRef.current = null; }
     if (isPlaying) { hudTimerRef.current = window.setTimeout(() => setHudOpen(false), 3000); }
   }, []);
-  useEffect(() => () => { if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current); }, []);
+  useEffect(() => () => {
+    if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
+    if (skipBadgeTimerRef.current !== null) window.clearTimeout(skipBadgeTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (getCachedMediaSupport() || !hasDesktopBridge()) { setProbeDone(true); return; }
@@ -86,8 +90,9 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
 
   const togglePlay = useCallback(() => {
     const v = videoRef.current; if (!v) return;
-    if (v.paused) { void v.play().catch(() => setPlaying(false)); setPlaying(true); scheduleHideHud(true); }
-    else { v.pause(); setPlaying(false); setHudOpen(true); scheduleHideHud(false); }
+    if (v.paused) {
+      void v.play().then(() => { setPlaying(true); scheduleHideHud(true); }).catch(() => setPlaying(false));
+    } else { v.pause(); setPlaying(false); setHudOpen(true); scheduleHideHud(false); }
   }, [scheduleHideHud]);
 
   const seekBy = useCallback((delta: number) => {
@@ -126,7 +131,8 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
       const delta = side === 'left' ? -10 : 10;
       seekBy(delta);
       setSkipBadge(delta < 0 ? '-10s' : '+10s');
-      window.setTimeout(() => setSkipBadge(null), 550);
+      if (skipBadgeTimerRef.current !== null) window.clearTimeout(skipBadgeTimerRef.current);
+      skipBadgeTimerRef.current = window.setTimeout(() => { skipBadgeTimerRef.current = null; setSkipBadge(null); }, 550);
       lastVideoTapRef.current = { time: 0, side };
       return;
     }
@@ -213,7 +219,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
               return;
             }
           }
-          if (b.length > 0) setBufferedEnd(b.end(b.length - 1));
+          setBufferedEnd(v.currentTime);
         }}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;

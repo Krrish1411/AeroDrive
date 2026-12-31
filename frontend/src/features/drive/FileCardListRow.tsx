@@ -74,6 +74,7 @@ export function FileCardListRow({
       onClick={onClick}
       onDoubleClick={onDoubleClick}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           onOpen(node);

@@ -35,6 +35,7 @@ export function useDesktopShortcuts({ onUpload, onNewFolder }: DesktopShortcutHa
     if (!isDesktopPlatform()) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return;
       const target = e.target as HTMLElement | null;
       const inField =
         target &&

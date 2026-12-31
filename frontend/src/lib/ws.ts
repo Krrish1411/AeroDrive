@@ -72,6 +72,9 @@ function ensureNetworkListeners(): void {
 export function connectWebSocket(): void {
   const token = getLaunchToken();
   if (!token) return;
+  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+    return;
+  }
 
   closedManually = false;
   ensureNetworkListeners();

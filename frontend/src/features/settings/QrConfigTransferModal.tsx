@@ -156,14 +156,8 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
   };
 
   return (
-    <div
-      style={{ paddingBottom: 'calc(0.75rem + var(--aero-kb-inset, 0px))' }}
-      className="fixed inset-0 z-50 flex items-center justify-center aero-modal-backdrop p-3"
-    >
-      <div
-        style={{ maxHeight: 'calc(100dvh - var(--aero-kb-inset, 0px) - 2rem)' }}
-        className="aero-modal rounded-2xl w-full max-w-md overflow-y-auto aero-enter"
-      >
+    <div className="fixed inset-0 z-50 flex items-center justify-center aero-modal-backdrop p-3 pb-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))]">
+      <div className="aero-modal rounded-2xl w-full max-w-md max-h-[96%] overflow-y-auto aero-enter">
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2">
             <QrCode className="w-5 h-5 text-drive" />

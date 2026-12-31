@@ -73,13 +73,13 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/60 backdrop-blur-[3px] aero-backdrop-in"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[max(3rem,calc(12vh+env(safe-area-inset-top,0px)))] px-4 pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))] bg-black/60 backdrop-blur-[3px] aero-backdrop-in"
       onClick={onClose}
       role="presentation"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl overflow-hidden aero-modal-pop"
+        className="w-full max-w-lg max-h-full flex flex-col rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl overflow-hidden aero-modal-pop"
       >
         <Command shouldFilter={false} className="w-full">
           <div className="flex items-center gap-2 px-3.5 border-b border-[var(--border-subtle)]">
@@ -95,7 +95,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
               ESC
             </kbd>
           </div>
-          <Command.List className="max-h-[55vh] overflow-y-auto p-2 space-y-2">
+          <Command.List className="flex-1 max-h-[55vh] overflow-y-auto p-2 space-y-2">
             <Command.Empty className="py-6 text-center text-xs text-ink-muted">
               No matching files or commands.
             </Command.Empty>

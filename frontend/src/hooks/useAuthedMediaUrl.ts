@@ -17,6 +17,10 @@ function releaseKey(key: string) {
 }
 
 function putCache(key: string, objUrl: string) {
+  const prev = blobCache.get(key);
+  if (prev && prev !== objUrl) {
+    URL.revokeObjectURL(prev);
+  }
   if (blobCache.has(key)) blobCache.delete(key);
   blobCache.set(key, objUrl);
   if (blobCache.size > MAX_CACHE) {
@@ -26,6 +30,16 @@ function putCache(key: string, objUrl: string) {
         blobCache.delete(candidate);
         if (blobCache.size <= MAX_CACHE) break;
       }
+    }
+  }
+}
+
+export function clearVaultAuthedMediaCache(): void {
+  for (const [key, val] of blobCache) {
+    if (key.includes('/vault/')) {
+      URL.revokeObjectURL(val);
+      blobCache.delete(key);
+      blobRefCounts.delete(key);
     }
   }
 }

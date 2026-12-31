@@ -15,7 +15,6 @@
     "@capacitor/android": "^8.7.1",
     "@capacitor/core": "^8.7.1",
     "@fontsource-variable/figtree": "^6.0.0",
-    "@fontsource/inter": "^5.2.5",
     "@fontsource/jetbrains-mono": "^5.2.5",
     "@noble/hashes": "^2.5.1",
     "@number-flow/react": "^0.6.2",

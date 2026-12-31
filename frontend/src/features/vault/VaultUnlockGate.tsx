@@ -121,9 +121,9 @@ export function VaultUnlockGate() {
   };
 
   return (
-    <div className="flex-1 flex items-center justify-center p-4">
+    <div className="flex-1 flex flex-col items-center overflow-y-auto p-4 pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))]">
       <div
-        className={`aero-glass rounded-2xl w-full max-w-md p-6 space-y-5 border-[var(--accent-vault-border)] ${
+        className={`aero-glass rounded-2xl w-full max-w-md my-auto p-6 space-y-5 border-[var(--accent-vault-border)] ${
           shake ? 'aero-shake' : 'aero-enter'
         }`}
       >
@@ -146,7 +146,7 @@ export function VaultUnlockGate() {
           <button
             type="button"
             onClick={() => setMode('password')}
-            className={`min-h-[38px] rounded-lg text-xs font-medium ${
+            className={`min-h-[44px] md:min-h-[38px] rounded-lg text-xs font-medium ${
               mode === 'password' ? 'bg-[var(--accent-vault-soft)] text-vault' : 'text-ink-2'
             }`}
           >
@@ -155,7 +155,7 @@ export function VaultUnlockGate() {
           <button
             type="button"
             onClick={() => setMode('mnemonic')}
-            className={`min-h-[38px] rounded-lg text-xs font-medium ${
+            className={`min-h-[44px] md:min-h-[38px] rounded-lg text-xs font-medium ${
               mode === 'mnemonic' ? 'bg-[var(--accent-vault-soft)] text-vault' : 'text-ink-2'
             }`}
           >
@@ -188,7 +188,7 @@ export function VaultUnlockGate() {
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
               />
               {bioAvailable && !bioEnrolled && (
-                <label className="flex items-center gap-2 text-xs text-ink-2 cursor-pointer select-none min-h-[36px]">
+                <label className="flex items-center gap-2 text-xs text-ink-2 cursor-pointer select-none min-h-[44px]">
                   <input
                     type="checkbox"
                     checked={enableBio}
@@ -204,6 +204,7 @@ export function VaultUnlockGate() {
               rows={3}
               value={mnemonic}
               onChange={(e) => setMnemonic(e.target.value)}
+              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
               placeholder="Enter your 24 recovery words separated by spaces"
               className="w-full p-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:outline-none focus:border-vault"
             />
@@ -225,7 +226,7 @@ export function VaultUnlockGate() {
           <button
             type="button"
             onClick={() => setVaultWizardOpen(true)}
-            className="w-full min-h-[40px] rounded-xl text-xs text-vault hover:bg-hover inline-flex items-center justify-center gap-1.5"
+            className="w-full min-h-[44px] rounded-xl text-xs text-vault hover:bg-hover inline-flex items-center justify-center gap-1.5"
           >
             <KeyRound className="w-3.5 h-3.5" /> First time? Initialize Encrypted Vault
           </button>

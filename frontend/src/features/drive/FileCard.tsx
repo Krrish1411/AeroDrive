@@ -229,7 +229,7 @@ export function FileCard({
       onDrop={handleDrop}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(node); } }}
+      onKeyDown={(e) => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(node); } }}
       onTouchStart={onTouchS}
       onTouchMove={onTouchM}
       onTouchEnd={onTouchE}

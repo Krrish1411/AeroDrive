@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { CommandPalette } from '../features/drive/CommandPalette';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
+
+const CommandPalette = lazy(() =>
+  import('../features/drive/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
 import { FolderPlus, Grid3X3, List, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, WifiOff } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { isDesktopPlatform } from '../lib/platform';
@@ -99,14 +102,14 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
           <button
             type="button"
             onClick={() => setSyncOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-2.5 min-h-[34px] rounded-full bg-[var(--accent-vault-soft)] text-[11px] font-medium text-vault aero-press"
+            className="inline-flex items-center gap-1.5 px-2.5 min-h-[44px] md:min-h-[34px] rounded-full bg-[var(--accent-vault-soft)] text-[11px] font-medium text-vault aero-press"
           >
             <span className={`w-1.5 h-1.5 rounded-full ${syncError ? 'bg-danger' : 'bg-vault'}`} />
             {syncState === 'synced' ? 'Synced' : syncState}
             <RefreshCw className={`w-3 h-3 ${syncState === 'syncing' || syncState === 'pulling' ? 'animate-spin' : ''}`} />
           </button>
           {syncOpen && (
-            <div className="absolute right-0 top-full mt-2 w-64 rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl p-3 space-y-2.5 z-40 origin-top-right aero-enter">
+            <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-64 max-w-[calc(100vw-24px)] rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl p-3 space-y-2.5 z-40 origin-top-left sm:origin-top-right aero-enter">
               <div className="flex items-center justify-between text-xs font-semibold text-ink">
                 <span>Sync Diagnostics</span>
                 <span className="text-[10px] font-mono text-ink-muted">{syncState}</span>
@@ -131,7 +134,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
                       })
                       .catch((err) => useUiStore.getState().setSyncMeta({ state: 'error', error: err instanceof Error ? err.message : 'Pull failed' }));
                   }}
-                  className="flex-1 min-h-[32px] rounded-xl bg-drive text-canvas text-[11px] font-semibold hover:opacity-90"
+                  className="flex-1 min-h-[44px] md:min-h-[32px] rounded-xl bg-drive text-canvas text-[11px] font-semibold hover:opacity-90"
                 >
                   Pull Now
                 </button>
@@ -147,7 +150,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
                       })
                       .catch((err) => useUiStore.getState().setSyncMeta({ state: 'error', error: err instanceof Error ? err.message : 'Push failed' }));
                   }}
-                  className="flex-1 min-h-[32px] rounded-xl bg-elevated border border-[var(--border-subtle)] text-[11px] font-semibold text-ink hover:bg-hover"
+                  className="flex-1 min-h-[44px] md:min-h-[32px] rounded-xl bg-elevated border border-[var(--border-subtle)] text-[11px] font-semibold text-ink hover:bg-hover"
                 >
                   Sync to Cloud
                 </button>
@@ -163,7 +166,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
             type="button"
             onClick={onCreateFolder}
             aria-label="New Folder"
-            className="min-h-[38px] min-w-[38px] px-2.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink inline-flex items-center gap-1.5 hover:bg-hover shrink-0 aero-press"
+            className="min-h-[44px] min-w-[44px] md:min-h-[38px] md:min-w-[38px] px-2.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink inline-flex items-center justify-center gap-1.5 hover:bg-hover shrink-0 aero-press"
           >
             <FolderPlus className="w-4 h-4" />
             <span className="hidden lg:inline">New Folder</span>
@@ -179,7 +182,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
               type="button"
               onClick={() => setViewMode('grid')}
               aria-label="Grid View"
-              className={`min-h-[32px] min-w-[32px] rounded-lg inline-flex items-center justify-center aero-press ${
+              className={`min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px] rounded-lg inline-flex items-center justify-center aero-press ${
                 viewMode === 'grid' ? 'bg-surface text-drive' : 'text-ink-muted'
               }`}
             >
@@ -194,7 +197,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
               type="button"
               onClick={() => setViewMode('list')}
               aria-label="List View"
-              className={`min-h-[32px] min-w-[32px] rounded-lg inline-flex items-center justify-center aero-press ${
+              className={`min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px] rounded-lg inline-flex items-center justify-center aero-press ${
                 viewMode === 'list' ? 'bg-surface text-drive' : 'text-ink-muted'
               }`}
             >
@@ -204,7 +207,11 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
           <TooltipContent>List View</TooltipContent>
         </Tooltip>
       </div>
-      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} onNewFolder={onCreateFolder} />
+      {cmdOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} onNewFolder={onCreateFolder} />
+        </Suspense>
+      )}
     </header>
   );
 }

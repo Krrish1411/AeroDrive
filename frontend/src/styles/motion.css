@@ -96,7 +96,7 @@
 }
 
 .aero-shimmer {
-  background: linear-gradient(90deg, var(--bg-elevated) 25%, var(--bg-surface-hover) 50%, var(--bg-elevated) 75%);
+  background: linear-gradient(90deg, var(--bg-surface-elevated) 25%, var(--bg-surface-hover) 50%, var(--bg-surface-elevated) 75%);
   background-size: 200% 100%;
   animation: aero-shimmer 1.4s ease-in-out infinite;
 }

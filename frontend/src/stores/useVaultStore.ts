@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { apiRequest } from '../lib/api';
 import { useTransferStore } from './useTransferStore';
 import { clearVaultPdfThumbFallbacks } from '../hooks/usePdfThumbFallback';
+import { clearVaultAuthedMediaCache } from '../hooks/useAuthedMediaUrl';
 
 interface VaultState {
   initialized: boolean;
@@ -43,6 +44,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     set({ initialized: true, unlocked: true, autoLockSec, remainingSec: autoLockSec, pendingLockAfterTransfers: false }),
   markLocked: () => {
     clearVaultPdfThumbFallbacks();
+    clearVaultAuthedMediaCache();
     set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
   },
   setLockOnBlur: (lockOnBlur) => set({ lockOnBlur }),
@@ -72,6 +74,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         }
       }
       clearVaultPdfThumbFallbacks();
+      clearVaultAuthedMediaCache();
       set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     }
     try {
@@ -80,6 +83,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         body: JSON.stringify({ force_cancel: Boolean(forceCancel) }),
       });
       clearVaultPdfThumbFallbacks();
+      clearVaultAuthedMediaCache();
       set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
@@ -87,6 +91,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         return; // Keep UI unlocked to stay in sync with backend.
       }
       clearVaultPdfThumbFallbacks();
+      clearVaultAuthedMediaCache();
       set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     }
   },
