@@ -58,3 +58,51 @@ VALUES ('file-1', ?, 'important.txt', 'file', 'text/plain', 'doc', 128, 0, 1000,
 		t.Fatalf("Finding #5 regression: restored file was deleted when emptying trash!")
 	}
 }
+
+// TestPermanentDeleteVaultIndividualFileDeletesTelegramBlob verifies RC32-11:
+// permanently deleting an individual file in Vault decrements its vault_volume blob
+// ref_count, deletes the blobs row, and queues its Telegram message for deletion.
+func TestPermanentDeleteVaultIndividualFileDeletesTelegramBlob(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "vault_test.db")
+	ndb, err := OpenNormalDB(ctx, dbPath)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer func() { _ = ndb.Close() }()
+
+	db := ndb.DB()
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, is_trashed, created_at, updated_at)
+VALUES (?, NULL, 'Vault', 'folder', 'inode/directory', 'other', 0, 0, 1000, 1000)`, VaultRootID); err != nil {
+		t.Fatalf("insert vault root: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, ref_count, dead_bytes, is_encrypted, created_at)
+VALUES ('vb-1', 'vault_volume', 9001, 3, 777, 2048, 1, 0, 1, 1000)`); err != nil {
+		t.Fatalf("insert vault blob: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, trashed_at, created_at, updated_at)
+VALUES ('vn-1', ?, 'secret.bin', 'file', 'application/octet-stream', 'other', 2048, 'vb-1', 1, 1000, 1000, 1000)`, VaultRootID); err != nil {
+		t.Fatalf("insert trashed vault node: %v", err)
+	}
+
+	res, err := PermanentDelete(ctx, db, []string{"vn-1"}, 30)
+	if err != nil {
+		t.Fatalf("PermanentDelete: %v", err)
+	}
+	if res.DeletedNodes != 1 {
+		t.Fatalf("expected DeletedNodes=1, got %d", res.DeletedNodes)
+	}
+	if len(res.TelegramBlobsToDelete) != 1 || res.TelegramBlobsToDelete[0].ChannelID != 9001 || res.TelegramBlobsToDelete[0].MessageID != 777 {
+		t.Fatalf("expected Telegram blob (9001, 777) queued for delete, got %+v", res.TelegramBlobsToDelete)
+	}
+	var blobCount int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM blobs WHERE id = 'vb-1'`).Scan(&blobCount); err != nil {
+		t.Fatalf("count blobs: %v", err)
+	}
+	if blobCount != 0 {
+		t.Fatalf("expected blobs row 'vb-1' to be deleted, got count=%d", blobCount)
+	}
+}

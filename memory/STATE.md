@@ -1,9 +1,16 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc32` Complete (5 atomic commits on top of `e7c04af` / `v0.9.0-rc31`)
-**Active Branch:** `main` (`0.9.0-rc32`, Android `versionCode 51`)
+**Current Phase:** `v0.9.0-rc33` Phase 1 Complete (1 of 5 phases committed locally)
+**Active Branch:** `main` (target `0.9.0-rc33`, Android `versionCode 52`)
 
-## `v0.9.0-rc32` Complete (5 of 5)
+## `v0.9.0-rc33` In Progress (1 of 5)
+1. `[x]` **Phase 1** — Fixed Vault permanent delete Telegram blob cleanup (`repo_trash_purge.go`: handle `vault_volume` individual files) + `TestPermanentDeleteVaultIndividualFileDeletesTelegramBlob` (`repo_trash_wave1_test.go`).
+2. `[ ]` **Phase 2** — Master Zero-VFS Rebuild: emit `mkdir` ops on dir upload, preserve FUSE caption path, rebuild 12-level `>1024-char` deep trees cleanly.
+3. `[ ]` **Phase 3** — Android/PC video thumbs, JPEG client thumbs, PC video fallback, clear thumb neg-cache on rebuild.
+4. `[ ]` **Phase 4** — Collapsible Encrypted Vault Trash section so Normal Trash never errors when Vault is locked.
+5. `[ ]` **Phase 5** — Bump all 6 manifests to `0.9.0-rc33` (`vc 52`), full suite, push & tag.
+
+## `v0.9.0-rc32` Complete (5 of 5 + Blur-Lock Hotfix)
 1. `[x]` **Phase 1 (`96288ff`)** — Upload integrity, empty-hash & live-node dedup hardening, pre-upload `nodeID` captions, leaf-preserving caption clamp, deterministic sibling-folder rebuild.
 2. `[x]` **Phase 2 (`b1dae9b`)** — Deleted `.atp` thumbnail pruning (`active_pack_prune.go`, `thumb_prune.go`), on-demand PDF fallback & async thumb re-sync (`routes_thumbs.go`).
 3. `[x]` **Phase 3 (`740590c`)** — Vault transfer-safe lock (`409 VAULT_TRANSFER_ACTIVE` / `force_cancel: true`), per-drive transfer registry (`transfer_registry.go`), orphan-blob cancel cleanup, 1-latest `ADOP1|`/`ADOPV1:` compaction (`upload_caption.go`, `routes_nodes_copy.go`), `vault_transfer_test.go`.
@@ -109,4 +116,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Push `main` + tag `v0.9.0-rc32` (`versionCode 51`) and verify CI/release builds on PC & Android.
+- Continue with `v0.9.0-rc33` **Phase 2** (emit `mkdir` ops on dir upload, FUSE caption path parity, and clean 12-level `>1024-char` rebuild).

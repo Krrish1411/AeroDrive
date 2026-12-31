@@ -48,7 +48,7 @@ func applyBlobDeletion(
 		return nil
 	}
 
-	if kind == "individual" && nodeType == "file" {
+	if (kind == "individual" || kind == "vault_volume") && nodeType == "file" {
 		next := refCount - 1
 		if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ? WHERE id = ?`, next, blobID); err != nil {
 			return err
