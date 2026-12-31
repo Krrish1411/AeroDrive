@@ -3,10 +3,14 @@ package tg
 import (
 	"context"
 	"database/sql"
-	"strconv"
+	"fmt"
+	"log"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 func countUserNodes(ctx context.Context, db *sql.DB) int {
@@ -66,9 +70,11 @@ func restoreNormalSnapshot(ctx context.Context, dst *sql.DB, srcPath string) (in
 		// Finding #3: Safe LWW row-by-row merge by updated_at — never wipe unsent local edits.
 		if err = mergeTableBlobs(ctx, tx); err != nil { return 0, err }
 		if err = mergeTableNodes(ctx, tx); err != nil { return 0, err }
+		if err = mergeTableNodeProps(ctx, tx); err != nil { return 0, err }
 		if err = pruneRemotelyDeletedNodes(ctx, tx, localDirty == "1"); err != nil { return 0, err }
 	} else {
 		for _, q := range []string{
+			`DELETE FROM node_props`,
 			`DELETE FROM nodes WHERE id != 'root'`,
 			`DELETE FROM blobs`,
 		} {
@@ -78,6 +84,9 @@ func restoreNormalSnapshot(ctx context.Context, dst *sql.DB, srcPath string) (in
 		}
 		if err = copyTableByCommonColumns(ctx, tx, "blobs"); err != nil { return 0, err }
 		if err = copyTableByCommonColumns(ctx, tx, "nodes"); err != nil { return 0, err }
+		if tableExistsInSchema(ctx, tx, "src", "node_props") && tableExistsInSchema(ctx, tx, "main", "node_props") {
+			if err = copyTableByCommonColumns(ctx, tx, "node_props"); err != nil { return 0, err }
+		}
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta SELECT key, value FROM src.meta WHERE key LIKE 'folder_color_%' OR key LIKE 'vault_%'`); err != nil { return 0, err }
 	if err = tx.Commit(); err != nil {
@@ -85,6 +94,101 @@ func restoreNormalSnapshot(ctx context.Context, dst *sql.DB, srcPath string) (in
 	}
 	tx = nil
 	return countUserNodes(ctx, dst), nil
+}
+
+// replaceNormalSnapshotFull backs up the current Normal DB and performs a true full replace
+// (blobs, nodes, node_props) for Time Machine rollback, preserving local channel/device meta.
+func replaceNormalSnapshotFull(ctx context.Context, dst *sql.DB, srcPath string) (int, error) {
+	if dst == nil {
+		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: nil db")
+	}
+	backupMainDBFile(ctx, dst)
+
+	_, _ = dst.ExecContext(ctx, `DETACH DATABASE src;`)
+	_, _ = dst.ExecContext(ctx, `PRAGMA foreign_keys = OFF;`)
+	if _, err := dst.ExecContext(ctx, `ATTACH DATABASE ? AS src;`, srcPath); err != nil {
+		_, _ = dst.ExecContext(context.Background(), `PRAGMA foreign_keys = ON;`)
+		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: attach: %w", err)
+	}
+	var tx *sql.Tx
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback()
+		}
+		_, _ = dst.ExecContext(context.Background(), `DETACH DATABASE src;`)
+		_, _ = dst.ExecContext(context.Background(), `PRAGMA foreign_keys = ON;`)
+	}()
+
+	var err error
+	tx, err = dst.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: begin: %w", err)
+	}
+	for _, q := range []string{
+		`DELETE FROM node_props`,
+		`DELETE FROM nodes WHERE id != 'root'`,
+		`DELETE FROM blobs`,
+	} {
+		if _, err = tx.ExecContext(ctx, q); err != nil {
+			return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: clear: %w", err)
+		}
+	}
+	if err = copyTableByCommonColumns(ctx, tx, "blobs"); err != nil { return 0, err }
+	if err = copyTableByCommonColumns(ctx, tx, "nodes"); err != nil { return 0, err }
+	if tableExistsInSchema(ctx, tx, "src", "node_props") && tableExistsInSchema(ctx, tx, "main", "node_props") {
+		if err = copyTableByCommonColumns(ctx, tx, "node_props"); err != nil { return 0, err }
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta SELECT key, value FROM src.meta WHERE key LIKE 'folder_color_%' OR key LIKE 'vault_%'`); err != nil {
+		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: meta: %w", err)
+	}
+	if err = tx.Commit(); err != nil {
+		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: commit: %w", err)
+	}
+	tx = nil
+
+	restored := countUserNodes(ctx, dst)
+	if err := vfs.RecordLastSyncedNodeCount(ctx, dst, restored); err != nil {
+		return restored, err
+	}
+	if err := vfs.AllowExplicitBulkDrop(ctx, dst, 2*time.Minute); err != nil {
+		return restored, err
+	}
+	if _, err := dst.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('restore_override_normal', '1')`); err != nil {
+		return restored, fmt.Errorf("tg.replaceNormalSnapshotFull: restore_override: %w", err)
+	}
+	if err := vfs.MarkDriveDirtyDB(ctx, dst, "normal"); err != nil {
+		return restored, err
+	}
+	return restored, nil
+}
+
+func backupMainDBFile(ctx context.Context, db *sql.DB) {
+	_, _ = db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE);`)
+	rows, err := db.QueryContext(ctx, `PRAGMA database_list;`)
+	if err != nil {
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	var mainPath string
+	for rows.Next() {
+		var seq int
+		var name, file string
+		if rows.Scan(&seq, &name, &file) == nil && name == "main" {
+			mainPath = file
+			break
+		}
+	}
+	if mainPath == "" || mainPath == ":memory:" {
+		return
+	}
+	raw, err := os.ReadFile(mainPath)
+	if err != nil || len(raw) == 0 {
+		return
+	}
+	bakPath := mainPath + ".pre-restore.bak"
+	if err := os.WriteFile(bakPath, raw, 0o600); err != nil {
+		log.Printf("tg.backupMainDBFile: write %s failed: %v", bakPath, err)
+	}
 }
 
 func seedKeep3Meta(ctx context.Context, db *sql.DB, key string, cands []snapCandidate) {

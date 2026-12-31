@@ -1,7 +1,10 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc39` Complete (7 of 7 phases committed locally)
-**Active Branch:** `main` (released `0.9.0-rc39`, Android `versionCode 58`)
+**Current Phase:** `v0.9.0-rc40` — Phase 1 Complete (awaiting Phase 2)
+**Active Branch:** `main` (base `v0.9.0-rc39`, Android `versionCode 58`)
+
+## `v0.9.0-rc40` Phase Progress
+1. `[x]` **Phase 1** — Unified `MarkDirty` -> SQLite `dirty_*` + retry backoff, shutdown flush ctx, pre-upload remote check/merge + `IntegrityGate` update, `node_props` pull + full-replace Time Machine restore, thumb `updated_at` bump.
 
 ## `v0.9.0-rc39` Red-Team Cleanup (7 of 7)
 1. `[x]` **Phase 1 (`b789217`)** — Keyring fail-closed, Argon2id rate limit, durable atomic writes, Vault lock persist guard & stream-ticket epoch revocation.
@@ -22,4 +25,4 @@
 - **`v0.9.0-rc32` (`85de8c8`, `vc 51`)** — Transfer-safe Vault lock + blur-lock hotfix, 5-topic split, Time-Machine snapshot picker.
 
 ## Next Step
-- Push `main` and tag `v0.9.0-rc39` to trigger GitHub Actions release pipeline (which builds Android APK under JDK 21 and verifies `apksigner`).
+- Wait for `"Continue Phase 2"` (do not push, bump versions, or tag yet).

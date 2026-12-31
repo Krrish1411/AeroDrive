@@ -103,6 +103,33 @@ func AllowExplicitBulkDrop(ctx context.Context, db *sql.DB, window time.Duration
 	return nil
 }
 
+// MarkDriveDirtyDB atomically sets dirty_<drive>='1' and increments dirty_<drive>_gen in a transaction.
+func MarkDriveDirtyDB(ctx context.Context, db *sql.DB, drive string) error {
+	if db == nil {
+		return nil
+	}
+	if drive == "" {
+		drive = "normal"
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("vfs.markDriveDirtyDB(%s) begin: %w", drive, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	flagKey := "dirty_" + drive
+	genKey := "dirty_" + drive + "_gen"
+	if _, err := tx.ExecContext(ctx, `INSERT INTO meta(key, value) VALUES(?, '1') ON CONFLICT(key) DO UPDATE SET value = '1'`, flagKey); err != nil {
+		return fmt.Errorf("vfs.markDriveDirtyDB(%s) flag: %w", drive, err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO meta(key, value) VALUES(?, '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1`, genKey); err != nil {
+		return fmt.Errorf("vfs.markDriveDirtyDB(%s) gen: %w", drive, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("vfs.markDriveDirtyDB(%s) commit: %w", drive, err)
+	}
+	return nil
+}
+
 func readMetaInt64(ctx context.Context, db *sql.DB, key string) int64 {
 	var raw string
 	if err := db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&raw); err != nil {

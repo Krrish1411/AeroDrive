@@ -184,9 +184,16 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 			}
 			res.RestoredNodes = restored
 			res.NormalMsgID = cand.msgID
-			_, _ = normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_normal_msg_id', ?)`, strconv.FormatInt(cand.msgID, 10))
+			if err := vfs.RecordLastSyncedNodeCount(runCtx, normalDB, restored); err != nil {
+				return err
+			}
+			if _, err := normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_normal_msg_id', ?)`, strconv.FormatInt(cand.msgID, 10)); err != nil {
+				return err
+			}
 			if restored > 0 {
-				_, _ = normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('has_ever_synced_non_empty', '1')`)
+				if _, err := normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('has_ever_synced_non_empty', '1')`); err != nil {
+					return err
+				}
 			}
 			break
 		}

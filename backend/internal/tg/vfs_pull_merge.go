@@ -122,6 +122,50 @@ func mergeTableNodes(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
+func tableExistsInSchema(ctx context.Context, tx *sql.Tx, schema, table string) bool {
+	var name string
+	err := tx.QueryRowContext(ctx, fmt.Sprintf("SELECT name FROM %s.sqlite_master WHERE type='table' AND name=? LIMIT 1", schema), table).Scan(&name)
+	return err == nil && name == table
+}
+
+// mergeTableNodeProps merges node_props row-by-row by updated_at (LWW) when src.node_props exists.
+func mergeTableNodeProps(ctx context.Context, tx *sql.Tx) error {
+	if !tableExistsInSchema(ctx, tx, "src", "node_props") || !tableExistsInSchema(ctx, tx, "main", "node_props") {
+		return nil
+	}
+	mainSet, mainCols, err := tableColumns(ctx, tx, "main", "node_props")
+	if err != nil {
+		return err
+	}
+	srcSet, _, err := tableColumns(ctx, tx, "src", "node_props")
+	if err != nil {
+		return err
+	}
+	var common []string
+	var updates []string
+	for _, c := range mainCols {
+		if mainSet[c] && srcSet[c] {
+			common = append(common, c)
+			if c != "node_id" && c != "namespace" && c != "key" {
+				updates = append(updates, fmt.Sprintf("%s = excluded.%s", c, c))
+			}
+		}
+	}
+	if len(common) == 0 || len(updates) == 0 {
+		return nil
+	}
+	colList := strings.Join(common, ", ")
+	setClause := strings.Join(updates, ", ")
+	q := fmt.Sprintf(
+		"INSERT INTO node_props (%s) SELECT %s FROM src.node_props WHERE node_id IN (SELECT id FROM main.nodes) ON CONFLICT(node_id, namespace, key) DO UPDATE SET %s WHERE COALESCE(excluded.updated_at, 0) > COALESCE(node_props.updated_at, 0)",
+		colList, colList, setClause,
+	)
+	if _, err := tx.ExecContext(ctx, q); err != nil {
+		return fmt.Errorf("tg.mergeTableNodeProps: %w", err)
+	}
+	return nil
+}
+
 // pruneRemotelyDeletedNodes removes nodes permanently deleted on another device.
 // When localDirty is true, only locally-trashed rows absent from src.nodes and trashed
 // before remoteMaxUpdatedAt are pruned so unsent local edits are preserved.

@@ -14,6 +14,8 @@ import (
 const (
 	DefaultIdleDebounce      = 10 * time.Second
 	DefaultActiveCheckpoint  = 30 * time.Second
+	DefaultRetryInitial      = 30 * time.Second
+	DefaultRetryMax          = 5 * time.Minute
 	SnapshotCompactionDeltas = 20
 	KeepSafetySnapshots      = 3
 )
@@ -29,28 +31,48 @@ type CloudSync struct {
 	activeCheckpoint time.Duration
 	dirtySince       map[string]time.Time
 	idleTimers       map[string]*time.Timer
+	retryAttempts    map[string]int
 	conflicts        map[string]Conflict
-	onFlush          func(drive string)
-	onManualFlush    func(drive string)
+	onMarkDirty      func(drive string)
+	onFlush          func(drive string) error
+	onManualFlush    func(drive string) error
 	emit             func(eventType string, payload any)
 }
 
 // NewCloudSync constructs a CloudSync coordinator with 10s idle debounce / 30s active checkpoint.
-func NewCloudSync(deviceID string, onFlush func(drive string), emit func(eventType string, payload any)) *CloudSync {
+func NewCloudSync(deviceID string, onFlush func(drive string) error, emit func(eventType string, payload any)) *CloudSync {
 	return &CloudSync{
 		deviceID:         deviceID,
 		idleDebounce:     DefaultIdleDebounce,
 		activeCheckpoint: DefaultActiveCheckpoint,
 		dirtySince:       make(map[string]time.Time),
 		idleTimers:       make(map[string]*time.Timer),
+		retryAttempts:    make(map[string]int),
 		conflicts:        make(map[string]Conflict),
 		onFlush:          onFlush,
 		emit:             emit,
 	}
 }
 
-// MarkDirty schedules a 10s idle-debounced delta flush, capped by a 30s active checkpoint.
+// SetOnMarkDirty registers a callback invoked on every MarkDirty to persist dirty flags to SQLite.
+func (c *CloudSync) SetOnMarkDirty(fn func(drive string)) {
+	c.mu.Lock()
+	c.onMarkDirty = fn
+	c.mu.Unlock()
+}
+
+// MarkDirty persists dirty state (if configured) and schedules a debounced flush capped by active checkpoint.
 func (c *CloudSync) MarkDirty(drive string) {
+	if drive == "" {
+		drive = "normal"
+	}
+	c.mu.Lock()
+	onDirty := c.onMarkDirty
+	c.mu.Unlock()
+	if onDirty != nil {
+		onDirty(drive)
+	}
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -74,14 +96,46 @@ func (c *CloudSync) MarkDirty(drive string) {
 		t.Stop()
 	}
 	c.idleTimers[drive] = time.AfterFunc(delay, func() {
+		c.runFlushWithRetry(drive)
+	})
+}
+
+func (c *CloudSync) runFlushWithRetry(drive string) {
+	c.mu.Lock()
+	delete(c.idleTimers, drive)
+	fn := c.onFlush
+	c.mu.Unlock()
+	if fn == nil {
 		c.mu.Lock()
 		delete(c.dirtySince, drive)
-		delete(c.idleTimers, drive)
-		fn := c.onFlush
+		delete(c.retryAttempts, drive)
 		c.mu.Unlock()
-		if fn != nil {
-			fn(drive)
-		}
+		return
+	}
+	if err := fn(drive); err != nil {
+		c.scheduleRetry(drive)
+		return
+	}
+	c.mu.Lock()
+	delete(c.dirtySince, drive)
+	delete(c.retryAttempts, drive)
+	c.mu.Unlock()
+}
+
+func (c *CloudSync) scheduleRetry(drive string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, pending := c.idleTimers[drive]; pending {
+		return
+	}
+	attempt := c.retryAttempts[drive]
+	c.retryAttempts[drive] = attempt + 1
+	delay := DefaultRetryInitial << min(attempt, 4)
+	if delay > DefaultRetryMax {
+		delay = DefaultRetryMax
+	}
+	c.idleTimers[drive] = time.AfterFunc(delay, func() {
+		c.runFlushWithRetry(drive)
 	})
 }
 
@@ -98,7 +152,7 @@ func (c *CloudSync) SetDebounce(idle, max time.Duration) {
 }
 
 // SetManualFlushHandler registers the callback used by FlushManual to upload manual-tier snapshots.
-func (c *CloudSync) SetManualFlushHandler(fn func(drive string)) {
+func (c *CloudSync) SetManualFlushHandler(fn func(drive string) error) {
 	c.mu.Lock()
 	c.onManualFlush = fn
 	c.mu.Unlock()
@@ -118,7 +172,13 @@ func (c *CloudSync) FlushManual(drive string) {
 	}
 	c.mu.Unlock()
 	if fn != nil {
-		fn(drive)
+		if err := fn(drive); err != nil {
+			c.scheduleRetry(drive)
+		} else {
+			c.mu.Lock()
+			delete(c.retryAttempts, drive)
+			c.mu.Unlock()
+		}
 	}
 }
 
@@ -133,7 +193,13 @@ func (c *CloudSync) FlushNow(drive string) {
 	fn := c.onFlush
 	c.mu.Unlock()
 	if fn != nil {
-		fn(drive)
+		if err := fn(drive); err != nil {
+			c.scheduleRetry(drive)
+		} else {
+			c.mu.Lock()
+			delete(c.retryAttempts, drive)
+			c.mu.Unlock()
+		}
 	}
 }
 
@@ -154,7 +220,7 @@ func (c *CloudSync) Stop() {
 
 	if fn != nil {
 		for _, drive := range pending {
-			fn(drive)
+			_ = fn(drive)
 		}
 	}
 }

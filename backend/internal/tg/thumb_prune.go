@@ -113,8 +113,8 @@ VALUES (?, 'thumb_pack', ?, ?, ?, ?, NULL, ?, 0, 0, ?)`,
 	}
 	for _, e := range entries {
 		if _, err := tx.ExecContext(upCtx, `
-UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ? WHERE id = ?`,
-			newBlobID, e.Offset, e.Size, e.NodeID); err != nil {
+UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`,
+			newBlobID, e.Offset, e.Size, now, e.NodeID); err != nil {
 			return
 		}
 	}

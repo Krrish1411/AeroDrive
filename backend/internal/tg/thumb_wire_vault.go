@@ -236,14 +236,15 @@ func (t *ThumbSyncer) uploadAndCommitVaultPackLocked(
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	now := time.Now().Unix()
 	if _, err := tx.ExecContext(upCtx, `
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, 'vault_thumb_pack', ?, ?, ?, ?, NULL, ?, 0, 1, ?)`,
-		newBlobID, newChID, topicID, newMsgID, int64(len(encBytes)), int64(len(entries)), time.Now().Unix()); err != nil {
+		newBlobID, newChID, topicID, newMsgID, int64(len(encBytes)), int64(len(entries)), now); err != nil {
 		return err
 	}
 	for _, e := range entries {
-		if _, err := tx.ExecContext(upCtx, `UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ? WHERE id = ?`, newBlobID, e.Offset, e.Size, e.NodeID); err != nil {
+		if _, err := tx.ExecContext(upCtx, `UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`, newBlobID, e.Offset, e.Size, now, e.NodeID); err != nil {
 			return err
 		}
 	}

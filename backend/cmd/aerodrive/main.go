@@ -146,6 +146,11 @@ func run() error {
 
 	var thumbSyncer *tg.ThumbSyncer
 	cloudSync := newCloudSyncWire(ctx, paths, &cfg, channelMgr, blobStore, vaultDB, func() *api.Server { return srv }, func() *tg.ThumbSyncer { return thumbSyncer })
+	cloudSync.SetOnMarkDirty(func(d string) {
+		if err := vfs.MarkDriveDirtyDB(context.Background(), normalDB.DB(), d); err != nil {
+			log.Printf("aerodrive: markDriveDirtyDB(%s): %v", d, err)
+		}
+	})
 	defer cloudSync.Stop()
 
 	packMgr := thumbs.NewActivePackManager(paths.ThumbCacheDir())

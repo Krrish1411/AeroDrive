@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 
@@ -35,22 +37,15 @@ func (s *Server) markDriveDirty(drive string) {
 	if drive == "" {
 		drive = "normal"
 	}
-	if s.normalDB != nil && s.normalDB.DB() != nil {
-		ndb := s.normalDB.DB()
-		flagKey := "dirty_" + drive
-		genKey := "dirty_" + drive + "_gen"
-		_, _ = ndb.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')`, flagKey)
-		var cur int64
-		var raw string
-		if ndb.QueryRow(`SELECT value FROM meta WHERE key = ?`, genKey).Scan(&raw) == nil {
-			cur, _ = strconv.ParseInt(raw, 10, 64)
-		}
-		_, _ = ndb.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`, genKey, strconv.FormatInt(cur+1, 10))
-	}
-	if s.cloudSync == nil {
+	if s.cloudSync != nil {
+		s.cloudSync.MarkDirty(drive)
 		return
 	}
-	s.cloudSync.MarkDirty(drive)
+	if s.normalDB != nil && s.normalDB.DB() != nil {
+		if err := vfs.MarkDriveDirtyDB(context.Background(), s.normalDB.DB(), drive); err != nil {
+			log.Printf("api.markDriveDirty(%s): %v", drive, err)
+		}
+	}
 }
 
 func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {

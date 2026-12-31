@@ -199,6 +199,7 @@ func (b *GotdBlobStore) RestoreRemoteSnapshotByMsgID(
 			}
 			if normalDB != nil {
 				_, _ = normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_vault_msg_id', ?)`, strconv.FormatInt(msgID, 10))
+				_, _ = normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('restore_override_vault', '1')`)
 			}
 			restored = 1
 			return nil
@@ -215,7 +216,7 @@ func (b *GotdBlobStore) RestoreRemoteSnapshotByMsgID(
 			return tErr
 		}
 		defer func() { _ = os.Remove(tmpPath) }()
-		n, rsErr := restoreNormalSnapshot(runCtx, normalDB, tmpPath)
+		n, rsErr := replaceNormalSnapshotFull(runCtx, normalDB, tmpPath)
 		if rsErr != nil {
 			return rsErr
 		}

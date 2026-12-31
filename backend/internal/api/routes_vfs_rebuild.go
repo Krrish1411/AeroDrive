@@ -97,6 +97,12 @@ func (s *Server) handleRestoreVFSSnapshot(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadGateway, "SNAPSHOT_RESTORE_FAILED", err.Error())
 		return
 	}
+	if body.Drive == "vault" {
+		s.markDriveDirty("vault")
+	}
+	if s.cloudSync != nil {
+		go s.cloudSync.FlushNow(body.Drive)
+	}
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive, "reason": "snapshot_restore"})
 	writeJSON(w, http.StatusOK, map[string]any{"restored_nodes": restored, "msg_id": body.MsgID})
 }
