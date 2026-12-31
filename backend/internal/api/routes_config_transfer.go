@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"runtime/debug"
+	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
@@ -114,11 +116,6 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		current.UserSessionBlob = nil
 		current.AuthVerified = false
 	}
-	if err := s.secrets.Seal(current); err != nil {
-		s.cfgMu.Unlock()
-		writeError(w, http.StatusInternalServerError, "SECRETS_SAVE_FAILED", err.Error())
-		return
-	}
 	if imported.Settings != nil {
 		if v, ok := imported.Settings["theme"].(string); ok && v != "" {
 			s.cfg.Theme = v
@@ -172,12 +169,33 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 			s.cfg.MaxWorkers = int(v)
 		}
 		s.cfg.Sanitize()
-		_ = config.Save(s.paths, s.cfg)
-		if s.thumbCache != nil && s.cfg.LocalCacheCapMB > 0 {
-			s.thumbCache.SetMaxDiskBytes(int64(s.cfg.LocalCacheCapMB) << 20)
+		if err := config.Save(s.paths, s.cfg); err != nil {
+			s.cfgMu.Unlock()
+			writeError(w, http.StatusInternalServerError, "CONFIG_SAVE_FAILED", err.Error())
+			return
 		}
 	}
+	if err := s.secrets.Seal(current); err != nil {
+		s.cfgMu.Unlock()
+		writeError(w, http.StatusInternalServerError, "SECRETS_SAVE_FAILED", err.Error())
+		return
+	}
+	nextCfg := s.cfg
 	s.cfgMu.Unlock()
+
+	debug.SetMemoryLimit(int64(nextCfg.RAMCapMB) << 20)
+	if s.thumbCache != nil && nextCfg.LocalCacheCapMB > 0 {
+		s.thumbCache.SetMaxDiskBytes(int64(nextCfg.LocalCacheCapMB) << 20)
+	}
+	if s.vaultHolder != nil {
+		s.vaultHolder.SetAutoLock(time.Duration(nextCfg.VaultAutoLockMinutes) * time.Minute)
+	}
+	if s.setTransferMode != nil {
+		s.setTransferMode(nextCfg.TransferMode)
+	}
+	if apiChanged && s.resetTGClient != nil {
+		s.resetTGClient()
+	}
 	if apiChanged && s.vaultHolder != nil {
 		s.vaultHolder.Lock("config_import")
 	}

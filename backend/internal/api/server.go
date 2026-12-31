@@ -43,7 +43,8 @@ type Deps struct {
 	DeleteMessages func(ctx context.Context, channelID int64, msgIDs []int) error
 	PostOpsEvent   func(ctx context.Context, drive, text string) (int64, error)
 	RebuildFromTG  func(ctx context.Context, db *sql.DB, drive string, vaultMK []byte) (vfs.RebuildReport, error)
-	ResetTGClient  func()
+	ResetTGClient   func()
+	SetTransferMode func(mode config.TransferMode)
 	VaultKeyFn  func() ([]byte, error)
 	CloudSync   *syncer.CloudSync
 	PCSync      *pcsync.FolderWatcher
@@ -81,7 +82,8 @@ type Server struct {
 	deleteMsgs    func(ctx context.Context, channelID int64, msgIDs []int) error
 	postOpsEv     func(ctx context.Context, drive, text string) (int64, error)
 	rebuildFromTG func(ctx context.Context, db *sql.DB, drive string, vaultMK []byte) (vfs.RebuildReport, error)
-	resetTGClient func()
+	resetTGClient   func()
+	setTransferMode func(mode config.TransferMode)
 	vaultKeyFn  func() ([]byte, error)
 	cloudSync   *syncer.CloudSync
 	pcSync      *pcsync.FolderWatcher
@@ -139,6 +141,7 @@ func NewServer(deps Deps) (*Server, error) {
 		blobFetcher: deps.BlobFetcher, commitVol: deps.CommitVol,
 		deleteMsgs: deps.DeleteMessages, postOpsEv: deps.PostOpsEvent,
 		rebuildFromTG: deps.RebuildFromTG, resetTGClient: deps.ResetTGClient,
+		setTransferMode: deps.SetTransferMode,
 		vaultKeyFn: deps.VaultKeyFn, cloudSync: deps.CloudSync, pcSync: deps.PCSync,
 		thumbCache: deps.ThumbCache, streamCache: engine.NewStreamChunkCache(engine.DefaultStreamCacheBytes),
 		thumbSync: deps.ThumbSync, thumbPrune: deps.ThumbPrune,

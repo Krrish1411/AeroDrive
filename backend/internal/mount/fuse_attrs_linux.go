@@ -148,11 +148,27 @@ func (d *fuseDirNode) Setattr(_ context.Context, _ fs.FileHandle, in *fuse.SetAt
 	return 0
 }
 
-func (f *fuseFileNode) Setattr(_ context.Context, fh fs.FileHandle, in *fuse.SetAttrIn, out *fuse.AttrOut) syscall.Errno {
+func (f *fuseFileNode) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.SetAttrIn, out *fuse.AttrOut) syscall.Errno {
 	var sz, mt uint64
 	if newSz, ok := in.GetSize(); ok {
 		if wfh, okW := fh.(*fuseWriteHandle); okW && wfh != nil {
 			if errno := wfh.truncateTo(int64(newSz)); errno != 0 {
+				return errno
+			}
+		} else {
+			tmpFH, _, openErr := f.Open(ctx, syscall.O_RDWR)
+			if openErr != 0 {
+				return openErr
+			}
+			wfh, okW := tmpFH.(*fuseWriteHandle)
+			if !okW || wfh == nil {
+				return syscall.EIO
+			}
+			if errno := wfh.truncateTo(int64(newSz)); errno != 0 {
+				_ = wfh.Release(ctx)
+				return errno
+			}
+			if errno := wfh.Release(ctx); errno != 0 {
 				return errno
 			}
 		}

@@ -90,6 +90,7 @@ func (d *fuseDirNode) Create(ctx context.Context, name string, _ uint32, _ uint3
 		nodeID:   nodeID,
 		name:     name,
 		fileNode: fn,
+		dirty:    true,
 	}
 	applyFileAttrWithTime(&out.Attr, 0, fn.mtime)
 	inode := d.NewInode(ctx, fn, fs.StableAttr{
@@ -104,7 +105,29 @@ func (d *fuseDirNode) Unlink(ctx context.Context, name string) syscall.Errno {
 }
 
 func (d *fuseDirNode) Rmdir(ctx context.Context, name string) syscall.Errno {
-	return d.trashChild(ctx, name)
+	if d.drive == "vault" && !d.mgr.isVaultUnlocked() {
+		return syscall.EACCES
+	}
+	db := d.mgr.driveDB(d.drive)
+	if db == nil {
+		return syscall.EACCES
+	}
+	var id, nodeType string
+	if err := db.QueryRowContext(ctx, `SELECT id, node_type FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id, &nodeType); err != nil {
+		return syscall.ENOENT
+	}
+	if nodeType != "folder" && nodeType != "zip_folder" {
+		return syscall.ENOTDIR
+	}
+	var hasChild int
+	if err := db.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE parent_id = ? AND is_trashed = 0 LIMIT 1`, id).Scan(&hasChild); err == nil && hasChild == 1 {
+		return syscall.ENOTEMPTY
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE nodes SET is_trashed = 1, trashed_at = ?, updated_at = ? WHERE id = ?`, time.Now().Unix(), time.Now().Unix(), id); err != nil {
+		return syscall.EIO
+	}
+	d.mgr.notifyChanged(ctx, d.drive)
+	return 0
 }
 
 func (d *fuseDirNode) trashChild(ctx context.Context, name string) syscall.Errno {
@@ -144,13 +167,14 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var srcID, srcMime, srcCat string
+	var srcID, srcType, srcMime, srcCat string
 	var srcBlob, srcThumbBlob sql.NullString
 	var srcSize, srcThumbOff, srcThumbSize int64
-	if err := tx.QueryRowContext(ctx, `SELECT id, mime_type, category, size_bytes, blob_id, thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).
-		Scan(&srcID, &srcMime, &srcCat, &srcSize, &srcBlob, &srcThumbBlob, &srcThumbOff, &srcThumbSize); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT id, node_type, mime_type, category, size_bytes, blob_id, thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).
+		Scan(&srcID, &srcType, &srcMime, &srcCat, &srcSize, &srcBlob, &srcThumbBlob, &srcThumbOff, &srcThumbSize); err != nil {
 		return syscall.ENOENT
 	}
+	srcIsDir := srcType == "folder" || srcType == "zip_folder"
 	now := time.Now().Unix()
 	finalMime := mime.TypeByExtension(strings.ToLower(filepath.Ext(newName)))
 	if finalMime == "" {
@@ -161,9 +185,24 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 	}
 	finalCat := inferMountCategory(newName, finalMime)
 	isPdf := finalMime == "application/pdf" || strings.HasSuffix(strings.ToLower(newName), ".pdf")
-	var dstID string
+	var dstID, dstType string
 	var dstOldBlob sql.NullString
-	_ = tx.QueryRowContext(ctx, `SELECT id, blob_id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 AND id != ? LIMIT 1`, np.nodeID, newName, srcID).Scan(&dstID, &dstOldBlob)
+	_ = tx.QueryRowContext(ctx, `SELECT id, node_type, blob_id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 AND id != ? LIMIT 1`, np.nodeID, newName, srcID).Scan(&dstID, &dstType, &dstOldBlob)
+	if dstID != "" {
+		dstIsDir := dstType == "folder" || dstType == "zip_folder"
+		if srcIsDir && !dstIsDir {
+			return syscall.ENOTDIR
+		}
+		if !srcIsDir && dstIsDir {
+			return syscall.EISDIR
+		}
+		if dstIsDir {
+			var hasChild int
+			if tx.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE parent_id = ? AND is_trashed = 0 LIMIT 1`, dstID).Scan(&hasChild) == nil && hasChild == 1 {
+				return syscall.ENOTEMPTY
+			}
+		}
+	}
 	needThumb := ""
 	var delChID, delMsgID int64
 	if dstID != "" {

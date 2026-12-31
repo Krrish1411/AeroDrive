@@ -61,12 +61,16 @@ export function getLaunchToken(): string {
   return launchToken;
 }
 
-export function buildStreamUrl(drive: 'normal' | 'vault', nodeId: string): string {
-  return `${apiBaseUrl}/api/v1/stream/${drive}/${encodeURIComponent(nodeId)}?token=${encodeURIComponent(launchToken)}`;
+export function buildStreamUrl(drive: 'normal' | 'vault', nodeId: string, ticket?: string): string {
+  const base = `${apiBaseUrl}/api/v1/stream/${drive}/${encodeURIComponent(nodeId)}`;
+  if (ticket) return `${base}?ticket=${encodeURIComponent(ticket)}`;
+  return `${base}?token=${encodeURIComponent(launchToken)}`;
 }
 
-export function buildThumbUrl(drive: 'normal' | 'vault', nodeId: string): string {
-  return `${apiBaseUrl}/api/v1/thumbs/${drive}/${encodeURIComponent(nodeId)}?token=${encodeURIComponent(launchToken)}`;
+export function buildThumbUrl(drive: 'normal' | 'vault', nodeId: string, ticket?: string): string {
+  const base = `${apiBaseUrl}/api/v1/thumbs/${drive}/${encodeURIComponent(nodeId)}`;
+  if (ticket) return `${base}?ticket=${encodeURIComponent(ticket)}`;
+  return `${base}?token=${encodeURIComponent(launchToken)}`;
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {

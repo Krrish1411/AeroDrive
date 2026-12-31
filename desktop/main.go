@@ -168,26 +168,15 @@ func run() error {
 		}
 	}
 
-	engine, err := startEngineProcess(engineArgs)
-	if err != nil {
-		return err
-	}
-	defer engine.Stop()
+	var (
+		enginePtr atomic.Pointer[EngineProcess]
+		readyPtr  atomic.Pointer[EngineReady]
+	)
 
 	subFS, err := fs.Sub(embeddedAssets, "frontend/dist")
 	if err != nil {
 		return fmt.Errorf("desktop.assets: %w", err)
 	}
-
-	ready := engine.Ready()
-	cfgJSON, err := json.Marshal(map[string]string{
-		"apiBaseUrl": ready.URL,
-		"token":      ready.Token,
-	})
-	if err != nil {
-		return fmt.Errorf("desktop.config: %w", err)
-	}
-	injectScript := []byte(`<script>window.__AERODRIVE_CONFIG__=` + string(cfgJSON) + `;</script>`)
 
 	middleware := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -195,9 +184,18 @@ func run() error {
 				(r.URL.Path == "/" || r.URL.Path == "/index.html") {
 				raw, readErr := fs.ReadFile(subFS, "index.html")
 				if readErr == nil {
-					injected := bytes.Replace(raw, []byte("</head>"), append(append([]byte{}, injectScript...), []byte("</head>")...), 1)
-					if !bytes.Contains(injected, injectScript) {
-						injected = append(injectScript, raw...)
+					injected := raw
+					if rp := readyPtr.Load(); rp != nil {
+						if cfgJSON, mErr := json.Marshal(map[string]string{
+							"apiBaseUrl": rp.URL,
+							"token":      rp.Token,
+						}); mErr == nil {
+							injectScript := []byte(`<script>window.__AERODRIVE_CONFIG__=` + string(cfgJSON) + `;</script>`)
+							injected = bytes.Replace(raw, []byte("</head>"), append(append([]byte{}, injectScript...), []byte("</head>")...), 1)
+							if !bytes.Contains(injected, injectScript) {
+								injected = append(injectScript, raw...)
+							}
+						}
 					}
 					w.Header().Set("Content-Type", "text/html; charset=utf-8")
 					w.Header().Set("Cache-Control", "no-store")
@@ -216,45 +214,40 @@ func run() error {
 	var stopTray func()
 	bridge := &DesktopBridge{forceQuit: &forceQuit}
 	return wails.Run(&options.App{
-		Title:            "AeroDrive",
-		Width:            1200,
-		Height:           780,
-		MinWidth:         380,
-		MinHeight:        560,
-		StartHidden:      startMinimized,
+		Title: "AeroDrive", Width: 1200, Height: 780, MinWidth: 380, MinHeight: 560, StartHidden: startMinimized,
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId: "com.krrish1411.aerodrive",
 			OnSecondInstanceLaunch: func(_ options.SecondInstanceData) {
-				if bridge.ctx != nil {
+				if bridge.ctx == nil { return }
+				var hErr error
+				if rp := readyPtr.Load(); rp != nil {
 					hc := &http.Client{Timeout: 300 * time.Millisecond}
-					resp, hErr := hc.Get(ready.URL + "/api/v1/health")
-					if hErr == nil {
-						_ = resp.Body.Close()
-					} else {
-						log.Printf("aerodrive-desktop: second-instance health probe failed: %v", hErr)
-					}
-					wailsruntime.WindowShow(bridge.ctx)
-					wailsruntime.WindowUnminimise(bridge.ctx)
-					if hErr != nil {
-						wailsruntime.WindowReloadApp(bridge.ctx)
+					if resp, pErr := hc.Get(rp.URL + "/api/v1/health"); pErr == nil { _ = resp.Body.Close() } else {
+						hErr = pErr
+						log.Printf("aerodrive-desktop: second-instance health probe failed: %v", pErr)
 					}
 				}
+				wailsruntime.WindowShow(bridge.ctx)
+				wailsruntime.WindowUnminimise(bridge.ctx)
+				if hErr != nil { wailsruntime.WindowReloadApp(bridge.ctx) }
 			},
 		},
 		BackgroundColour: &options.RGBA{R: 11, G: 18, B: 32, A: 255},
-		DragAndDrop: &options.DragAndDrop{
-			EnableFileDrop:     true,
-			DisableWebViewDrop: false,
-			CSSDropProperty:    "--wails-drop-target",
-			CSSDropValue:       "drop",
-		},
-		AssetServer: &assetserver.Options{
-			Assets:     subFS,
-			Middleware: middleware,
-		},
+		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true, DisableWebViewDrop: false, CSSDropProperty: "--wails-drop-target", CSSDropValue: "drop"},
+		AssetServer: &assetserver.Options{Assets: subFS, Middleware: middleware},
 		OnStartup: func(ctx context.Context) {
 			bridge.ctx = ctx
-			stopTray = startSystemTray(ctx, engine, func() {
+			eng, eErr := startEngineProcess(engineArgs)
+			if eErr != nil {
+				log.Printf("aerodrive-desktop: start engine failed: %v", eErr)
+				wailsruntime.Quit(ctx)
+				return
+			}
+			r := eng.Ready()
+			enginePtr.Store(eng)
+			readyPtr.Store(&r)
+			wailsruntime.WindowReloadApp(ctx)
+			stopTray = startSystemTray(ctx, eng, func() {
 				forceQuit.Store(true)
 				wailsruntime.Quit(ctx)
 			})
@@ -268,7 +261,8 @@ func run() error {
 			if forceQuit.Load() {
 				return false
 			}
-			if shouldMinimizeToTray(ready) {
+			rp := readyPtr.Load()
+			if rp != nil && shouldMinimizeToTray(*rp) {
 				wailsruntime.WindowHide(ctx)
 				if shouldShowTrayHintToday() && runtime.GOOS == "linux" {
 					go func() {
@@ -286,7 +280,9 @@ func run() error {
 			if stopTray != nil {
 				stopTray()
 			}
-			engine.Stop()
+			if eng := enginePtr.Load(); eng != nil {
+				eng.Stop()
+			}
 		},
 	})
 }

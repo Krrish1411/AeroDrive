@@ -234,7 +234,7 @@ func run() error {
 		AuthMgr: authMgr, QRMgr: qrMgr, BotMgr: botMgr, BlobFetcher: blobStore,
 		CommitVol: blobStore.CommitVolume, DeleteMessages: blobStore.DeleteMessages,
 		PostOpsEvent: blobStore.PostOpsEvent, RebuildFromTG: blobStore.RebuildDriveFromTelegram,
-		ResetTGClient: userClient.Reset, CloudSync: cloudSync, PCSync: pcSync,
+		ResetTGClient: userClient.Reset, SetTransferMode: pool.SetMode, CloudSync: cloudSync, PCSync: pcSync,
 		MountMgr: mountMgr, ChannelMgr: channelMgr,
 	})
 	if err != nil {
@@ -243,6 +243,7 @@ func run() error {
 	mountMgr.SetWriteHooks(mount.WriteHooks{
 		CommitVolume:   blobStore.CommitVolume,
 		MarkDirty:      func(d string) { cloudSync.MarkDirty(d) },
+		PersistVault:   func(pCtx context.Context) { if err := srv.PersistVaultIfUnlocked(pCtx); err != nil { log.Printf("mount: persist vault failed: %v", err) } },
 		RefreshUI:      func(d string) { srv.Hub().Broadcast("drive.refresh", map[string]any{"drive": d}) },
 		ReportTransfer: func(p map[string]any) { srv.Hub().Broadcast("transfer.progress", p) },
 		EnqueueThumb:   makeFuseThumbHook(ctx, normalDB, vaultDB, vaultHolder, blobStore, thumbCache, thumbSyncer, func() *api.Server { return srv }),

@@ -69,6 +69,9 @@ func (s *Server) handlePatchConfig(w http.ResponseWriter, r *http.Request) {
 	if s.vaultHolder != nil {
 		s.vaultHolder.SetAutoLock(time.Duration(next.VaultAutoLockMinutes) * time.Minute)
 	}
+	if s.setTransferMode != nil {
+		s.setTransferMode(next.TransferMode)
+	}
 	s.hub.Broadcast("ram.stats", map[string]any{"ram_cap_mb": next.RAMCapMB})
 	if !wasOffline && next.OfflineMode && s.resetTGClient != nil {
 		s.resetTGClient()

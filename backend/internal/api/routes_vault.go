@@ -199,6 +199,11 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"unlocked": true})
 }
 
+// PersistVaultIfUnlocked encrypts and saves the active Vault in-memory DB to disk if unlocked.
+func (s *Server) PersistVaultIfUnlocked(ctx context.Context) error {
+	return s.persistVaultIfUnlocked(ctx)
+}
+
 func (s *Server) persistVaultIfUnlocked(ctx context.Context) error {
 	if s.vaultHolder == nil || !s.vaultDB.IsUnlocked() {
 		return nil
