@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 const autostartDesktopEntryName = "aerodrive.desktop"
@@ -48,7 +49,8 @@ func (b *DesktopBridge) SetAutostart(enabled bool) error {
 		return os.WriteFile(p, []byte(entry), 0o644)
 	case "windows":
 		if !enabled {
-			return exec.Command("reg.exe", "delete", autostartWinRegKey, "/v", autostartWinRegName, "/f").Run()
+			_ = exec.Command("reg.exe", "delete", autostartWinRegKey, "/v", autostartWinRegName, "/f").Run()
+			return nil
 		}
 		val := fmt.Sprintf(`"%s" --minimized`, exe)
 		return exec.Command("reg.exe", "add", autostartWinRegKey, "/v", autostartWinRegName, "/t", "REG_SZ", "/d", val, "/f").Run()
@@ -65,8 +67,15 @@ func (b *DesktopBridge) GetAutostart() bool {
 		if err != nil {
 			return false
 		}
-		_, err = os.Stat(p)
-		return err == nil
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return false
+		}
+		content := strings.ToLower(string(raw))
+		if strings.Contains(content, "hidden=true") || strings.Contains(content, "x-gnome-autostart-enabled=false") {
+			return false
+		}
+		return true
 	case "windows":
 		return exec.Command("reg.exe", "query", autostartWinRegKey, "/v", autostartWinRegName).Run() == nil
 	default:

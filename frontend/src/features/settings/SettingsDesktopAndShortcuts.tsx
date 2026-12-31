@@ -3,12 +3,14 @@ import { Power, RotateCcw } from 'lucide-react';
 import { AeroSlider } from '../../components/ui/AeroSlider';
 import { AeroToggle } from '../../components/ui/AeroToggle';
 import { isDesktopPlatform, isLinuxDesktop } from '../../lib/platform';
+import { useUiStore } from '../../stores/useUiStore';
 import type { AppConfigDTO } from '../../lib/types';
 import { MountStatusSection } from './MountStatusSection';
 import { PcSyncSection } from './PcSyncSection';
 
 type DesktopBridgeLifecycle = {
   SetAutostart?: (enabled: boolean) => Promise<void>;
+  GetAutostart?: () => Promise<boolean>;
   QuitApp?: () => Promise<void>;
 };
 
@@ -44,7 +46,25 @@ function formatCombo(e: KeyboardEvent): string | null {
 
 export function SettingsDesktopAndShortcuts({ cfg, update }: SettingsDesktopAndShortcutsProps) {
   const [recordingId, setRecordingId] = useState<string | null>(null);
+  const showToast = useUiStore((s) => s.showToast);
   const custom = useMemo(() => cfg.custom_shortcuts ?? {}, [cfg.custom_shortcuts]);
+
+  useEffect(() => {
+    const getAutostart = getDesktopBridge()?.GetAutostart;
+    if (!getAutostart) return;
+    let active = true;
+    void getAutostart()
+      .then((enabled) => {
+        if (active && Boolean(cfg.launch_on_system_startup) !== Boolean(enabled)) {
+          update('launch_on_system_startup', Boolean(enabled));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!recordingId) return;
@@ -94,7 +114,12 @@ export function SettingsDesktopAndShortcuts({ cfg, update }: SettingsDesktopAndS
           checked={Boolean(cfg.launch_on_system_startup)}
           onChange={(v) => {
             update('launch_on_system_startup', v);
-            void getDesktopBridge()?.SetAutostart?.(v);
+            const setAutostart = getDesktopBridge()?.SetAutostart;
+            if (setAutostart) {
+              void setAutostart(v).catch((err) => {
+                showToast(err instanceof Error ? `Startup setting failed: ${err.message}` : 'Failed to update startup setting.');
+              });
+            }
           }}
         />
         <div className="pt-1 border-t border-[var(--border-subtle)]">

@@ -30,7 +30,11 @@ func init() {
 	}
 }
 
-func configureProcAttrs(_ *exec.Cmd) {}
+func configureProcAttrs(cmd *exec.Cmd) {
+	if runtime.GOOS == "linux" && cmd != nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
+	}
+}
 
 func stopProc(cmd *exec.Cmd) {
 	if cmd == nil || cmd.Process == nil {

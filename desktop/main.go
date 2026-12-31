@@ -226,6 +226,10 @@ func run() error {
 			UniqueId: "com.krrish1411.aerodrive",
 			OnSecondInstanceLaunch: func(_ options.SecondInstanceData) {
 				if bridge.ctx != nil {
+					hc := &http.Client{Timeout: 300 * time.Millisecond}
+					if resp, hErr := hc.Get(ready.URL + "/api/v1/health"); hErr == nil {
+						_ = resp.Body.Close()
+					}
 					wailsruntime.WindowShow(bridge.ctx)
 					wailsruntime.WindowUnminimise(bridge.ctx)
 				}
@@ -246,6 +250,7 @@ func run() error {
 			bridge.ctx = ctx
 			stopTray = startSystemTray(ctx, engine, func() {
 				forceQuit.Store(true)
+				engine.Stop()
 				wailsruntime.Quit(ctx)
 			})
 			wailsruntime.OnFileDrop(ctx, func(_ int, _ int, paths []string) {
