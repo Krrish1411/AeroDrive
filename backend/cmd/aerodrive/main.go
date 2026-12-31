@@ -231,6 +231,7 @@ func run() error {
 		DeleteMessages: blobStore.DeleteMessages,
 		PostOpsEvent:   blobStore.PostOpsEvent,
 		RebuildFromTG:  blobStore.RebuildDriveFromTelegram,
+		ResetTGClient:  userClient.Reset,
 		CloudSync:   cloudSync,
 		PCSync:      pcSync,
 		MountMgr:    mountMgr,

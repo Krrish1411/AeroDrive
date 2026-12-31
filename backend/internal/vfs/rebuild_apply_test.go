@@ -117,3 +117,39 @@ func TestApplyTelegramRebuildVaultMemory(t *testing.T) {
 		t.Fatalf("expected vault_root in memory db: %v", err)
 	}
 }
+
+func TestApplyTelegramRebuildNestedParentPathChain(t *testing.T) {
+	ctx := context.Background()
+	ndb, err := OpenNormalDB(ctx, filepath.Join(t.TempDir(), "nested.db"))
+	if err != nil {
+		t.Fatalf("OpenNormalDB: %v", err)
+	}
+	defer ndb.Close()
+
+	_, err = ApplyTelegramRebuild(ctx, ndb.DB(), "normal", []RebuiltMessage{
+		{
+			MsgID: 30, ChannelID: 777, TopicID: 2,
+			FileName: "img.jpg", MimeType: "image/jpeg", SizeBytes: 1024,
+			CreatedAt: 1000, BlobKind: "individual",
+			NodeID: "f-deep", ParentID: "p-raw", ParentPath: "/01_Media/02_Photos/03_Raw", NodeType: "file",
+		},
+	}, nil)
+	if err != nil {
+		t.Fatalf("ApplyTelegramRebuild: %v", err)
+	}
+
+	// Verify exact chain: root -> 01_Media -> 02_Photos -> 03_Raw -> img.jpg
+	var p3Name, p3Parent, p2Name, p2Parent, p1Name, p1Parent string
+	if err := ndb.DB().QueryRowContext(ctx, `SELECT name, parent_id FROM nodes WHERE id = 'p-raw'`).Scan(&p3Name, &p3Parent); err != nil {
+		t.Fatalf("query p-raw: %v", err)
+	}
+	if err := ndb.DB().QueryRowContext(ctx, `SELECT name, parent_id FROM nodes WHERE id = ?`, p3Parent).Scan(&p2Name, &p2Parent); err != nil {
+		t.Fatalf("query p2: %v", err)
+	}
+	if err := ndb.DB().QueryRowContext(ctx, `SELECT name, parent_id FROM nodes WHERE id = ?`, p2Parent).Scan(&p1Name, &p1Parent); err != nil {
+		t.Fatalf("query p1: %v", err)
+	}
+	if p1Name != "01_Media" || p1Parent != NormalRootID || p2Name != "02_Photos" || p3Name != "03_Raw" {
+		t.Fatalf("unexpected folder chain: %s (%s) -> %s -> %s", p1Name, p1Parent, p2Name, p3Name)
+	}
+}

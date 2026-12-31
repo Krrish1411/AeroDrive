@@ -43,6 +43,7 @@ type Deps struct {
 	DeleteMessages func(ctx context.Context, channelID int64, msgIDs []int) error
 	PostOpsEvent   func(ctx context.Context, text string) (int64, error)
 	RebuildFromTG  func(ctx context.Context, db *sql.DB, drive string, vaultMK []byte) (vfs.RebuildReport, error)
+	ResetTGClient  func()
 	VaultKeyFn  func() ([]byte, error)
 	CloudSync   *syncer.CloudSync
 	PCSync      *pcsync.FolderWatcher
@@ -74,6 +75,7 @@ type Server struct {
 	deleteMsgs    func(ctx context.Context, channelID int64, msgIDs []int) error
 	postOpsEv     func(ctx context.Context, text string) (int64, error)
 	rebuildFromTG func(ctx context.Context, db *sql.DB, drive string, vaultMK []byte) (vfs.RebuildReport, error)
+	resetTGClient func()
 	vaultKeyFn  func() ([]byte, error)
 	cloudSync   *syncer.CloudSync
 	pcSync      *pcsync.FolderWatcher
@@ -135,6 +137,7 @@ func NewServer(deps Deps) (*Server, error) {
 		deleteMsgs:    deps.DeleteMessages,
 		postOpsEv:     deps.PostOpsEvent,
 		rebuildFromTG: deps.RebuildFromTG,
+		resetTGClient: deps.ResetTGClient,
 		vaultKeyFn:  deps.VaultKeyFn,
 		cloudSync:   deps.CloudSync,
 		pcSync:      deps.PCSync,
@@ -201,17 +204,6 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/transfers/download-batch", s.handleDownloadBatch)
 	mux.HandleFunc("GET /api/v1/transfers/download-batch-zip", s.handleDownloadBatchZip)
 
-	mux.HandleFunc("GET /api/v1/vault/status", s.handleVaultStatus)
-	mux.HandleFunc("POST /api/v1/vault/setup", s.handleVaultSetup)
-	mux.HandleFunc("POST /api/v1/vault/unlock", s.handleVaultUnlock)
-	mux.HandleFunc("POST /api/v1/vault/lock", s.handleVaultLock)
-	mux.HandleFunc("POST /api/v1/vault/change-password", s.handleVaultChangePassword)
-
-	mux.HandleFunc("POST /api/v1/config/export", s.handleConfigExport)
-	mux.HandleFunc("POST /api/v1/config/import", s.handleConfigImport)
-	mux.HandleFunc("GET /api/v1/mount/status", s.handleMountStatus)
-	mux.HandleFunc("POST /api/v1/mount/enable", s.handleMountEnable)
-	mux.HandleFunc("POST /api/v1/mount/disable", s.handleMountDisable)
 	s.registerStorageAndVFSRoutes(mux)
 	mux.HandleFunc("GET /api/v1/sync/conflicts", s.handleListConflicts)
 	mux.HandleFunc("POST /api/v1/sync/conflicts/{id}/resolve", s.handleResolveConflict)

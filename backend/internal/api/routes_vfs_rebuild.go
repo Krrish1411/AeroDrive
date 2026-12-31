@@ -16,6 +16,32 @@ func (s *Server) registerStorageAndVFSRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/storage/verify", s.handleVerifyStorageChannel)
 	mux.HandleFunc("POST /api/v1/storage/rebuild", s.handleRebuildFromTelegram)
 	mux.HandleFunc("GET /api/v1/vfs/status", s.handleVFSStatus)
+	mux.HandleFunc("POST /api/v1/vfs/backup-now", s.handleVFSBackupNow)
+	mux.HandleFunc("GET /api/v1/vault/status", s.handleVaultStatus)
+	mux.HandleFunc("POST /api/v1/vault/setup", s.handleVaultSetup)
+	mux.HandleFunc("POST /api/v1/vault/unlock", s.handleVaultUnlock)
+	mux.HandleFunc("POST /api/v1/vault/lock", s.handleVaultLock)
+	mux.HandleFunc("POST /api/v1/vault/touch", s.handleVaultTouch)
+	mux.HandleFunc("POST /api/v1/vault/change-password", s.handleVaultChangePassword)
+	mux.HandleFunc("POST /api/v1/config/export", s.handleConfigExport)
+	mux.HandleFunc("POST /api/v1/config/import", s.handleConfigImport)
+	mux.HandleFunc("GET /api/v1/mount/status", s.handleMountStatus)
+	mux.HandleFunc("POST /api/v1/mount/enable", s.handleMountEnable)
+	mux.HandleFunc("POST /api/v1/mount/disable", s.handleMountDisable)
+}
+
+func (s *Server) handleVFSBackupNow(w http.ResponseWriter, _ *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled.")
+		return
+	}
+	if s.cloudSync != nil {
+		go s.cloudSync.FlushNow("normal")
+		if s.vaultDB != nil && s.vaultDB.IsUnlocked() {
+			go s.cloudSync.FlushNow("vault")
+		}
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true})
 }
 
 func (s *Server) handleVFSStatus(w http.ResponseWriter, r *http.Request) {

@@ -70,6 +70,9 @@ func (s *Server) handlePatchConfig(w http.ResponseWriter, r *http.Request) {
 		s.vaultHolder.SetAutoLock(time.Duration(next.VaultAutoLockMinutes) * time.Minute)
 	}
 	s.hub.Broadcast("ram.stats", map[string]any{"ram_cap_mb": next.RAMCapMB})
+	if !wasOffline && next.OfflineMode && s.resetTGClient != nil {
+		s.resetTGClient()
+	}
 	if wasOffline && !next.OfflineMode && s.baseCtx != nil {
 		go s.verifyAndPullOnOnline(s.baseCtx)
 	}

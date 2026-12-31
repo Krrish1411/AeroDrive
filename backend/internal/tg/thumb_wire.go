@@ -29,10 +29,9 @@ type ThumbSyncer struct {
 	vaultDB      *vfs.VaultDB
 	packMgr      *thumbs.ActivePackManager
 	cloudSync    *syncer.CloudSync
-	pendingCount int
+	pending      []thumbs.ActivePackItem
 	pendingBytes int
 	flushTimer   *time.Timer
-	baseCtx      context.Context
 }
 
 // NewThumbSyncer constructs a rolling thumbnail pack syncer.
@@ -65,22 +64,11 @@ func (t *ThumbSyncer) SyncThumbnail(ctx context.Context, drive, nodeID string, t
 	}
 
 	t.mu.Lock()
-	if t.baseCtx == nil {
-		t.baseCtx = context.Background()
-	}
-	db := t.normalDB.DB()
-	kind := "thumb_pack"
-	if t.packMgr.CurrentBlobID(drive) == "" {
-		t.tryHydrateActivePack(ctx, db, drive, kind)
-	}
-	if _, _, _, _, err := t.packMgr.StageAppend(drive, nodeID, thumb); err != nil {
-		t.mu.Unlock()
-		log.Printf("aerodrive: thumbs append (%s/%s): %v", drive, nodeID, err)
-		return
-	}
-	t.pendingCount++
-	t.pendingBytes += len(thumb)
-	shouldFlushNow := t.pendingCount >= thumbBatchMaxPending || t.pendingBytes >= thumbBatchMaxBytes
+	cp := make([]byte, len(thumb))
+	copy(cp, thumb)
+	t.pending = append(t.pending, thumbs.ActivePackItem{NodeID: nodeID, Thumb: cp})
+	t.pendingBytes += len(cp)
+	shouldFlushNow := len(t.pending) >= thumbBatchMaxPending || t.pendingBytes >= thumbBatchMaxBytes
 	if shouldFlushNow {
 		if t.flushTimer != nil {
 			t.flushTimer.Stop()
@@ -112,7 +100,7 @@ func (t *ThumbSyncer) FlushNow(ctx context.Context) error {
 		t.flushTimer.Stop()
 		t.flushTimer = nil
 	}
-	if t.pendingCount == 0 {
+	if len(t.pending) == 0 {
 		return nil
 	}
 	t.flushLocked(ctx, "normal")
@@ -120,7 +108,7 @@ func (t *ThumbSyncer) FlushNow(ctx context.Context) error {
 }
 
 func (t *ThumbSyncer) flushLocked(ctx context.Context, drive string) {
-	if drive == "vault" || t.pendingCount == 0 {
+	if drive == "vault" || len(t.pending) == 0 {
 		return
 	}
 	db := t.normalDB.DB()
@@ -133,14 +121,19 @@ func (t *ThumbSyncer) flushLocked(ctx context.Context, drive string) {
 	if channelID <= 0 {
 		return
 	}
+	if t.packMgr.CurrentBlobID(drive) == "" {
+		t.tryHydrateActivePack(ctx, db, drive, kind)
+	}
 	prevBlobID := t.packMgr.CurrentBlobID(drive)
-	packData, prevMsgID, frozen, entries, err := t.packMgr.StageAppend(drive, "", nil)
+	batch := make([]thumbs.ActivePackItem, len(t.pending))
+	copy(batch, t.pending)
+	packData, prevMsgID, frozen, entries, err := t.packMgr.StageAppendBatch(drive, batch)
 	if err != nil {
 		log.Printf("aerodrive: thumbs stage flush (%s): %v", drive, err)
 		return
 	}
 	if len(packData) == 0 || len(entries) == 0 {
-		t.pendingCount = 0
+		t.pending = nil
 		t.pendingBytes = 0
 		return
 	}
@@ -188,7 +181,7 @@ UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ? WHERE id = 
 	}
 
 	_ = t.packMgr.CommitUploaded(drive, newBlobID, newMsgID, packData, entries, frozen)
-	t.pendingCount = 0
+	t.pending = nil
 	t.pendingBytes = 0
 	if prevMsgID > 0 {
 		_ = t.blobStore.DeleteMessages(upCtx, chID, []int{int(prevMsgID)})

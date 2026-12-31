@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
@@ -168,10 +169,15 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 				}
 				hasher := blake3.New()
 				emitID := jobID
+				var lastVaultTouch time.Time
 				counter := &countingReader{
 					r:          io.TeeReader(srcReader, hasher),
 					waitPaused: s.pauseWaitFunc(upCtxBase, emitID, fileName, drive, "upload", hintTotal),
 					onTick: func(done int64, speedBps int64) {
+						if drive == "vault" && s.vaultHolder != nil && time.Since(lastVaultTouch) >= 10*time.Second {
+							lastVaultTouch = time.Now()
+							s.vaultHolder.Touch()
+						}
 						if emitID == "" {
 							return
 						}

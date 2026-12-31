@@ -2,14 +2,20 @@ package vfs
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
-	"path"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 )
+
+func shortFolderHashID(drive, relPath string) string {
+	sum := sha256.Sum256([]byte(drive + ":" + relPath))
+	return "dir_" + hex.EncodeToString(sum[:6])
+}
 
 // RebuiltMessage represents one decoded Telegram document ready for VFS reconstruction.
 type RebuiltMessage struct {
@@ -174,11 +180,34 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), 0, ?, ?)`,
 		if m.ParentID == "" || m.ParentID == rootID || strings.TrimSpace(m.ParentPath) == "" {
 			continue
 		}
+		clean := strings.Trim(strings.ReplaceAll(m.ParentPath, "\\", "/"), "/")
+		if clean == "" {
+			continue
+		}
+		segs := strings.Split(clean, "/")
 		if _, exists := folderNames[m.ParentID]; !exists {
-			leaf := strings.TrimSpace(path.Base(strings.TrimRight(strings.ReplaceAll(m.ParentPath, "\\", "/"), "/")))
-			if leaf != "" && leaf != "." && leaf != "/" {
+			if leaf := strings.TrimSpace(segs[len(segs)-1]); leaf != "" && leaf != "." {
 				folderNames[m.ParentID] = leaf
 			}
+		}
+		if len(segs) > 1 && folderParents[m.ParentID] == "" {
+			curParent, acc := rootID, ""
+			for _, seg := range segs[:len(segs)-1] {
+				if seg = strings.TrimSpace(seg); seg == "" || seg == "." || seg == ".." {
+					continue
+				}
+				if acc == "" { acc = seg } else { acc += "/" + seg }
+				var synthID string
+				for id, nm := range folderNames {
+					if nm == seg && folderParents[id] == curParent { synthID = id; break }
+				}
+				if synthID == "" { synthID = shortFolderHashID(drive, acc) }
+				if _, ok := folderNames[synthID]; !ok { folderNames[synthID] = seg }
+				if folderParents[synthID] == "" { folderParents[synthID] = curParent }
+				referencedParents[synthID] = true
+				curParent = synthID
+			}
+			folderParents[m.ParentID] = curParent
 		}
 	}
 

@@ -183,6 +183,60 @@ func (m *ActivePackManager) StageAppend(drive, nodeID string, thumb []byte) (pac
 	return packData, prevMsgID, frozen, entries, nil
 }
 
+// ActivePackItem is one staged thumbnail awaiting a batched pack upload.
+type ActivePackItem struct {
+	NodeID string
+	Thumb  []byte
+}
+
+// StageAppendBatch builds one candidate pack buffer from the existing on-disk pack
+// plus all valid items in a single pass without mutating disk state.
+func (m *ActivePackManager) StageAppendBatch(drive string, items []ActivePackItem) (packData []byte, prevMsgID int64, frozen bool, entries []ActivePackEntry, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	var st ActivePackState
+	if raw, rErr := os.ReadFile(m.statePath(drive)); rErr == nil {
+		_ = json.Unmarshal(raw, &st)
+	}
+	existing, _ := os.ReadFile(m.packPath(drive))
+	prevMsgID = st.MsgID
+
+	var buf bytes.Buffer
+	buf.Write(existing)
+	entries = append([]ActivePackEntry(nil), st.Entries...)
+	added := 0
+	for _, item := range items {
+		if len(item.Thumb) == 0 || item.NodeID == "" {
+			continue
+		}
+		entry := ActivePackEntry{
+			NodeID: item.NodeID,
+			Offset: int64(buf.Len()),
+			Size:   int64(len(item.Thumb)),
+		}
+		buf.Write(item.Thumb)
+		replaced := false
+		for i := range entries {
+			if entries[i].NodeID == item.NodeID {
+				entries[i] = entry
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			entries = append(entries, entry)
+		}
+		added++
+	}
+	if added == 0 {
+		return nil, prevMsgID, false, nil, fmt.Errorf("thumbs.activePack: empty batch")
+	}
+	packData = buf.Bytes()
+	frozen = len(entries) >= ActivePackMaxItems || len(packData) >= ActivePackMaxBytes
+	return packData, prevMsgID, frozen, entries, nil
+}
+
 // CommitUploaded atomically persists the staged pack and state after upload succeeds.
 // If frozen is true, the active pack files are cleared so the next upload starts fresh.
 func (m *ActivePackManager) CommitUploaded(drive, blobID string, msgID int64, packData []byte, entries []ActivePackEntry, frozen bool) error {

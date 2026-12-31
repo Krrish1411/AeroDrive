@@ -163,6 +163,13 @@ func (s *Server) persistVaultIfUnlocked(ctx context.Context) {
 	_ = s.vaultDB.Persist(ctx, mk)
 }
 
+func (s *Server) handleVaultTouch(w http.ResponseWriter, _ *http.Request) {
+	if s.vaultHolder != nil && s.vaultDB != nil && s.vaultDB.IsUnlocked() {
+		s.vaultHolder.Touch()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
 func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 	s.persistVaultIfUnlocked(r.Context())
 	if s.vaultHolder != nil {
