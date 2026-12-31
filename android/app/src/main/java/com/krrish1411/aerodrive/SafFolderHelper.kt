@@ -225,6 +225,8 @@ object SafFolderHelper {
         drive: String,
         parentId: String,
         chunkSize: Int,
+        totalBytes: Long = 0L,
+        onProgress: ((bytesDone: Long, bytesTotal: Long) -> Unit)? = null,
         onChunk: ((Int) -> Unit)? = null
     ): Int {
         val boundary = "----AeroDrive${UUID.randomUUID()}"
@@ -235,6 +237,8 @@ object SafFolderHelper {
             connectTimeout = 10_000; readTimeout = 60_000
         }
         try {
+            var sent = 0L
+            var lastEmit = 0L
             DataOutputStream(conn.outputStream).use { out ->
                 writeFormField(out, boundary, "drive", drive)
                 if (parentId.isNotEmpty()) writeFormField(out, boundary, "parent_id", parentId)
@@ -247,12 +251,19 @@ object SafFolderHelper {
                         val n = input.read(buf)
                         if (n <= 0) break
                         out.write(buf, 0, n)
+                        sent += n
                         onChunk?.invoke(n)
+                        val now = System.currentTimeMillis()
+                        if (onProgress != null && now - lastEmit >= PROGRESS_INTERVAL_MS) {
+                            lastEmit = now
+                            onProgress(sent, totalBytes)
+                        }
                     }
                 } ?: throw IllegalStateException("content_stream_null")
                 out.writeBytes("\r\n--$boundary--\r\n")
                 out.flush()
             }
+            onProgress?.invoke(sent, if (totalBytes > 0L) totalBytes else sent)
             return conn.responseCode
         } finally {
             conn.disconnect()

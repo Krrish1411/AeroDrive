@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Lock, ShieldCheck } from 'lucide-react';
-import { formatDuration } from '../../lib/api';
+import { apiRequest, formatDuration } from '../../lib/api';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useVaultStore } from '../../stores/useVaultStore';
 
@@ -43,11 +43,16 @@ export function VaultTopBanner() {
   useEffect(() => {
     if (!unlocked || autoLockSec <= 0) return;
     let lastReset = 0;
+    let lastBackendTouch = 0;
     const onActivity = () => {
       const now = Date.now();
       if (now - lastReset < 1000) return;
       lastReset = now;
       setAutoLockSec(autoLockSec);
+      if (now - lastBackendTouch >= 30_000) {
+        lastBackendTouch = now;
+        void apiRequest('/api/v1/vault/touch', { method: 'POST' }).catch(() => undefined);
+      }
     };
     window.addEventListener('pointerdown', onActivity, { passive: true });
     window.addEventListener('keydown', onActivity, { passive: true });

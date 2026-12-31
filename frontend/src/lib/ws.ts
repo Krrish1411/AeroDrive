@@ -185,6 +185,9 @@ function dispatchFrame(frame: WSFrame): void {
       break;
     }
     case 'drive.refresh': {
+      if (p.reason === 'fuse_thumb') {
+        useUiStore.getState().bumpThumbCacheVersion();
+      }
       triggerLiveDriveRefresh(p.drive);
       break;
     }

@@ -180,7 +180,7 @@ export function FileCard({
   const isPdf = node.mime_type === 'application/pdf' || /\.pdf$/i.test(node.name);
   const wantsThumb = !thumbFailed && ((node.thumb_available && (isImage || node.category === 'video' || isPdf)) || isImage);
   const thumbUrl = wantsThumb
-    ? `${buildThumbUrl(drive, node.id)}&v=${thumbCacheVersion}-${node.updated_at || 0}`
+    ? `${buildThumbUrl(drive, node.id)}&v=${thumbCacheVersion}&u=${node.updated_at || 0}`
     : null;
   const { src: thumbSrc, failed: thumbFetchFailed } = useAuthedMediaUrl(thumbUrl, `${node.updated_at || node.id}:${thumbCacheVersion}`);
   const showThumb = wantsThumb && Boolean(thumbSrc) && !thumbFetchFailed;

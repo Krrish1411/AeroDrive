@@ -227,11 +227,17 @@ func run() error {
 			OnSecondInstanceLaunch: func(_ options.SecondInstanceData) {
 				if bridge.ctx != nil {
 					hc := &http.Client{Timeout: 300 * time.Millisecond}
-					if resp, hErr := hc.Get(ready.URL + "/api/v1/health"); hErr == nil {
+					resp, hErr := hc.Get(ready.URL + "/api/v1/health")
+					if hErr == nil {
 						_ = resp.Body.Close()
+					} else {
+						log.Printf("aerodrive-desktop: second-instance health probe failed: %v", hErr)
 					}
 					wailsruntime.WindowShow(bridge.ctx)
 					wailsruntime.WindowUnminimise(bridge.ctx)
+					if hErr != nil {
+						wailsruntime.WindowReloadApp(bridge.ctx)
+					}
 				}
 			},
 		},
@@ -250,7 +256,6 @@ func run() error {
 			bridge.ctx = ctx
 			stopTray = startSystemTray(ctx, engine, func() {
 				forceQuit.Store(true)
-				engine.Stop()
 				wailsruntime.Quit(ctx)
 			})
 			wailsruntime.OnFileDrop(ctx, func(_ int, _ int, paths []string) {

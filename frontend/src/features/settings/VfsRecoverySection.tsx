@@ -25,6 +25,19 @@ export function VfsRecoverySection() {
   const [status, setStatus] = useState<VFSStatusDTO | null>(null);
   const [confirmDrive, setConfirmDrive] = useState<'normal' | 'vault' | null>(null);
   const [busyDrive, setBusyDrive] = useState<'normal' | 'vault' | null>(null);
+  const [backingUp, setBackingUp] = useState(false);
+
+  const handleBackupNow = async () => {
+    setBackingUp(true);
+    try {
+      await apiRequest('/api/v1/vfs/backup-now', { method: 'POST' });
+      showToast('Cloud index backup started.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to trigger index backup.');
+    } finally {
+      setBackingUp(false);
+    }
+  };
   const offline = useUiStore((s) => s.offline);
   const showToast = useUiStore((s) => s.showToast);
   const vaultUnlocked = useVaultStore((s) => s.unlocked);
@@ -109,6 +122,15 @@ export function VfsRecoverySection() {
           >
             <Lock className="w-3.5 h-3.5 text-vault" />
             Rebuild Vault
+          </button>
+          <button
+            type="button"
+            disabled={offline || backingUp || busyDrive !== null}
+            onClick={() => void handleBackupNow()}
+            className="min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink inline-flex items-center gap-2 disabled:opacity-40"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-drive" />
+            {backingUp ? 'Backing up...' : 'Backup Index Now'}
           </button>
           {!vaultUnlocked && (
             <span className="text-[11px] text-ink-muted">

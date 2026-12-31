@@ -132,7 +132,11 @@ export const useTransferStore = create<TransferState>((set) => ({
       return { jobs: nextJobs, totalSpeedBps, ramUsedMB };
     }),
 
-  addJob: (job) => set((state) => ({ jobs: [{ ...job, updated_at: job.updated_at ?? Date.now() }, ...state.jobs] })),
+  addJob: (job) =>
+    set((state) => {
+      if (state.jobs.some((j) => j.id === job.id)) return state;
+      return { jobs: [{ ...job, updated_at: job.updated_at ?? Date.now() }, ...state.jobs] };
+    }),
 
   updateJobStatus: (id, status, errorMsg) =>
     set((state) => ({

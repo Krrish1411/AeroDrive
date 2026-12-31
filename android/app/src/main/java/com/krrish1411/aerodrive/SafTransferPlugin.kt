@@ -138,6 +138,7 @@ class SafTransferPlugin : Plugin() {
         val parentId = call.getString("parentId") ?: ""
         val uploadPath = call.getString("uploadPath") ?: DEFAULT_UPLOAD_PATH
 
+        val jobId = call.getString("jobId") ?: "saf-file-${UUID.randomUUID()}"
         ioPool.execute {
             try {
                 val (fileName, fileSize) = SafFolderHelper.queryMeta(context, uri)
@@ -146,9 +147,24 @@ class SafTransferPlugin : Plugin() {
                     if (parentId.isNotEmpty()) append("&parent_id=").append(Uri.encode(parentId))
                     append("&name=").append(Uri.encode(fileName))
                     append("&size_bytes=").append(fileSize)
+                    append("&client_job_id=").append(Uri.encode(jobId))
                 }
                 val status = SafFolderHelper.streamSingleMultipart(
-                    context, "${endpoint.url}$uploadPath$qs", endpoint.token, uri, fileName, drive, parentId, CHUNK_SIZE
+                    context = context,
+                    urlStr = "${endpoint.url}$uploadPath$qs",
+                    token = endpoint.token,
+                    uri = uri,
+                    fileName = fileName,
+                    drive = drive,
+                    parentId = parentId,
+                    chunkSize = CHUNK_SIZE,
+                    totalBytes = fileSize,
+                    onProgress = { done, total ->
+                        notifyListeners("safUploadProgress", JSObject().apply {
+                            put("job_id", jobId); put("bytes_done", done); put("bytes_total", total)
+                            put("name", fileName); put("status", "running")
+                        })
+                    }
                 )
                 if (status !in 200..299) { call.reject("upload_failed_http_$status"); return@execute }
                 call.resolve(JSObject().apply {

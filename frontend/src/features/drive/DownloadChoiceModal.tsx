@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Archive, FolderDown } from 'lucide-react';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { downloadBatch } from '../../lib/download';
@@ -19,7 +20,15 @@ export function DownloadChoiceModal({
   label,
   onClose,
 }: DownloadChoiceModalProps) {
+  const triggeredRef = useRef(false);
+
+  useEffect(() => {
+    if (open) triggeredRef.current = false;
+  }, [open]);
+
   const trigger = (mode: 'zip' | 'individual') => {
+    if (triggeredRef.current) return;
+    triggeredRef.current = true;
     onClose();
     void downloadBatch(drive, nodeIds, mode, label)
       .then((msg) => useUiStore.getState().showToast(msg))
