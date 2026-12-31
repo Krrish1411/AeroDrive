@@ -24,6 +24,7 @@ export function VaultUnlockGate() {
   const bioPromptedRef = useRef(false);
 
   const initialized = useVaultStore((s) => s.initialized);
+  const markInitialized = useVaultStore((s) => s.markInitialized);
   const markUnlocked = useVaultStore((s) => s.markUnlocked);
   const autoLockSec = useVaultStore((s) => s.autoLockSec);
   const setVaultWizardOpen = useUiStore((s) => s.setVaultWizardOpen);
@@ -62,6 +63,18 @@ export function VaultUnlockGate() {
 
   useEffect(() => {
     let active = true;
+    apiRequest<{ initialized: boolean; unlocked: boolean }>('/api/v1/vault/status')
+      .then((st) => {
+        if (!active) return;
+        markInitialized(Boolean(st.initialized));
+        if (st.unlocked) markUnlocked(autoLockSec);
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [autoLockSec, markInitialized, markUnlocked]);
+
+  useEffect(() => {
+    let active = true;
     void getVaultBiometricStatus().then((st) => {
       if (!active) return;
       setBioAvailable(st.available);
@@ -96,7 +109,11 @@ export function VaultUnlockGate() {
       setPassword('');
       setMnemonic('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid password or recovery phrase');
+      const msg = err instanceof Error ? err.message : 'Invalid password or recovery phrase';
+      if (/not been initialized|VAULT_NOT_INITIALIZED/i.test(msg)) {
+        markInitialized(false);
+      }
+      setError(msg);
       triggerShake();
     } finally {
       setBusy(false);

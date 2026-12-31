@@ -124,6 +124,12 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw, err := os.ReadFile(s.vaultHeaderPath())
+	if err != nil && errors.Is(err, os.ErrNotExist) && !s.IsOffline() && s.syncPullFn != nil {
+		pCtx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+		_, _ = s.syncPullFn(pCtx)
+		cancel()
+		raw, err = os.ReadFile(s.vaultHeaderPath())
+	}
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			writeError(w, http.StatusNotFound, "VAULT_NOT_INITIALIZED", "Vault has not been initialized yet.")

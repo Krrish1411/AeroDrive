@@ -198,13 +198,23 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
         </div>
       )}
       <video
-        ref={videoRef} src={effectiveStreamUrl} preload="auto" autoPlay playsInline onClick={handleVideoTap}
+        ref={videoRef} src={effectiveStreamUrl} preload="metadata" autoPlay playsInline onClick={handleVideoTap}
         onLoadStart={() => setBuffering(true)} onWaiting={() => setBuffering(true)}
         onLoadedData={() => { setBuffering(false); setStalled(false); }}
         onCanPlay={() => { setBuffering(false); setStalled(false); }}
         onPlaying={() => { setBuffering(false); setStalled(false); setPlaying(true); scheduleHideHud(true); }}
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-        onProgress={(e) => { const b = e.currentTarget.buffered; if (b.length > 0) setBufferedEnd(b.end(b.length - 1)); }}
+        onProgress={(e) => {
+          const v = e.currentTarget;
+          const b = v.buffered;
+          for (let i = 0; i < b.length; i++) {
+            if (b.start(i) <= v.currentTime + 0.5 && v.currentTime <= b.end(i)) {
+              setBufferedEnd(b.end(i));
+              return;
+            }
+          }
+          if (b.length > 0) setBufferedEnd(b.end(b.length - 1));
+        }}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
           setDuration(Number.isFinite(v.duration) ? v.duration : 0);

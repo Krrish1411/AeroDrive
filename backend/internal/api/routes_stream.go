@@ -18,7 +18,7 @@ import (
 
 const (
 	streamBlockSize   = int64(512 * 1024)
-	maxOpenRangeBytes = int64(2 * 1024 * 1024)
+	maxOpenRangeBytes = int64(1 * 1024 * 1024)
 )
 
 func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
@@ -156,7 +156,7 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		remaining -= n
 		if useCache && offset < node.SizeBytes {
 			nextOff := (offset / streamBlockSize) * streamBlockSize
-			for step := int64(0); step < 2; step++ {
+			for step := int64(0); step < 1; step++ {
 				pOff := nextOff + step*streamBlockSize
 				if pOff >= node.SizeBytes {
 					break
@@ -205,7 +205,7 @@ func writeStreamHeaders(w http.ResponseWriter, node vfs.Node, mime, drive string
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Length", strconv.FormatInt(totalLen, 10))
 	if drive == "vault" {
-		w.Header().Set("Cache-Control", "no-store, private")
+		w.Header().Set("Cache-Control", "private, no-cache, must-revalidate")
 		w.Header().Set("Pragma", "no-cache")
 	} else {
 		w.Header().Set("Cache-Control", "private, max-age=300")

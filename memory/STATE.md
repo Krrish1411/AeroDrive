@@ -1,7 +1,12 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc36` Complete (5 of 5 phases committed locally)
-**Active Branch:** `main` (released `0.9.0-rc36`, Android `versionCode 55`)
+**Current Phase:** `v0.9.0-rc37` Complete (hotfix committed locally)
+**Active Branch:** `main` (released `0.9.0-rc37`, Android `versionCode 56`)
+
+## `v0.9.0-rc37` Complete (Hotfix)
+1. `[x]` **Vault Gate Status Sync** — Refreshed `/api/v1/vault/status` on mount + flipped `initialized: false` on `VAULT_NOT_INITIALIZED` (`VaultUnlockGate.tsx`), reset `initialized: false` on `cache_reset` (`ws.ts`), auto-pulled remote `vault_header.json` in `handleVaultUnlock` (`routes_vault.go`).
+2. `[x]` **Android Live Chunk Streaming** — Switched `<video>` to `preload="metadata"` with active-range `onProgress` (`VideoPlayer.tsx`); lowered `maxOpenRangeBytes` to 1 MB, prefetched 1 block ahead, and set `private, no-cache, must-revalidate` on Vault streams (`routes_stream.go`).
+3. `[x]` **Release Bump** — Bumped all 6 manifests to `0.9.0-rc37` (`versionCode 56`), passed full verification gate, tagged `v0.9.0-rc37`.
 
 ## `v0.9.0-rc36` Complete (5 of 5)
 1. `[x]` **Phase 1 (`60bf96d`)** — VFS multi-part layer (`repo_parts.go`, hide `file_part` in `repo_nodes.go`, delete expansion in `repo_trash.go`/`repo_trash_purge.go`, rebuild grouping in `rebuild_apply.go`, `multipart_test.go`).

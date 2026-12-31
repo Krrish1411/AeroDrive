@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -92,22 +93,32 @@ VALUES ('n-big', 'root', 'movie.mp4', 'file', 'video/mp4', 'video', ?, 'B-BIG', 
 		_ = srv.Shutdown(shCtx)
 	}()
 
-	// Open-ended Range: bytes=0- must stream in <= 512 KB chunks.
-	req, _ := http.NewRequest(http.MethodGet, "http://"+addr.String()+"/api/v1/stream/normal/n-big", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Range", "bytes=0-")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("GET stream failed: %v", err)
-	}
-	got, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-
-	if resp.StatusCode != http.StatusPartialContent {
-		t.Fatalf("expected 206 Partial Content, got %d", resp.StatusCode)
+	// Open-ended Range: bytes=0- must cap each response at maxOpenRangeBytes (1 MB) and fetch in <= 512 KB chunks.
+	var got []byte
+	for offset := int64(0); offset < int64(len(payload)); {
+		req, _ := http.NewRequest(http.MethodGet, "http://"+addr.String()+"/api/v1/stream/normal/n-big", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Range", "bytes="+strconv.FormatInt(offset, 10)+"-")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("GET stream failed at offset %d: %v", offset, err)
+		}
+		chunk, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusPartialContent {
+			t.Fatalf("expected 206 Partial Content, got %d", resp.StatusCode)
+		}
+		if int64(len(chunk)) > maxOpenRangeBytes {
+			t.Fatalf("open-ended response exceeded maxOpenRangeBytes (%d): got %d", maxOpenRangeBytes, len(chunk))
+		}
+		if len(chunk) == 0 {
+			t.Fatalf("unexpected empty chunk at offset %d", offset)
+		}
+		got = append(got, chunk...)
+		offset += int64(len(chunk))
 	}
 	if !bytes.Equal(got, payload) {
-		t.Fatalf("streamed bytes mismatch")
+		t.Fatalf("streamed bytes mismatch: got %d bytes, want %d bytes", len(got), len(payload))
 	}
 	if len(fetcher.lengths) < 2 {
 		t.Fatalf("expected >= 2 bounded chunk fetches, got %v", fetcher.lengths)

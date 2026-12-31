@@ -199,6 +199,9 @@ function dispatchFrame(frame: WSFrame): void {
     }
     case 'vault.locked': {
       useVaultStore.getState().markLocked();
+      if (p.reason === 'cache_reset') {
+        useVaultStore.getState().markInitialized(false);
+      }
       break;
     }
     case 'auth.session_expired': {
