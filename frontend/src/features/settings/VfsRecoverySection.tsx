@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
+import { useVaultStore } from '../../stores/useVaultStore';
 
 interface VFSStatusDTO {
   schema_version: number;
@@ -22,10 +23,11 @@ interface RebuildReportDTO {
 
 export function VfsRecoverySection() {
   const [status, setStatus] = useState<VFSStatusDTO | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [confirmDrive, setConfirmDrive] = useState<'normal' | 'vault' | null>(null);
+  const [busyDrive, setBusyDrive] = useState<'normal' | 'vault' | null>(null);
   const offline = useUiStore((s) => s.offline);
   const showToast = useUiStore((s) => s.showToast);
+  const vaultUnlocked = useVaultStore((s) => s.unlocked);
 
   useEffect(() => {
     apiRequest<VFSStatusDTO>('/api/v1/vfs/status')
@@ -33,29 +35,33 @@ export function VfsRecoverySection() {
       .catch(() => undefined);
   }, []);
 
-  const handleRebuild = async () => {
-    setBusy(true);
+  const handleRebuild = async (drive: 'normal' | 'vault') => {
+    setBusyDrive(drive);
     try {
       const report = await apiRequest<RebuildReportDTO>('/api/v1/storage/rebuild', {
         method: 'POST',
-        body: JSON.stringify({ drive: 'normal' }),
+        body: JSON.stringify({ drive }),
       });
       const driveStore = useDriveStore.getState();
       await Promise.all([driveStore.fetchNodes(), driveStore.fetchStats()]);
-      setConfirming(false);
+      setConfirmDrive(null);
+      const label = drive === 'vault' ? 'Vault' : 'Normal Drive';
       showToast(
-        `Rebuilt ${report.rebuilt_nodes} items and ${report.applied_ops_events} ops from Telegram.`,
+        `${label} rebuilt: ${report.rebuilt_nodes} items and ${report.applied_ops_events} ops restored.`,
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to rebuild drive from Telegram.');
+      showToast(
+        err instanceof Error
+          ? err.message
+          : drive === 'vault'
+            ? 'Failed to rebuild Vault from Telegram.'
+            : 'Failed to rebuild Normal Drive from Telegram.',
+      );
+      setConfirmDrive(null);
     } finally {
-      setBusy(false);
+      setBusyDrive(null);
     }
   };
-
-  const versionLabel = status
-    ? `VFS v${status.schema_version} • Time-Machine & Safety Guard Active`
-    : 'VFS v2 • Time-Machine & Safety Guard Active';
 
   return (
     <div className="rounded-xl bg-surface border border-[var(--border-subtle)] p-4 space-y-3">
@@ -65,14 +71,14 @@ export function VfsRecoverySection() {
         </div>
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm font-semibold text-ink">Zero-VFS Recovery &amp; Time-Machine</h3>
+            <h3 className="text-sm font-semibold text-ink">Cloud Recovery &amp; Time-Machine</h3>
             <span className="px-2 py-0.5 rounded-full bg-elevated border border-[var(--border-subtle)] text-[10px] font-medium text-ink-2">
-              {versionLabel}
+              Time-Machine &amp; Safety Guard Active
             </span>
           </div>
           <p className="text-xs text-ink-2 leading-relaxed">
-            Reconstruct your Normal Drive index directly from Telegram captions and event logs if
-            cloud snapshots are ever lost or corrupted.
+            Reconstruct your Drive index directly from Telegram captions and event logs if cloud
+            snapshots are ever lost or corrupted. Normal Drive and Vault snapshots are managed separately.
           </p>
         </div>
       </div>
@@ -80,35 +86,55 @@ export function VfsRecoverySection() {
       {status?.read_only_locked && (
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex items-center gap-2 text-xs text-amber-600 dark:text-amber-300">
           <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>Newer VFS schema detected — update AeroDrive before editing.</span>
+          <span>Newer storage format detected — update AeroDrive before editing.</span>
         </div>
       )}
 
-      {!confirming ? (
-        <button
-          type="button"
-          disabled={offline || busy}
-          onClick={() => setConfirming(true)}
-          className="min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink inline-flex items-center gap-2 disabled:opacity-40"
-        >
-          <RefreshCw className="w-3.5 h-3.5 text-drive" />
-          Rebuild Drive from Telegram
-        </button>
+      {!confirmDrive ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={offline || busyDrive !== null}
+            onClick={() => setConfirmDrive('normal')}
+            className="min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink inline-flex items-center gap-2 disabled:opacity-40"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-drive" />
+            Rebuild Normal Drive
+          </button>
+          <button
+            type="button"
+            disabled={offline || busyDrive !== null}
+            onClick={() => setConfirmDrive('vault')}
+            className="min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink inline-flex items-center gap-2 disabled:opacity-40"
+          >
+            <Lock className="w-3.5 h-3.5 text-vault" />
+            Rebuild Vault
+          </button>
+          {!vaultUnlocked && (
+            <span className="text-[11px] text-ink-muted">
+              Locked — unlock Vault to rebuild
+            </span>
+          )}
+        </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button
             type="button"
-            disabled={offline || busy}
-            onClick={() => void handleRebuild()}
+            disabled={offline || busyDrive !== null}
+            onClick={() => void handleRebuild(confirmDrive)}
             className="min-h-[40px] px-3.5 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
-            {busy ? 'Rebuilding...' : 'Confirm Rebuild'}
+            <RefreshCw className={`w-3.5 h-3.5 ${busyDrive !== null ? 'animate-spin' : ''}`} />
+            {busyDrive !== null
+              ? 'Rebuilding...'
+              : confirmDrive === 'vault'
+                ? 'Confirm Rebuild Vault'
+                : 'Confirm Rebuild Normal Drive'}
           </button>
           <button
             type="button"
-            disabled={busy}
-            onClick={() => setConfirming(false)}
+            disabled={busyDrive !== null}
+            onClick={() => setConfirmDrive(null)}
             className="min-h-[40px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink-2 hover:text-ink disabled:opacity-50"
           >
             Cancel

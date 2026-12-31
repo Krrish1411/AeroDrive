@@ -1,6 +1,6 @@
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useRef, useMemo, useState } from 'react';
-import { Check, ShieldCheck, X } from 'lucide-react';
+import { Check, Copy, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useVaultStore } from '../../stores/useVaultStore';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -17,6 +17,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [words, setWords] = useState<string[]>([]);
   const [quizInput, setQuizInput] = useState<Record<number, string>>({});
+  const [copiedWords, setCopiedWords] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -162,6 +163,21 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
                     <span className="text-ink">{w}</span>
                   </div>
                 ))}
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(words.join(' ')).then(() => {
+                      setCopiedWords(true);
+                      window.setTimeout(() => setCopiedWords(false), 2000);
+                    });
+                  }}
+                  className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5"
+                >
+                  {copiedWords ? <Check className="w-3.5 h-3.5 text-vault" /> : <Copy className="w-3.5 h-3.5 text-vault" />}
+                  {copiedWords ? 'Copied' : 'Copy 24 Words'}
+                </button>
               </div>
               <button
                 type="button"
