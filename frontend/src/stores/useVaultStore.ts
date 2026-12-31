@@ -27,7 +27,7 @@ interface VaultState {
 function hasActiveVaultTransfers(): boolean {
   return useTransferStore
     .getState()
-    .jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued'));
+    .jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused'));
 }
 
 export const useVaultStore = create<VaultState>((set, get) => ({

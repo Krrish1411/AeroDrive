@@ -42,19 +42,24 @@ export function PdfPageCanvas({
       (entries) => {
         const ent = entries[0];
         if (!ent) return;
-        if (ent.isIntersecting) {
-          setInView(true);
-          if (ent.intersectionRatio >= 0.35) onVisible?.(pageNumber);
+        setInView(ent.isIntersecting);
+        if (ent.isIntersecting && ent.intersectionRatio >= 0.35) {
+          onVisible?.(pageNumber);
         }
       },
-      { rootMargin: '600px 0px', threshold: [0, 0.35] }
+      { rootMargin: '900px 0px', threshold: [0, 0.35] }
     );
     io.observe(el);
     return () => io.disconnect();
   }, [pageNumber, onVisible]);
 
   useEffect(() => {
-    if (!inView || containerWidth <= 0) return;
+    if (!inView || containerWidth <= 0) {
+      const c = canvasRef.current;
+      if (c && (c.width > 0 || c.height > 0)) { c.width = 0; c.height = 0; }
+      if (textLayerRef.current && textLayerRef.current.innerHTML !== '') textLayerRef.current.innerHTML = '';
+      return;
+    }
     let cancelled = false;
     let renderTask: { cancel?: () => void; promise: Promise<void> } | null = null;
 

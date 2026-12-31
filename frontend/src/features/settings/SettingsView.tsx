@@ -99,11 +99,27 @@ export default function SettingsView() {
 
   const handleSave = async () => {
     if (!cfg) return;
+    const patch: Partial<AppConfigDTO> = {};
+    try {
+      const prev = savedSnapshot ? (JSON.parse(savedSnapshot) as AppConfigDTO) : null;
+      if (!prev) {
+        Object.assign(patch, cfg);
+      } else {
+        for (const k of Object.keys(cfg) as (keyof AppConfigDTO)[]) {
+          if (JSON.stringify(cfg[k]) !== JSON.stringify(prev[k])) {
+            (patch as Record<string, unknown>)[k] = cfg[k];
+          }
+        }
+      }
+    } catch {
+      Object.assign(patch, cfg);
+    }
+    if (Object.keys(patch).length === 0) return;
     setSaving(true);
     try {
       const saved = await apiRequest<AppConfigDTO>('/api/v1/config', {
         method: 'PATCH',
-        body: JSON.stringify(cfg),
+        body: JSON.stringify(patch),
       });
       setCfg(saved);
       setSavedSnapshot(JSON.stringify(saved));

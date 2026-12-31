@@ -42,6 +42,7 @@ export function UploadDecisionModal({
   const [mode, setMode] = useState<'individual' | 'zip_folder'>(
     defaultZip ? 'zip_folder' : 'individual'
   );
+  const [submitting, setSubmitting] = useState(false);
   const modalTitle =
     dirsList.length > 1
       ? `Upload ${dirsList.length} folders`
@@ -122,10 +123,15 @@ export function UploadDecisionModal({
           </button>
           <button
             type="button"
-            onClick={() => onConfirm(autoZip ? 'zip_folder' : mode)}
-            className="flex-1 min-h-[46px] rounded-xl bg-drive text-canvas text-sm font-semibold aero-press"
+            disabled={submitting}
+            onClick={() => {
+              if (submitting) return;
+              setSubmitting(true);
+              onConfirm(autoZip ? 'zip_folder' : mode);
+            }}
+            className="flex-1 min-h-[46px] rounded-xl bg-drive text-canvas text-sm font-semibold aero-press disabled:opacity-50"
           >
-            Start Upload
+            {submitting ? 'Starting...' : 'Start Upload'}
           </button>
         </div>
       </div>

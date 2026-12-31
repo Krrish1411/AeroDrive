@@ -102,14 +102,14 @@ export function PcSyncSection() {
   const handleRepack = async (id: string) => {
     setRepackingId(id);
     try {
-      const res = await apiRequest<{ individual_files?: number }>('/api/v1/pcsync/repack', {
+      const res = await apiRequest<{ status?: string; individual_files?: number }>('/api/v1/pcsync/repack', {
         method: 'POST',
         body: JSON.stringify({ folder_id: id }),
       });
       showToast(
-        (res.individual_files ?? 0) > 0
-          ? `Re-pack queued for ${res.individual_files} file(s).`
-          : 'Folder is already compact.'
+        res.status === 'running'
+          ? `Re-pack queued for ${res.individual_files ?? 0} file(s).`
+          : 'Nothing to optimize right now.'
       );
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Re-pack failed');

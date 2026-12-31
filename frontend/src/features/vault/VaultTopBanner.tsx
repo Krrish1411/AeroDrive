@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AlertTriangle, Lock, ShieldCheck } from 'lucide-react';
-import { apiRequest, formatDuration } from '../../lib/api';
+import { formatDuration } from '../../lib/api';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { useVaultStore } from '../../stores/useVaultStore';
@@ -13,12 +13,10 @@ export function VaultTopBanner() {
   const remainingSec = useVaultStore((s) => s.remainingSec);
   const pendingLockAfterTransfers = useVaultStore((s) => s.pendingLockAfterTransfers);
   const setPendingLockAfterTransfers = useVaultStore((s) => s.setPendingLockAfterTransfers);
-  const tickCountdown = useVaultStore((s) => s.tickCountdown);
-  const setAutoLockSec = useVaultStore((s) => s.setAutoLockSec);
   const lockNow = useVaultStore((s) => s.lockNow);
   const showToast = useUiStore((s) => s.showToast);
   const hasActiveVaultTransfer = useTransferStore((s) =>
-    s.jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued'))
+    s.jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused'))
   );
 
   const [confirmLockOpen, setConfirmLockOpen] = useState(false);
@@ -38,40 +36,6 @@ export function VaultTopBanner() {
       /* ignore storage errors */
     }
   };
-
-  useEffect(() => {
-    if (!unlocked || autoLockSec <= 0 || hasActiveVaultTransfer) return;
-    const id = window.setInterval(tickCountdown, 1000);
-    return () => window.clearInterval(id);
-  }, [unlocked, autoLockSec, hasActiveVaultTransfer, tickCountdown]);
-
-  useEffect(() => {
-    if (!unlocked || autoLockSec <= 0) return;
-    let lastReset = 0;
-    let lastBackendTouch = 0;
-    const onActivity = () => {
-      const now = Date.now();
-      if (now - lastReset < 1000) return;
-      lastReset = now;
-      setAutoLockSec(autoLockSec);
-      if (now - lastBackendTouch >= 30_000) {
-        lastBackendTouch = now;
-        void apiRequest('/api/v1/vault/touch', { method: 'POST' }).catch(() => undefined);
-      }
-    };
-    window.addEventListener('pointerdown', onActivity, { passive: true });
-    window.addEventListener('pointermove', onActivity, { passive: true });
-    window.addEventListener('keydown', onActivity, { passive: true });
-    window.addEventListener('touchstart', onActivity, { passive: true });
-    window.addEventListener('scroll', onActivity, { passive: true, capture: true });
-    return () => {
-      window.removeEventListener('pointerdown', onActivity);
-      window.removeEventListener('pointermove', onActivity);
-      window.removeEventListener('keydown', onActivity);
-      window.removeEventListener('touchstart', onActivity);
-      window.removeEventListener('scroll', onActivity, { capture: true });
-    };
-  }, [unlocked, autoLockSec, setAutoLockSec]);
 
   const handleLockClick = () => {
     if (!hasActiveVaultTransfer) {

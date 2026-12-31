@@ -6,6 +6,11 @@ import { isAndroidNative } from './platform';
 import { useTransferStore } from '../stores/useTransferStore';
 
 const activeUploadJobIds = new Set<string>();
+const cancelledUploadJobIds = new Set<string>();
+
+export function markUploadJobCancelled(id: string): void {
+  if (id) cancelledUploadJobIds.add(id);
+}
 
 async function computeFileBlake3Hex(file: File): Promise<string> {
   const hasher = blake3.create({});
@@ -80,7 +85,7 @@ export async function runUploadBatch({
   }
 
   const apiMode = mode === 'zip_folder' ? 'zip' : 'individual';
-  const folderCache = new Map<string, string>();
+  const folderCache = new Map<string, Promise<string | null>>();
   const ensureSubfolders = async (relPath: string): Promise<string> => {
     const parts = relPath.split('/').filter(Boolean);
     if (parts.length <= 1) return parentId;
@@ -88,23 +93,24 @@ export async function runUploadBatch({
     let acc = '';
     for (let i = 0; i < parts.length - 1; i++) {
       acc = acc ? `${acc}/${parts[i]}` : parts[i];
-      const cached = folderCache.get(acc);
-      if (cached) {
-        curParent = cached;
-        continue;
-      }
-      try {
-        const created = await apiRequest<{ id: string }>('/api/v1/nodes/folder', {
+      let pending = folderCache.get(acc);
+      if (!pending) {
+        const parentForCreate = curParent;
+        const nameForCreate = parts[i];
+        pending = apiRequest<{ id?: string; node?: { id?: string } }>('/api/v1/nodes/folder', {
           method: 'POST',
-          body: JSON.stringify({ drive, parent_id: curParent, name: parts[i] }),
-        });
-        if (created?.id) {
-          folderCache.set(acc, created.id);
-          curParent = created.id;
-        }
-      } catch {
+          body: JSON.stringify({ drive, parent_id: parentForCreate, name: nameForCreate }),
+        })
+          .then((created) => created?.node?.id ?? created?.id ?? null)
+          .catch(() => null);
+        folderCache.set(acc, pending);
+      }
+      const nextId = await pending;
+      if (!nextId) {
+        folderCache.delete(acc);
         break;
       }
+      curParent = nextId;
     }
     return curParent;
   };
@@ -146,11 +152,13 @@ export async function runUploadBatch({
     while (true) {
       const state = useTransferStore.getState();
       const job = state.jobs.find((j) => j.id === jobId);
-      if (job?.status === 'cancelled') break;
-      if (!state.queuePaused && job?.status !== 'paused') break;
+      if (!job || job.status === 'cancelled' || cancelledUploadJobIds.has(jobId)) break;
+      if (!state.queuePaused && job.status !== 'paused') break;
       await new Promise((r) => window.setTimeout(r, 300));
     }
-    if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status === 'cancelled') {
+    const postWaitJob = useTransferStore.getState().jobs.find((j) => j.id === jobId);
+    if (!postWaitJob || postWaitJob.status === 'cancelled' || cancelledUploadJobIds.has(jobId)) {
+      cancelledUploadJobIds.delete(jobId);
       continue;
     }
 
@@ -235,11 +243,13 @@ export async function runUploadBatch({
       useTransferStore.getState().updateJobStatus(jobId, res.deduped ? 'deduped' : 'completed');
       await refreshAfter();
     } catch (err) {
-      if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status !== 'cancelled') {
+      const cur = useTransferStore.getState().jobs.find((j) => j.id === jobId);
+      if (cur && cur.status !== 'cancelled' && !cancelledUploadJobIds.has(jobId)) {
         const msg = err instanceof Error ? err.message : `Upload failed: ${file.name}`;
         useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
         showToast(msg);
       }
+      cancelledUploadJobIds.delete(jobId);
     } finally {
       activeUploadJobIds.delete(jobId);
     }

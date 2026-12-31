@@ -4,6 +4,7 @@ import { AeroToaster } from './components/ui/AeroToaster';
 import { TooltipProvider } from './components/ui/tooltip';
 import { apiRequest, registerEngineReconnect } from './lib/api';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
+import { useVaultAutoLock } from './hooks/useVaultAutoLock';
 import { useDesktopShortcuts } from './hooks/useDesktopShortcuts';
 import { useNativeFileDrop, isExternalFileDrag } from './hooks/useNativeFileDrop';
 import { connectAndroidEngine, reconnectAndroidEngine } from './lib/androidBridge';
@@ -37,6 +38,7 @@ const TrashAndRepackView = lazy(() => import('./features/trash/TrashAndRepackVie
 
 export default function App() {
   useKeyboardInset();
+  useVaultAutoLock();
   const newFolderOpenRef = useRef(false);
   const authStateRef = useRef<'checking' | 'unauthenticated' | 'authenticated'>('checking');
   const lastResumePullRef = useRef(0);
@@ -145,7 +147,6 @@ export default function App() {
   useEffect(() => {
     const unbind = bindVaultBlurAutoLock();
     let cancelled = false;
-
     void (async () => {
       await connectAndroidEngine();
       if (cancelled) return;
@@ -156,12 +157,7 @@ export default function App() {
         if (st.logged_in) { setAuthState('authenticated'); void hydrateSession(); } else { setAuthState('unauthenticated'); }
       } catch { if (!cancelled) setAuthState('unauthenticated'); }
     })();
-
-    return () => {
-      cancelled = true;
-      unbind();
-      disconnectWebSocket();
-    };
+    return () => { cancelled = true; unbind(); disconnectWebSocket(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

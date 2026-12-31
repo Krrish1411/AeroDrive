@@ -38,6 +38,7 @@ interface DriveState {
 }
 
 let latestFetchSeq = 0;
+let latestStatsSeq = 0;
 
 const rootFor = (drive: DriveType): BreadcrumbItem =>
   drive === 'vault'
@@ -104,17 +105,18 @@ export const useDriveStore = create<DriveState>((set, get) => ({
 
   fetchNodes: async (opts) => {
     const seq = ++latestFetchSeq;
-    const { drive, parentId, category, searchQuery } = get();
+    const { drive, parentId, category, searchQuery, items: prevItems, selectedIds } = get();
     if (!opts?.silent) {
       set({ loading: true, loadingMore: false, error: null });
     }
+    const keepLimit = opts?.silent ? Math.max(PAGE_SIZE, prevItems.length) : PAGE_SIZE;
     try {
       const qs = new URLSearchParams({
         drive,
         parent_id: searchQuery.trim() || category !== 'all' ? '' : parentId,
         category,
         q: searchQuery.trim(),
-        limit: String(PAGE_SIZE),
+        limit: String(keepLimit),
         offset: '0',
       });
       const res = await apiRequest<{ items: NodeDTO[]; total_count: number }>(
@@ -123,7 +125,9 @@ export const useDriveStore = create<DriveState>((set, get) => ({
       if (seq !== latestFetchSeq) return;
       const items = res.items ?? [];
       const totalCount = res.total_count ?? items.length;
-      set({ items, totalCount, hasMore: items.length < totalCount, loading: false });
+      const idSet = new Set(items.map((n) => n.id));
+      const nextSelected = selectedIds.filter((id) => idSet.has(id));
+      set({ items, totalCount, hasMore: items.length < totalCount, loading: false, selectedIds: nextSelected });
     } catch (err) {
       if (seq !== latestFetchSeq) return;
       set({
@@ -168,9 +172,11 @@ export const useDriveStore = create<DriveState>((set, get) => ({
   },
 
   fetchStats: async () => {
+    const seq = ++latestStatsSeq;
     const { drive } = get();
     try {
       const stats = await apiRequest<StorageStatsDTO>(`/api/v1/stats?drive=${drive}`);
+      if (seq !== latestStatsSeq) return;
       set({ stats });
     } catch {
       // Non-fatal while vault is locked or offline.

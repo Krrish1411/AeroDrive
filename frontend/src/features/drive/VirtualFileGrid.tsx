@@ -57,6 +57,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const breadcrumbs = useDriveStore((s) => s.breadcrumbs);
   const currentParentId = useDriveStore((s) => s.parentId);
   const searchQuery = useDriveStore((s) => s.searchQuery);
+  const category = useDriveStore((s) => s.category);
   const openFolder = useDriveStore((s) => s.openFolder);
   const navigateBreadcrumb = useDriveStore((s) => s.navigateBreadcrumb);
   const fetchNodes = useDriveStore((s) => s.fetchNodes);
@@ -79,7 +80,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
     setSelectedIds([]);
     setFocusedId(null);
     lastClickedIdxRef.current = null;
-  }, [drive, currentParentId, searchQuery, setSelectedIds]);
+  }, [drive, currentParentId, searchQuery, category, setSelectedIds]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedIds([]); };

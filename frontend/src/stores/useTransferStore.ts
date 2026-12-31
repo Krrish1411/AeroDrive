@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { markUploadJobCancelled } from '../lib/uploadRunner';
 import type { TransferJobDTO } from '../lib/types';
 
 interface TransferState {
@@ -138,7 +139,8 @@ export const useTransferStore = create<TransferState>((set) => ({
       return { jobs: [{ ...job, updated_at: job.updated_at ?? Date.now() }, ...state.jobs] };
     }),
 
-  updateJobStatus: (id, status, errorMsg) =>
+  updateJobStatus: (id, status, errorMsg) => {
+    if (status === 'cancelled') markUploadJobCancelled(id);
     set((state) => ({
       jobs: state.jobs.map((j) =>
         j.id === id
@@ -158,7 +160,8 @@ export const useTransferStore = create<TransferState>((set) => ({
             }
           : j
       ),
-    })),
+    }));
+  },
 
   clearCompleted: () =>
     set((state) => ({
