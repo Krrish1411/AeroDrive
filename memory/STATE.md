@@ -1,7 +1,14 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `VFS v2` COMPLETE — All 4 Waves Shipped (`v0.9.0-rc29`, Android `versionCode 48`)
-**Active Branch:** `main` (`0.9.0-rc29`, Android `versionCode 48`)
+**Current Phase:** `v0.9.0-rc30` Deep QA Audit Complete (5 atomic commits on top of `3351a04` / `v0.9.0-rc29`)
+**Active Branch:** `main` (`0.9.0-rc30`, Android `versionCode 49`)
+
+## `v0.9.0-rc30` Deep Audit Fixes Complete (5 of 5)
+1. `[x]` **Phase 1 (`1d263eb`)** — Auth/OTP & transient `406` recovery (`gotd_backend.go`, `auth_flow.go`, `vfs_pull.go`), `ParentPath` caption preservation (`caption_codec.go`), `mkdir` ops events (`ops_events.go`, `routes_nodes.go`), real folder-name rebuild synthesis + untagged doc recovery + 1000-op scan (`rebuild_apply.go`, `vfs_rebuild.go`).
+2. `[x]` **Phase 2 (`f8ede2f`)** — Debounced thumb pack batching (`thumb_wire.go`: 3s / 20 items / 256 KB + `FlushNow`), FUSE PDF caption & stale `thumb_blob_id` reset (`fuse_commit_helpers_linux.go`, `fuse_write_handle_linux.go`, `fuse_thumb_wire.go`), queued-before-semaphore downloads (`routes_download_batch_individual.go`), download dedup & cancelled `%` preservation (`useTransferStore.ts`).
+3. `[x]` **Phase 3 (`7fde93f`)** — Desktop `OnSecondInstanceLaunch` health probe + sync tray quit (`desktop/main.go`), Linux `Pdeathsig` (`proc_unix.go`), Windows/Linux autostart sync (`autostart.go`, `SettingsDesktopAndShortcuts.tsx`).
+4. `[x]` **Phase 4 (`0ef8c5d`)** — Split Normal/Vault rebuild + removed `"VFS v2"` label (`VfsRecoverySection.tsx`), Android breadcrumb auto-scroll/up/ellipsis (`DriveGridHeader.tsx`), Vault activity auto-lock & transfer pause (`VaultTopBanner.tsx`), Copy 24 Words (`VaultSetupWizard.tsx`), 30s background refresh (`ws.ts`).
+5. `[x]` **Phase 5** — Bumped all 6 manifests to `0.9.0-rc30` (`versionCode 49`), passed full gates, tagged `v0.9.0-rc30`.
 
 ## VFS v2 Wave 4 Complete (3 of 3)
 1. `[x]` **Phase 4.1 (`8e4c4c9`)** — Added Zero-VFS Telegram rebuild engine (`vfs/rebuild_apply.go`, `vfs/rebuild_zip_helpers.go`, `vfs/rebuild_apply_test.go`, `tg/vfs_rebuild.go`) supporting Normal + unlocked Vault, ZIP manifest expansion, and chronological ops replay.
@@ -90,4 +97,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Push `main` + tag `v0.9.0-rc29` and verify CI/release builds on PC & Android.
+- Push `main` + tag `v0.9.0-rc30` and verify CI/release builds on PC & Android.
