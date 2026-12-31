@@ -65,7 +65,7 @@ func resetLocalVFSForNewChannel(ctx context.Context, db *sql.DB) error {
 		`DELETE FROM nodes WHERE id != 'root'`,
 		`DELETE FROM blobs`,
 		`DELETE FROM sync_deltas`,
-		`DELETE FROM meta WHERE key IN ('last_vfs_msg_id_normal', 'last_vfs_msg_id_vault')`,
+		`DELETE FROM meta WHERE key IN ('last_vfs_msg_id_normal', 'last_vfs_msg_id_vault', 'last_weekly_snapshot_normal', 'last_weekly_snapshot_vault', 'last_pulled_vault_header_msg_id', 'last_pulled_vault_msg_id', 'has_ever_synced_non_empty')`,
 	}
 	for _, q := range stmts {
 		if _, err := tx.ExecContext(ctx, q); err != nil {

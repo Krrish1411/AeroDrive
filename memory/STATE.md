@@ -1,7 +1,15 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc33` Complete (5 atomic commits on top of `85de8c8` / `v0.9.0-rc32`)
-**Active Branch:** `main` (`0.9.0-rc33`, Android `versionCode 52`)
+**Current Phase:** `v0.9.0-rc34` Phase 1 Complete (1 of 6 phases committed locally)
+**Active Branch:** `main` (target `0.9.0-rc34`, Android `versionCode 53`)
+
+## `v0.9.0-rc34` In Progress (1 of 6)
+1. `[x]` **Phase 1** — Enabled 4-thread 512 KB parallel `gotd` uploader (`gotd_blobs.go`) and reset weekly/sync meta keys on new channel (`gotd_channels.go`).
+2. `[ ]` **Phase 2** — Vault video player playback fix (ADVC header cache, volatile RAM stream cache, touch during playback, external player blur guard).
+3. `[ ]` **Phase 3** — Fix 220 MB RAM spike on thumbnails (disk-streamed fallback + concurrency cap), Snapchat ffmpeg fix, flush `.atp` before VFS sync.
+4. `[ ]` **Phase 4** — Compact `ADOP1|` `mkdir_tree` (1 message per folder tree instead of 13).
+5. `[ ]` **Phase 5** — Frontend UX polish: active transfer #1 top, multi-folder drag-and-drop, instant folder double-click.
+6. `[ ]` **Phase 6** — Bump all 6 manifests to `0.9.0-rc34` (`vc 53`), full suite, push & tag.
 
 ## `v0.9.0-rc33` Complete (5 of 5)
 1. `[x]` **Phase 1 (`b84b006`)** — Fixed Vault permanent delete Telegram blob cleanup (`repo_trash_purge.go`: handle `vault_volume` individual files) + `TestPermanentDeleteVaultIndividualFileDeletesTelegramBlob` (`repo_trash_wave1_test.go`).
@@ -116,4 +124,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Push `main` + tag `v0.9.0-rc33` (`versionCode 52`) and verify CI/release builds on PC & Android.
+- Continue with `v0.9.0-rc34` **Phase 2** (Vault video player playback fix: ADVC header cache, volatile RAM stream cache, auto-lock touch, external player blur guard).
