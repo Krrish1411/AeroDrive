@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ChevronRight, LayoutGrid, List, PackageCheck, Trash2 } from 'lucide-react';
 import { apiRequest, formatBytes } from '../../lib/api';
-import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { HoldToConfirmButton } from '../../components/HoldToConfirmButton';
 import type { NodeDTO, RepackCandidateDTO } from '../../lib/types';
 import { TrashItemCard } from './TrashItemCard';
+import { VaultTrashSection } from './VaultTrashSection';
 
 export default function TrashAndRepackView() {
   const [tab, setTab] = useState<'trash' | 'repack'>('trash');
@@ -16,15 +16,14 @@ export default function TrashAndRepackView() {
   const [candidates, setCandidates] = useState<RepackCandidateDTO[]>([]);
   const [repackingId, setRepackingId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const drive = useDriveStore((s) => s.drive);
   const showToast = useUiStore((s) => s.showToast);
 
   const loadData = useCallback(async () => {
     setLoadError(null);
     try {
       const [tRes, rRes] = await Promise.all([
-        apiRequest<{ items: NodeDTO[] }>(`/api/v1/nodes?drive=${drive}&trashed=true&limit=500`),
-        apiRequest<{ candidates: RepackCandidateDTO[] }>(`/api/v1/repack/candidates?drive=${drive}`),
+        apiRequest<{ items: NodeDTO[] }>('/api/v1/nodes?drive=normal&trashed=true&limit=500'),
+        apiRequest<{ candidates: RepackCandidateDTO[] }>('/api/v1/repack/candidates?drive=normal'),
       ]);
       const items = tRes.items ?? [];
       setTrashed(items);
@@ -36,13 +35,13 @@ export default function TrashAndRepackView() {
       setCurrentFolderId(null);
       setLoadError(err instanceof Error ? err.message : 'Unable to load Trash right now.');
     }
-  }, [drive]);
+  }, []);
 
   useEffect(() => {
     setCurrentFolderId(null);
     setSelectedId(null);
     void loadData();
-  }, [drive, loadData]);
+  }, [loadData]);
 
   useEffect(() => { setSelectedId(null); }, [currentFolderId]);
 
@@ -56,7 +55,7 @@ export default function TrashAndRepackView() {
     try {
       await apiRequest('/api/v1/nodes/delete', {
         method: 'POST',
-        body: JSON.stringify({ drive, node_ids: [id] }),
+        body: JSON.stringify({ drive: 'normal', node_ids: [id] }),
       });
       showToast(`Permanently deleted "${name}".`);
       await loadData();
@@ -68,7 +67,7 @@ export default function TrashAndRepackView() {
   const restore = async (id: string) => {
     await apiRequest('/api/v1/nodes/restore', {
       method: 'POST',
-      body: JSON.stringify({ drive, node_ids: [id] }),
+      body: JSON.stringify({ drive: 'normal', node_ids: [id] }),
     });
     showToast('Restored from Trash.');
     await loadData();
@@ -78,7 +77,7 @@ export default function TrashAndRepackView() {
     setRepackingId(blobId);
     try {
       const res = await apiRequest<{ reclaimed_bytes: number }>(
-        `/api/v1/repack/${encodeURIComponent(blobId)}?drive=${drive}`,
+        `/api/v1/repack/${encodeURIComponent(blobId)}?drive=normal`,
         { method: 'POST' }
       );
       showToast(`Cleaned ${blobId} (saved ${formatBytes(res.reclaimed_bytes ?? 0)}).`);
@@ -128,7 +127,7 @@ export default function TrashAndRepackView() {
     if (trashed.length === 0) return;
     await apiRequest('/api/v1/nodes/delete', {
       method: 'POST',
-      body: JSON.stringify({ drive, node_ids: trashed.map((n) => n.id) }),
+      body: JSON.stringify({ drive: 'normal', node_ids: trashed.map((n) => n.id) }),
     });
     setCurrentFolderId(null);
     showToast('Trash permanently emptied.');
@@ -237,7 +236,7 @@ export default function TrashAndRepackView() {
                 <TrashItemCard
                   key={n.id}
                   node={n}
-                  drive={drive}
+                  drive="normal"
                   listMode={viewMode === 'list'}
                   childCount={(childrenByParent.get(n.id) ?? []).length}
                   selected={selectedId === n.id}
@@ -250,6 +249,7 @@ export default function TrashAndRepackView() {
               ))}
             </div>
           )}
+          <VaultTrashSection viewMode={viewMode} />
         </div>
       ) : (
         <div className="space-y-2">

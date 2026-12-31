@@ -1,0 +1,174 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ChevronDown, ChevronRight, Lock, Shield } from 'lucide-react';
+import { apiRequest } from '../../lib/api';
+import { useDriveStore } from '../../stores/useDriveStore';
+import { useUiStore } from '../../stores/useUiStore';
+import { useVaultStore } from '../../stores/useVaultStore';
+import { HoldToConfirmButton } from '../../components/HoldToConfirmButton';
+import type { NodeDTO } from '../../lib/types';
+import { TrashItemCard } from './TrashItemCard';
+
+interface VaultTrashSectionProps {
+  viewMode: 'grid' | 'list';
+}
+
+export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
+  const unlocked = useVaultStore((s) => s.unlocked);
+  const showToast = useUiStore((s) => s.showToast);
+  const [expanded, setExpanded] = useState(true);
+  const [items, setItems] = useState<NodeDTO[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const loadVaultTrash = useCallback(async () => {
+    if (!unlocked) {
+      setItems([]);
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await apiRequest<{ items: NodeDTO[] }>('/api/v1/nodes?drive=vault&trashed=true&limit=500');
+      setItems(res.items ?? []);
+    } catch {
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [unlocked]);
+
+  useEffect(() => {
+    void loadVaultTrash();
+  }, [loadVaultTrash]);
+
+  useEffect(() => {
+    if (!unlocked) return;
+    const onRefresh = () => { void loadVaultTrash(); };
+    window.addEventListener('aerodrive:drive-refresh', onRefresh);
+    return () => window.removeEventListener('aerodrive:drive-refresh', onRefresh);
+  }, [unlocked, loadVaultTrash]);
+
+  const restoreVaultNode = async (id: string) => {
+    try {
+      await apiRequest('/api/v1/nodes/restore', {
+        method: 'POST',
+        body: JSON.stringify({ drive: 'vault', node_ids: [id] }),
+      });
+      showToast('Restored from Vault Trash.');
+      await loadVaultTrash();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Vault restore failed');
+    }
+  };
+
+  const deleteVaultNode = async (id: string, name: string) => {
+    try {
+      await apiRequest('/api/v1/nodes/delete', {
+        method: 'POST',
+        body: JSON.stringify({ drive: 'vault', node_ids: [id] }),
+      });
+      showToast(`Permanently deleted "${name}" from Vault.`);
+      await loadVaultTrash();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Vault permanent delete failed');
+    }
+  };
+
+  const emptyVaultTrash = async () => {
+    if (items.length === 0) return;
+    await apiRequest('/api/v1/nodes/delete', {
+      method: 'POST',
+      body: JSON.stringify({ drive: 'vault', node_ids: items.map((n) => n.id) }),
+    });
+    showToast('Vault Trash permanently emptied.');
+    await loadVaultTrash();
+  };
+
+  return (
+    <section className="rounded-xl bg-surface border border-[var(--border-subtle)] overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-hover/40 transition-colors"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          {unlocked ? (
+            <Shield className="w-4 h-4 text-vault shrink-0" />
+          ) : (
+            <Lock className="w-4 h-4 text-ink-2 shrink-0" />
+          )}
+          <span className="text-xs font-semibold text-ink truncate">Encrypted Vault Trash</span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-medium border shrink-0 ${
+              unlocked
+                ? 'bg-[var(--accent-vault-soft)] text-vault border-[var(--accent-vault-border)]'
+                : 'bg-elevated text-ink-2 border-[var(--border-subtle)]'
+            }`}
+          >
+            {unlocked ? `${items.length} item${items.length === 1 ? '' : 's'}` : 'Locked'}
+          </span>
+        </div>
+        {expanded ? (
+          <ChevronDown className="w-4 h-4 text-ink-2 shrink-0" />
+        ) : (
+          <ChevronRight className="w-4 h-4 text-ink-2 shrink-0" />
+        )}
+      </button>
+
+      {expanded && (
+        <div className="px-3.5 pb-3.5 pt-1 border-t border-[var(--border-subtle)] space-y-3">
+          {!unlocked ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <p className="text-xs text-ink-2">
+                Vault is locked. Unlock Vault to view or empty trashed encrypted files.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  useDriveStore.getState().setDrive('vault');
+                  useUiStore.getState().setActiveView('vault');
+                }}
+                className="min-h-[34px] px-3 rounded-lg bg-vault text-canvas text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+              >
+                <Lock className="w-3.5 h-3.5" /> Unlock Vault
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                  Vault Files
+                </span>
+                {items.length > 0 && (
+                  <HoldToConfirmButton
+                    label="Hold to Empty Vault Trash"
+                    onConfirmed={() => emptyVaultTrash()}
+                  />
+                )}
+              </div>
+              {loading ? (
+                <p className="text-xs text-ink-muted py-4 text-center">Loading Vault Trash...</p>
+              ) : items.length === 0 ? (
+                <p className="text-xs text-ink-muted py-4 text-center">Vault Trash is empty.</p>
+              ) : (
+                <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3' : 'space-y-2'}>
+                  {items.map((n) => (
+                    <TrashItemCard
+                      key={n.id}
+                      node={n}
+                      drive="vault"
+                      listMode={viewMode === 'list'}
+                      childCount={0}
+                      onOpenFolder={() => undefined}
+                      onPreviewFile={(file) => useUiStore.getState().openPlayer(file)}
+                      onRestore={(id) => void restoreVaultNode(id)}
+                      onDeletePermanent={deleteVaultNode}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
