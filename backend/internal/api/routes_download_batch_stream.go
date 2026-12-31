@@ -147,7 +147,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 				return
 			}
 			cl := min(int64(engine.ChunkSize), rem)
-			chunk, rErr := engine.ReadNodeRange(ctx, item.node, s.blobFetcher, masterKey, off, cl)
+			chunk, rErr := engine.ReadNodeRangeDB(ctx, db, item.node, s.blobFetcher, masterKey, off, cl)
 			if rErr != nil || len(chunk) == 0 {
 				if errors.Is(rErr, context.Canceled) || ctx.Err() != nil {
 					emitProgress(idx, "cancelled", "cancelled")

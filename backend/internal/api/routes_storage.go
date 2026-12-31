@@ -172,6 +172,7 @@ func (s *Server) handleResetStorageCache(w http.ResponseWriter, r *http.Request)
 		s.streamCache.ClearAll()
 	}
 	engine.ClearVaultHeaderCache()
+	engine.ClearMultiPartCache()
 	if p := s.paths.VaultDBPath(); p != "" {
 		_ = os.Remove(p)
 	}

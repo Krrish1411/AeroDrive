@@ -84,7 +84,7 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	useCache := s.streamCache != nil && node.BlobID != nil && *node.BlobID != "" && node.NodeType != "zip_entry"
 	readAligned := func(ctx context.Context, logicalOff int64, maxLen int64) ([]byte, error) {
 		if !useCache {
-			return engine.ReadNodeRange(ctx, node, s.blobFetcher, masterKey, logicalOff, maxLen)
+			return engine.ReadNodeRangeDB(ctx, db, node, s.blobFetcher, masterKey, logicalOff, maxLen)
 		}
 		alignedOff := (logicalOff / streamBlockSize) * streamBlockSize
 		blockLen := min(streamBlockSize, max(int64(0), node.SizeBytes-alignedOff))
@@ -92,7 +92,7 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 			return nil, nil
 		}
 		block, fErr := s.streamCache.GetOrFetch(ctx, *node.BlobID, alignedOff, isVault, func(fCtx context.Context) ([]byte, error) {
-			return engine.ReadNodeRange(fCtx, node, s.blobFetcher, masterKey, alignedOff, blockLen)
+			return engine.ReadNodeRangeDB(fCtx, db, node, s.blobFetcher, masterKey, alignedOff, blockLen)
 		})
 		if fErr != nil || len(block) == 0 {
 			return block, fErr
@@ -163,7 +163,7 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 				}
 				pLen := min(streamBlockSize, node.SizeBytes-pOff)
 				s.streamCache.PrefetchAsync(s.baseCtx, *node.BlobID, pOff, isVault, func(fCtx context.Context) ([]byte, error) {
-					return engine.ReadNodeRange(fCtx, node, s.blobFetcher, masterKey, pOff, pLen)
+					return engine.ReadNodeRangeDB(fCtx, db, node, s.blobFetcher, masterKey, pOff, pLen)
 				})
 			}
 		}

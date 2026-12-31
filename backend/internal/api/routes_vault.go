@@ -211,6 +211,7 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 		s.streamCache.WipeVault()
 	}
 	engine.ClearVaultHeaderCache()
+	engine.ClearMultiPartCache()
 	if s.vaultThumbWipe != nil {
 		s.vaultThumbWipe()
 	}

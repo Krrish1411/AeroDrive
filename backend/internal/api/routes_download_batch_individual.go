@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -23,6 +24,7 @@ type individualDownloadJob struct {
 
 func (s *Server) startIndividualBatchDownloads(
 	parentCtx context.Context,
+	db *sql.DB,
 	drive string,
 	destRoot string,
 	items []batchDownloadItem,
@@ -61,7 +63,7 @@ func (s *Server) startIndividualBatchDownloads(
 				})
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				s.runIndividualDownloadFile(j, drive, destRoot, masterKey)
+				s.runIndividualDownloadFile(j, db, drive, destRoot, masterKey)
 			}(job)
 		}
 		wg.Wait()
@@ -73,7 +75,7 @@ func (s *Server) startIndividualBatchDownloads(
 	return jobSpecs
 }
 
-func (s *Server) runIndividualDownloadFile(j individualDownloadJob, drive, destRoot string, masterKey []byte) {
+func (s *Server) runIndividualDownloadFile(j individualDownloadJob, db *sql.DB, drive, destRoot string, masterKey []byte) {
 	name := filepath.Base(j.item.relPath)
 	total := j.item.node.SizeBytes
 	emit := func(done, speed int64, status, errMsg string) {
@@ -128,7 +130,7 @@ func (s *Server) runIndividualDownloadFile(j individualDownloadJob, drive, destR
 		if rem < cl {
 			cl = rem
 		}
-		chunk, rErr := engine.ReadNodeRange(j.ctx, j.item.node, s.blobFetcher, masterKey, off, cl)
+		chunk, rErr := engine.ReadNodeRangeDB(j.ctx, db, j.item.node, s.blobFetcher, masterKey, off, cl)
 		if rErr != nil || len(chunk) == 0 {
 			_ = f.Close(); _ = os.Remove(tmp)
 			if rErr != nil && (errors.Is(rErr, context.Canceled) || j.ctx.Err() == context.Canceled) {

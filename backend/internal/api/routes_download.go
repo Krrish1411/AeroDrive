@@ -188,7 +188,7 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 			if remaining < chunkLen {
 				chunkLen = remaining
 			}
-			chunk, rErr := engine.ReadNodeRange(dlCtx, node, s.blobFetcher, masterKey, offset, chunkLen)
+			chunk, rErr := engine.ReadNodeRangeDB(dlCtx, db, node, s.blobFetcher, masterKey, offset, chunkLen)
 			if rErr != nil || len(chunk) == 0 {
 				_ = f.Close()
 				_ = os.Remove(tmpPath)

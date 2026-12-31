@@ -105,7 +105,7 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 		parentCtx = context.Background()
 	}
 	if body.Mode == "individual" {
-		jobSpecs := s.startIndividualBatchDownloads(parentCtx, body.Drive, dlDir, items, masterKey)
+		jobSpecs := s.startIndividualBatchDownloads(parentCtx, db, body.Drive, dlDir, items, masterKey)
 		writeJSON(w, http.StatusAccepted, map[string]any{
 			"job_id": jobID,
 			"name":   "AeroDrive",
@@ -187,7 +187,7 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 				if rem < cl {
 					cl = rem
 				}
-				chunk, rErr := engine.ReadNodeRange(dlCtx, item.node, s.blobFetcher, masterKey, off, cl)
+				chunk, rErr := engine.ReadNodeRangeDB(dlCtx, db, item.node, s.blobFetcher, masterKey, off, cl)
 				if rErr != nil || len(chunk) == 0 {
 					_ = zw.Close(); _ = f.Close(); _ = os.Remove(tmpPath)
 					if rErr != nil && (errors.Is(rErr, context.Canceled) || dlCtx.Err() == context.Canceled) {
