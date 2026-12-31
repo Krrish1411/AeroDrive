@@ -14,9 +14,8 @@ import (
 )
 
 const (
-	rebuildMaxPages     = 10
-	rebuildPageSize     = 100
-	rebuildOpsScanLimit = 1000
+	rebuildMaxPages = 500
+	rebuildPageSize = 100
 )
 
 // RebuildDriveFromTelegram reconstructs a Normal Drive or unlocked Vault VFS directly from
@@ -161,19 +160,15 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 			offsetID = minID
 		}
 
-		// Scan recent OpsEvents from #Normal-VFS-Backups or #Vault-VFS-Backups.
+		// Scan OpsEvents from #Normal-VFS-Backups or #Vault-VFS-Backups across all pages (capped at rebuildMaxPages).
 		if topicVFS > 0 {
 			opsOffset := 0
-			for opsRead := 0; opsRead < rebuildOpsScanLimit; {
-				limit := rebuildPageSize
-				if remain := rebuildOpsScanLimit - opsRead; remain < limit {
-					limit = remain
-				}
+			for page := 0; page < rebuildMaxPages && runCtx.Err() == nil; page++ {
 				replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
 					Peer:     peer,
 					MsgID:    int(topicVFS),
 					OffsetID: opsOffset,
-					Limit:    limit,
+					Limit:    rebuildPageSize,
 				})
 				if rErr != nil {
 					break
@@ -191,7 +186,6 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 					if minID == 0 || m.ID < minID {
 						minID = m.ID
 					}
-					opsRead++
 					if m.Media != nil || strings.TrimSpace(m.Message) == "" {
 						continue
 					}
@@ -205,6 +199,7 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 									NewName:     fn.Name,
 									NewParentID: fn.ParentID,
 									Timestamp:   ev.Timestamp,
+									MsgID:       int64(m.ID),
 								})
 							}
 						} else {
@@ -214,11 +209,12 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 								NewName:     ev.NewName,
 								NewParentID: ev.NewParentID,
 								Timestamp:   ev.Timestamp,
+								MsgID:       int64(m.ID),
 							})
 						}
 					}
 				}
-				if len(msgs) < limit || minID == 0 || minID == opsOffset {
+				if len(msgs) < rebuildPageSize || minID == 0 || minID == opsOffset {
 					break
 				}
 				opsOffset = minID
@@ -230,6 +226,7 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 		return vfs.RebuildReport{}, fmt.Errorf("tg.rebuild: %w", err)
 	}
 
+	b.populateRebuiltZipManifests(ctx, drive, rebuiltMsgs, vaultMK)
 	report, err := vfs.ApplyTelegramRebuild(ctx, db, drive, rebuiltMsgs, rebuiltOps)
 	if err != nil {
 		return vfs.RebuildReport{}, fmt.Errorf("tg.rebuild: apply: %w", err)

@@ -38,6 +38,7 @@ type RebuiltOp struct {
 	NewName     string
 	NewParentID string
 	Timestamp   int64
+	MsgID       int64
 }
 
 // RebuildReport summarizes a Zero-VFS Telegram rebuild run.

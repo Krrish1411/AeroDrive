@@ -28,7 +28,12 @@ func reconstructFoldersAndReplayOps(
 ) error {
 	sortedOps := make([]RebuiltOp, len(ops))
 	copy(sortedOps, ops)
-	sort.Slice(sortedOps, func(i, j int) bool { return sortedOps[i].Timestamp < sortedOps[j].Timestamp })
+	sort.Slice(sortedOps, func(i, j int) bool {
+		if sortedOps[i].Timestamp != sortedOps[j].Timestamp {
+			return sortedOps[i].Timestamp < sortedOps[j].Timestamp
+		}
+		return sortedOps[i].MsgID < sortedOps[j].MsgID
+	})
 
 	folderNames := make(map[string]string)
 	folderParents := make(map[string]string)
@@ -195,9 +200,55 @@ VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`,
 				}
 			}
 		case "delete":
-			if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, op.NodeID); err == nil {
+			if deleteNodeCascadeTx(ctx, tx, op.NodeID) == nil {
 				report.AppliedOpsEvents++
 			}
+		}
+	}
+	return nil
+}
+
+func deleteNodeCascadeTx(ctx context.Context, tx *sql.Tx, rootNodeID string) error {
+	if rootNodeID == "" {
+		return nil
+	}
+	queue := []string{rootNodeID}
+	seen := map[string]bool{rootNodeID: true}
+	toDelete := []string{}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		toDelete = append(toDelete, cur)
+
+		var partGrp sql.NullString
+		if err := tx.QueryRowContext(ctx, `SELECT part_group_id FROM nodes WHERE id = ?`, cur).Scan(&partGrp); err == nil && partGrp.Valid && partGrp.String != "" {
+			pRows, pErr := tx.QueryContext(ctx, `SELECT id FROM nodes WHERE part_group_id = ?`, partGrp.String)
+			if pErr == nil {
+				for pRows.Next() {
+					var pid string
+					if pRows.Scan(&pid) == nil && !seen[pid] {
+						seen[pid] = true
+						toDelete = append(toDelete, pid)
+					}
+				}
+				_ = pRows.Close()
+			}
+		}
+		cRows, cErr := tx.QueryContext(ctx, `SELECT id FROM nodes WHERE parent_id = ?`, cur)
+		if cErr == nil {
+			for cRows.Next() {
+				var cid string
+				if cRows.Scan(&cid) == nil && !seen[cid] {
+					seen[cid] = true
+					queue = append(queue, cid)
+				}
+			}
+			_ = cRows.Close()
+		}
+	}
+	for _, id := range toDelete {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, id); err != nil {
+			return err
 		}
 	}
 	return nil

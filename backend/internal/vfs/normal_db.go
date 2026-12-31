@@ -69,6 +69,7 @@ func (n *NormalDB) Close() error {
 	if n == nil || n.db == nil {
 		return nil
 	}
+	_, _ = n.db.Exec("PRAGMA wal_checkpoint(TRUNCATE);")
 	if err := n.db.Close(); err != nil {
 		return fmt.Errorf("vfs.normalDB.close: %w", err)
 	}

@@ -160,8 +160,8 @@ func copyNodeRecursive(ctx context.Context, tx *sql.Tx, srcID, targetParentID st
 		return 0, fmt.Errorf("folder copy exceeded max depth %d", maxCopyDepth)
 	}
 	var nodeType, srcName string
-	var blobID sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT node_type, name, blob_id FROM nodes WHERE id = ?`, srcID).Scan(&nodeType, &srcName, &blobID); err != nil {
+	var blobID, partGroupID sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT node_type, name, blob_id, part_group_id FROM nodes WHERE id = ?`, srcID).Scan(&nodeType, &srcName, &blobID, &partGroupID); err != nil {
 		return 0, err
 	}
 	isFolder := nodeType == "folder" || nodeType == "zip_folder"
@@ -170,10 +170,14 @@ func copyNodeRecursive(ctx context.Context, tx *sql.Tx, srcID, targetParentID st
 		copyName = u
 	}
 	newID := uuid.NewString()
+	newPartGroup := partGroupID
+	if partGroupID.Valid && partGroupID.String != "" {
+		newPartGroup = sql.NullString{String: uuid.NewString(), Valid: true}
+	}
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, is_trashed, created_at, updated_at)
-SELECT ?, ?, ?, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, 0, strftime('%s','now'), strftime('%s','now')
-FROM nodes WHERE id = ?`, newID, targetParentID, copyName, srcID); err != nil {
+SELECT ?, ?, ?, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, ?, thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, 0, strftime('%s','now'), strftime('%s','now')
+FROM nodes WHERE id = ?`, newID, targetParentID, copyName, newPartGroup, srcID); err != nil {
 		return 0, err
 	}
 	if blobID.Valid && blobID.String != "" {
@@ -182,6 +186,36 @@ FROM nodes WHERE id = ?`, newID, targetParentID, copyName, srcID); err != nil {
 		}
 	}
 	copied := 1
+	if partGroupID.Valid && partGroupID.String != "" {
+		pRows, pErr := tx.QueryContext(ctx, `SELECT id, blob_id FROM nodes WHERE part_group_id = ? AND node_type = 'file_part' ORDER BY part_index ASC`, partGroupID.String)
+		if pErr != nil {
+			return 0, pErr
+		}
+		type partRef struct{ id string; blobID sql.NullString }
+		var parts []partRef
+		for pRows.Next() {
+			var pr partRef
+			if err := pRows.Scan(&pr.id, &pr.blobID); err != nil {
+				_ = pRows.Close()
+				return 0, err
+			}
+			parts = append(parts, pr)
+		}
+		_ = pRows.Close()
+		for _, pr := range parts {
+			if _, err := tx.ExecContext(ctx, `
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, is_trashed, created_at, updated_at)
+SELECT ?, ?, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, ?, thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, 0, strftime('%s','now'), strftime('%s','now')
+FROM nodes WHERE id = ?`, uuid.NewString(), targetParentID, newPartGroup, pr.id); err != nil {
+				return 0, err
+			}
+			if pr.blobID.Valid && pr.blobID.String != "" {
+				if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, pr.blobID.String); err != nil {
+					return 0, err
+				}
+			}
+		}
+	}
 	if nodeType == "folder" || nodeType == "zip_folder" {
 		rows, err := tx.QueryContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND is_trashed = 0`, srcID)
 		if err != nil {

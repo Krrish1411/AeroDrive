@@ -260,7 +260,9 @@ VALUES (?, 'vault_thumb_pack', ?, ?, ?, ?, NULL, ?, 0, 1, ?)`,
 		t.vaultPack = vaultActivePack{blobID: newBlobID, msgID: newMsgID, plainBytes: plainPack, entries: entries}
 	}
 	if prevMsgID > 0 {
-		_ = t.blobStore.DeleteMessages(upCtx, chID, []int{int(prevMsgID)})
+		if delErr := t.blobStore.DeleteMessages(upCtx, chID, []int{int(prevMsgID)}); delErr != nil && t.enqueueDelete != nil {
+			t.enqueueDelete(chID, prevMsgID)
+		}
 		if prevBlobID != "" && prevBlobID != newBlobID {
 			_, _ = db.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)
 		}

@@ -151,6 +151,9 @@ func run() error {
 	packMgr := thumbs.NewActivePackManager(paths.ThumbCacheDir())
 	thumbSyncer = tg.NewThumbSyncer(blobStore, normalDB, vaultDB, packMgr, cloudSync)
 	thumbSyncer.SetVaultKeyFn(vaultHolder.CopyKey)
+	thumbSyncer.SetDeleteQueueFn(func(chID, msgID int64) {
+		_, _ = localDB.DB().Exec(`INSERT OR IGNORE INTO pending_tg_deletes (channel_id, message_id, created_at) VALUES (?, ?, ?)`, chID, msgID, time.Now().Unix())
+	})
 	syncPullFn := func(pCtx context.Context) (tg.VFSPullResult, error) {
 		if srv != nil {
 			srv.Hub().Broadcast("sync.status", map[string]any{"state": "pulling"})

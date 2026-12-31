@@ -140,14 +140,34 @@ func EncodeNormalCaption(m CaptionMeta) string {
 	wire.ParentPath = clampParentPathSegments(wire.ParentPath, maxCaptionParentRunes)
 	wire.Path = ""
 	wire.Name = clampRunes(wire.Name, maxCaptionNameRunes)
-	raw, err := json.Marshal(wire)
-	if err != nil {
+	encodeFooter := func(w CaptionMeta) string {
+		raw, err := json.Marshal(w)
+		if err != nil {
+			return ""
+		}
+		return NormalCaptionPrefix + base64.RawURLEncoding.EncodeToString(raw)
+	}
+	footer := encodeFooter(wire)
+	if footer == "" {
 		return ClampTelegramCaption(header)
 	}
-	footer := NormalCaptionPrefix + base64.RawURLEncoding.EncodeToString(raw)
+	// Shrink ParentPath then Name BEFORE base64url encoding so the footer is never corrupted mid-token.
+	for utf8.RuneCountInString(footer) > MaxTelegramCaptionRunes && wire.ParentPath != "" {
+		if idx := strings.IndexByte(wire.ParentPath, '/'); idx >= 0 && idx+1 < len(wire.ParentPath) {
+			wire.ParentPath = wire.ParentPath[idx+1:]
+		} else {
+			wire.ParentPath = ""
+		}
+		footer = encodeFooter(wire)
+	}
+	for utf8.RuneCountInString(footer) > MaxTelegramCaptionRunes && utf8.RuneCountInString(wire.Name) > 8 {
+		r := []rune(wire.Name)
+		wire.Name = string(r[:len(r)-8])
+		footer = encodeFooter(wire)
+	}
 	out := header + "\n" + footer
 	if utf8.RuneCountInString(out) > MaxTelegramCaptionRunes {
-		return ClampTelegramCaption(footer)
+		return footer
 	}
 	return out
 }

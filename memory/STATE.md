@@ -1,11 +1,12 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc39` Phase 2 Complete (2 of 7 phases committed locally)
+**Current Phase:** `v0.9.0-rc39` Phase 3 Complete (3 of 7 phases committed locally)
 **Active Branch:** `main` (target `0.9.0-rc39`)
 
-## `v0.9.0-rc39` In Progress (2 of 7)
+## `v0.9.0-rc39` In Progress (3 of 7)
 1. `[x]` **Phase 1 (`b789217`)** — Security, Crypto & Persistence Hardening: keyring fail-closed (`machine_key_linux.go`), Argon2id serialization + backoff (`routes_vault_guard.go`, `routes_vault.go`, `routes_vault_password.go`), safe Vault lock persist (`handleVaultLock`), durable atomic writes (`store.go`, `routes_vault_guard.go`, `vfs_snapshots.go`), Vault stream-ticket epoch revocation (`routes_stream_ticket.go`, `middleware.go`, `server.go`, `main.go`), static path prefix & `\r` strip (`routes_static.go`, `routes_stream.go`), `rc39_security_test.go`.
-2. `[x]` **Phase 2** — Streaming, Thumbnails & Memory Safety: ref-counted Vault thumb race fix + binary checks + semaphore order (`routes_thumbs_fallback.go`, `routes_thumbs_helpers.go`), `StreamChunkCache` `vaultGen` post-lock guard & `PrefetchAsync` `bool` key cleanup (`stream_cache.go`, `routes_stream.go`), 32 MB / 16384px / 64MP image bomb cap (`encoder.go`), EXIF `2/4/5/7` (`exif_orient.go`), truncated batch ZIP abort (`routes_download_batch_stream.go`), plus 3 unit test files.
+2. `[x]` **Phase 2 (`b1db65f`)** — Streaming, Thumbnails & Memory Safety: ref-counted Vault thumb race fix + binary checks + semaphore order (`routes_thumbs_fallback.go`, `routes_thumbs_helpers.go`), `StreamChunkCache` `vaultGen` post-lock guard & `PrefetchAsync` `bool` key cleanup (`stream_cache.go`, `routes_stream.go`), 32 MB / 16384px / 64MP image bomb cap (`encoder.go`), EXIF `2/4/5/7` (`exif_orient.go`), truncated batch ZIP abort (`routes_download_batch_stream.go`), plus 3 unit test files.
+3. `[x]` **Phase 3** — VFS Integrity, Multipart Copy, Rebuild & FUSE: removed unconditional reset in `CreateAndProvisionChannel` (`gotd_channels.go`), isolated multipart `part_group_id` copy (`routes_nodes_copy.go`), guarded `zip_volume` deletion (`repo_trash.go`), preserved `node_props` + v2 columns & held `RLock` in `Persist` (`compress.go`, `vault_db.go`), full rebuild pagination + `ZipManifest` + ops tie-breaker/cascade + `caption_codec` shrink + failed thumb delete queue (`vfs_rebuild.go`, `vfs_rebuild_thumbs.go`, `vfs_rebuild_zip.go`, `rebuild_folders.go`, `caption_codec.go`, `thumb_wire*.go`, `routes_vfs_rebuild.go`), FUSE multipart/zero-Vault-temp/`off<0` & SQLite tx/checkpoint (`fuse_file_linux.go`, `fuse_write_handle_linux.go`, `migrations.go`, `normal_db.go`), plus 3 test files.
 
 ## `v0.9.0-rc38` Complete (3 of 3)
 1. `[x]` **Phase 1 (`c0115fd`)** — Self-indexed `ATP1` thumbnail packs (`pack_index.go`, `pack_index_test.go`, `thumb_wire.go`, `thumb_wire_vault.go`), rebuild thumbnail re-linking (`vfs_rebuild_thumbs.go`, `vfs_rebuild.go`), zero-disk Vault fallback hardening (`routes_thumbs_fallback.go`).

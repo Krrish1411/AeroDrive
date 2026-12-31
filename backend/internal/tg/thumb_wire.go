@@ -37,6 +37,14 @@ type ThumbSyncer struct {
 	vaultPendingBytes int
 	vaultFlushTimer   *time.Timer
 	vaultPack         vaultActivePack
+	enqueueDelete     func(chID, msgID int64)
+}
+
+// SetDeleteQueueFn wires failed thumbnail pack deletions into local_state.db pending_tg_deletes.
+func (t *ThumbSyncer) SetDeleteQueueFn(fn func(chID, msgID int64)) {
+	t.mu.Lock()
+	t.enqueueDelete = fn
+	t.mu.Unlock()
 }
 
 // NewThumbSyncer constructs a rolling thumbnail pack syncer.
@@ -195,7 +203,9 @@ UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ? WHERE id = 
 	t.pending = nil
 	t.pendingBytes = 0
 	if prevMsgID > 0 {
-		_ = t.blobStore.DeleteMessages(upCtx, chID, []int{int(prevMsgID)})
+		if delErr := t.blobStore.DeleteMessages(upCtx, chID, []int{int(prevMsgID)}); delErr != nil && t.enqueueDelete != nil {
+			t.enqueueDelete(chID, prevMsgID)
+		}
 		if prevBlobID != "" && prevBlobID != newBlobID {
 			_, _ = db.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)
 		}

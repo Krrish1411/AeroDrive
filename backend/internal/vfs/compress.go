@@ -50,18 +50,31 @@ type nodeRow struct {
 	ThumbBlobID    sql.NullString `json:"tbid"`
 	ThumbOffset    int64          `json:"to"`
 	ThumbSize      int64          `json:"ts"`
-	Color          string         `json:"col,omitempty"`
-	PlaybackPosSec int64          `json:"pp"`
-	IsTrashed      int64          `json:"tr"`
-	TrashedAt      sql.NullInt64  `json:"ta"`
-	CreatedAt      int64          `json:"ca"`
-	UpdatedAt      int64          `json:"ua"`
+	Color           string         `json:"col,omitempty"`
+	PlaybackPosSec  int64          `json:"pp"`
+	IsTrashed       int64          `json:"tr"`
+	TrashedAt       sql.NullInt64  `json:"ta"`
+	ExtJSON         string         `json:"ej,omitempty"`
+	Rev             int64          `json:"rv,omitempty"`
+	UpdatedByDevice string         `json:"ud,omitempty"`
+	CreatedAt       int64          `json:"ca"`
+	UpdatedAt       int64          `json:"ua"`
+}
+
+type nodePropRow struct {
+	NodeID    string `json:"nid"`
+	Namespace string `json:"ns"`
+	Key       string `json:"k"`
+	ValueJSON string `json:"v"`
+	CreatedAt int64  `json:"ca"`
+	UpdatedAt int64  `json:"ua"`
 }
 
 type snapshotPayload struct {
-	Meta  []metaRow `json:"meta"`
-	Blobs []blobRow `json:"blobs"`
-	Nodes []nodeRow `json:"nodes"`
+	Meta      []metaRow     `json:"meta"`
+	Blobs     []blobRow     `json:"blobs"`
+	Nodes     []nodeRow     `json:"nodes"`
+	NodeProps []nodePropRow `json:"node_props,omitempty"`
 }
 
 // CompressSnapshot serializes src entirely in RAM and compresses it with Zstd (zero SSD temp files).
@@ -118,7 +131,7 @@ func RestoreSnapshot(ctx context.Context, dst *sql.DB, rawJSON []byte) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	for _, table := range []string{"nodes", "blobs", "meta"} {
+	for _, table := range []string{"node_props", "nodes", "blobs", "meta"} {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 			return fmt.Errorf("vfs.restoreSnapshot: clear %s: %w", table, err)
 		}
@@ -139,19 +152,32 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		}
 	}
 	for _, n := range snap.Nodes {
+		extJSON := n.ExtJSON
+		if extJSON == "" {
+			extJSON = "{}"
+		}
+		rev := n.Rev
+		if rev <= 0 {
+			rev = 1
+		}
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO nodes (
     id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id,
     zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id,
     thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, is_trashed, trashed_at,
-    created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ext_json, rev, updated_by_device, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			n.ID, n.ParentID, n.Name, n.NodeType, n.MimeType, n.Category, n.SizeBytes, n.BlobID,
 			n.ZipOffset, n.ZipCompSize, n.ZipCompMethod, n.PartIndex, n.PartGroupID,
 			n.ThumbBlobID, n.ThumbOffset, n.ThumbSize, n.Color, n.PlaybackPosSec, n.IsTrashed, n.TrashedAt,
-			n.CreatedAt, n.UpdatedAt,
+			extJSON, rev, n.UpdatedByDevice, n.CreatedAt, n.UpdatedAt,
 		); err != nil {
 			return fmt.Errorf("vfs.restoreSnapshot: insert node: %w", err)
+		}
+	}
+	for _, p := range snap.NodeProps {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO node_props (node_id, namespace, key, value_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`, p.NodeID, p.Namespace, p.Key, p.ValueJSON, p.CreatedAt, p.UpdatedAt); err != nil {
+			return fmt.Errorf("vfs.restoreSnapshot: insert node_prop: %w", err)
 		}
 	}
 
@@ -191,17 +217,35 @@ func readSnapshot(ctx context.Context, db *sql.DB) (snapshotPayload, error) {
 	}
 	_ = bRows.Close()
 
-	nRows, err := db.QueryContext(ctx, `SELECT id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, COALESCE(color, ''), playback_pos_sec, is_trashed, trashed_at, created_at, updated_at FROM nodes`)
+	nRows, err := db.QueryContext(ctx, `SELECT id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, COALESCE(color, ''), playback_pos_sec, is_trashed, trashed_at, COALESCE(ext_json, '{}'), COALESCE(rev, 1), COALESCE(updated_by_device, ''), created_at, updated_at FROM nodes`)
 	if err != nil {
 		return snap, err
 	}
-	defer func() { _ = nRows.Close() }()
 	for nRows.Next() {
 		var n nodeRow
-		if err := nRows.Scan(&n.ID, &n.ParentID, &n.Name, &n.NodeType, &n.MimeType, &n.Category, &n.SizeBytes, &n.BlobID, &n.ZipOffset, &n.ZipCompSize, &n.ZipCompMethod, &n.PartIndex, &n.PartGroupID, &n.ThumbBlobID, &n.ThumbOffset, &n.ThumbSize, &n.Color, &n.PlaybackPosSec, &n.IsTrashed, &n.TrashedAt, &n.CreatedAt, &n.UpdatedAt); err != nil {
+		if err := nRows.Scan(&n.ID, &n.ParentID, &n.Name, &n.NodeType, &n.MimeType, &n.Category, &n.SizeBytes, &n.BlobID, &n.ZipOffset, &n.ZipCompSize, &n.ZipCompMethod, &n.PartIndex, &n.PartGroupID, &n.ThumbBlobID, &n.ThumbOffset, &n.ThumbSize, &n.Color, &n.PlaybackPosSec, &n.IsTrashed, &n.TrashedAt, &n.ExtJSON, &n.Rev, &n.UpdatedByDevice, &n.CreatedAt, &n.UpdatedAt); err != nil {
+			_ = nRows.Close()
 			return snap, err
 		}
 		snap.Nodes = append(snap.Nodes, n)
 	}
-	return snap, nRows.Err()
+	if err := nRows.Err(); err != nil {
+		_ = nRows.Close()
+		return snap, err
+	}
+	_ = nRows.Close()
+
+	pRows, err := db.QueryContext(ctx, `SELECT node_id, namespace, key, value_json, created_at, updated_at FROM node_props ORDER BY node_id, namespace, key`)
+	if err != nil {
+		return snap, err
+	}
+	defer func() { _ = pRows.Close() }()
+	for pRows.Next() {
+		var p nodePropRow
+		if err := pRows.Scan(&p.NodeID, &p.Namespace, &p.Key, &p.ValueJSON, &p.CreatedAt, &p.UpdatedAt); err != nil {
+			return snap, err
+		}
+		snap.NodeProps = append(snap.NodeProps, p)
+	}
+	return snap, pRows.Err()
 }

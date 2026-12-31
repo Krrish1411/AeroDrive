@@ -236,7 +236,7 @@ func PermanentDelete(ctx context.Context, db *sql.DB, nodeIDs []string, repackTh
 		}
 		var remaining int
 		_ = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE blob_id = ?`, volID).Scan(&remaining)
-		if remaining == 0 || (sizeBytes > 0 && deadBytes >= sizeBytes) {
+		if remaining == 0 {
 			_, _ = tx.ExecContext(ctx, `UPDATE blobs SET ref_count = 0 WHERE id = ?`, volID)
 			blobsToDelete[volID] = TelegramBlobRef{BlobID: volID, Kind: kind, ChannelID: chID, TopicID: topicID, MessageID: msgID}
 		} else if sizeBytes > 0 {

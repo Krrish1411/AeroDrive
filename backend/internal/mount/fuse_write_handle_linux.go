@@ -59,24 +59,19 @@ func (h *fuseWriteHandle) Read(_ context.Context, dest []byte, off int64) (fuse.
 	}
 	if h.tmpFile != nil {
 		n, err := h.tmpFile.ReadAt(dest, off)
-		if err != nil && err != io.EOF {
-			return nil, syscall.EIO
-		}
+		if err != nil && err != io.EOF { return nil, syscall.EIO }
 		return fuse.ReadResultData(dest[:n]), 0
 	}
-	if off >= int64(len(h.ramBuf)) {
-		return fuse.ReadResultData(nil), 0
-	}
+	if off >= int64(len(h.ramBuf)) { return fuse.ReadResultData(nil), 0 }
 	n := copy(dest, h.ramBuf[off:])
 	return fuse.ReadResultData(dest[:n]), 0
 }
 
 func (h *fuseWriteHandle) Write(_ context.Context, data []byte, off int64) (uint32, syscall.Errno) {
+	if off < 0 { return 0, syscall.EINVAL }
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.drive == "vault" && !h.mgr.isVaultUnlocked() {
-		return 0, syscall.EACCES
-	}
+	if h.drive == "vault" && !h.mgr.isVaultUnlocked() { return 0, syscall.EACCES }
 	end := off + int64(len(data))
 	if h.tmpFile == nil && end <= fuseRAMWriteCap {
 		if int64(len(h.ramBuf)) < end {
@@ -89,6 +84,9 @@ func (h *fuseWriteHandle) Write(_ context.Context, data []byte, off int64) (uint
 		h.dirty = true
 		h.flushed = false
 		return uint32(len(data)), 0
+	}
+	if h.drive == "vault" {
+		return 0, syscall.EFBIG
 	}
 	if h.tmpFile == nil {
 		tf, err := os.CreateTemp("", "aerodrive-fuse-*")
@@ -138,6 +136,9 @@ func (h *fuseWriteHandle) truncateTo(sz int64) syscall.Errno {
 		clear(h.ramBuf)
 		h.ramBuf = grown
 	} else {
+		if h.drive == "vault" {
+			return syscall.EFBIG
+		}
 		tf, err := os.CreateTemp("", "aerodrive-fuse-*")
 		if err != nil {
 			return syscall.EIO

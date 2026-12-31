@@ -77,27 +77,43 @@ func (b *GotdBlobStore) relinkThumbPacksAfterRebuild(ctx context.Context, db *sq
 		if pErr != nil {
 			return pErr
 		}
-		replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
-			Peer:  peer,
-			MsgID: int(topicID),
-			Limit: rebuildMaxThumbScan,
-		})
-		if rErr != nil {
-			return rErr
-		}
-		for _, mc := range extractTGMessageClasses(replies) {
-			m, ok := mc.(*tg.Message)
-			if !ok {
-				continue
+		offsetID := 0
+		for page := 0; page < rebuildMaxPages && runCtx.Err() == nil; page++ {
+			replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
+				Peer:     peer,
+				MsgID:    int(topicID),
+				OffsetID: offsetID,
+				Limit:    rebuildMaxThumbScan,
+			})
+			if rErr != nil {
+				return rErr
 			}
-			doc := extractTGDocument(m)
-			if doc == nil || doc.Size <= 0 || doc.Size > rebuildMaxThumbPackBytes {
-				continue
+			msgs := extractTGMessageClasses(replies)
+			if len(msgs) == 0 {
+				break
 			}
-			lower := strings.ToLower(extractDocFileName(doc))
-			if strings.Contains(lower, "thumb_pack") || strings.HasSuffix(lower, ".atp") || strings.HasSuffix(lower, ".atp.vault") {
-				candidates = append(candidates, rebuildThumbCandidate{msgID: m.ID, size: doc.Size})
+			minID := 0
+			for _, mc := range msgs {
+				m, ok := mc.(*tg.Message)
+				if !ok {
+					continue
+				}
+				if minID == 0 || m.ID < minID {
+					minID = m.ID
+				}
+				doc := extractTGDocument(m)
+				if doc == nil || doc.Size <= 0 || doc.Size > rebuildMaxThumbPackBytes {
+					continue
+				}
+				lower := strings.ToLower(extractDocFileName(doc))
+				if strings.Contains(lower, "thumb_pack") || strings.HasSuffix(lower, ".atp") || strings.HasSuffix(lower, ".atp.vault") {
+					candidates = append(candidates, rebuildThumbCandidate{msgID: m.ID, size: doc.Size})
+				}
 			}
+			if len(msgs) < rebuildMaxThumbScan || minID == 0 || minID == offsetID {
+				break
+			}
+			offsetID = minID
 		}
 		return nil
 	})

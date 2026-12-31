@@ -57,24 +57,33 @@ func applySchemaVersioned(ctx context.Context, db *sql.DB) error {
 	}
 	_ = userVer
 
-	if _, err := db.ExecContext(ctx, schemaDDL); err != nil {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("vfs.applySchema: begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, schemaDDL); err != nil {
 		return fmt.Errorf("vfs.applySchema: exec ddl: %w", err)
 	}
 
-	if err := ensureNodeColumns(ctx, db); err != nil {
+	if err := ensureNodeColumnsTx(ctx, tx); err != nil {
 		return err
 	}
 
-	if _, err := db.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", CurrentSchemaVersion)); err != nil {
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", CurrentSchemaVersion)); err != nil {
 		return fmt.Errorf("vfs.applySchema: set user_version: %w", err)
 	}
 
 	const upsertMeta = `INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`
-	if _, err := db.ExecContext(ctx, upsertMeta, "schema_version", strconv.Itoa(CurrentSchemaVersion)); err != nil {
+	if _, err := tx.ExecContext(ctx, upsertMeta, "schema_version", strconv.Itoa(CurrentSchemaVersion)); err != nil {
 		return fmt.Errorf("vfs.applySchema: set schema_version: %w", err)
 	}
-	if _, err := db.ExecContext(ctx, upsertMeta, "min_reader_version", strconv.Itoa(MinReaderVersion)); err != nil {
+	if _, err := tx.ExecContext(ctx, upsertMeta, "min_reader_version", strconv.Itoa(MinReaderVersion)); err != nil {
 		return fmt.Errorf("vfs.applySchema: set min_reader_version: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("vfs.applySchema: commit: %w", err)
 	}
 	return nil
 }
@@ -101,7 +110,7 @@ func checkForwardCompat(ctx context.Context, db *sql.DB) (int, error) {
 	return userVer, nil
 }
 
-func ensureNodeColumns(ctx context.Context, db *sql.DB) error {
+func ensureNodeColumnsTx(ctx context.Context, db *sql.Tx) error {
 	rows, err := db.QueryContext(ctx, `PRAGMA table_info(nodes)`)
 	if err != nil {
 		return fmt.Errorf("vfs.applySchema: table_info(nodes): %w", err)

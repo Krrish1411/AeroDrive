@@ -212,7 +212,6 @@ func (m *ChannelManager) CreateAndProvisionChannel(ctx context.Context, title st
 	if runErr != nil {
 		return StorageTopology{}, "", runErr
 	}
-	_ = resetLocalVFSForNewChannel(ctx, m.db)
 	return topo, cleanTitle, nil
 }
 

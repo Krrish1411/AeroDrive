@@ -100,7 +100,7 @@ func (f *fuseFileNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, u
 				if existingSize-off < length {
 					length = existingSize - off
 				}
-				chunk, rErr := engine.ReadNodeRange(ctx, node, fetcher, masterKey, off, length)
+				chunk, rErr := engine.ReadNodeRangeDB(ctx, db, node, fetcher, masterKey, off, length)
 				if rErr != nil {
 					log.Printf("aerodrive.fuse: open %s/%s failed: %v", f.drive, f.nodeID, rErr)
 					return nil, 0, syscall.EIO
@@ -175,7 +175,7 @@ func (f *fuseFileNode) Read(ctx context.Context, _ fs.FileHandle, dest []byte, o
 	if fetcher == nil {
 		return nil, syscall.ENODEV
 	}
-	data, err := engine.ReadNodeRange(ctx, node, fetcher, masterKey, off, int64(len(dest)))
+	data, err := engine.ReadNodeRangeDB(ctx, db, node, fetcher, masterKey, off, int64(len(dest)))
 	if err != nil {
 		log.Printf("aerodrive.fuse: read %s/%s failed: %v", f.drive, f.nodeID, err)
 		return nil, syscall.EIO

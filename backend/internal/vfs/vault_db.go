@@ -127,13 +127,12 @@ func (v *VaultDB) Persist(ctx context.Context, masterKey []byte) error {
 	v.mu.RLock()
 	db := v.db
 	unlocked := v.unlocked
-	v.mu.RUnlock()
-
 	if !unlocked || db == nil {
+		v.mu.RUnlock()
 		return ErrVaultLocked
 	}
-
 	zstdBytes, err := CompressSnapshot(ctx, db)
+	v.mu.RUnlock()
 	if err != nil {
 		return fmt.Errorf("vfs.vaultPersist: %w", err)
 	}

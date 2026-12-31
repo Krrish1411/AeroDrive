@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -168,6 +169,7 @@ func (s *Server) handleRebuildFromTelegram(w http.ResponseWriter, r *http.Reques
 	}
 	s.markDriveDirty(drive)
 	ClearThumbNegCache()
+	engine.ClearMultiPartCache()
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive, "reason": "rebuild"})
 	writeJSON(w, http.StatusOK, report)
 }
