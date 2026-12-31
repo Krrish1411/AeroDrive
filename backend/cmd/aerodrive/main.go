@@ -97,6 +97,7 @@ func run() error {
 		_ = vaultDB.Lock()
 		thumbCache.WipeVaultCache()
 		if srv != nil {
+			srv.BumpVaultEpoch()
 			srv.Hub().Broadcast("vault.locked", map[string]any{"reason": reason})
 		}
 	})

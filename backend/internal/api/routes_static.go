@@ -35,7 +35,8 @@ func wrapStaticHandler(uiDir string, apiHandler http.Handler) http.Handler {
 		}
 		cleaned := filepath.Clean(strings.TrimPrefix(r.URL.Path, "/"))
 		candidate := filepath.Join(absUI, cleaned)
-		if strings.HasPrefix(candidate, absUI) && cleaned != "." {
+		prefix := absUI + string(filepath.Separator)
+		if (candidate == absUI || strings.HasPrefix(candidate, prefix)) && cleaned != "." && !strings.HasPrefix(cleaned, "..") {
 			if info, statErr := os.Stat(candidate); statErr == nil && !info.IsDir() {
 				fileServer.ServeHTTP(w, r)
 				return

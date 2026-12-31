@@ -102,6 +102,7 @@ type Server struct {
 	baseCtx     context.Context
 	baseCancel  context.CancelFunc
 	netOffline      atomic.Bool
+	vaultEpoch      atomic.Uint64
 	pauseGate       *transferPauseGate
 	ramPurger       *ramPurger
 	transfersMu     sync.Mutex
@@ -221,7 +222,7 @@ func NewServer(deps Deps) (*Server, error) {
 
 	mux.HandleFunc("GET /ws", s.hub.ServeWS)
 
-	apiHandler := LoopbackCORSMiddleware(AuthMiddleware(s.token, OfflineGuardMiddleware(s.IsOffline, mux)))
+	apiHandler := LoopbackCORSMiddleware(AuthMiddlewareWithEpoch(s.token, s.vaultEpoch.Load, OfflineGuardMiddleware(s.IsOffline, mux)))
 	handler := wrapStaticHandler(deps.UIDir, apiHandler)
 	s.httpSrv = &http.Server{
 		Handler:           handler,
@@ -229,6 +230,9 @@ func NewServer(deps Deps) (*Server, error) {
 	}
 	return s, nil
 }
+
+// BumpVaultEpoch rotates the Vault stream-ticket epoch, revoking existing external Vault tickets.
+func (s *Server) BumpVaultEpoch() { s.vaultEpoch.Add(1) }
 
 // SetNetworkOffline updates the live MTProto connectivity flag used by OfflineGuardMiddleware.
 func (s *Server) SetNetworkOffline(offline bool) {

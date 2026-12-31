@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 
@@ -113,7 +114,7 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "VAULT_DB_PERSIST_FAILED", err.Error())
 		return
 	}
-
+	s.BumpVaultEpoch()
 	s.markDriveDirty("vault")
 	writeJSON(w, http.StatusCreated, map[string]any{"mnemonic_24": mnemonic})
 }
@@ -121,6 +122,11 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 	if s.vaultHolder == nil {
 		writeError(w, http.StatusServiceUnavailable, "VAULT_NOT_CONFIGURED", "Vault key holder is not configured.")
+		return
+	}
+	if retrySec, blocked := checkVaultRateLimit(); blocked {
+		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
+		writeError(w, http.StatusTooManyRequests, "VAULT_RATE_LIMITED", "Too many failed attempts. Please wait and retry.")
 		return
 	}
 	raw, err := os.ReadFile(s.vaultHeaderPath())
@@ -155,16 +161,20 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var mk []byte
+	vaultKdfMu.Lock()
 	if body.Mnemonic24 != "" {
 		mk, err = crypto.UnlockWithMnemonic(hdr, body.Mnemonic24)
 	} else {
 		mk, err = crypto.UnlockWithPassword(hdr, body.Password)
 	}
+	vaultKdfMu.Unlock()
 	if err != nil {
+		recordVaultFailure()
 		writeError(w, http.StatusUnauthorized, "ERR_VAULT_INVALID_PASSWORD", "Invalid password or recovery phrase.")
 		return
 	}
 	defer clear(mk)
+	resetVaultRateLimit()
 
 	if err := s.vaultDB.Unlock(r.Context(), mk); err != nil {
 		writeError(w, http.StatusUnauthorized, "ERR_VAULT_CORRUPTED", err.Error())
@@ -175,20 +185,20 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "VAULT_UNLOCK_FAILED", err.Error())
 		return
 	}
-
+	s.BumpVaultEpoch()
 	writeJSON(w, http.StatusOK, map[string]any{"unlocked": true})
 }
 
-func (s *Server) persistVaultIfUnlocked(ctx context.Context) {
+func (s *Server) persistVaultIfUnlocked(ctx context.Context) error {
 	if s.vaultHolder == nil || !s.vaultDB.IsUnlocked() {
-		return
+		return nil
 	}
 	mk, err := s.vaultHolder.CopyKey()
 	if err != nil {
-		return
+		return err
 	}
 	defer clear(mk)
-	_ = s.vaultDB.Persist(ctx, mk)
+	return s.vaultDB.Persist(ctx, mk)
 }
 
 func (s *Server) handleVaultTouch(w http.ResponseWriter, _ *http.Request) {
@@ -200,7 +210,8 @@ func (s *Server) handleVaultTouch(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		ForceCancel bool `json:"force_cancel"`
+		ForceCancel  bool `json:"force_cancel"`
+		ForceDiscard bool `json:"force_discard"`
 	}
 	if r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -225,11 +236,18 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 		_ = s.vaultThumbFlush(fCtx)
 		fCancel()
 	}
-	s.persistVaultIfUnlocked(r.Context())
+	persistCtx, persistCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	persistErr := s.persistVaultIfUnlocked(persistCtx)
+	persistCancel()
+	if persistErr != nil && !body.ForceDiscard {
+		writeError(w, http.StatusInternalServerError, "VAULT_PERSIST_FAILED", "Failed to save encrypted Vault index before locking: "+persistErr.Error())
+		return
+	}
 	if s.vaultHolder != nil {
 		s.vaultHolder.Lock("manual")
 	}
 	_ = s.vaultDB.Lock()
+	s.BumpVaultEpoch()
 	if s.thumbCache != nil {
 		s.thumbCache.WipeVaultCache()
 	}
@@ -254,20 +272,9 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeVaultHeaderAtomic(target string, hdr crypto.VaultHeader) error {
-	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-		return err
-	}
 	encoded, err := json.MarshalIndent(hdr, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp := target + ".tmp"
-	if err := os.WriteFile(tmp, encoded, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return os.Chmod(target, 0o600)
+	return atomicWriteFileDurable(target, encoded, 0o600)
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strconv"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 )
@@ -12,6 +13,11 @@ import (
 func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
 		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		return
+	}
+	if retrySec, blocked := checkVaultRateLimit(); blocked {
+		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
+		writeError(w, http.StatusTooManyRequests, "VAULT_RATE_LIMITED", "Too many failed attempts. Please wait and retry.")
 		return
 	}
 	var body struct {
@@ -23,8 +29,8 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid password change payload.")
 		return
 	}
-	if len(body.NewPassword) < 8 {
-		writeError(w, http.StatusBadRequest, "WEAK_PASSWORD", "New password must be at least 8 characters.")
+	if len(body.NewPassword) < crypto.MinPasswordLength {
+		writeError(w, http.StatusBadRequest, "WEAK_PASSWORD", "New password must be at least 10 characters.")
 		return
 	}
 	if body.CurrentPassword == "" && body.Mnemonic == "" {
@@ -48,18 +54,22 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	vaultKdfMu.Lock()
 	updatedHdr, err := crypto.ChangePassword(hdr, body.CurrentPassword, body.Mnemonic, body.NewPassword)
+	vaultKdfMu.Unlock()
 	if err != nil {
 		switch {
 		case errors.Is(err, crypto.ErrWeakPassword):
 			writeError(w, http.StatusBadRequest, "WEAK_PASSWORD", err.Error())
 		case errors.Is(err, crypto.ErrInvalidPassword), errors.Is(err, crypto.ErrInvalidMnemonic):
+			recordVaultFailure()
 			writeError(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Current password or recovery phrase is incorrect.")
 		default:
 			writeError(w, http.StatusInternalServerError, "VAULT_CHANGE_PASSWORD_FAILED", err.Error())
 		}
 		return
 	}
+	resetVaultRateLimit()
 
 	if err := writeVaultHeaderAtomic(s.vaultHeaderPath(), updatedHdr); err != nil {
 		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_WRITE_FAILED", err.Error())

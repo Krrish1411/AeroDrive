@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 )
 
 const (
@@ -51,6 +52,7 @@ type SecretsPayload struct {
 
 // Store seals and unseals SecretsPayload using a platform-derived AES-256-GCM key.
 type Store struct {
+	mu      sync.Mutex
 	dataDir string
 	path    string
 	keyFn   func(dataDir string) ([]byte, error)
@@ -72,6 +74,8 @@ func (s *Store) Path() string {
 
 // Seal encrypts payload with AES-256-GCM and writes secrets.enc atomically (0600).
 func (s *Store) Seal(payload SecretsPayload) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := os.MkdirAll(s.dataDir, dirPerm); err != nil {
 		return fmt.Errorf("secrets.seal: mkdir %s: %w", s.dataDir, err)
 	}
@@ -115,6 +119,8 @@ func (s *Store) Seal(payload SecretsPayload) error {
 
 // Unseal reads and decrypts secrets.enc. Corrupted files are preserved on disk.
 func (s *Store) Unseal() (SecretsPayload, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	raw, err := os.ReadFile(s.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -159,10 +165,16 @@ func (s *Store) Unseal() (SecretsPayload, error) {
 }
 
 func atomicWriteFile(target string, data []byte, perm os.FileMode) error {
-	tmp := target + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, perm)
+	dir := filepath.Dir(target)
+	f, err := os.CreateTemp(dir, ".aero-atomic-*")
 	if err != nil {
-		return fmt.Errorf("open tmp: %w", err)
+		return fmt.Errorf("create tmp: %w", err)
+	}
+	tmp := f.Name()
+	if err := f.Chmod(perm); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return fmt.Errorf("chmod tmp: %w", err)
 	}
 	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
@@ -182,8 +194,9 @@ func atomicWriteFile(target string, data []byte, perm os.FileMode) error {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("rename: %w", err)
 	}
-	if err := os.Chmod(target, perm); err != nil {
-		return fmt.Errorf("chmod: %w", err)
+	if df, dErr := os.Open(dir); dErr == nil {
+		_ = df.Sync()
+		_ = df.Close()
 	}
 	return nil
 }

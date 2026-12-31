@@ -22,41 +22,54 @@ import (
 
 const linuxSaltFileName = "secrets.salt"
 
-func trySecretServiceKey() ([]byte, bool) {
+func trySecretServiceKey(dataDir string) ([]byte, bool, error) {
+	secretsPath := filepath.Join(dataDir, secretsFileName)
+	saltPath := filepath.Join(dataDir, linuxSaltFileName)
+	_, secErr := os.Stat(secretsPath)
+	_, saltErr := os.Stat(saltPath)
+	existingKeyringStore := secErr == nil && errors.Is(saltErr, os.ErrNotExist)
+
 	if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
-		return nil, false
+		return nil, false, nil
 	}
 	if _, err := exec.LookPath("secret-tool"); err != nil {
-		return nil, false
+		return nil, false, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "secret-tool", "lookup", "application", "aerodrive", "purpose", "secrets-key").Output()
 	if err == nil {
 		if key, decErr := hex.DecodeString(strings.TrimSpace(string(out))); decErr == nil && len(key) == aesKeySize {
-			return key, true
+			return key, true, nil
 		}
 	}
-	// Do not overwrite an existing fallback install unless we can store cleanly.
+	if existingKeyringStore {
+		return nil, false, errors.New("secrets: desktop keyring is locked or timed out; unlock keyring and retry")
+	}
+	// Only generate and store a new key when secrets.enc does not yet exist.
 	key := make([]byte, aesKeySize)
 	if _, err := io.ReadFull(rand.Reader, key); err != nil {
-		return nil, false
+		return nil, false, nil
 	}
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel2()
 	cmd := exec.CommandContext(ctx2, "secret-tool", "store", "--label=AeroDrive Local Secrets Key", "application", "aerodrive", "purpose", "secrets-key")
 	cmd.Stdin = bytes.NewBufferString(hex.EncodeToString(key))
 	if err := cmd.Run(); err != nil {
-		return nil, false
+		return nil, false, nil
 	}
-	return key, true
+	return key, true, nil
 }
 
 func deriveMachineKey(dataDir string) ([]byte, error) {
 	// If no legacy salt file exists yet, prefer the desktop Secret Service keyring when available.
 	saltPath := filepath.Join(dataDir, linuxSaltFileName)
 	if _, statErr := os.Stat(saltPath); errors.Is(statErr, os.ErrNotExist) {
-		if key, ok := trySecretServiceKey(); ok {
+		key, ok, kErr := trySecretServiceKey(dataDir)
+		if kErr != nil {
+			return nil, kErr
+		}
+		if ok {
 			return key, nil
 		}
 	}

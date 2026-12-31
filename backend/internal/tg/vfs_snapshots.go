@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -159,13 +160,42 @@ func (b *GotdBlobStore) RestoreRemoteSnapshotByMsgID(
 			if vaultDBPath == "" {
 				return errors.New("vault db path not configured")
 			}
-			tmp := vaultDBPath + ".tmp"
-			if wErr := os.WriteFile(tmp, buf.Bytes(), 0o600); wErr != nil {
+			vb := buf.Bytes()
+			if len(vb) < 64 {
+				return fmt.Errorf("downloaded vault snapshot too small (%d bytes); aborting restore", len(vb))
+			}
+			dir := filepath.Dir(vaultDBPath)
+			f, cErr := os.CreateTemp(dir, ".aero-atomic-*")
+			if cErr != nil {
+				return cErr
+			}
+			tmp := f.Name()
+			if err := f.Chmod(0o600); err != nil {
+				_ = f.Close()
+				_ = os.Remove(tmp)
+				return err
+			}
+			if _, wErr := f.Write(vb); wErr != nil {
+				_ = f.Close()
+				_ = os.Remove(tmp)
 				return wErr
+			}
+			if sErr := f.Sync(); sErr != nil {
+				_ = f.Close()
+				_ = os.Remove(tmp)
+				return sErr
+			}
+			if clErr := f.Close(); clErr != nil {
+				_ = os.Remove(tmp)
+				return clErr
 			}
 			if rErr := os.Rename(tmp, vaultDBPath); rErr != nil {
 				_ = os.Remove(tmp)
 				return rErr
+			}
+			if df, dErr := os.Open(dir); dErr == nil {
+				_ = df.Sync()
+				_ = df.Close()
 			}
 			if normalDB != nil {
 				_, _ = normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_vault_msg_id', ?)`, strconv.FormatInt(msgID, 10))

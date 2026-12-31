@@ -36,6 +36,11 @@ func GenerateLaunchToken() (string, error) {
 // AuthMiddleware enforces Bearer token auth on REST calls and allows ?token=
 // strictly for /ws, /api/v1/stream/*, and /api/v1/thumbs/*.
 func AuthMiddleware(expectedToken string, next http.Handler) http.Handler {
+	return AuthMiddlewareWithEpoch(expectedToken, nil, next)
+}
+
+// AuthMiddlewareWithEpoch is AuthMiddleware with Vault stream-ticket epoch revocation.
+func AuthMiddlewareWithEpoch(expectedToken string, epochFn func() uint64, next http.Handler) http.Handler {
 	expected := []byte(expectedToken)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodOptions {
@@ -46,7 +51,11 @@ func AuthMiddleware(expectedToken string, next http.Handler) http.Handler {
 		provided := extractBearerToken(r.Header.Get("Authorization"))
 		if provided == "" {
 			if drive, nodeID, ok := parseStreamOrThumbScope(r.URL.Path); ok {
-				if ticket := r.URL.Query().Get("ticket"); ticket != "" && VerifyStreamTicket(expectedToken, ticket, drive, nodeID, time.Now()) {
+				var ep uint64
+				if epochFn != nil {
+					ep = epochFn()
+				}
+				if ticket := r.URL.Query().Get("ticket"); ticket != "" && VerifyStreamTicketWithEpoch(expectedToken, ticket, drive, nodeID, ep, time.Now()) {
 					next.ServeHTTP(w, r)
 					return
 				}
