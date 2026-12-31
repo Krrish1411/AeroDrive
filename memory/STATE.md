@@ -1,7 +1,14 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc35` Complete (5 atomic commits on top of `1b01516` / `v0.9.0-rc34`)
-**Active Branch:** `main` (`0.9.0-rc35`, Android `versionCode 54`)
+**Current Phase:** `v0.9.0-rc36` Phase 1 Complete (1 of 5 phases committed locally)
+**Active Branch:** `main` (target `0.9.0-rc36`, Android `versionCode 55`)
+
+## `v0.9.0-rc36` In Progress (1 of 5)
+1. `[x]` **Phase 1** — VFS multi-part layer (`repo_parts.go`, hide `file_part` in `repo_nodes.go`, delete expansion in `repo_trash.go`/`repo_trash_purge.go`, rebuild grouping in `rebuild_apply.go`, `multipart_test.go`).
+2. `[ ]` **Phase 2** — Auto-merge multi-part reader (`engine/multipart_reader.go`) + download/stream/batch wiring + tests.
+3. `[ ]` **Phase 3** — Auto-split `>1.9 GB` streaming upload (`api/multipart_upload.go`) across all upload routes.
+4. `[ ]` **Phase 4** — Vault auto-detect header (`routes_vault.go`), rebuilt video thumb trigger (`FileCard.tsx`), category breadcrumb (`DriveGridHeader.tsx`), live ETA (`TransferRow.tsx`).
+5. `[ ]` **Phase 5** — Bump all 6 manifests to `0.9.0-rc36` (`vc 55`), full suite, push & tag.
 
 ## `v0.9.0-rc35` Complete (5 of 5)
 1. `[x]` **Phase 1 (`d9aab62`)** — Added 6th `#Vault-Thumbnails` topic (`bootstrap.go`, `gotd_channels_helpers.go`, `gotd_blobs.go`), RAM-only ADVC-encrypted Vault thumbnail sync (`thumb_wire_vault.go`, `thumb_wire_vault_prune.go`, `thumb_wire.go`, `thumb_prune.go`), PC Vault `ffmpeg` video thumbs (`routes_transfers.go`), flush-before-lock & `WipeVaultMemory` (`routes_vault.go`, `main.go`, `server.go`).
@@ -131,4 +138,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Push `main` + tag `v0.9.0-rc35` (`versionCode 54`) and verify CI/release builds on PC & Android.
+- Continue with `v0.9.0-rc36` **Phase 2** (auto-merge multi-part reader `engine/multipart_reader.go` + download/stream/batch wiring).

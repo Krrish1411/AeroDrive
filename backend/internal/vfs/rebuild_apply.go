@@ -90,11 +90,18 @@ VALUES (?, NULL, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`,
 	copy(sortedMsgs, msgs)
 	sort.Slice(sortedMsgs, func(i, j int) bool { return sortedMsgs[i].MsgID < sortedMsgs[j].MsgID })
 
+	partGroups := make(map[string][]RebuiltMessage)
+	singleMsgs := make([]RebuiltMessage, 0, len(sortedMsgs))
 	for _, m := range sortedMsgs {
-		ts := m.CreatedAt
-		if ts <= 0 {
-			ts = now
+		grp := strings.TrimSpace(m.PartGrp)
+		if m.PartTot > 1 && grp != "" {
+			partGroups[grp] = append(partGroups[grp], m)
+			continue
 		}
+		singleMsgs = append(singleMsgs, m)
+	}
+
+	insertBlob := func(m RebuiltMessage, ts int64) (string, error) {
 		blobID := fmt.Sprintf("%d:%d", m.ChannelID, m.MsgID)
 		kind := m.BlobKind
 		if kind == "" {
@@ -112,9 +119,89 @@ VALUES (?, NULL, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`,
 INSERT OR REPLACE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, ?, ?, ?, ?, ?, NULL, 1, 0, ?, ?)`,
 			blobID, kind, m.ChannelID, m.TopicID, m.MsgID, m.SizeBytes, encFlag, ts); err != nil {
-			return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: insert blob %s: %w", blobID, err)
+			return "", fmt.Errorf("vfs.applyTelegramRebuild: insert blob %s: %w", blobID, err)
 		}
 		report.RebuiltBlobs++
+		return blobID, nil
+	}
+
+	for grp, parts := range partGroups {
+		sort.Slice(parts, func(i, j int) bool {
+			if parts[i].PartIdx != parts[j].PartIdx {
+				return parts[i].PartIdx < parts[j].PartIdx
+			}
+			return parts[i].MsgID < parts[j].MsgID
+		})
+		var totalPlain int64
+		for _, p := range parts {
+			totalPlain += p.SizeBytes
+		}
+		p0 := parts[0]
+		ts0 := p0.CreatedAt
+		if ts0 <= 0 {
+			ts0 = now
+		}
+		parentID := strings.TrimSpace(p0.ParentID)
+		if parentID == "" {
+			parentID = rootID
+		}
+		primaryID := strings.TrimSpace(p0.NodeID)
+		if primaryID == "" {
+			primaryID = "tg_" + strconv.FormatInt(p0.MsgID, 10)
+		}
+		name := strings.TrimSpace(p0.FileName)
+		if name == "" {
+			name = primaryID
+		}
+		mime := strings.TrimSpace(p0.MimeType)
+		if mime == "" {
+			mime = "application/octet-stream"
+		}
+		cat := inferRebuildCategory(name, mime)
+		for idx, p := range parts {
+			pts := p.CreatedAt
+			if pts <= 0 {
+				pts = now
+			}
+			blobID, bErr := insertBlob(p, pts)
+			if bErr != nil {
+				return RebuildReport{}, bErr
+			}
+			if idx == 0 {
+				if _, err := tx.ExecContext(ctx, `
+INSERT OR REPLACE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_comp_size, part_index, part_group_id, is_trashed, created_at, updated_at)
+VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 0, ?, 0, ?, ?)`,
+					primaryID, parentID, name, mime, cat, totalPlain, blobID, p.SizeBytes, grp, ts0, ts0); err != nil {
+					return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: insert primary part %s: %w", primaryID, err)
+				}
+				existingNodes[primaryID] = true
+				referencedParents[parentID] = true
+				report.RebuiltNodes++
+			} else {
+				partNodeID := strings.TrimSpace(p.NodeID)
+				if partNodeID == "" || partNodeID == primaryID {
+					partNodeID = fmt.Sprintf("%s_part_%d", primaryID, idx)
+				}
+				if _, err := tx.ExecContext(ctx, `
+INSERT OR REPLACE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, part_index, part_group_id, is_trashed, created_at, updated_at)
+VALUES (?, ?, ?, 'file_part', ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+					partNodeID, parentID, name, mime, cat, p.SizeBytes, blobID, idx, grp, pts, pts); err != nil {
+					return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: insert file_part %s: %w", partNodeID, err)
+				}
+				existingNodes[partNodeID] = true
+			}
+		}
+	}
+
+	for _, m := range singleMsgs {
+		ts := m.CreatedAt
+		if ts <= 0 {
+			ts = now
+		}
+		blobID, bErr := insertBlob(m, ts)
+		if bErr != nil {
+			return RebuildReport{}, bErr
+		}
 
 		parentID := strings.TrimSpace(m.ParentID)
 		if parentID == "" {

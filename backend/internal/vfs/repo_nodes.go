@@ -65,7 +65,7 @@ func ListNodes(ctx context.Context, db *sql.DB, opts ListOptions) ([]Node, int, 
 		offset = 0
 	}
 
-	var conds []string
+	conds := []string{"node_type != 'file_part'"}
 	var args []any
 
 	if opts.OnlyTrashed {

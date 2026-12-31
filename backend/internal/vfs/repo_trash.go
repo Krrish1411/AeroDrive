@@ -176,6 +176,31 @@ func PermanentDelete(ctx context.Context, db *sql.DB, nodeIDs []string, repackTh
 		return DeleteResult{}, nil
 	}
 
+	// Expand multi-part files so deleting a primary node deletes every continuation file_part and its Telegram blob.
+	seenIDs := make(map[string]bool, len(allIDs))
+	groupSet := make(map[string]bool)
+	for _, id := range allIDs {
+		seenIDs[id] = true
+		var grp sql.NullString
+		if tx.QueryRowContext(ctx, `SELECT part_group_id FROM nodes WHERE id = ?`, id).Scan(&grp) == nil && grp.Valid && grp.String != "" {
+			groupSet[grp.String] = true
+		}
+	}
+	for grp := range groupSet {
+		rows, gErr := tx.QueryContext(ctx, `SELECT id FROM nodes WHERE part_group_id = ?`, grp)
+		if gErr != nil {
+			continue
+		}
+		for rows.Next() {
+			var sid string
+			if rows.Scan(&sid) == nil && !seenIDs[sid] {
+				seenIDs[sid] = true
+				allIDs = append(allIDs, sid)
+			}
+		}
+		_ = rows.Close()
+	}
+
 	result := DeleteResult{}
 	touchedVolumes := make(map[string]struct{})
 	blobsToDelete := make(map[string]TelegramBlobRef)
