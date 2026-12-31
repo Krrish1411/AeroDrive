@@ -92,7 +92,7 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
 }
 
 // EnsureStorageGroup idempotently discovers or creates the private forum supergroup
-// and ensures all 4 AeroDrive topics exist, persisting only permanent IDs in meta.
+// and ensures all 6 AeroDrive topics exist, persisting only permanent IDs in meta.
 func EnsureStorageGroup(ctx context.Context, api BootstrapAPI, meta MetaStore) (StorageTopology, error) {
 	topo, complete := loadTopologyFromMeta(ctx, meta)
 	if complete {

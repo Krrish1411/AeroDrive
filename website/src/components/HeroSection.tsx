@@ -43,7 +43,7 @@ const TOPICS = [
   },
   {
     id: 'vfs',
-    label: '#VFS-Index-Backups',
+    label: '#Normal-VFS-Backups',
     badge: 'Keep-3 Auto-Prune',
     color: 'text-[#06B6D4]',
     dot: 'bg-[#06B6D4]',

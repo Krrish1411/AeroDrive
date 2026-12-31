@@ -16,7 +16,7 @@ const STEPS = [
   {
     id: 'step-3',
     title: 'Step 3 — Automatic 4-Topic Supergroup Provisioning',
-    body: 'AeroDrive automatically creates and links your private supergroup with #Normal-Drive, #Encrypted-Vault, #VFS-Index-Backups, and #Thumbnails.',
+    body: 'AeroDrive automatically creates and links your private supergroup with #Normal-Drive, #Encrypted-Vault, #Normal-VFS-Backups, #Vault-VFS-Backups, #Thumbnails, and #Vault-Thumbnails.',
   },
 ];
 

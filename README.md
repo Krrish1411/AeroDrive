@@ -60,20 +60,20 @@ Grab the latest build from the **[GitHub Releases](https://github.com/krrish1411
 
 #### Arch Linux / CachyOS / EndeavourOS
 ```bash
-curl -LO https://github.com/krrish1411/AeroDrive/releases/download/v0.9.0-rc9/AeroDrive-0.9.0-rc9-linux-amd64.pkg.tar.zst
-sudo pacman -U AeroDrive-0.9.0-rc9-linux-amd64.pkg.tar.zst
+curl -LO https://github.com/krrish1411/AeroDrive/releases/latest/download/AeroDrive-latest-linux-amd64.pkg.tar.zst
+sudo pacman -U AeroDrive-latest-linux-amd64.pkg.tar.zst
 ```
 
 #### Debian / Ubuntu / Linux Mint
 ```bash
-curl -LO https://github.com/krrish1411/AeroDrive/releases/download/v0.9.0-rc9/AeroDrive-0.9.0-rc9-linux-amd64.deb
-sudo apt install ./AeroDrive-0.9.0-rc9-linux-amd64.deb
+curl -LO https://github.com/krrish1411/AeroDrive/releases/latest/download/AeroDrive-latest-linux-amd64.deb
+sudo apt install ./AeroDrive-latest-linux-amd64.deb
 ```
 
 #### Fedora / RHEL / openSUSE
 ```bash
-curl -LO https://github.com/krrish1411/AeroDrive/releases/download/v0.9.0-rc9/AeroDrive-0.9.0-rc9-linux-amd64.rpm
-sudo dnf install ./AeroDrive-0.9.0-rc9-linux-amd64.rpm
+curl -LO https://github.com/krrish1411/AeroDrive/releases/latest/download/AeroDrive-latest-linux-amd64.rpm
+sudo dnf install ./AeroDrive-latest-linux-amd64.rpm
 ```
 
 #### Universal AppImage (Any Distro)
@@ -145,9 +145,9 @@ CGO_ENABLED=1 go build -tags "desktop,production,webkit2_41" -ldflags="-s -w" -o
 
 ### 4. Run Tests
 ```bash
-cd backend && go test -race ./...
-cd ../frontend && npm run build
-bash scripts/check-version-parity.sh
+cd backend && go vet ./... && go test -race ./...
+cd ../frontend && npx tsc -b --noEmit && npm run lint && npm test && npm run build
+bash ../scripts/check-version-parity.sh
 ```
 
 ---

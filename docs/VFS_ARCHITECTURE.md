@@ -13,14 +13,14 @@
 - **Files**: `backend/internal/vfs/schema.go`, `migrations.go`, `props.go`, `local_db.go`, `normal_db.go`, `vault_db.go`.
 
 ### Layer 2 — Tiered Immutable Snapshot Vault + Integrity Gate (Wave 2)
-- **Pre-Upload Integrity Gate**: `PRAGMA quick_check` + >50% unexpected node-drop guard before uploading VFS to `#VFS-Index-Backups`.
-- **GFS Time-Machine Retention**: 3 Latest + 7 Daily + 4 Weekly + Pinned Pre-Migration Milestones.
+- **Pre-Upload Integrity Gate**: `PRAGMA quick_check` + >50% unexpected node-drop guard before uploading VFS to `#Normal-VFS-Backups` or `#Vault-VFS-Backups`.
+- **GFS Time-Machine Retention**: 3 Latest + 7 Daily (`KeepDaily: 7`) + 4 Weekly (`KeepWeekly: 4`) + 5 Manual (`KeepManual: 5`) + Pinned Pre-Migration Milestones (`KeepMonthly: 0`).
 - **How to Extend**: Add new retention tiers (e.g., Monthly, Yearly, User-Pinned) inside `snapshot_policy.go` without touching other layers.
 
 ### Layer 3 — Self-Describing Telegram Layer + Zero-VFS Rebuild (Wave 3 & Wave 4)
 - **Normal Drive**: Clean real filenames + 1024-safe captions (1 readable line + compact `ADv1` metadata keyed by Parent Folder ID).
 - **Encrypted Vault (Zero-Knowledge)**: Zero plaintext in captions — metadata encrypted with Vault master key (`ADV1:<ciphertext>`).
-- **ZIP Bundles**: Embedded `.aerodrive_manifest.json`; individual files uploaded inside a `zip_folder` carry that folder's `pid`; bulk folder renames post 1 tiny append-only Ops Event in `#VFS-Index-Backups`.
+- **ZIP Bundles**: Embedded `.aerodrive_manifest.json`; individual files uploaded inside a `zip_folder` carry that folder's `pid`; bulk folder renames post 1 tiny append-only Ops Event in `#Normal-VFS-Backups` or `#Vault-VFS-Backups` (thumbnails live in `#Thumbnails` and `#Vault-Thumbnails`).
 - **Disaster Rebuild**: Reconstruct full Normal Drive or unlocked Vault tree directly from Telegram.
 
 ### Layer 4 — Multi-Device Live Merge (Hooks in Wave 1, Full Activation in `v1.1+`)

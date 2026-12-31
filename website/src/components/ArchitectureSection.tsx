@@ -11,7 +11,7 @@ const STEPS = [
   },
   {
     num: '2. 4-Topic Supergroup',
-    desc: 'Routed cleanly into #Normal-Drive, #Encrypted-Vault, #VFS-Index-Backups, and #Thumbnails.',
+    desc: 'Routed cleanly into #Normal-Drive, #Encrypted-Vault, #Normal-VFS-Backups, #Vault-VFS-Backups, #Thumbnails, and #Vault-Thumbnails.',
     icon: Layers,
   },
   {

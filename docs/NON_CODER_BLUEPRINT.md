@@ -35,7 +35,7 @@ Pehli baar login hote hi AeroDrive tumhare Telegram mein khud ek **Private Super
 
 1. **`#Normal-Drive`** — Tumhari normal files, 1.9 GB split parts, aur standalone `.zip` folders.
 2. **`#Encrypted-Vault`** — Tumhara secret locker! Har upload sirf ek random naam wali `.vault` file (jaise `v_0194a8f...vault`) ke roop mein jayegi — Telegram ko file ka asli naam tak pata nahi chalega.
-3. **`#VFS-Index-Backups`** — Tumhare folders aur files ka chhota sa "Nakshe wala register" (Database backups). Normal Drive ka compressed backup alag jayega, aur Vault ka **100% encrypted `.vdb` backup** alag jayega!
+3. **`#Normal-VFS-Backups` & `#Vault-VFS-Backups`** — Tumhare folders aur files ka chhota sa "Nakshe wala register" (Database backups). Normal Drive ka compressed backup alag topic me jayega, aur Vault ka **100% encrypted `.vdb` backup** alag topic me jayega (plus thumbnails ke liye `#Thumbnails` aur `#Vault-Thumbnails`)!
 4. **`#Thumbnails`** — Chhoti-chhoti preview photos ke ~1 MB packs (Normal aur Vault ke packs alag-alag).
 
 ---

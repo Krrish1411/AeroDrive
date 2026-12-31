@@ -19,8 +19,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    name: Verify (Go/TS Tests, Lint, 300-Line Cap & Parity)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Backend vet & race tests
+        working-directory: backend
+        run: go vet ./... && go test -race ./...
+      - name: Frontend typecheck, lint & tests
+        working-directory: frontend
+        run: npm ci && npx tsc -b --noEmit && npm run lint && npm test
+      - name: Version parity & 300-line cap
+        run: |
+          bash scripts/check-version-parity.sh
+          python3 - << 'EOF'
+          import pathlib, sys
+          skip = {"node_modules", "dist", "build", ".git", "wailsjs"}
+          bad = [(str(p), len(p.read_text(errors="ignore").splitlines())) for p in pathlib.Path(".").rglob("*") if p.suffix in {".go",".ts",".tsx",".kt"} and not (skip & set(p.parts)) and p.is_file() and len(p.read_text(errors="ignore").splitlines()) > 300]
+          print("OVER 300:", bad)
+          sys.exit(1 if bad else 0)
+          EOF
+
   build-linux:
     name: Build Linux (.deb, .rpm, Arch, AppImage)
+    needs: [verify]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -121,6 +153,7 @@ jobs:
 
   build-windows:
     name: Build Windows (Portable ZIP & EXE)
+    needs: [verify]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -195,6 +228,7 @@ jobs:
 
   build-android:
     name: Build Android (Signed Release APK)
+    needs: [verify]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -277,6 +311,8 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace || (echo "::warning::Gradle failed (possible transient Maven 429); retrying once after 20s..." && sleep 20 && ./gradlew assembleRelease --no-daemon --stacktrace)
+          APKSIGNER="$(ls -d "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk
           mkdir -p ../dist-release
           cp app/build/outputs/apk/release/app-release.apk "../dist-release/AeroDrive-${VER}-android-universal.apk"
 
@@ -284,12 +320,12 @@ jobs:
         if: always()
         run: rm -f /tmp/release.jks
 
-      - name: Upload signed APK artifact (only if built)
+      - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
           path: dist-release/AeroDrive-*-android-universal.apk
-          if-no-files-found: ignore
+          if-no-files-found: error
 
   publish-release:
     name: Publish Unified GitHub Release
@@ -378,10 +414,12 @@ jobs:
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Existing release ${TAG} found — replacing with updated assets..."
-            gh release delete "$TAG" --yes
+            echo "Existing release ${TAG} found — updating notes and assets in place..."
+            gh release edit "$TAG" --title "AeroDrive ${TAG}" --notes-file /tmp/release-notes.md
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "AeroDrive ${TAG}" \
+              --notes-file /tmp/release-notes.md \
+              "$RELEASE_FLAG"
           fi
-          gh release create "$TAG" release-assets/* \
-            --title "AeroDrive ${TAG}" \
-            --notes-file /tmp/release-notes.md \
-            "$RELEASE_FLAG"

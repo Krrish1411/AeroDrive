@@ -5,16 +5,7 @@ import {
   wipeVaultBiometric,
 } from '../vaultBiometric';
 import { useVaultStore } from '../../stores/useVaultStore';
-
-function isStrongVaultPassword(pw: string): boolean {
-  return (
-    pw.length >= 10 &&
-    /[A-Z]/.test(pw) &&
-    /[a-z]/.test(pw) &&
-    /\d/.test(pw) &&
-    /[^A-Za-z0-9]/.test(pw)
-  );
-}
+import { isStrongVaultPassword } from '../vaultPassword';
 
 describe('vaultBiometric non-Android fallback', () => {
   it('returns unavailable status and skips enrollment safely', async () => {

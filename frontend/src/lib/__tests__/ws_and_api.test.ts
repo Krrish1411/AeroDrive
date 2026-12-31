@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as apiMod from '../api';
 import { ApiError, formatBytes, formatDuration } from '../api';
 import { downloadDriveFile } from '../download';
+import { connectWebSocket, disconnectWebSocket } from '../ws';
+import { useVaultStore } from '../../stores/useVaultStore';
+import { useUiStore } from '../../stores/useUiStore';
+import { useDriveStore } from '../../stores/useDriveStore';
 
 describe('formatBytes & formatDuration', () => {
   it('formats byte values safely including zero and NaN', () => {
@@ -48,5 +53,87 @@ describe('downloadDriveFile platform routing', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const calledUrl = String(fetchMock.mock.calls[0][0]);
     expect(calledUrl).toContain('/api/v1/transfers/download');
+  });
+});
+
+describe('ws.ts connection guard & event handlers', () => {
+  const origWS = globalThis.WebSocket;
+  const origDoc = globalThis.document;
+  const origWin = globalThis.window;
+
+  class MockWebSocket {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+    static instances: MockWebSocket[] = [];
+    readyState = MockWebSocket.OPEN;
+    onopen: (() => void) | null = null;
+    onmessage: ((ev: { data: string }) => void) | null = null;
+    onclose: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor(public url: string) {
+      MockWebSocket.instances.push(this);
+    }
+    close() {
+      this.readyState = MockWebSocket.CLOSED;
+      this.onclose?.();
+    }
+  }
+
+  afterEach(() => {
+    disconnectWebSocket();
+    globalThis.WebSocket = origWS;
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: origDoc });
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: origWin });
+    MockWebSocket.instances = [];
+    vi.restoreAllMocks();
+  });
+
+  it('prevents duplicate active sockets and handles vault cache_reset, drive.refresh, storage.channel_missing & vfs.integrity_blocked', () => {
+    const noop = () => undefined;
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        addEventListener: noop,
+        dispatchEvent: noop,
+        setInterval: () => 1,
+        setTimeout: (fn: () => void) => { fn(); return 1; },
+        clearTimeout: noop,
+        localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+        CustomEvent: class { constructor(public type: string) {} },
+      },
+    });
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: { visibilityState: 'visible', addEventListener: noop },
+    });
+    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket;
+
+    vi.spyOn(apiMod, 'getLaunchToken').mockReturnValue('test-token-ws');
+    useVaultStore.setState({ initialized: true, unlocked: true });
+    useUiStore.setState({ channelModalOpen: false });
+    const toastSpy = vi.spyOn(useUiStore.getState(), 'showToast').mockImplementation(() => undefined);
+    const fetchNodesSpy = vi.spyOn(useDriveStore.getState(), 'fetchNodes').mockResolvedValue();
+    const fetchStatsSpy = vi.spyOn(useDriveStore.getState(), 'fetchStats').mockResolvedValue();
+
+    connectWebSocket();
+    connectWebSocket(); // Must reuse existing OPEN socket.
+    expect(MockWebSocket.instances).toHaveLength(1);
+
+    const ws = MockWebSocket.instances[0];
+    ws.onmessage?.({ data: JSON.stringify({ type: 'vault.locked', ts: 1, payload: { reason: 'cache_reset' } }) });
+    expect(useVaultStore.getState().unlocked).toBe(false);
+    expect(useVaultStore.getState().initialized).toBe(false);
+
+    ws.onmessage?.({ data: JSON.stringify({ type: 'drive.refresh', ts: 2, payload: { drive: 'normal' } }) });
+    expect(fetchNodesSpy).toHaveBeenCalled();
+
+    ws.onmessage?.({ data: JSON.stringify({ type: 'storage.channel_missing', ts: 3, payload: {} }) });
+    expect(useUiStore.getState().channelModalOpen).toBe(true);
+    expect(fetchStatsSpy).toHaveBeenCalled();
+
+    ws.onmessage?.({ data: JSON.stringify({ type: 'vfs.integrity_blocked', ts: 4, payload: { message: 'Drop blocked' } }) });
+    expect(toastSpy).toHaveBeenCalled();
   });
 });

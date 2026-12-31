@@ -23,7 +23,7 @@ const FEATURES = [
   },
   {
     title: 'Keep-3 Snapshot Auto-Pruning',
-    desc: 'Automatic VFS metadata backups in #VFS-Index-Backups that automatically prune older snapshots to stay clean.',
+    desc: 'Automatic VFS metadata backups in #Normal-VFS-Backups and #Vault-VFS-Backups that automatically prune older snapshots to stay clean.',
     icon: DatabaseBackup,
     accent: 'text-[#06B6D4]',
   },
