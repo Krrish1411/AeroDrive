@@ -1,14 +1,14 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc35` Phase 1 Complete (1 of 5 phases committed locally)
-**Active Branch:** `main` (target `0.9.0-rc35`, Android `versionCode 54`)
+**Current Phase:** `v0.9.0-rc35` Complete (5 atomic commits on top of `1b01516` / `v0.9.0-rc34`)
+**Active Branch:** `main` (`0.9.0-rc35`, Android `versionCode 54`)
 
-## `v0.9.0-rc35` In Progress (1 of 5)
-1. `[x]` **Phase 1** — Added 6th `#Vault-Thumbnails` topic (`bootstrap.go`, `gotd_channels_helpers.go`, `gotd_blobs.go`), RAM-only ADVC-encrypted Vault thumbnail sync (`thumb_wire_vault.go`, `thumb_wire_vault_prune.go`, `thumb_wire.go`, `thumb_prune.go`), PC Vault `ffmpeg` video thumbs (`routes_transfers.go`), flush-before-lock & `WipeVaultMemory` (`routes_vault.go`, `main.go`, `server.go`).
-2. `[ ]` **Phase 2** — Dynamic `ADOP1|` `mkdir_tree` length chunking (`<= 950`), full Vault+Normal cache reset, 2 MB dynamic streaming.
-3. `[ ]` **Phase 3** — Multi-folder drag-and-drop Individual vs Virtual ZIP decision modal.
-4. `[ ]` **Phase 4** — Lazy frontend `pdfjs-dist` PDF thumbnail fallback.
-5. `[ ]` **Phase 5** — Bump all 6 manifests to `0.9.0-rc35` (`vc 54`), full suite, push & tag.
+## `v0.9.0-rc35` Complete (5 of 5)
+1. `[x]` **Phase 1 (`d9aab62`)** — Added 6th `#Vault-Thumbnails` topic (`bootstrap.go`, `gotd_channels_helpers.go`, `gotd_blobs.go`), RAM-only ADVC-encrypted Vault thumbnail sync (`thumb_wire_vault.go`, `thumb_wire_vault_prune.go`, `thumb_wire.go`, `thumb_prune.go`), PC Vault `ffmpeg` video thumbs (`routes_transfers.go`), flush-before-lock & `WipeVaultMemory` (`routes_vault.go`, `main.go`, `server.go`).
+2. `[x]` **Phase 2 (`84a7d05`)** — Added dynamic `ADOP1|` `mkdir_tree` length chunking (`<= 950` chars, `upload_caption.go`, `upload_caption_test.go`), full Vault+Normal local cache reset (`routes_storage.go`), and lowered `maxOpenRangeBytes` to 2 MB (`routes_stream.go`).
+3. `[x]` **Phase 3 (`79384f2`)** — Added multi-folder drag-and-drop Individual vs Virtual ZIP modal (`useUiStore.ts`, `UploadDecisionModal.tsx`, `localDirUpload.ts`, `useNativeFileDrop.ts`, `AppModals.tsx`, `App.tsx`).
+4. `[x]` **Phase 4 (`6c00bf2`)** — Added lazy frontend `pdfjs-dist` PDF thumbnail fallback (`usePdfThumbFallback.ts`, `FileCard.tsx`, Vault lock cleanup in `useVaultStore.ts`).
+5. `[x]` **Phase 5** — Bumped all 6 manifests to `0.9.0-rc35` (`versionCode 54`), passed full Go/TS/lint/build/300-line/parity gates, tagged `v0.9.0-rc35`.
 
 ## `v0.9.0-rc34` Complete (6 of 6)
 1. `[x]` **Phase 1 (`713af37`)** — Enabled 4-thread 512 KB parallel `gotd` uploader (`gotd_blobs.go`) and reset weekly/sync meta keys on new channel (`gotd_channels.go`).
@@ -131,4 +131,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Continue with `v0.9.0-rc35` **Phase 2** (dynamic `ADOP1|` `mkdir_tree` chunking, full Vault+Normal cache reset, 2 MB dynamic streaming).
+- Push `main` + tag `v0.9.0-rc35` (`versionCode 54`) and verify CI/release builds on PC & Android.
