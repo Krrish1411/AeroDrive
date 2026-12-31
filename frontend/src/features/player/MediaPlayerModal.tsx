@@ -107,6 +107,10 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   const externalStreamUrl = activeExternalTicket ? buildTicketedStreamUrl(drive, node.id, activeExternalTicket) : streamUrl;
 
   const handleOpenExternal = async () => {
+    if (drive === 'vault') {
+      useVaultStore.getState().markFilePickerOpened();
+      window.setTimeout(() => useVaultStore.getState().markFilePickerClosed(), 5000);
+    }
     const wailsOpen = (window as unknown as {
       go?: { main?: { DesktopBridge?: { OpenExternalPlayer?: (u: string) => Promise<void> } } };
     }).go?.main?.DesktopBridge?.OpenExternalPlayer;

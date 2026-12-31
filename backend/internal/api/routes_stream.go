@@ -28,10 +28,8 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	}
 	s.ramPurger.Touch()
 	defer s.ramPurger.PurgeNow(false)
-	drive := r.PathValue("drive")
-	nodeID := r.PathValue("nodeId")
+	drive, nodeID := r.PathValue("drive"), r.PathValue("nodeId")
 	isVault := drive == "vault"
-
 	var masterKey []byte
 	var err error
 	if isVault {
@@ -46,7 +44,6 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		}
 		defer clear(masterKey)
 	}
-
 	db, ok := s.resolveDriveDB(w, drive)
 	if !ok {
 		return
@@ -83,8 +80,8 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Read first slice via 512 KB-aligned StreamChunkCache when possible.
-	useCache := s.streamCache != nil && node.BlobID != nil && *node.BlobID != "" && node.NodeType != "zip_entry" && !isVault
+	// Read first slice via 512 KB-aligned volatile RAM StreamChunkCache (Vault blocks wipe on lock).
+	useCache := s.streamCache != nil && node.BlobID != nil && *node.BlobID != "" && node.NodeType != "zip_entry"
 	readAligned := func(ctx context.Context, logicalOff int64, maxLen int64) ([]byte, error) {
 		if !useCache {
 			return engine.ReadNodeRange(ctx, node, s.blobFetcher, masterKey, logicalOff, maxLen)
@@ -172,9 +169,14 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var lastVaultTouch time.Time
 	for remaining > 0 {
 		if s.waitStreamPause(streamCtx, jobID, node.Name, drive, totalLen) != nil || streamCtx.Err() != nil {
 			return
+		}
+		if isVault && s.vaultHolder != nil && time.Since(lastVaultTouch) >= 10*time.Second {
+			lastVaultTouch = time.Now()
+			s.vaultHolder.Touch()
 		}
 		chunkLen := min(remaining, streamBlockSize)
 		chunk, readErr := s.readStreamChunkResilient(streamCtx, jobID, node.Name, drive, totalLen, func() ([]byte, error) {

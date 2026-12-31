@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
+	"github.com/krrish1411/aerodrive/backend/internal/engine"
 )
 
 const vaultHeaderFileName = "vault_header.json"
@@ -201,6 +202,10 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 	if s.thumbCache != nil {
 		s.thumbCache.WipeVaultCache()
 	}
+	if s.streamCache != nil {
+		s.streamCache.WipeVault()
+	}
+	engine.ClearVaultHeaderCache()
 	// Finding #4: If the Vault had unsent changes persisted right before locking,
 	// trigger an immediate background flush of the encrypted vault.vdb so changes are never lost.
 	if s.normalDB != nil && s.normalDB.DB() != nil && s.cloudSync != nil {

@@ -7,10 +7,59 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"sync"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
+
+const maxVaultHeaderCacheEntries = 64
+
+var (
+	vaultHeaderMu    sync.Mutex
+	vaultHeaderCache = make(map[string]crypto.ADVCHeader)
+)
+
+// ClearVaultHeaderCache zeroes and evicts all cached ADVC headers in volatile RAM.
+func ClearVaultHeaderCache() {
+	vaultHeaderMu.Lock()
+	for k, h := range vaultHeaderCache {
+		clear(h.FileSalt[:])
+		clear(h.NoncePrefix[:])
+		delete(vaultHeaderCache, k)
+	}
+	vaultHeaderMu.Unlock()
+}
+
+func getOrFetchADVCHeader(ctx context.Context, blobID string, fetcher BlobRangeFetcher) (crypto.ADVCHeader, error) {
+	vaultHeaderMu.Lock()
+	if h, ok := vaultHeaderCache[blobID]; ok {
+		vaultHeaderMu.Unlock()
+		return h, nil
+	}
+	vaultHeaderMu.Unlock()
+
+	hdrRaw, err := fetcher.FetchBlobRange(ctx, blobID, 0, crypto.ADVCHeaderSize)
+	if err != nil {
+		return crypto.ADVCHeader{}, fmt.Errorf("engine.rangeReader: fetch ADVC header: %w", err)
+	}
+	hdr, err := crypto.ParseADVCHeader(hdrRaw)
+	if err != nil {
+		return crypto.ADVCHeader{}, err
+	}
+	vaultHeaderMu.Lock()
+	if len(vaultHeaderCache) >= maxVaultHeaderCacheEntries {
+		for k, old := range vaultHeaderCache {
+			clear(old.FileSalt[:])
+			clear(old.NoncePrefix[:])
+			delete(vaultHeaderCache, k)
+			break
+		}
+	}
+	vaultHeaderCache[blobID] = hdr
+	vaultHeaderMu.Unlock()
+	return hdr, nil
+}
 
 // BlobRangeFetcher reads an arbitrary ciphertext or plaintext byte slice from a stored Telegram blob.
 type BlobRangeFetcher interface {
@@ -44,9 +93,13 @@ func ReadNodeRange(
 
 	rawFetch := func(ctx context.Context, off, ln int64) ([]byte, error) {
 		if isEncrypted {
-			return crypto.DecryptRange(ctx, func(cCtx context.Context, cOff, cLen int64) ([]byte, error) {
+			hdr, hErr := getOrFetchADVCHeader(ctx, blobID, fetcher)
+			if hErr != nil {
+				return nil, hErr
+			}
+			return crypto.DecryptRangeWithHeader(ctx, func(cCtx context.Context, cOff, cLen int64) ([]byte, error) {
 				return fetcher.FetchBlobRange(cCtx, blobID, cOff, cLen)
-			}, masterKey, off, ln)
+			}, masterKey, hdr, off, ln)
 		}
 		return fetcher.FetchBlobRange(ctx, blobID, off, ln)
 	}
