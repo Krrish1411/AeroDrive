@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 
 	"github.com/gotd/td/telegram"
@@ -15,7 +16,7 @@ import (
 const (
 	rebuildMaxPages     = 10
 	rebuildPageSize     = 100
-	rebuildOpsScanLimit = 200
+	rebuildOpsScanLimit = 1000
 )
 
 // RebuildDriveFromTelegram reconstructs a Normal Drive or unlocked Vault VFS directly from
@@ -92,10 +93,25 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 				} else {
 					dec, found := DecodeNormalCaption(m.Message)
 					if !found {
-						skippedUntagged++
-						continue
+						fallbackName := strings.TrimSpace(extractDocFileName(doc))
+						lower := strings.ToLower(fallbackName)
+						if fallbackName == "" || strings.Contains(lower, "normal_vfs") || strings.Contains(lower, "vault_vfs") ||
+							strings.Contains(lower, "thumb_pack") || lower == "vault_header.json" || lower == ".aerodrive_manifest.json" {
+							skippedUntagged++
+							continue
+						}
+						log.Printf("aerodrive: rebuild: keeping untagged Normal Drive doc msg=%d name=%q", m.ID, fallbackName)
+						meta = CaptionMeta{
+							NodeID:   fmt.Sprintf("tg_%d", m.ID),
+							ParentID: vfs.NormalRootID,
+							Name:     fallbackName,
+							NodeType: "file",
+							MimeType: doc.MimeType,
+							Size:     doc.Size,
+						}
+					} else {
+						meta = dec
 					}
-					meta = dec
 				}
 
 				fileName := strings.TrimSpace(meta.Name)
@@ -130,6 +146,7 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 					IsEncrypted: isEnc,
 					NodeID:      meta.NodeID,
 					ParentID:    meta.ParentID,
+					ParentPath:  meta.ParentPath,
 					NodeType:    meta.NodeType,
 					PartIdx:     meta.PartIdx,
 					PartTot:     meta.PartTot,

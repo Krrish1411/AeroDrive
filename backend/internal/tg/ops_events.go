@@ -27,7 +27,7 @@ const (
 // OpsEvent is a tiny append-only Telegram log entry for bulk renames, moves, and deletes.
 type OpsEvent struct {
 	Version     int    `json:"v"`
-	Op          string `json:"op"`    // "rename", "move", "delete"
+	Op          string `json:"op"`    // "mkdir", "rename", "move", "delete"
 	Drive       string `json:"drive"` // "normal" or "vault"
 	NodeID      string `json:"id"`
 	NewName     string `json:"name,omitempty"`

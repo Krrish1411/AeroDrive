@@ -11,6 +11,7 @@ import (
 	"github.com/gotd/td/telegram/auth"
 	"github.com/gotd/td/tg"
 	"github.com/gotd/td/tgerr"
+	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 )
 
@@ -39,7 +40,7 @@ func (b *GotdAuthBackend) newClient(apiID int, apiHash string) *telegram.Client 
 		SessionStorage: storage,
 		Device: telegram.DeviceConfig{
 			DeviceModel: "AeroDrive",
-			AppVersion:  "0.9.0-rc9",
+			AppVersion:  config.AppVersion,
 		},
 	})
 }
@@ -86,6 +87,10 @@ func (b *GotdAuthBackend) SendCode(ctx context.Context, apiID int, apiHash, phon
 	b.apiID = apiID
 	b.apiHash = apiHash
 	b.mu.Unlock()
+
+	// Clear any unverified stale session left over from a prior 406/aborted login
+	// before starting a fresh SendCode/SignIn handshake.
+	b.clearUnverifiedSession()
 
 	hash, err := b.sendCodeOnce(ctx, apiID, apiHash, phone)
 	if err != nil && isAuthRestartError(err) {

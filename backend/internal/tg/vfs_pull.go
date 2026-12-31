@@ -244,6 +244,9 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 		return nil
 	})
 	if runErr != nil {
+		if tgerr.Is(runErr, "AUTH_KEY_DUPLICATED") || strings.Contains(runErr.Error(), "AUTH_KEY_DUPLICATED") {
+			return VFSPullResult{SkippedReason: "transient_auth_key_duplicated"}, nil
+		}
 		return res, fmt.Errorf("tg.pullVFSSnapshots: %w", runErr)
 	}
 	return res, nil

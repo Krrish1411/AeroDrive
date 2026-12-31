@@ -153,6 +153,7 @@ func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 	if body.Drive == "vault" {
 		s.persistVaultIfUnlocked(r.Context())
 	}
+	s.emitOpsEventAsync(body.Drive, "mkdir", node.ID, node.Name, parentID)
 	s.markDriveDirty(body.Drive)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusCreated, map[string]any{"node": node})

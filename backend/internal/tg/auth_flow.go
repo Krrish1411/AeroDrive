@@ -190,10 +190,11 @@ func (m *AuthManager) StartPhoneAuth(ctx context.Context, phone string) (AuthSna
 // SubmitOTP verifies the login code and transitions to authenticated or awaiting_2fa.
 func (m *AuthManager) SubmitOTP(ctx context.Context, code string) (AuthSnapshot, error) {
 	m.mu.Lock()
-	if m.status != AuthStateAwaitingOTP {
+	if (m.status != AuthStateAwaitingOTP && m.phoneCodeHash == "") || m.phone == "" {
 		m.mu.Unlock()
 		return AuthSnapshot{}, fmt.Errorf("tg.auth.submitOTP: %w", ErrAuthStateInvalid)
 	}
+	m.status = AuthStateAwaitingOTP
 	phone := m.phone
 	hash := m.phoneCodeHash
 	m.mu.Unlock()

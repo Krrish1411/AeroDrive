@@ -19,23 +19,41 @@ const (
 	NormalCaptionPrefix     = "ADv1|"
 	VaultCaptionPrefix      = "ADV1:"
 	maxCaptionHeaderRunes   = 160
+	maxCaptionParentRunes   = 180
 	maxCaptionNameRunes     = 255
 	vaultCaptionNonceSize   = 12
 )
 
 // CaptionMeta stores compact self-describing node metadata inside Telegram captions.
 type CaptionMeta struct {
-	Version  int    `json:"v"`
-	NodeID   string `json:"id"`
-	ParentID string `json:"pid"`
-	Name     string `json:"name"`
-	Path     string `json:"path,omitempty"`
-	NodeType string `json:"type"`
-	MimeType string `json:"mime,omitempty"`
-	Size     int64  `json:"size,omitempty"`
-	PartIdx  int    `json:"pi,omitempty"`
-	PartTot  int    `json:"pt,omitempty"`
-	PartGrp  string `json:"pg,omitempty"`
+	Version    int    `json:"v"`
+	NodeID     string `json:"id"`
+	ParentID   string `json:"pid"`
+	Name       string `json:"name"`
+	Path       string `json:"path,omitempty"`
+	ParentPath string `json:"pp,omitempty"`
+	NodeType   string `json:"type"`
+	MimeType   string `json:"mime,omitempty"`
+	Size       int64  `json:"size,omitempty"`
+	PartIdx    int    `json:"pi,omitempty"`
+	PartTot    int    `json:"pt,omitempty"`
+	PartGrp    string `json:"pg,omitempty"`
+}
+
+func extractParentDirPath(displayPath string) string {
+	p := strings.TrimSpace(displayPath)
+	if p == "" || !strings.Contains(p, "/") {
+		return ""
+	}
+	idx := strings.LastIndex(p, "/")
+	if idx <= 0 {
+		return ""
+	}
+	dir := strings.TrimSpace(p[:idx])
+	if dir == "" || dir == "/" || strings.Contains(dir, "...") {
+		return ""
+	}
+	return clampRunes(dir, maxCaptionParentRunes)
 }
 
 // ClampTelegramCaption truncates s to at most MaxTelegramCaptionRunes Unicode runes.
@@ -77,6 +95,10 @@ func EncodeNormalCaption(m CaptionMeta) string {
 	header := "📁 " + middleTruncateRunes(displayPath, maxCaptionHeaderRunes)
 
 	wire := m
+	if wire.ParentPath == "" {
+		wire.ParentPath = extractParentDirPath(m.Path)
+	}
+	wire.ParentPath = clampRunes(wire.ParentPath, maxCaptionParentRunes)
 	wire.Path = ""
 	wire.Name = clampRunes(wire.Name, maxCaptionNameRunes)
 	raw, err := json.Marshal(wire)
@@ -93,8 +115,13 @@ func EncodeNormalCaption(m CaptionMeta) string {
 
 // DecodeNormalCaption extracts and parses an ADv1| CaptionMeta line from caption.
 func DecodeNormalCaption(caption string) (CaptionMeta, bool) {
+	var headerDir string
 	for _, line := range strings.Split(caption, "\n") {
 		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "📁 ") {
+			headerDir = extractParentDirPath(strings.TrimSpace(strings.TrimPrefix(trimmed, "📁 ")))
+			continue
+		}
 		if !strings.HasPrefix(trimmed, NormalCaptionPrefix) {
 			continue
 		}
@@ -106,6 +133,9 @@ func DecodeNormalCaption(caption string) (CaptionMeta, bool) {
 		var m CaptionMeta
 		if err := json.Unmarshal(raw, &m); err != nil {
 			continue
+		}
+		if m.ParentPath == "" && headerDir != "" {
+			m.ParentPath = headerDir
 		}
 		return m, true
 	}
@@ -135,6 +165,10 @@ func EncodeVaultCaption(m CaptionMeta, masterKey []byte) (string, error) {
 
 	wire := m
 	wire.Version = 1
+	if wire.ParentPath == "" {
+		wire.ParentPath = extractParentDirPath(m.Path)
+	}
+	wire.ParentPath = clampRunes(wire.ParentPath, maxCaptionParentRunes)
 	wire.Path = ""
 	wire.Name = clampRunes(wire.Name, maxCaptionNameRunes)
 	plain, err := json.Marshal(wire)
