@@ -54,3 +54,33 @@ func TestStageAppendBatchCombinesAndReplacesEntries(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoveNodesPartialAndFullPrune(t *testing.T) {
+	mgr := NewActivePackManager(t.TempDir())
+	data := []byte("AAABBBBCC")
+	if err := mgr.Hydrate("normal", "100:5", 5, data, []ActivePackEntry{
+		{NodeID: "a", Offset: 0, Size: 3},
+		{NodeID: "b", Offset: 3, Size: 4},
+		{NodeID: "c", Offset: 7, Size: 2},
+	}); err != nil {
+		t.Fatalf("Hydrate: %v", err)
+	}
+
+	// Partial prune: remove "b".
+	compacted, prevMsgID, entries, changed, empty, err := mgr.RemoveNodes("normal", map[string]bool{"b": true})
+	if err != nil || !changed || empty || prevMsgID != 5 {
+		t.Fatalf("unexpected partial prune: changed=%t empty=%t prev=%d err=%v", changed, empty, prevMsgID, err)
+	}
+	if string(compacted) != "AAACC" || len(entries) != 2 || entries[1].Offset != 3 || entries[1].Size != 2 {
+		t.Fatalf("bad compacted pack: %q entries=%+v", compacted, entries)
+	}
+	if err := mgr.CommitUploaded("normal", "100:6", 6, compacted, entries, false); err != nil {
+		t.Fatalf("CommitUploaded: %v", err)
+	}
+
+	// Full prune: remove remaining "a" and "c".
+	_, prevMsgID2, entries2, changed2, empty2, err := mgr.RemoveNodes("normal", map[string]bool{"a": true, "c": true})
+	if err != nil || !changed2 || !empty2 || prevMsgID2 != 6 || len(entries2) != 0 {
+		t.Fatalf("expected full empty prune, got changed=%t empty=%t prev=%d entries=%+v err=%v", changed2, empty2, prevMsgID2, entries2, err)
+	}
+}

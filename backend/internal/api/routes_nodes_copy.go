@@ -48,6 +48,10 @@ func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
 		s.persistVaultIfUnlocked(r.Context())
 	}
 	s.deleteTelegramBlobs(r.Context(), res.TelegramBlobsToDelete)
+	if body.Drive != "vault" && res.DeletedNodes > 0 && s.thumbPrune != nil {
+		idsCopy := append([]string(nil), body.NodeIDs...)
+		go s.thumbPrune(s.baseCtx, body.Drive, idsCopy)
+	}
 	s.markDriveDirty(body.Drive)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusOK, res)

@@ -1,0 +1,126 @@
+package tg
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
+)
+
+// PruneDeletedThumbnails removes permanently deleted nodes' thumbnails from pending
+// queues and compacts/deletes the active Normal Drive .atp pack in #Thumbnails.
+// Never touches Vault (Vault thumbnails live strictly in volatile RAM).
+func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, deletedNodeIDs []string) {
+	if t == nil || drive == "vault" || len(deletedNodeIDs) == 0 || t.blobStore == nil || t.packMgr == nil || t.normalDB == nil {
+		return
+	}
+	delSet := make(map[string]bool, len(deletedNodeIDs))
+	for _, id := range deletedNodeIDs {
+		if id != "" {
+			delSet[id] = true
+		}
+	}
+	if len(delSet) == 0 {
+		return
+	}
+
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	if len(t.pending) > 0 {
+		keptPending := make([]thumbs.ActivePackItem, 0, len(t.pending))
+		bytesSum := 0
+		for _, item := range t.pending {
+			if delSet[item.NodeID] {
+				continue
+			}
+			keptPending = append(keptPending, item)
+			bytesSum += len(item.Thumb)
+		}
+		t.pending = keptPending
+		t.pendingBytes = bytesSum
+	}
+
+	db := t.normalDB.DB()
+	chID := t.blobStore.metaInt(ctx, MetaStorageChannelID)
+	thumbsTopicID := t.blobStore.metaInt(ctx, MetaTopicThumbsID)
+	if chID <= 0 {
+		return
+	}
+
+	t.cleanupOrphanThumbPacks(ctx, db, "thumb_pack", chID)
+
+	prevBlobID := t.packMgr.CurrentBlobID(drive)
+	if prevBlobID == "" {
+		t.tryHydrateActivePack(ctx, db, drive, "thumb_pack")
+		prevBlobID = t.packMgr.CurrentBlobID(drive)
+	}
+	packData, prevMsgID, entries, changed, empty, err := t.packMgr.RemoveNodes(drive, delSet)
+	if err != nil || !changed {
+		return
+	}
+
+	upCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+
+	if empty {
+		if prevMsgID > 0 {
+			_ = t.blobStore.DeleteMessages(upCtx, chID, []int{int(prevMsgID)})
+		}
+		if prevBlobID != "" {
+			_, _ = db.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)
+		}
+		t.packMgr.Reset(drive)
+		if t.cloudSync != nil {
+			t.cloudSync.MarkDirty(drive)
+		}
+		return
+	}
+
+	upCtx = WithUploadMeta(upCtx, "thumb_pack_normal.atp", "application/octet-stream")
+	_, newChID, topicID, newMsgID, err := t.blobStore.CommitVolume(upCtx, "thumb_pack", bytes.NewReader(packData))
+	if err != nil {
+		log.Printf("aerodrive: thumbs prune re-upload (%s): %v", drive, err)
+		return
+	}
+	if topicID == 0 {
+		topicID = thumbsTopicID
+	}
+	newBlobID := fmt.Sprintf("%d:%d", newChID, newMsgID)
+	now := time.Now().Unix()
+
+	tx, err := db.BeginTx(upCtx, nil)
+	if err != nil {
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(upCtx, `
+INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
+VALUES (?, 'thumb_pack', ?, ?, ?, ?, NULL, ?, 0, 0, ?)`,
+		newBlobID, newChID, topicID, newMsgID, int64(len(packData)), int64(len(entries)), now); err != nil {
+		return
+	}
+	for _, e := range entries {
+		if _, err := tx.ExecContext(upCtx, `
+UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ? WHERE id = ?`,
+			newBlobID, e.Offset, e.Size, e.NodeID); err != nil {
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return
+	}
+	_ = t.packMgr.CommitUploaded(drive, newBlobID, newMsgID, packData, entries, false)
+	if prevMsgID > 0 {
+		_ = t.blobStore.DeleteMessages(upCtx, newChID, []int{int(prevMsgID)})
+		if prevBlobID != "" && prevBlobID != newBlobID {
+			_, _ = db.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)
+		}
+	}
+	if t.cloudSync != nil {
+		t.cloudSync.MarkDirty(drive)
+	}
+}

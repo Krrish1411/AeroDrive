@@ -49,6 +49,7 @@ type Deps struct {
 	PCSync      *pcsync.FolderWatcher
 	ThumbCache  *thumbs.ThumbCache
 	ThumbSync   func(ctx context.Context, drive, nodeID string, thumb []byte)
+	ThumbPrune  func(ctx context.Context, drive string, nodeIDs []string)
 	SyncPullFn  func(ctx context.Context) (tg.VFSPullResult, error)
 	MountMgr    *mount.Manager
 	ChannelMgr  *tg.ChannelManager
@@ -82,6 +83,7 @@ type Server struct {
 	thumbCache  *thumbs.ThumbCache
 	streamCache *engine.StreamChunkCache
 	thumbSync   func(ctx context.Context, drive, nodeID string, thumb []byte)
+	thumbPrune  func(ctx context.Context, drive string, nodeIDs []string)
 	syncPullFn  func(ctx context.Context) (tg.VFSPullResult, error)
 	mountMgr    *mount.Manager
 	channelMgr  *tg.ChannelManager
@@ -144,6 +146,7 @@ func NewServer(deps Deps) (*Server, error) {
 		thumbCache:  deps.ThumbCache,
 		streamCache: engine.NewStreamChunkCache(engine.DefaultStreamCacheBytes),
 		thumbSync:   deps.ThumbSync,
+		thumbPrune:  deps.ThumbPrune,
 		syncPullFn:  deps.SyncPullFn,
 		mountMgr:    deps.MountMgr,
 		channelMgr:  deps.ChannelMgr,

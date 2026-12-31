@@ -222,6 +222,7 @@ func run() error {
 		Secrets:     secretStore,
 		ThumbCache:  thumbCache,
 		ThumbSync:   thumbSyncer.SyncThumbnail,
+		ThumbPrune:  thumbSyncer.PruneDeletedThumbnails,
 		SyncPullFn:  syncPullFn,
 		AuthMgr:     authMgr,
 		QRMgr:       qrMgr,

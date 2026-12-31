@@ -121,6 +121,9 @@ func (s *Server) PurgeExpiredTrashAll(ctx context.Context) {
 	if s.normalDB != nil && s.normalDB.DB() != nil {
 		if res, err := vfs.PurgeExpiredTrash(ctx, s.normalDB.DB(), retention, threshold); err == nil && res.DeletedNodes > 0 {
 			s.deleteTelegramBlobs(ctx, res.TelegramBlobsToDelete)
+			if s.thumbPrune != nil {
+				go s.thumbPrune(s.baseCtx, "normal", nil)
+			}
 			s.markDriveDirty("normal")
 			s.hub.Broadcast("drive.refresh", map[string]any{"drive": "normal"})
 		}

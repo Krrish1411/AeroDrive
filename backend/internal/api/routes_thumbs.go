@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -138,7 +139,8 @@ WHERE blob_id = ? AND node_type != 'zip_entry' AND thumb_blob_id IS NOT NULL AND
 	}
 	node, nErr := vfs.GetNode(r.Context(), db, nodeID)
 	isImg := nErr == nil && (node.Category == "photo" || strings.HasPrefix(node.MimeType, "image/"))
-	if !isImg || node.BlobID == nil || node.SizeBytes <= 0 || node.SizeBytes > maxThumbFallbackSourceSize() {
+	isPdf := nErr == nil && (node.MimeType == "application/pdf" || strings.HasSuffix(strings.ToLower(node.Name), ".pdf"))
+	if (!isImg && !isPdf) || node.BlobID == nil || node.SizeBytes <= 0 || node.SizeBytes > maxThumbFallbackSourceSize() {
 		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
 		return
 	}
@@ -201,7 +203,26 @@ WHERE blob_id = ? AND node_type != 'zip_entry' AND thumb_blob_id IS NOT NULL AND
 	}
 
 	if call.err == nil && len(buf) > 0 {
-		thumbBytes, gErr := thumbs.GenerateThumbnailRAM(bytes.NewReader(buf))
+		var thumbBytes []byte
+		var gErr error
+		if isPdf {
+			if tf, fErr := os.CreateTemp("", "ad-pdf-fb-*.pdf"); fErr == nil {
+				tmpPath := tf.Name()
+				_ = os.Chmod(tmpPath, 0o600)
+				_, wErr := tf.Write(buf)
+				_ = tf.Close()
+				if wErr == nil {
+					thumbBytes, gErr = thumbs.ExtractPdfThumbPdftoppm(fetchCtx, tmpPath)
+				} else {
+					gErr = wErr
+				}
+				_ = os.Remove(tmpPath)
+			} else {
+				gErr = fErr
+			}
+		} else {
+			thumbBytes, gErr = thumbs.GenerateThumbnailRAM(bytes.NewReader(buf))
+		}
 		if gErr == nil && len(thumbBytes) > 0 {
 			call.data = thumbBytes
 			if drive == "normal" && s.thumbCache != nil {
@@ -211,7 +232,10 @@ WHERE blob_id = ? AND node_type != 'zip_entry' AND thumb_blob_id IS NOT NULL AND
 					s.thumbCache.Put(drive, nodeID, call.data)
 				}
 			}
-		} else if len(buf) <= 2*1024*1024 {
+			if drive == "normal" && s.thumbSync != nil && (!blobID.Valid || blobID.String == "") {
+				go s.thumbSync(s.baseCtx, drive, nodeID, append([]byte(nil), call.data...))
+			}
+		} else if !isPdf && len(buf) <= 2*1024*1024 {
 			call.data = buf
 		}
 	}
