@@ -178,20 +178,19 @@ func TestWave2WSHubNeverDropsTerminalProgress(t *testing.T) {
 	}
 }
 
-func TestWave2UploadOversizeRejected413(t *testing.T) {
+func TestWave2UploadOversizeAcceptedForMultiPartSplit(t *testing.T) {
 	_, token, srv, cleanup := setupTestServer(t)
 	defer cleanup()
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/transfers/upload", strings.NewReader("x"))
 	req.Header.Set("Authorization", "Bearer "+token)
-	req.ContentLength = maxSingleUploadBytes + 1024
+	req.ContentLength = splitPartBytes + 1024
 	rr := httptest.NewRecorder()
 	srv.handleStreamUpload(rr, req)
 
-	if rr.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("expected 413 for >1.9GB upload, got %d (%s)", rr.Code, rr.Body.String())
-	}
-	if !strings.Contains(rr.Body.String(), "ERR_FILE_TOO_LARGE") {
-		t.Fatalf("expected ERR_FILE_TOO_LARGE in body, got %s", rr.Body.String())
+	// Without a multipart Content-Type header it must fail as INVALID_MULTIPART (400),
+	// NOT as 413 ERR_FILE_TOO_LARGE (which was removed with >1.9GB auto-split support).
+	if rr.Code == http.StatusRequestEntityTooLarge || strings.Contains(rr.Body.String(), "ERR_FILE_TOO_LARGE") {
+		t.Fatalf("oversize upload must no longer be rejected with 413 ERR_FILE_TOO_LARGE: %d (%s)", rr.Code, rr.Body.String())
 	}
 }

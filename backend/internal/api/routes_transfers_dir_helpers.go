@@ -75,6 +75,9 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 	if uName, uErr := vfs.UniqueChildName(batchCtx, db, pID, name, false); uErr == nil {
 		name = uName
 	}
+	if fi.Size() > splitPartBytes {
+		return s.uploadLargeLocalFile(batchCtx, p)
+	}
 	if drive != "vault" {
 		if hf, hErr := os.Open(fp); hErr == nil {
 			hPre := blake3.New()
@@ -106,7 +109,7 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				return false
 			}
 			h := blake3.New()
-			fileCtx, fileCancel := context.WithTimeout(batchCtx, 20*time.Minute)
+			fileCtx, fileCancel := context.WithTimeout(batchCtx, 60*time.Minute)
 			s.registerDriveTransferCancel(jobID, drive, fileCancel)
 			counter := &countingReader{
 				r:          io.TeeReader(f, h),

@@ -23,7 +23,6 @@ import (
 // handleStreamUpload processes multipart uploads STRICTLY via r.MultipartReader()
 // (zero r.ParseMultipartForm, zero /tmp SSD spill).
 const (
-	maxSingleUploadBytes   = 1900 * 1024 * 1024 // 1.9 GB cap until multi-part splitting is implemented (Finding #25)
 	maxFfmpegThumbSrcBytes = 100 * 1024 * 1024
 )
 
@@ -34,10 +33,6 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	s.ramPurger.Touch()
 	defer s.ramPurger.PurgeNow(false)
-	if r.ContentLength > maxSingleUploadBytes {
-		writeError(w, http.StatusRequestEntityTooLarge, "ERR_FILE_TOO_LARGE", "Files larger than 1.9 GB are not yet supported (multi-part splitting coming in a future release).")
-		return
-	}
 	q := r.URL.Query()
 	drive := q.Get("drive")
 	if drive == "" {
@@ -96,10 +91,6 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 		msgID     int64
 	)
 
-	if hintTotal > maxSingleUploadBytes {
-		writeError(w, http.StatusRequestEntityTooLarge, "ERR_FILE_TOO_LARGE", "Files larger than 1.9 GB are not yet supported (multi-part splitting coming in a future release).")
-		return
-	}
 	if jobID == "" {
 		jobID = uuid.NewString()
 	}
@@ -131,6 +122,21 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 		case "file":
 			if fileName == "" {
 				fileName = filepath.Base(part.FileName())
+			}
+			if s.commitVol != nil && hintTotal > splitPartBytes {
+				nodeID, mpErr := s.uploadMultiPartStream(upCtxBase, multiPartUploadReq{
+					drive: drive, parentID: parentID, fileName: fileName,
+					mimeType: inferMimeType(fileName), cat: inferCategory(fileName),
+					jobID: jobID, totalSize: hintTotal, db: db, src: part,
+					vaultMK: vaultMK, thumbWebP: thumbWebP,
+				})
+				_ = part.Close()
+				if mpErr != nil {
+					writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", mpErr.Error())
+					return
+				}
+				writeJSON(w, http.StatusCreated, map[string]any{"node_id": nodeID, "deduped": false})
+				return
 			}
 			if s.commitVol != nil {
 				var (
