@@ -19,7 +19,8 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
-// VFSPullResult reports the outcome of pulling the latest remote VFS snapshots from #VFS-Index-Backups.
+// VFSPullResult reports the outcome of pulling the latest remote VFS snapshots from
+// #Normal-VFS-Backups and #Vault-VFS-Backups.
 type VFSPullResult struct {
 	RestoredNodes       int    `json:"restored_nodes"`
 	VaultRestored       bool   `json:"vault_restored"`
@@ -47,8 +48,8 @@ const maxVFSSnapshotBytes = 64 * 1024 * 1024
 
 var pullMu sync.Mutex
 
-// PullLatestVFSSnapshots downloads the newest non-empty normal_vfs.db.zst and vault_vfs.vdb
-// from #VFS-Index-Backups and restores them while preserving local channel/topic metadata.
+// PullLatestVFSSnapshots downloads the newest non-empty normal snapshot from #Normal-VFS-Backups
+// and vault snapshot + vault_header.json from #Vault-VFS-Backups while preserving local channel metadata.
 func (b *GotdBlobStore) PullLatestVFSSnapshots(
 	ctx context.Context,
 	normalDB *sql.DB,
@@ -61,8 +62,9 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 		return VFSPullResult{SkippedReason: "no_db"}, nil
 	}
 	chID := b.metaInt(ctx, MetaStorageChannelID)
-	topicVFSID := b.metaInt(ctx, MetaTopicVFSID)
-	if chID <= 0 || topicVFSID <= 0 {
+	normalTopicVFSID := b.metaInt(ctx, MetaTopicNormalVFSID)
+	vaultTopicVFSID := b.metaInt(ctx, MetaTopicVaultVFSID)
+	if chID <= 0 || (normalTopicVFSID <= 0 && vaultTopicVFSID <= 0) {
 		return VFSPullResult{SkippedReason: "no_channel"}, nil
 	}
 	var normalCands, vaultCands, headerCands []snapCandidate
@@ -78,58 +80,59 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 			return pErr
 		}
 		peer := &tg.InputPeerChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash}
-		replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
-			Peer:  peer,
-			MsgID: int(topicVFSID),
-			Limit: 40,
-		})
-		if rErr != nil {
-			if isChannelDeletedErr(rErr) {
-				res.ChannelMissing = true
-				res.SkippedReason = "channel_missing"
-				return nil
+		fetchTopicMsgs := func(topicID int64) ([]tg.MessageClass, error) {
+			if topicID <= 0 {
+				return nil, nil
 			}
-			return rErr
+			replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
+				Peer:  peer,
+				MsgID: int(topicID),
+				Limit: 40,
+			})
+			if rErr != nil {
+				return nil, rErr
+			}
+			return extractTGMessageClasses(replies), nil
 		}
-		var msgs []tg.MessageClass
-		switch rr := replies.(type) {
-		case *tg.MessagesChannelMessages:
-			msgs = rr.Messages
-		case *tg.MessagesMessages:
-			msgs = rr.Messages
-		case *tg.MessagesMessagesSlice:
-			msgs = rr.Messages
+		normalMsgs, nErr := fetchTopicMsgs(normalTopicVFSID)
+		if nErr != nil && isChannelDeletedErr(nErr) {
+			res.ChannelMissing = true
+			res.SkippedReason = "channel_missing"
+			return nil
 		}
-		if len(msgs) == 0 {
-			msgs = fetchChannelHistoryFallback(runCtx, client.API(), peer)
+		if nErr != nil {
+			return nErr
 		}
-		for _, mc := range msgs {
+		for _, mc := range normalMsgs {
 			m, ok := mc.(*tg.Message)
-			if !ok || m.Media == nil {
-				continue
-			}
-			md, ok := m.Media.(*tg.MessageMediaDocument)
-			if !ok || md.Document == nil {
-				continue
-			}
-			doc, ok := md.Document.(*tg.Document)
 			if !ok {
 				continue
 			}
-			var fname string
-			for _, attr := range doc.Attributes {
-				if fa, ok := attr.(*tg.DocumentAttributeFilename); ok {
-					fname = fa.FileName
-					break
-				}
+			doc := extractTGDocument(m)
+			if doc == nil {
+				continue
 			}
-			switch fname {
-			case "normal_vfs.db.zst":
+			if drv, _, ok := vfs.ClassifySnapshotFilename(extractDocFileName(doc)); ok && drv == "normal" {
 				normalCands = append(normalCands, snapCandidate{msgID: int64(m.ID), doc: doc})
-			case "vault_vfs.vdb":
-				vaultCands = append(vaultCands, snapCandidate{msgID: int64(m.ID), doc: doc})
-			case "vault_header.json":
-				headerCands = append(headerCands, snapCandidate{msgID: int64(m.ID), doc: doc})
+			}
+		}
+		vaultMsgs, vErr := fetchTopicMsgs(vaultTopicVFSID)
+		if vErr == nil {
+			for _, mc := range vaultMsgs {
+				m, ok := mc.(*tg.Message)
+				if !ok {
+					continue
+				}
+				doc := extractTGDocument(m)
+				if doc == nil {
+					continue
+				}
+				fname := strings.TrimSpace(extractDocFileName(doc))
+				if strings.EqualFold(fname, "vault_header.json") {
+					headerCands = append(headerCands, snapCandidate{msgID: int64(m.ID), doc: doc})
+				} else if drv, _, ok := vfs.ClassifySnapshotFilename(fname); ok && drv == "vault" {
+					vaultCands = append(vaultCands, snapCandidate{msgID: int64(m.ID), doc: doc})
+				}
 			}
 		}
 

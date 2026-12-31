@@ -87,3 +87,49 @@ func TestMonthlyAndYearlyBucketsOptional(t *testing.T) {
 		t.Fatalf("expected keep=4 and del=[6], got keep=%d del=%v", len(keep), del)
 	}
 }
+
+func TestSnapshotNamingAndManualIsolation(t *testing.T) {
+	ts := time.Date(2026, 12, 31, 10, 30, 0, 0, time.UTC)
+	nDaily := FormatSnapshotFilename("normal", "daily", ts)
+	nWeekly := FormatSnapshotFilename("normal", "weekly", ts)
+	nManual := FormatSnapshotFilename("normal", "manual", ts)
+	vDaily := FormatSnapshotFilename("vault", "daily", ts)
+	vManual := FormatSnapshotFilename("vault", "manual", ts)
+
+	if drv, tier, ok := ClassifySnapshotFilename(nDaily); !ok || drv != "normal" || tier != "daily" {
+		t.Fatalf("unexpected classify for %q: %s %s %v", nDaily, drv, tier, ok)
+	}
+	if drv, tier, ok := ClassifySnapshotFilename(nWeekly); !ok || drv != "normal" || tier != "weekly" {
+		t.Fatalf("unexpected classify for %q: %s %s %v", nWeekly, drv, tier, ok)
+	}
+	if drv, tier, ok := ClassifySnapshotFilename(nManual); !ok || drv != "normal" || tier != "manual" {
+		t.Fatalf("unexpected classify for %q: %s %s %v", nManual, drv, tier, ok)
+	}
+	if drv, tier, ok := ClassifySnapshotFilename(vDaily); !ok || drv != "vault" || tier != "daily" {
+		t.Fatalf("unexpected classify for %q: %s %s %v", vDaily, drv, tier, ok)
+	}
+	if drv, tier, ok := ClassifySnapshotFilename(vManual); !ok || drv != "vault" || tier != "manual" {
+		t.Fatalf("unexpected classify for %q: %s %s %v", vManual, drv, tier, ok)
+	}
+	if _, _, ok := ClassifySnapshotFilename("vault_header.json"); ok {
+		t.Fatalf("vault_header.json must never be classified as a prunable snapshot")
+	}
+
+	// 10 daily snapshots across 10 days + 6 manual snapshots must prune independently.
+	var entries []SnapshotEntry
+	id := 1
+	for d := 0; d < 10; d++ {
+		day := ts.Add(-time.Duration(d) * 24 * time.Hour)
+		entries = append(entries, SnapshotEntry{MsgID: id, Drive: "normal", Tier: "daily", FileName: FormatSnapshotFilename("normal", "daily", day), CreatedAt: day})
+		id++
+	}
+	for m := 0; m < 6; m++ {
+		mt := ts.Add(-time.Duration(m+30) * 24 * time.Hour)
+		entries = append(entries, SnapshotEntry{MsgID: id, Drive: "normal", Tier: "manual", FileName: FormatSnapshotFilename("normal", "manual", mt), CreatedAt: mt})
+		id++
+	}
+	keep, del := SelectSnapshotsToDelete(entries, DefaultRetentionPolicy())
+	if len(keep) != 12 || len(del) != 4 {
+		t.Fatalf("expected 7 daily + 5 manual kept (12) and 4 deleted, got keep=%d del=%d", len(keep), len(del))
+	}
+}

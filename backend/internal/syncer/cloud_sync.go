@@ -31,6 +31,7 @@ type CloudSync struct {
 	idleTimers       map[string]*time.Timer
 	conflicts        map[string]Conflict
 	onFlush          func(drive string)
+	onManualFlush    func(drive string)
 	emit             func(eventType string, payload any)
 }
 
@@ -93,6 +94,31 @@ func (c *CloudSync) SetDebounce(idle, max time.Duration) {
 	}
 	if max > 0 {
 		c.activeCheckpoint = max
+	}
+}
+
+// SetManualFlushHandler registers the callback used by FlushManual to upload manual-tier snapshots.
+func (c *CloudSync) SetManualFlushHandler(fn func(drive string)) {
+	c.mu.Lock()
+	c.onManualFlush = fn
+	c.mu.Unlock()
+}
+
+// FlushManual cancels any pending debounce timer for drive and triggers a manual-tier snapshot upload.
+func (c *CloudSync) FlushManual(drive string) {
+	c.mu.Lock()
+	if t := c.idleTimers[drive]; t != nil {
+		t.Stop()
+		delete(c.idleTimers, drive)
+	}
+	delete(c.dirtySince, drive)
+	fn := c.onManualFlush
+	if fn == nil {
+		fn = c.onFlush
+	}
+	c.mu.Unlock()
+	if fn != nil {
+		fn(drive)
 	}
 }
 

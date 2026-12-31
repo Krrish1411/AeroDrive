@@ -38,7 +38,7 @@ type RebuiltMessage struct {
 	ZipManifest *ZipManifest
 }
 
-// RebuiltOp represents one decoded append-only OpsEvent from #VFS-Index-Backups.
+// RebuiltOp represents one decoded append-only OpsEvent from #Normal-VFS-Backups or #Vault-VFS-Backups.
 type RebuiltOp struct {
 	Op          string // "rename", "move", "delete"
 	NodeID      string

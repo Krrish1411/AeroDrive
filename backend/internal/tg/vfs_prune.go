@@ -10,15 +10,15 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
-// PruneRemoteVFSSnapshots scans #VFS-Index-Backups and deletes old normal_vfs.db.zst
-// and vault_vfs.vdb messages according to the GFS Time-Machine retention policy.
+// PruneRemoteVFSSnapshots scans #Normal-VFS-Backups or #Vault-VFS-Backups and deletes old
+// snapshots according to the Daily/Weekly/Manual Time-Machine retention policy.
 // vault_header.json and pinned/milestone snapshots are never deleted.
-func (b *GotdBlobStore) PruneRemoteVFSSnapshots(ctx context.Context, channelID int64, vfsTopicID int, keepCount int) (int, error) {
+func (b *GotdBlobStore) PruneRemoteVFSSnapshots(ctx context.Context, channelID int64, vfsTopicID int, drive string) (int, error) {
 	if channelID <= 0 || vfsTopicID <= 0 {
 		return 0, nil
 	}
-	if keepCount <= 0 {
-		keepCount = 3
+	if drive != "vault" {
+		drive = "normal"
 	}
 	apiID, apiHash, err := b.sessionCreds()
 	if err != nil {
@@ -38,59 +38,34 @@ func (b *GotdBlobStore) PruneRemoteVFSSnapshots(ctx context.Context, channelID i
 		if rErr != nil {
 			return rErr
 		}
-		var msgs []tg.MessageClass
-		switch rr := replies.(type) {
-		case *tg.MessagesChannelMessages:
-			msgs = rr.Messages
-		case *tg.MessagesMessages:
-			msgs = rr.Messages
-		case *tg.MessagesMessagesSlice:
-			msgs = rr.Messages
-		}
-		var normalEntries, vaultEntries []vfs.SnapshotEntry
-		for _, mc := range msgs {
+		var entries []vfs.SnapshotEntry
+		for _, mc := range extractTGMessageClasses(replies) {
 			m, ok := mc.(*tg.Message)
-			if !ok || m.Media == nil {
-				continue
-			}
-			md, ok := m.Media.(*tg.MessageMediaDocument)
-			if !ok || md.Document == nil {
-				continue
-			}
-			doc, ok := md.Document.(*tg.Document)
 			if !ok {
 				continue
 			}
-			for _, attr := range doc.Attributes {
-				if fa, ok := attr.(*tg.DocumentAttributeFilename); ok {
-					lower := strings.ToLower(strings.TrimSpace(fa.FileName))
-					if lower == "vault_header.json" {
-						break
-					}
-					entry := vfs.SnapshotEntry{
-						MsgID:     m.ID,
-						FileName:  fa.FileName,
-						Caption:   m.Message,
-						CreatedAt: time.Unix(int64(m.Date), 0).UTC(),
-					}
-					if lower == "normal_vfs.db.zst" || strings.Contains(lower, "normal_vfs") {
-						entry.Drive = "normal"
-						normalEntries = append(normalEntries, entry)
-					} else if lower == "vault_vfs.vdb" || strings.Contains(lower, "vault_vfs") {
-						entry.Drive = "vault"
-						vaultEntries = append(vaultEntries, entry)
-					}
-					break
-				}
+			doc := extractTGDocument(m)
+			if doc == nil {
+				continue
 			}
+			fname := strings.TrimSpace(extractDocFileName(doc))
+			if strings.EqualFold(fname, "vault_header.json") {
+				continue
+			}
+			drv, tier, ok := vfs.ClassifySnapshotFilename(fname)
+			if !ok || drv != drive {
+				continue
+			}
+			entries = append(entries, vfs.SnapshotEntry{
+				MsgID:     m.ID,
+				Drive:     drv,
+				Tier:      tier,
+				FileName:  fname,
+				Caption:   m.Message,
+				CreatedAt: time.Unix(int64(m.Date), 0).UTC(),
+			})
 		}
-		policy := vfs.DefaultRetentionPolicy()
-		if keepCount > 0 {
-			policy.KeepLatest = keepCount
-		}
-		_, normalDel := vfs.SelectSnapshotsToDelete(normalEntries, policy)
-		_, vaultDel := vfs.SelectSnapshotsToDelete(vaultEntries, policy)
-		toDelete := append(normalDel, vaultDel...)
+		_, toDelete := vfs.SelectSnapshotsToDelete(entries, vfs.DefaultRetentionPolicy())
 		if len(toDelete) == 0 {
 			return nil
 		}

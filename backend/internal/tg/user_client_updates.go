@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/gotd/td/tg"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 func attachVFSUpdateDispatcher(d tg.UpdateDispatcher, onVFS func(channelID, msgID int64, fileName string)) {
@@ -29,7 +30,7 @@ func attachVFSUpdateDispatcher(d tg.UpdateDispatcher, onVFS func(channelID, msgI
 		}
 		for _, attr := range doc.Attributes {
 			if fa, ok := attr.(*tg.DocumentAttributeFilename); ok {
-				if fa.FileName == "normal_vfs.db.zst" || fa.FileName == "vault_vfs.vdb" || fa.FileName == "vault_header.json" {
+				if _, _, isSnap := vfs.ClassifySnapshotFilename(fa.FileName); isSnap || fa.FileName == "vault_header.json" {
 					onVFS(peer.ChannelID, int64(m.ID), fa.FileName)
 				}
 				break

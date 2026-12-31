@@ -13,15 +13,17 @@ const (
 	StorageGroupTitle = "AeroDrive Storage"
 	StorageGroupAbout = "Managed by AeroDrive v2 — Do not delete messages manually"
 
-	TopicNormalName = "#Normal-Drive"
-	TopicVaultName  = "#Encrypted-Vault"
-	TopicVFSName    = "#VFS-Index-Backups"
-	TopicThumbsName = "#Thumbnails"
+	TopicNormalName    = "#Normal-Drive"
+	TopicVaultName     = "#Encrypted-Vault"
+	TopicNormalVFSName = "#Normal-VFS-Backups"
+	TopicVaultVFSName  = "#Vault-VFS-Backups"
+	TopicThumbsName    = "#Thumbnails"
 
 	MetaStorageChannelID = "storage_channel_id"
 	MetaTopicNormalID    = "topic_normal_id"
 	MetaTopicVaultID     = "topic_vault_id"
-	MetaTopicVFSID       = "topic_vfs_id"
+	MetaTopicNormalVFSID = "topic_normal_vfs_id"
+	MetaTopicVaultVFSID  = "topic_vault_vfs_id"
 	MetaTopicThumbsID    = "topic_thumbs_id"
 )
 
@@ -29,14 +31,15 @@ var (
 	ErrChannelsTooMuch = errors.New("telegram account reached maximum channel limit (CHANNELS_TOO_MUCH)")
 )
 
-// StorageTopology holds permanent Telegram IDs for the AeroDrive supergroup and its 4 topics.
+// StorageTopology holds permanent Telegram IDs for the AeroDrive supergroup and its 5 topics.
 // access_hash is deliberately excluded and resolved lazily per worker in RAM.
 type StorageTopology struct {
-	ChannelID     int64 `json:"storage_channel_id"`
-	NormalTopicID int   `json:"topic_normal_id"`
-	VaultTopicID  int   `json:"topic_vault_id"`
-	VFSTopicID    int   `json:"topic_vfs_id"`
-	ThumbsTopicID int   `json:"topic_thumbs_id"`
+	ChannelID        int64 `json:"storage_channel_id"`
+	NormalTopicID    int   `json:"topic_normal_id"`
+	VaultTopicID     int   `json:"topic_vault_id"`
+	NormalVFSTopicID int   `json:"topic_normal_vfs_id"`
+	VaultVFSTopicID  int   `json:"topic_vault_vfs_id"`
+	ThumbsTopicID    int   `json:"topic_thumbs_id"`
 }
 
 // MetaStore persists permanent topology metadata in normal_vfs.db.
@@ -122,7 +125,8 @@ func EnsureStorageGroup(ctx context.Context, api BootstrapAPI, meta MetaStore) (
 	}{
 		{TopicNormalName, MetaTopicNormalID, &topo.NormalTopicID},
 		{TopicVaultName, MetaTopicVaultID, &topo.VaultTopicID},
-		{TopicVFSName, MetaTopicVFSID, &topo.VFSTopicID},
+		{TopicNormalVFSName, MetaTopicNormalVFSID, &topo.NormalVFSTopicID},
+		{TopicVaultVFSName, MetaTopicVaultVFSID, &topo.VaultVFSTopicID},
 		{TopicThumbsName, MetaTopicThumbsID, &topo.ThumbsTopicID},
 	}
 
@@ -158,8 +162,11 @@ func loadTopologyFromMeta(ctx context.Context, meta MetaStore) (StorageTopology,
 	if v, ok, err := meta.GetMeta(ctx, MetaTopicVaultID); err == nil && ok {
 		topo.VaultTopicID, _ = strconv.Atoi(v)
 	}
-	if v, ok, err := meta.GetMeta(ctx, MetaTopicVFSID); err == nil && ok {
-		topo.VFSTopicID, _ = strconv.Atoi(v)
+	if v, ok, err := meta.GetMeta(ctx, MetaTopicNormalVFSID); err == nil && ok {
+		topo.NormalVFSTopicID, _ = strconv.Atoi(v)
+	}
+	if v, ok, err := meta.GetMeta(ctx, MetaTopicVaultVFSID); err == nil && ok {
+		topo.VaultVFSTopicID, _ = strconv.Atoi(v)
 	}
 	if v, ok, err := meta.GetMeta(ctx, MetaTopicThumbsID); err == nil && ok {
 		topo.ThumbsTopicID, _ = strconv.Atoi(v)
@@ -167,7 +174,8 @@ func loadTopologyFromMeta(ctx context.Context, meta MetaStore) (StorageTopology,
 	complete := topo.ChannelID > 0 &&
 		topo.NormalTopicID > 0 &&
 		topo.VaultTopicID > 0 &&
-		topo.VFSTopicID > 0 &&
+		topo.NormalVFSTopicID > 0 &&
+		topo.VaultVFSTopicID > 0 &&
 		topo.ThumbsTopicID > 0
 	return topo, complete
 }

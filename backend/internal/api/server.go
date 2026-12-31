@@ -50,8 +50,11 @@ type Deps struct {
 	ThumbCache  *thumbs.ThumbCache
 	ThumbSync   func(ctx context.Context, drive, nodeID string, thumb []byte)
 	ThumbPrune  func(ctx context.Context, drive string, nodeIDs []string)
-	SyncPullFn  func(ctx context.Context) (tg.VFSPullResult, error)
-	MountMgr    *mount.Manager
+	SyncPullFn        func(ctx context.Context) (tg.VFSPullResult, error)
+	ListSnapshots     func(ctx context.Context, drive string) ([]tg.RemoteSnapshotInfo, error)
+	RestoreSnapshot   func(ctx context.Context, drive string, msgID int64) (int, error)
+	ProbeChannelFiles func(ctx context.Context) (bool, bool, error)
+	MountMgr          *mount.Manager
 	ChannelMgr  *tg.ChannelManager
 }
 
@@ -84,8 +87,11 @@ type Server struct {
 	streamCache *engine.StreamChunkCache
 	thumbSync   func(ctx context.Context, drive, nodeID string, thumb []byte)
 	thumbPrune  func(ctx context.Context, drive string, nodeIDs []string)
-	syncPullFn  func(ctx context.Context) (tg.VFSPullResult, error)
-	mountMgr    *mount.Manager
+	syncPullFn        func(ctx context.Context) (tg.VFSPullResult, error)
+	listSnapshots     func(ctx context.Context, drive string) ([]tg.RemoteSnapshotInfo, error)
+	restoreSnapshot   func(ctx context.Context, drive string, msgID int64) (int, error)
+	probeChannelFiles func(ctx context.Context) (bool, bool, error)
+	mountMgr          *mount.Manager
 	channelMgr  *tg.ChannelManager
 	hub         *WSHub
 	httpSrv     *http.Server
@@ -147,8 +153,11 @@ func NewServer(deps Deps) (*Server, error) {
 		streamCache: engine.NewStreamChunkCache(engine.DefaultStreamCacheBytes),
 		thumbSync:   deps.ThumbSync,
 		thumbPrune:  deps.ThumbPrune,
-		syncPullFn:  deps.SyncPullFn,
-		mountMgr:    deps.MountMgr,
+		syncPullFn:        deps.SyncPullFn,
+		listSnapshots:     deps.ListSnapshots,
+		restoreSnapshot:   deps.RestoreSnapshot,
+		probeChannelFiles: deps.ProbeChannelFiles,
+		mountMgr:          deps.MountMgr,
 		channelMgr:  deps.ChannelMgr,
 		hub:         NewWSHub(),
 		pauseGate:   newTransferPauseGate(),
@@ -255,14 +264,10 @@ func (s *Server) IsOffline() bool {
 }
 
 // Hub returns the server's WebSocket event hub.
-func (s *Server) Hub() *WSHub {
-	return s.hub
-}
+func (s *Server) Hub() *WSHub { return s.hub }
 
 // NormalDB returns the Normal Drive SQLite handle.
-func (s *Server) NormalDB() *vfs.NormalDB {
-	return s.normalDB
-}
+func (s *Server) NormalDB() *vfs.NormalDB { return s.normalDB }
 
 func (s *Server) localStateDB() *sql.DB {
 	if s == nil || s.localDB == nil {

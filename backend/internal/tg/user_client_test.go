@@ -51,10 +51,10 @@ func TestAttachVFSUpdateDispatcherFiltersVFSFiles(t *testing.T) {
 		t.Fatalf("expected non-vfs file to be ignored, got %q", gotFile)
 	}
 
-	if err := dispatcher.Handle(context.Background(), makeUpdate(12345, 88, "normal_vfs.db.zst")); err != nil {
+	if err := dispatcher.Handle(context.Background(), makeUpdate(12345, 88, "vfs_daily_2026-12-31_Thu.db.zst")); err != nil {
 		t.Fatalf("handle vfs failed: %v", err)
 	}
-	if gotChannel != 12345 || gotMsg != 88 || gotFile != "normal_vfs.db.zst" {
+	if gotChannel != 12345 || gotMsg != 88 || gotFile != "vfs_daily_2026-12-31_Thu.db.zst" {
 		t.Fatalf("unexpected VFS callback args: ch=%d msg=%d file=%q", gotChannel, gotMsg, gotFile)
 	}
 }

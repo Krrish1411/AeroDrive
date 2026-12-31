@@ -17,6 +17,8 @@ func (s *Server) registerStorageAndVFSRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/storage/rebuild", s.handleRebuildFromTelegram)
 	mux.HandleFunc("GET /api/v1/vfs/status", s.handleVFSStatus)
 	mux.HandleFunc("POST /api/v1/vfs/backup-now", s.handleVFSBackupNow)
+	mux.HandleFunc("GET /api/v1/vfs/snapshots", s.handleListVFSSnapshots)
+	mux.HandleFunc("POST /api/v1/vfs/snapshots/restore", s.handleRestoreVFSSnapshot)
 	mux.HandleFunc("GET /api/v1/vault/status", s.handleVaultStatus)
 	mux.HandleFunc("POST /api/v1/vault/setup", s.handleVaultSetup)
 	mux.HandleFunc("POST /api/v1/vault/unlock", s.handleVaultUnlock)
@@ -36,12 +38,66 @@ func (s *Server) handleVFSBackupNow(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	if s.cloudSync != nil {
-		go s.cloudSync.FlushNow("normal")
+		go s.cloudSync.FlushManual("normal")
 		if s.vaultDB != nil && s.vaultDB.IsUnlocked() {
-			go s.cloudSync.FlushNow("vault")
+			go s.cloudSync.FlushManual("vault")
 		}
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true})
+}
+
+func (s *Server) handleListVFSSnapshots(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled.")
+		return
+	}
+	if s.listSnapshots == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"drive": "normal", "snapshots": []any{}})
+		return
+	}
+	drive := r.URL.Query().Get("drive")
+	if drive != "vault" {
+		drive = "normal"
+	}
+	snaps, err := s.listSnapshots(r.Context(), drive)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "SNAPSHOT_LIST_FAILED", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"drive": drive, "snapshots": snaps})
+}
+
+func (s *Server) handleRestoreVFSSnapshot(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled.")
+		return
+	}
+	if s.restoreSnapshot == nil {
+		writeError(w, http.StatusServiceUnavailable, "SNAPSHOT_RESTORE_UNAVAILABLE", "Snapshot restore is not configured.")
+		return
+	}
+	var body struct {
+		Drive string `json:"drive"`
+		MsgID int64  `json:"msg_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.MsgID <= 0 {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Expected JSON with valid msg_id.")
+		return
+	}
+	if body.Drive != "vault" {
+		body.Drive = "normal"
+	}
+	if body.Drive == "vault" && s.vaultDB != nil && s.vaultDB.IsUnlocked() {
+		writeError(w, http.StatusConflict, "VAULT_UNLOCKED", "Lock Vault before restoring a Vault snapshot.")
+		return
+	}
+	restored, err := s.restoreSnapshot(r.Context(), body.Drive, body.MsgID)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "SNAPSHOT_RESTORE_FAILED", err.Error())
+		return
+	}
+	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive, "reason": "snapshot_restore"})
+	writeJSON(w, http.StatusOK, map[string]any{"restored_nodes": restored, "msg_id": body.MsgID})
 }
 
 func (s *Server) handleVFSStatus(w http.ResponseWriter, r *http.Request) {

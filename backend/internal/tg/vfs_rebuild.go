@@ -29,11 +29,13 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 		return vfs.RebuildReport{}, vfs.ErrVaultLocked
 	}
 	chID := b.metaInt(ctx, MetaStorageChannelID)
-	topicVFS := b.metaInt(ctx, MetaTopicVFSID)
+	topicVFSKey := MetaTopicNormalVFSID
 	topicKey := MetaTopicNormalID
 	if drive == "vault" {
+		topicVFSKey = MetaTopicVaultVFSID
 		topicKey = MetaTopicVaultID
 	}
+	topicVFS := b.metaInt(ctx, topicVFSKey)
 	targetTopic := b.metaInt(ctx, topicKey)
 	if chID == 0 || targetTopic == 0 {
 		return vfs.RebuildReport{}, errors.New("tg.rebuild: storage channel not configured")
@@ -159,7 +161,7 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 			offsetID = minID
 		}
 
-		// Scan recent OpsEvents from #VFS-Index-Backups.
+		// Scan recent OpsEvents from #Normal-VFS-Backups or #Vault-VFS-Backups.
 		if topicVFS > 0 {
 			opsOffset := 0
 			for opsRead := 0; opsRead < rebuildOpsScanLimit; {

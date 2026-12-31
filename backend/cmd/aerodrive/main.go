@@ -223,7 +223,12 @@ func run() error {
 		ThumbCache:  thumbCache,
 		ThumbSync:   thumbSyncer.SyncThumbnail,
 		ThumbPrune:  thumbSyncer.PruneDeletedThumbnails,
-		SyncPullFn:  syncPullFn,
+		SyncPullFn:    syncPullFn,
+		ListSnapshots: blobStore.ListRemoteSnapshots,
+		RestoreSnapshot: func(rCtx context.Context, drive string, msgID int64) (int, error) {
+			return blobStore.RestoreRemoteSnapshotByMsgID(rCtx, drive, msgID, normalDB.DB(), paths.VaultDBPath(), vaultDB.IsUnlocked())
+		},
+		ProbeChannelFiles: blobStore.ProbeChannelHasFiles,
 		AuthMgr:     authMgr,
 		QRMgr:       qrMgr,
 		BotMgr:      botMgr,

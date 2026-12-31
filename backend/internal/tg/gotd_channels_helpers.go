@@ -36,7 +36,8 @@ func (m *ChannelManager) provisionTopicsOnChannel(
 	}{
 		{TopicNormalName, MetaTopicNormalID, &topo.NormalTopicID},
 		{TopicVaultName, MetaTopicVaultID, &topo.VaultTopicID},
-		{TopicVFSName, MetaTopicVFSID, &topo.VFSTopicID},
+		{TopicNormalVFSName, MetaTopicNormalVFSID, &topo.NormalVFSTopicID},
+		{TopicVaultVFSName, MetaTopicVaultVFSID, &topo.VaultVFSTopicID},
 		{TopicThumbsName, MetaTopicThumbsID, &topo.ThumbsTopicID},
 	}
 

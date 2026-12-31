@@ -65,14 +65,23 @@ func (s *Server) handleSelectStorageChannel(w http.ResponseWriter, r *http.Reque
 		_, _ = s.normalDB.DB().ExecContext(r.Context(), `DELETE FROM meta WHERE key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty'`)
 	}
 	resp := map[string]any{"topology": topo, "title": title}
+	restoredNodes := 0
 	if s.syncPullFn != nil {
 		pullCtx, cancel := context.WithTimeout(tg.WithForcePull(r.Context()), 25*time.Second)
 		pullRes, pErr := s.syncPullFn(pullCtx)
 		cancel()
 		if pErr == nil {
+			restoredNodes = pullRes.RestoredNodes
 			resp["restored_nodes"] = pullRes.RestoredNodes
 			resp["vault_restored"] = pullRes.VaultRestored
 		}
+	}
+	if restoredNodes == 0 && s.probeChannelFiles != nil {
+		probeCtx, pCancel := context.WithTimeout(r.Context(), 12*time.Second)
+		hasNormal, hasVault, _ := s.probeChannelFiles(probeCtx)
+		pCancel()
+		resp["has_normal_files"] = hasNormal
+		resp["has_vault_files"] = hasVault
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

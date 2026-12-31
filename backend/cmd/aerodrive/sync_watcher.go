@@ -11,6 +11,7 @@ import (
 
 	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 func readMetaInt64(ctx context.Context, db *sql.DB, key string) int64 {
@@ -23,7 +24,7 @@ func readMetaInt64(ctx context.Context, db *sql.DB, key string) int64 {
 }
 
 // startAutoSyncWatcher listens for real-time VFS channel messages via userClient
-// and falls back to polling #VFS-Index-Backups message headers every 60s (0 file bytes).
+// and falls back to polling #Normal-VFS-Backups / #Vault-VFS-Backups message headers every 15s (0 file bytes).
 func startAutoSyncWatcher(
 	ctx context.Context,
 	cfg *config.AppConfig,
@@ -45,12 +46,11 @@ func startAutoSyncWatcher(
 			if activeCh <= 0 || activeCh != channelID {
 				return
 			}
-			if fileName == "normal_vfs.db.zst" {
-				if msgID <= readMetaInt64(ctx, db, "last_pulled_normal_msg_id") {
+			if drv, _, ok := vfs.ClassifySnapshotFilename(fileName); ok {
+				if drv == "normal" && msgID <= readMetaInt64(ctx, db, "last_pulled_normal_msg_id") {
 					return
 				}
-			} else if fileName == "vault_vfs.vdb" {
-				if msgID <= readMetaInt64(ctx, db, "last_pulled_vault_msg_id") {
+				if drv == "vault" && msgID <= readMetaInt64(ctx, db, "last_pulled_vault_msg_id") {
 					return
 				}
 			}

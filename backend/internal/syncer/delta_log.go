@@ -20,7 +20,7 @@ type DeltaEntry struct {
 	Uploaded    bool   `json:"uploaded"`
 }
 
-// SyncCaption is the parsed metadata carried in #VFS-Index-Backups message captions.
+// SyncCaption is the parsed metadata carried in #Normal-VFS-Backups / #Vault-VFS-Backups message captions.
 type SyncCaption struct {
 	Drive     string
 	Kind      string // "delta" or "snap"

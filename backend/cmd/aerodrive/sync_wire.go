@@ -25,14 +25,14 @@ func newCloudSyncWire(
 	cfg *config.AppConfig,
 	channelMgr *tg.ChannelManager,
 	blobStore *tg.GotdBlobStore,
-	vaultDB *vfs.VaultDB,
+	_ *vfs.VaultDB,
 	getSrv func() *api.Server,
 ) *syncer.CloudSync {
 	host, _ := os.Hostname()
 	if host == "" {
 		host = "aerodrive"
 	}
-	cs := syncer.NewCloudSync(host, func(drive string) {
+	doFlush := func(drive, tier string) {
 		srvCheck := getSrv()
 		isOffline := cfg.OfflineMode
 		if srvCheck != nil {
@@ -48,8 +48,6 @@ func newCloudSyncWire(
 		if chID == 0 {
 			return
 		}
-		// Finding #4: Do NOT skip vault upload when locked — paths.VaultDBPath() is already
-		// AES-256-GCM encrypted on disk, so syncing while locked preserves edits made right before locking.
 		if drive == "vault" {
 			if _, stErr := os.Stat(paths.VaultDBPath()); stErr != nil {
 				return
@@ -72,9 +70,13 @@ func newCloudSyncWire(
 		if ndb != nil {
 			_ = ndb.QueryRowContext(syncCtx, `SELECT value FROM meta WHERE key = ?`, genKey).Scan(&startGen)
 		}
+		nowUTC := time.Now().UTC()
+		if tier == "" {
+			tier = "daily"
+		}
+		snapName := vfs.FormatSnapshotFilename(drive, tier, nowUTC)
 
 		if drive == "vault" {
-			// Finding #2: Ensure vault_header.json (wrapped key slots) is backed up next to vault_vfs.vdb.
 			vhPath := filepath.Join(paths.DataDir, "vault_header.json")
 			if vhRaw, vhErr := os.ReadFile(vhPath); vhErr == nil && len(vhRaw) > 0 {
 				var uploadedHdr string
@@ -92,19 +94,19 @@ func newCloudSyncWire(
 			if rErr != nil {
 				err = rErr
 			} else {
-				upCtx := tg.WithUploadMeta(syncCtx, "vault_vfs.vdb", "application/octet-stream")
+				upCtx := tg.WithUploadMeta(syncCtx, snapName, "application/octet-stream")
 				var newVaultMsgID int64
 				_, _, _, newVaultMsgID, err = blobStore.CommitVolume(upCtx, "vfs_vault_snapshot", bytes.NewReader(raw))
 				lastMsgID = newVaultMsgID
 				if err == nil && newVaultMsgID > 0 && ndb != nil {
 					_, _ = ndb.ExecContext(syncCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_vault_msg_id', ?)`, strconv.FormatInt(newVaultMsgID, 10))
+					maybeUploadWeeklySnapshot(syncCtx, ndb, blobStore, drive, nowUTC, raw)
 					pruneRemoteSnapshotsBestEffort(syncCtx, ndb, blobStore, drive, chID, newVaultMsgID)
 				}
 			}
 		} else {
 			var gateReport vfs.IntegrityReport
-			if srv != nil && srv.NormalDB() != nil {
-				ndb := srv.NormalDB().DB()
+			if ndb != nil {
 				var nodeCount int
 				_ = ndb.QueryRowContext(syncCtx, `SELECT COUNT(*) FROM nodes WHERE id != 'root'`).Scan(&nodeCount)
 				var hasEverSynced string
@@ -119,17 +121,10 @@ func newCloudSyncWire(
 				if gateErr != nil {
 					log.Printf("aerodrive: sync: BLOCKED normal VFS upload by integrity gate (%s): %v", gateReport.BlockedReason, gateErr)
 					srv.Hub().Broadcast("vfs.integrity_blocked", map[string]any{
-						"drive":             drive,
-						"reason":            gateReport.BlockedReason,
-						"error":             gateErr.Error(),
-						"current_nodes":     gateReport.CurrentNodes,
-						"last_synced_nodes": gateReport.LastSyncedNodes,
+						"drive": drive, "reason": gateReport.BlockedReason, "error": gateErr.Error(),
+						"current_nodes": gateReport.CurrentNodes, "last_synced_nodes": gateReport.LastSyncedNodes,
 					})
-					srv.Hub().Broadcast("sync.status", map[string]any{
-						"state": "error",
-						"drive": drive,
-						"error": gateErr.Error(),
-					})
+					srv.Hub().Broadcast("sync.status", map[string]any{"state": "error", "drive": drive, "error": gateErr.Error()})
 					return
 				}
 				if nodeCount > 0 {
@@ -146,14 +141,15 @@ func newCloudSyncWire(
 			} else {
 				compressed := enc.EncodeAll(raw, make([]byte, 0, len(raw)/2))
 				_ = enc.Close()
-				upCtx := tg.WithUploadMeta(syncCtx, "normal_vfs.db.zst", "application/zstd")
+				upCtx := tg.WithUploadMeta(syncCtx, snapName, "application/zstd")
 				var newMsgID int64
 				_, _, _, newMsgID, err = blobStore.CommitVolume(upCtx, "vfs_snapshot", bytes.NewReader(compressed))
 				lastMsgID = newMsgID
-				if err == nil && newMsgID > 0 && srv != nil && srv.NormalDB() != nil {
-					_ = vfs.RecordLastSyncedNodeCount(syncCtx, srv.NormalDB().DB(), gateReport.CurrentNodes)
-					_, _ = srv.NormalDB().DB().ExecContext(syncCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_normal_msg_id', ?)`, strconv.FormatInt(newMsgID, 10))
-					pruneRemoteSnapshotsBestEffort(syncCtx, srv.NormalDB().DB(), blobStore, drive, chID, newMsgID)
+				if err == nil && newMsgID > 0 && ndb != nil {
+					_ = vfs.RecordLastSyncedNodeCount(syncCtx, ndb, gateReport.CurrentNodes)
+					_, _ = ndb.ExecContext(syncCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_normal_msg_id', ?)`, strconv.FormatInt(newMsgID, 10))
+					maybeUploadWeeklySnapshot(syncCtx, ndb, blobStore, drive, nowUTC, compressed)
+					pruneRemoteSnapshotsBestEffort(syncCtx, ndb, blobStore, drive, chID, newMsgID)
 				}
 			}
 		}
@@ -175,58 +171,59 @@ func newCloudSyncWire(
 		if srv != nil {
 			srv.Hub().Broadcast("sync.status", map[string]any{"state": "synced", "drive": drive, "error": "", "last_sync_at": time.Now().Unix(), "vfs_msg_id": lastMsgID})
 		}
+	}
+
+	cs := syncer.NewCloudSync(host, func(drive string) {
+		doFlush(drive, "daily")
 	}, func(eventType string, payload any) {
 		if srv := getSrv(); srv != nil {
 			srv.Hub().Broadcast(eventType, payload)
 		}
 	})
+	cs.SetManualFlushHandler(func(drive string) {
+		doFlush(drive, "manual")
+	})
 	cs.SetDebounce(3*time.Second, 15*time.Second)
 	return cs
+}
+
+func maybeUploadWeeklySnapshot(ctx context.Context, db *sql.DB, blobStore *tg.GotdBlobStore, drive string, now time.Time, payload []byte) {
+	if db == nil || blobStore == nil || len(payload) == 0 {
+		return
+	}
+	yr, wk := now.UTC().ISOWeek()
+	weekKey := strconv.Itoa(yr) + "-W" + strconv.Itoa(wk)
+	metaKey := "last_weekly_snapshot_" + drive
+	var lastWeek string
+	_ = db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, metaKey).Scan(&lastWeek)
+	if lastWeek == weekKey {
+		return
+	}
+	weeklyName := vfs.FormatSnapshotFilename(drive, "weekly", now)
+	kind := "vfs_snapshot"
+	mime := "application/zstd"
+	if drive == "vault" {
+		kind = "vfs_vault_snapshot"
+		mime = "application/octet-stream"
+	}
+	upCtx := tg.WithUploadMeta(ctx, weeklyName, mime)
+	if _, _, _, msgID, err := blobStore.CommitVolume(upCtx, kind, bytes.NewReader(payload)); err == nil && msgID > 0 {
+		_, _ = db.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`, metaKey, weekKey)
+	}
 }
 
 func pruneRemoteSnapshotsBestEffort(ctx context.Context, db *sql.DB, blobStore *tg.GotdBlobStore, drive string, chID, newMsgID int64) {
 	if db == nil || blobStore == nil || newMsgID <= 0 {
 		return
 	}
-	var vfsTopicRaw string
-	_ = db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, tg.MetaTopicVFSID).Scan(&vfsTopicRaw)
-	if vfsTopicID, pErr := strconv.Atoi(strings.TrimSpace(vfsTopicRaw)); pErr == nil && vfsTopicID > 0 {
-		_, _ = blobStore.PruneRemoteVFSSnapshots(ctx, chID, vfsTopicID, 3)
-		return
-	}
-	pruneOldVFSSnapshots(ctx, db, blobStore, drive, chID, newMsgID)
-}
-
-func pruneOldVFSSnapshots(ctx context.Context, db *sql.DB, blobStore *tg.GotdBlobStore, drive string, chID, newMsgID int64) {
-	if db == nil || blobStore == nil || newMsgID <= 0 {
-		return
-	}
-	key := "vfs_normal_snapshot_msg_ids"
+	topicKey := tg.MetaTopicNormalVFSID
 	if drive == "vault" {
-		key = "vfs_vault_snapshot_msg_ids"
+		topicKey = tg.MetaTopicVaultVFSID
 	}
-	var raw string
-	_ = db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&raw)
-	var ids []int
-	seen := make(map[int]bool)
-	for _, part := range strings.Split(raw, ",") {
-		if id, err := strconv.Atoi(strings.TrimSpace(part)); err == nil && id > 0 && !seen[id] {
-			seen[id] = true
-			ids = append(ids, id)
-		}
+	var vfsTopicRaw string
+	_ = db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, topicKey).Scan(&vfsTopicRaw)
+	if vfsTopicID, pErr := strconv.Atoi(strings.TrimSpace(vfsTopicRaw)); pErr == nil && vfsTopicID > 0 {
+		_, _ = blobStore.PruneRemoteVFSSnapshots(ctx, chID, vfsTopicID, drive)
+		return
 	}
-	if n := int(newMsgID); !seen[n] {
-		ids = append(ids, n)
-	}
-	const keepCount = 3
-	if len(ids) > keepCount {
-		toDelete := ids[:len(ids)-keepCount]
-		ids = ids[len(ids)-keepCount:]
-		_ = blobStore.DeleteMessages(ctx, chID, toDelete)
-	}
-	parts := make([]string, 0, len(ids))
-	for _, id := range ids {
-		parts = append(parts, strconv.Itoa(id))
-	}
-	_, _ = db.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`, key, strings.Join(parts, ","))
 }

@@ -134,10 +134,14 @@ func DecodeOpsEvent(text string, vaultKey []byte) (OpsEvent, bool, error) {
 	return ev, true, nil
 }
 
-// PostOpsEvent posts a lightweight append-only OpsEvent text message into #VFS-Index-Backups.
-func (b *GotdBlobStore) PostOpsEvent(ctx context.Context, _ string, text string) (int64, error) {
+// PostOpsEvent posts a lightweight append-only OpsEvent text message into #Normal-VFS-Backups or #Vault-VFS-Backups.
+func (b *GotdBlobStore) PostOpsEvent(ctx context.Context, drive string, text string) (int64, error) {
 	chID := b.metaInt(ctx, MetaStorageChannelID)
-	topicID := b.metaInt(ctx, MetaTopicVFSID)
+	topicKey := MetaTopicNormalVFSID
+	if drive == "vault" {
+		topicKey = MetaTopicVaultVFSID
+	}
+	topicID := b.metaInt(ctx, topicKey)
 	if chID == 0 || topicID == 0 {
 		return 0, nil
 	}

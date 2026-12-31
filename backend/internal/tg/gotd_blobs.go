@@ -141,8 +141,10 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 	chID := b.metaInt(ctx, MetaStorageChannelID)
 	topicKey := MetaTopicNormalID
 	switch {
+	case kind == "vfs_vault_snapshot":
+		topicKey = MetaTopicVaultVFSID
 	case strings.Contains(kind, "vfs"):
-		topicKey = MetaTopicVFSID
+		topicKey = MetaTopicNormalVFSID
 	case strings.Contains(kind, "thumb"):
 		topicKey = MetaTopicThumbsID
 	case strings.Contains(kind, "vault"):
