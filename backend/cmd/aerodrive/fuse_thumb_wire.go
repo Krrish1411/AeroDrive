@@ -33,7 +33,7 @@ func makeFuseThumbHook(
 		defer cancel()
 		broadcast := func() {
 			if s := getSrv(); s != nil {
-				s.Hub().Broadcast("drive.refresh", map[string]any{"drive": drive, "node_id": nodeID, "reason": "fuse_thumb"})
+				s.Hub().Broadcast("drive.refresh", map[string]any{"drive": drive, "node_id": nodeID, "reason": "fuse_thumb", "updated_at": time.Now().Unix()})
 			}
 		}
 		defer broadcast()
@@ -113,7 +113,7 @@ func makeFuseThumbHook(
 		if thumbCache != nil {
 			thumbCache.Put(drive, nodeID, thumb)
 		}
-		_, _ = db.ExecContext(tCtx, `UPDATE nodes SET thumb_size = ?, updated_at = ? WHERE id = ?`, len(thumb), time.Now().Unix(), nodeID)
+		_, _ = db.ExecContext(tCtx, `UPDATE nodes SET thumb_blob_id = NULL, thumb_offset = 0, thumb_size = ?, updated_at = ? WHERE id = ?`, len(thumb), time.Now().Unix(), nodeID)
 		if drive != "vault" && thumbSyncer != nil {
 			thumbSyncer.SyncThumbnail(tCtx, drive, nodeID, thumb)
 		}

@@ -54,6 +54,11 @@ func (s *Server) startIndividualBatchDownloads(
 					s.unregisterTransferCancel(j.jobID)
 					wg.Done()
 				}()
+				s.hub.Broadcast("transfer.progress", map[string]any{
+					"job_id": j.jobID, "name": filepath.Base(j.item.relPath), "drive": drive, "direction": "download",
+					"bytes_done": 0, "bytes_total": j.item.node.SizeBytes, "speed_bps": 0,
+					"parts_done": 0, "parts_total": 1, "phase": "queued", "status": "queued",
+				})
 				sem <- struct{}{}
 				defer func() { <-sem }()
 				s.runIndividualDownloadFile(j, drive, destRoot, masterKey)

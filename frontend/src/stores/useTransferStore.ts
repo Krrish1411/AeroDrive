@@ -53,23 +53,45 @@ export const useTransferStore = create<TransferState>((set) => ({
       const partsDone = typeof payload.parts_done === 'number' ? payload.parts_done : undefined;
       const partsTotal = typeof payload.parts_total === 'number' ? payload.parts_total : undefined;
       let nextJobs: TransferJobDTO[];
-      if (existingIdx >= 0) {
+      const nowMs = Date.now();
+      const dupIdx =
+        existingIdx < 0 && payload.direction === 'download' && (incomingStatus === 'running' || incomingStatus === 'queued')
+          ? state.jobs.findIndex(
+              (j) =>
+                j.id !== id &&
+                j.direction === 'download' &&
+                (j.status === 'running' || j.status === 'queued') &&
+                j.name === String(payload.name ?? id) &&
+                j.drive === (payload.drive === 'vault' ? 'vault' : 'normal') &&
+                j.bytes_total === bytesTotal &&
+                nowMs - (j.updated_at ?? 0) < 3000
+            )
+          : -1;
+      const targetIdx = existingIdx >= 0 ? existingIdx : dupIdx;
+      if (targetIdx >= 0) {
         nextJobs = state.jobs.map((j, idx) => {
-          if (idx !== existingIdx) return j;
+          if (idx !== targetIdx) return j;
           const nextStatus =
             j.status === 'cancelled' && incomingStatus !== 'running' ? 'cancelled' : incomingStatus;
+          const nextBytesDone =
+            nextStatus === 'cancelled'
+              ? Math.max(j.bytes_done, hasBytesDone ? bytesDone : 0)
+              : hasBytesDone
+                ? bytesDone
+                : j.bytes_done;
           return {
             ...j,
-            bytes_done: hasBytesDone ? Number(payload.bytes_done) : j.bytes_done,
+            id,
+            bytes_done: nextBytesDone,
             bytes_total:
               hasBytesTotal && Number(payload.bytes_total) > 0 ? Number(payload.bytes_total) : j.bytes_total,
-            speed_bps: speedBps,
+            speed_bps: nextStatus === 'cancelled' ? 0 : speedBps,
             parts_done: partsDone ?? j.parts_done,
             parts_total: partsTotal ?? j.parts_total,
             status: nextStatus,
             phase: incomingPhase ?? j.phase,
             error_msg: errorMsg ?? (nextStatus === 'failed' ? j.error_msg : undefined),
-            updated_at: Date.now(),
+            updated_at: nowMs,
           };
         });
       } else {
@@ -121,7 +143,12 @@ export const useTransferStore = create<TransferState>((set) => ({
               status,
               error_msg: errorMsg ?? (status === 'failed' ? j.error_msg : undefined),
               speed_bps: status === 'running' ? j.speed_bps : 0,
-              bytes_done: status === 'completed' || status === 'deduped' ? j.bytes_total : j.bytes_done,
+              bytes_done:
+                status === 'completed' || status === 'deduped'
+                  ? j.bytes_total
+                  : status === 'cancelled'
+                    ? Math.max(j.bytes_done, 0)
+                    : j.bytes_done,
               parts_done: status === 'completed' || status === 'deduped' ? Math.max(1, j.parts_total) : j.parts_done,
               updated_at: Date.now(),
             }

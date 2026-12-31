@@ -14,15 +14,25 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
-// ThumbSyncer serializes rolling .atp/.vatp thumbnail pack uploads to the #Thumbnails topic
+const (
+	thumbBatchFlushDelay = 3 * time.Second
+	thumbBatchMaxPending = 20
+	thumbBatchMaxBytes   = 256 * 1024
+)
+
+// ThumbSyncer serializes and batches rolling .atp thumbnail pack uploads to #Thumbnails
 // and updates node thumb_blob_id/thumb_offset/thumb_size pointers atomically.
 type ThumbSyncer struct {
-	mu        sync.Mutex
-	blobStore *GotdBlobStore
-	normalDB  *vfs.NormalDB
-	vaultDB   *vfs.VaultDB
-	packMgr   *thumbs.ActivePackManager
-	cloudSync *syncer.CloudSync
+	mu           sync.Mutex
+	blobStore    *GotdBlobStore
+	normalDB     *vfs.NormalDB
+	vaultDB      *vfs.VaultDB
+	packMgr      *thumbs.ActivePackManager
+	cloudSync    *syncer.CloudSync
+	pendingCount int
+	pendingBytes int
+	flushTimer   *time.Timer
+	baseCtx      context.Context
 }
 
 // NewThumbSyncer constructs a rolling thumbnail pack syncer.
@@ -42,19 +52,75 @@ func NewThumbSyncer(
 	}
 }
 
-// SyncThumbnail appends thumb to the active rolling pack, uploads it to #Thumbnails,
-// atomically updates all node pointers in SQLite, deletes the superseded Telegram message,
-// and marks the drive dirty for VFS snapshot sync.
+// SyncThumbnail stages thumb into the active rolling pack and debounces upload to #Thumbnails
+// (flushing after 3s idle, 20 pending entries, or 256 KB buffered delta).
 func (t *ThumbSyncer) SyncThumbnail(ctx context.Context, drive, nodeID string, thumb []byte) {
 	if t == nil || len(thumb) == 0 || t.blobStore == nil || t.packMgr == nil || t.normalDB == nil {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-
 	// Security rule (Finding #1): NEVER upload Vault thumbnails to Telegram.
 	// Vault previews remain strictly in volatile RAM cache and are wiped on lock.
 	if drive == "vault" {
+		return
+	}
+
+	t.mu.Lock()
+	if t.baseCtx == nil {
+		t.baseCtx = context.Background()
+	}
+	db := t.normalDB.DB()
+	kind := "thumb_pack"
+	if t.packMgr.CurrentBlobID(drive) == "" {
+		t.tryHydrateActivePack(ctx, db, drive, kind)
+	}
+	if _, _, _, _, err := t.packMgr.StageAppend(drive, nodeID, thumb); err != nil {
+		t.mu.Unlock()
+		log.Printf("aerodrive: thumbs append (%s/%s): %v", drive, nodeID, err)
+		return
+	}
+	t.pendingCount++
+	t.pendingBytes += len(thumb)
+	shouldFlushNow := t.pendingCount >= thumbBatchMaxPending || t.pendingBytes >= thumbBatchMaxBytes
+	if shouldFlushNow {
+		if t.flushTimer != nil {
+			t.flushTimer.Stop()
+			t.flushTimer = nil
+		}
+		t.flushLocked(ctx, drive)
+		t.mu.Unlock()
+		return
+	}
+	if t.flushTimer != nil {
+		t.flushTimer.Stop()
+	}
+	t.flushTimer = time.AfterFunc(thumbBatchFlushDelay, func() {
+		fCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		_ = t.FlushNow(fCtx)
+	})
+	t.mu.Unlock()
+}
+
+// FlushNow immediately uploads any pending Normal Drive thumbnail pack entries.
+func (t *ThumbSyncer) FlushNow(ctx context.Context) error {
+	if t == nil || t.blobStore == nil || t.packMgr == nil || t.normalDB == nil {
+		return nil
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.flushTimer != nil {
+		t.flushTimer.Stop()
+		t.flushTimer = nil
+	}
+	if t.pendingCount == 0 {
+		return nil
+	}
+	t.flushLocked(ctx, "normal")
+	return nil
+}
+
+func (t *ThumbSyncer) flushLocked(ctx context.Context, drive string) {
+	if drive == "vault" || t.pendingCount == 0 {
 		return
 	}
 	db := t.normalDB.DB()
@@ -67,15 +133,15 @@ func (t *ThumbSyncer) SyncThumbnail(ctx context.Context, drive, nodeID string, t
 	if channelID <= 0 {
 		return
 	}
-
 	prevBlobID := t.packMgr.CurrentBlobID(drive)
-	if prevBlobID == "" {
-		t.tryHydrateActivePack(ctx, db, drive, kind)
-		prevBlobID = t.packMgr.CurrentBlobID(drive)
-	}
-	packData, prevMsgID, frozen, entries, err := t.packMgr.StageAppend(drive, nodeID, thumb)
+	packData, prevMsgID, frozen, entries, err := t.packMgr.StageAppend(drive, "", nil)
 	if err != nil {
-		log.Printf("aerodrive: thumbs append (%s/%s): %v", drive, nodeID, err)
+		log.Printf("aerodrive: thumbs stage flush (%s): %v", drive, err)
+		return
+	}
+	if len(packData) == 0 || len(entries) == 0 {
+		t.pendingCount = 0
+		t.pendingBytes = 0
 		return
 	}
 
@@ -84,7 +150,7 @@ func (t *ThumbSyncer) SyncThumbnail(ctx context.Context, drive, nodeID string, t
 	upCtx = WithUploadMeta(upCtx, fileName, "application/octet-stream")
 	_, chID, topicID, newMsgID, err := t.blobStore.CommitVolume(upCtx, kind, bytes.NewReader(packData))
 	if err != nil {
-		log.Printf("aerodrive: thumbs upload (%s/%s): %v", drive, nodeID, err)
+		log.Printf("aerodrive: thumbs upload (%s): %v", drive, err)
 		return
 	}
 	if topicID == 0 {
@@ -122,6 +188,8 @@ UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ? WHERE id = 
 	}
 
 	_ = t.packMgr.CommitUploaded(drive, newBlobID, newMsgID, packData, entries, frozen)
+	t.pendingCount = 0
+	t.pendingBytes = 0
 	if prevMsgID > 0 {
 		_ = t.blobStore.DeleteMessages(upCtx, chID, []int{int(prevMsgID)})
 		if prevBlobID != "" && prevBlobID != newBlobID {

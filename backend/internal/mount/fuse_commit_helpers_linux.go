@@ -7,7 +7,20 @@ import (
 	"database/sql"
 	"strings"
 	"time"
+
+	"github.com/krrish1411/aerodrive/backend/internal/tg"
 )
+
+func buildFuseUploadContext(ctx context.Context, drive, nodeID, parentID, name, mimeType string, size int64) (context.Context, string) {
+	tgName, tgMime := cleanFuseTelegramMeta(name, mimeType)
+	upCtx := tg.WithUploadMeta(ctx, tgName, tgMime)
+	if drive != "vault" {
+		upCtx = tg.WithUploadCaption(upCtx, tg.EncodeNormalCaption(tg.CaptionMeta{
+			NodeID: nodeID, ParentID: parentID, Name: tgName, NodeType: "file", MimeType: tgMime, Size: size,
+		}))
+	}
+	return upCtx, tgName
+}
 
 func cleanFuseTelegramMeta(name, mimeType string) (string, string) {
 	if strings.HasPrefix(name, ".") {
