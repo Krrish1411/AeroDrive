@@ -6,7 +6,46 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 )
+
+const MaxFilenameBytes = 220
+
+// truncateUTF8Name trims name to at most maxBytes on valid UTF-8 rune boundaries while preserving file extension.
+func truncateUTF8Name(name string, maxBytes int, isFolder bool) string {
+	if maxBytes <= 0 {
+		maxBytes = MaxFilenameBytes
+	}
+	if len(name) <= maxBytes {
+		return name
+	}
+	base, ext := name, ""
+	if !isFolder {
+		if e := filepath.Ext(name); e != "" && e != name && len(e) < maxBytes-4 {
+			ext = e
+			base = strings.TrimSuffix(name, e)
+		}
+	}
+	budget := maxBytes - len(ext)
+	if budget < 1 {
+		budget = maxBytes
+		ext = ""
+	}
+	var b strings.Builder
+	b.Grow(budget + len(ext))
+	for _, r := range base {
+		rl := utf8.RuneLen(r)
+		if b.Len()+rl > budget {
+			break
+		}
+		b.WriteRune(r)
+	}
+	res := strings.TrimSpace(b.String())
+	if res == "" {
+		res = "file"
+	}
+	return res + ext
+}
 
 type queryRower interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
@@ -30,7 +69,7 @@ func UniqueChildNameTx(ctx context.Context, tx *sql.Tx, parentID, desiredName st
 }
 
 func uniqueChildNameQ(ctx context.Context, q queryRower, parentID, desiredName string, isFolder bool, excludeID string) (string, error) {
-	trimmed := strings.TrimSpace(desiredName)
+	trimmed := truncateUTF8Name(strings.TrimSpace(desiredName), MaxFilenameBytes, isFolder)
 	if trimmed == "" {
 		return "", fmt.Errorf("vfs.uniqueChildName: empty name")
 	}
@@ -72,10 +111,12 @@ func uniqueChildNameQ(ctx context.Context, q queryRower, parentID, desiredName s
 		}
 	}
 	for n := 2; n < 10000; n++ {
-		candidate := fmt.Sprintf("%s (%d)%s", base, n, ext)
+		suffix := fmt.Sprintf(" (%d)", n)
+		cappedBase := truncateUTF8Name(base, MaxFilenameBytes-len(ext)-len(suffix), true)
+		candidate := cappedBase + suffix + ext
 		if _, exists := taken[strings.ToLower(candidate)]; !exists {
 			return candidate, nil
 		}
 	}
-	return fmt.Sprintf("%s (%d)%s", base, 10000, ext), nil
+	return truncateUTF8Name(base, MaxFilenameBytes-len(ext)-8, true) + " (10000)" + ext, nil
 }

@@ -145,7 +145,7 @@ func GetNode(ctx context.Context, db *sql.DB, id string) (Node, error) {
 
 // CreateFolder inserts a new folder node under parentID with auto-rename on collision.
 func CreateFolder(ctx context.Context, db *sql.DB, id, parentID, name string) (Node, error) {
-	trimmed := strings.TrimSpace(name)
+	trimmed := truncateUTF8Name(strings.TrimSpace(name), MaxFilenameBytes, true)
 	if trimmed == "" {
 		return Node{}, fmt.Errorf("vfs.createFolder: empty folder name")
 	}
@@ -177,8 +177,9 @@ func RenameOrMoveNode(ctx context.Context, db *sql.DB, id string, newName, newPa
 		return Node{}, err
 	}
 	name := current.Name
+	isFolder := current.NodeType == "folder" || current.NodeType == "zip_folder"
 	if newName != nil {
-		trimmed := strings.TrimSpace(*newName)
+		trimmed := truncateUTF8Name(strings.TrimSpace(*newName), MaxFilenameBytes, isFolder)
 		if trimmed == "" {
 			return Node{}, fmt.Errorf("vfs.renameOrMove: empty name")
 		}
@@ -219,7 +220,6 @@ func RenameOrMoveNode(ctx context.Context, db *sql.DB, id string, newName, newPa
 		}
 	}
 	if targetStr, ok := parent.(string); ok && targetStr != "" && (newName != nil || newParentID != nil) {
-		isFolder := current.NodeType == "folder" || current.NodeType == "zip_folder"
 		if u, err := UniqueChildNameExcluding(ctx, db, targetStr, name, isFolder, id); err == nil {
 			name = u
 		}
@@ -227,6 +227,9 @@ func RenameOrMoveNode(ctx context.Context, db *sql.DB, id string, newName, newPa
 	now := time.Now().Unix()
 	if _, err := db.ExecContext(ctx, `UPDATE nodes SET name = ?, parent_id = ?, updated_at = ? WHERE id = ?`, name, parent, now, id); err != nil {
 		return Node{}, fmt.Errorf("vfs.renameOrMove: update: %w", err)
+	}
+	if newParentID != nil && current.PartGroupID != nil && *current.PartGroupID != "" && current.NodeType != "file_part" {
+		_, _ = db.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, parent, now, *current.PartGroupID)
 	}
 	return GetNode(ctx, db, id)
 }

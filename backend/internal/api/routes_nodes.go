@@ -155,6 +155,10 @@ func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is read-only.")
+		return
+	}
 	id := r.PathValue("id")
 	var body struct {
 		Drive    string  `json:"drive"`

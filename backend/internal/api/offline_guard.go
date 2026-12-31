@@ -24,6 +24,9 @@ func isCloudDependentRequest(method, path string) bool {
 	if strings.HasPrefix(path, "/api/v1/stream/") {
 		return true
 	}
+	if method == http.MethodGet && path == "/api/v1/transfers/download-batch-zip" {
+		return true
+	}
 	if method == http.MethodPost && strings.HasPrefix(path, "/api/v1/transfers/") {
 		return true
 	}

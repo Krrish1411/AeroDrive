@@ -217,7 +217,7 @@ FROM nodes WHERE id = ?`, uuid.NewString(), targetParentID, newPartGroup, pr.id)
 		}
 	}
 	if nodeType == "folder" || nodeType == "zip_folder" {
-		rows, err := tx.QueryContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND is_trashed = 0`, srcID)
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND is_trashed = 0 AND node_type != 'file_part'`, srcID)
 		if err != nil {
 			return 0, err
 		}

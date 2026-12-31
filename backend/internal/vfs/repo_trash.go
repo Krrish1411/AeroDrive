@@ -49,6 +49,10 @@ func MoveToTrash(ctx context.Context, db *sql.DB, nodeIDs []string) (int, error)
 	if err != nil {
 		return 0, fmt.Errorf("vfs.moveToTrash: expand: %w", err)
 	}
+	allIDs, err = expandPartGroupIDs(ctx, tx, allIDs)
+	if err != nil {
+		return 0, fmt.Errorf("vfs.moveToTrash: expand parts: %w", err)
+	}
 	if len(allIDs) == 0 {
 		return 0, nil
 	}
@@ -100,6 +104,10 @@ func RestoreFromTrash(ctx context.Context, db *sql.DB, nodeIDs []string) (int, e
 	allIDs, err := expandDescendants(ctx, tx, nodeIDs)
 	if err != nil {
 		return 0, fmt.Errorf("vfs.restoreFromTrash: expand: %w", err)
+	}
+	allIDs, err = expandPartGroupIDs(ctx, tx, allIDs)
+	if err != nil {
+		return 0, fmt.Errorf("vfs.restoreFromTrash: expand parts: %w", err)
 	}
 	restoringSet := make(map[string]bool, len(allIDs))
 	for _, id := range allIDs {
@@ -176,31 +184,19 @@ func PermanentDelete(ctx context.Context, db *sql.DB, nodeIDs []string, repackTh
 		return DeleteResult{}, nil
 	}
 
-	// Expand multi-part files so deleting a primary node deletes every continuation file_part and its Telegram blob.
-	seenIDs := make(map[string]bool, len(allIDs))
-	groupSet := make(map[string]bool)
-	for _, id := range allIDs {
-		seenIDs[id] = true
-		var grp sql.NullString
-		if tx.QueryRowContext(ctx, `SELECT part_group_id FROM nodes WHERE id = ?`, id).Scan(&grp) == nil && grp.Valid && grp.String != "" {
-			groupSet[grp.String] = true
-		}
-	}
-	for grp := range groupSet {
-		rows, gErr := tx.QueryContext(ctx, `SELECT id FROM nodes WHERE part_group_id = ?`, grp)
-		if gErr != nil {
-			continue
-		}
-		for rows.Next() {
-			var sid string
-			if rows.Scan(&sid) == nil && !seenIDs[sid] {
-				seenIDs[sid] = true
-				allIDs = append(allIDs, sid)
-			}
-		}
-		_ = rows.Close()
+	// Expand multi-part files from primary nodes to hidden file_part siblings only.
+	allIDs, err = expandPartGroupIDs(ctx, tx, allIDs)
+	if err != nil {
+		return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: expand parts: %w", err)
 	}
 
+	type deletedNodeInfo struct {
+		nodeType    string
+		blobID      string
+		sizeBytes   int64
+		zipCompSize int64
+	}
+	var deletedInfos []deletedNodeInfo
 	result := DeleteResult{}
 	touchedVolumes := make(map[string]struct{})
 	blobsToDelete := make(map[string]TelegramBlobRef)
@@ -209,21 +205,22 @@ func PermanentDelete(ctx context.Context, db *sql.DB, nodeIDs []string, repackTh
 		var nodeType string
 		var sizeBytes, zipCompSize int64
 		var blobID sql.NullString
-		err := tx.QueryRowContext(ctx, `SELECT node_type, blob_id, size_bytes, zip_comp_size FROM nodes WHERE id = ?`, id).
-			Scan(&nodeType, &blobID, &sizeBytes, &zipCompSize)
-		if err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT node_type, blob_id, size_bytes, zip_comp_size FROM nodes WHERE id = ?`, id).
+			Scan(&nodeType, &blobID, &sizeBytes, &zipCompSize); err != nil {
 			continue
-		}
-
-		if blobID.Valid && blobID.String != "" {
-			if err := applyBlobDeletion(ctx, tx, nodeType, blobID.String, sizeBytes, zipCompSize, touchedVolumes, blobsToDelete); err != nil {
-				return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: blob %s: %w", blobID.String, err)
-			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, id); err != nil {
 			return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: delete node %s: %w", id, err)
 		}
+		if blobID.Valid && blobID.String != "" {
+			deletedInfos = append(deletedInfos, deletedNodeInfo{nodeType: nodeType, blobID: blobID.String, sizeBytes: sizeBytes, zipCompSize: zipCompSize})
+		}
 		result.DeletedNodes++
+	}
+	for _, info := range deletedInfos {
+		if err := reconcileDeletedBlob(ctx, tx, info.nodeType, info.blobID, info.sizeBytes, info.zipCompSize, touchedVolumes, blobsToDelete); err != nil {
+			return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: blob %s: %w", info.blobID, err)
+		}
 	}
 
 	for volID := range touchedVolumes {

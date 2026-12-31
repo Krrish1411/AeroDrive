@@ -149,11 +149,51 @@ func (s *Server) handleCreateStorageChannel(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusCreated, map[string]any{"topology": topo, "title": title, "cache_reset": prevMissing})
 }
 
+func (s *Server) flushDirtyDrivesBeforeWipe(ctx context.Context) error {
+	if s.normalDB == nil || s.normalDB.DB() == nil || s.cloudSync == nil {
+		return nil
+	}
+	ndb := s.normalDB.DB()
+	for _, drive := range []string{"normal", "vault"} {
+		var dirty string
+		_ = ndb.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, "dirty_"+drive).Scan(&dirty)
+		if dirty != "1" {
+			continue
+		}
+		if err := s.cloudSync.FlushNow(drive); err != nil {
+			return err
+		}
+		var stillDirty string
+		_ = ndb.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, "dirty_"+drive).Scan(&stillDirty)
+		if stillDirty == "1" {
+			return errors.New("dirty_" + drive + " remains unsynced")
+		}
+	}
+	return nil
+}
+
 func (s *Server) handleResetStorageCache(w http.ResponseWriter, r *http.Request) {
 	if s.normalDB == nil {
 		writeError(w, http.StatusServiceUnavailable, "DB_UNAVAILABLE", "Normal drive database is not available.")
 		return
 	}
+	var body struct {
+		ForceDiscard bool `json:"force_discard"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	if pErr := s.persistVaultIfUnlocked(r.Context()); pErr != nil && !body.ForceDiscard {
+		writeError(w, http.StatusConflict, "SYNC_FLUSH_FAILED", "Failed to save Vault index before reset: "+pErr.Error())
+		return
+	}
+	if err := s.flushDirtyDrivesBeforeWipe(r.Context()); err != nil && !body.ForceDiscard {
+		writeError(w, http.StatusConflict, "SYNC_FLUSH_FAILED", "Unsynced changes could not be flushed before cache reset: "+err.Error())
+		return
+	}
+	var vaultHeaderSynced string
+	_ = s.normalDB.DB().QueryRowContext(r.Context(), `SELECT value FROM meta WHERE key = 'last_pulled_vault_header_msg_id'`).Scan(&vaultHeaderSynced)
+
 	if s.vaultHolder != nil {
 		s.vaultHolder.Lock("cache_reset")
 	}
@@ -176,8 +216,10 @@ func (s *Server) handleResetStorageCache(w http.ResponseWriter, r *http.Request)
 	if p := s.paths.VaultDBPath(); p != "" {
 		_ = os.Remove(p)
 	}
-	if p := s.vaultHeaderPath(); p != "" {
-		_ = os.Remove(p)
+	if body.ForceDiscard || vaultHeaderSynced != "" {
+		if p := s.vaultHeaderPath(); p != "" {
+			_ = os.Remove(p)
+		}
 	}
 	if err := vfs.ResetNormalDriveData(r.Context(), s.normalDB.DB()); err != nil {
 		writeError(w, http.StatusInternalServerError, "RESET_CACHE_FAILED", err.Error())

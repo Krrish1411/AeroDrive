@@ -33,7 +33,7 @@ func PurgeExpiredTrash(ctx context.Context, db *sql.DB, retentionDays, repackThr
 	return PermanentDelete(ctx, db, ids, repackThresholdPct)
 }
 
-func applyBlobDeletion(
+func reconcileDeletedBlob(
 	ctx context.Context,
 	tx *sql.Tx,
 	nodeType, blobID string,
@@ -42,18 +42,21 @@ func applyBlobDeletion(
 	blobsToDelete map[string]TelegramBlobRef,
 ) error {
 	var kind string
-	var chID, topicID, msgID, refCount int64
-	if err := tx.QueryRowContext(ctx, `SELECT kind, channel_id, topic_id, message_id, ref_count FROM blobs WHERE id = ?`, blobID).
-		Scan(&kind, &chID, &topicID, &msgID, &refCount); err != nil {
+	var chID, topicID, msgID int64
+	if err := tx.QueryRowContext(ctx, `SELECT kind, channel_id, topic_id, message_id FROM blobs WHERE id = ?`, blobID).
+		Scan(&kind, &chID, &topicID, &msgID); err != nil {
 		return nil
 	}
 
 	if (kind == "individual" || kind == "vault_volume") && (nodeType == "file" || nodeType == "file_part") {
-		next := refCount - 1
-		if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ? WHERE id = ?`, next, blobID); err != nil {
+		var liveCount int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE blob_id = ?`, blobID).Scan(&liveCount); err != nil {
 			return err
 		}
-		if next <= 0 {
+		if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ? WHERE id = ?`, liveCount, blobID); err != nil {
+			return err
+		}
+		if liveCount == 0 {
 			blobsToDelete[blobID] = TelegramBlobRef{BlobID: blobID, Kind: kind, ChannelID: chID, TopicID: topicID, MessageID: msgID}
 		}
 		return nil
@@ -70,6 +73,42 @@ func applyBlobDeletion(
 		touchedVolumes[blobID] = struct{}{}
 	}
 	return nil
+}
+
+// expandPartGroupIDs appends hidden file_part siblings for any primary (non-file_part) node in ids.
+// Never traverses from a stray file_part upward to a live parent file.
+func expandPartGroupIDs(ctx context.Context, tx *sql.Tx, ids []string) ([]string, error) {
+	seen := make(map[string]bool, len(ids))
+	groups := make(map[string]bool)
+	for _, id := range ids {
+		seen[id] = true
+		var nodeType string
+		var grp sql.NullString
+		if tx.QueryRowContext(ctx, `SELECT node_type, part_group_id FROM nodes WHERE id = ?`, id).Scan(&nodeType, &grp) == nil &&
+			nodeType != "file_part" && grp.Valid && grp.String != "" {
+			groups[grp.String] = true
+		}
+	}
+	out := append([]string(nil), ids...)
+	for grp := range groups {
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM nodes WHERE part_group_id = ? AND node_type = 'file_part'`, grp)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var sid string
+			if rows.Scan(&sid) == nil && !seen[sid] {
+				seen[sid] = true
+				out = append(out, sid)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		_ = rows.Close()
+	}
+	return out, nil
 }
 
 func expandDescendants(ctx context.Context, tx *sql.Tx, roots []string) ([]string, error) {

@@ -132,18 +132,19 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAuthMgr(w) {
 		return
 	}
-	// Finding #21: Persist & flush pending changes and lock the Vault BEFORE logging out.
-	s.persistVaultIfUnlocked(r.Context())
-	if s.cloudSync != nil && s.normalDB != nil && s.normalDB.DB() != nil {
-		var dn, dv string
-		_ = s.normalDB.DB().QueryRowContext(r.Context(), `SELECT value FROM meta WHERE key = 'dirty_normal'`).Scan(&dn)
-		_ = s.normalDB.DB().QueryRowContext(r.Context(), `SELECT value FROM meta WHERE key = 'dirty_vault'`).Scan(&dv)
-		if dn == "1" {
-			s.cloudSync.FlushNow("normal")
-		}
-		if dv == "1" {
-			s.cloudSync.FlushNow("vault")
-		}
+	var body struct {
+		ForceDiscard bool `json:"force_discard"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	if pErr := s.persistVaultIfUnlocked(r.Context()); pErr != nil && !body.ForceDiscard {
+		writeError(w, http.StatusConflict, "SYNC_FLUSH_FAILED", "Failed to save Vault index before logout: "+pErr.Error())
+		return
+	}
+	if err := s.flushDirtyDrivesBeforeWipe(r.Context()); err != nil && !body.ForceDiscard {
+		writeError(w, http.StatusConflict, "SYNC_FLUSH_FAILED", "Unsynced changes could not be flushed to Telegram before logout: "+err.Error())
+		return
 	}
 	if s.vaultHolder != nil {
 		s.vaultHolder.Lock("logout")

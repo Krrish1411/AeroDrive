@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -21,6 +22,25 @@ func expandDownloadNodes(ctx context.Context, db *sql.DB, nodeIDs []string) ([]b
 	var totalBytes int64
 	firstLabel := ""
 	seen := make(map[string]struct{})
+	seenPaths := make(map[string]int)
+
+	dedupRelPath := func(rel string) string {
+		key := strings.ToLower(filepath.ToSlash(rel))
+		count := seenPaths[key]
+		seenPaths[key] = count + 1
+		if count == 0 {
+			return rel
+		}
+		dir := filepath.Dir(rel)
+		base := filepath.Base(rel)
+		ext := filepath.Ext(base)
+		stem := strings.TrimSuffix(base, ext)
+		unique := fmt.Sprintf("%s (%d)%s", stem, count+1, ext)
+		if dir == "." || dir == "" {
+			return unique
+		}
+		return filepath.Join(dir, unique)
+	}
 
 	var walk func(id, prefix string, depth int) error
 	walk = func(id, prefix string, depth int) error {
@@ -38,6 +58,9 @@ func expandDownloadNodes(ctx context.Context, db *sql.DB, nodeIDs []string) ([]b
 			}
 			return err
 		}
+		if node.NodeType == "file_part" {
+			return nil
+		}
 		cleanName := filepath.Base(strings.ReplaceAll(strings.TrimSpace(node.Name), "\\", "/"))
 		if cleanName == "" || cleanName == "." || cleanName == ".." {
 			cleanName = "item"
@@ -50,7 +73,7 @@ func expandDownloadNodes(ctx context.Context, db *sql.DB, nodeIDs []string) ([]b
 			rel = filepath.Join(prefix, cleanName)
 		}
 		if node.NodeType == "folder" || node.NodeType == "zip_folder" {
-			rows, err := db.QueryContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND is_trashed = 0 ORDER BY name ASC`, node.ID)
+			rows, err := db.QueryContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND is_trashed = 0 AND node_type != 'file_part' ORDER BY name ASC`, node.ID)
 			if err != nil {
 				return err
 			}
@@ -69,7 +92,7 @@ func expandDownloadNodes(ctx context.Context, db *sql.DB, nodeIDs []string) ([]b
 			}
 			return nil
 		}
-		items = append(items, batchDownloadItem{node: node, relPath: rel})
+		items = append(items, batchDownloadItem{node: node, relPath: dedupRelPath(rel)})
 		totalBytes += node.SizeBytes
 		return nil
 	}

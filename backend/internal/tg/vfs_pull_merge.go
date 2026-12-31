@@ -119,6 +119,13 @@ func mergeTableNodes(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, q); err != nil {
 		return fmt.Errorf("tg.mergeTableNodes: %w", err)
 	}
+	// Recompute blobs.ref_count from live nodes so multi-device copies/dedups never undercount.
+	if _, err := tx.ExecContext(ctx, `
+UPDATE blobs
+SET ref_count = (SELECT COUNT(*) FROM nodes WHERE nodes.blob_id = blobs.id)
+WHERE kind IN ('individual', 'vault_volume')`); err != nil {
+		return fmt.Errorf("tg.mergeTableNodes(ref_count): %w", err)
+	}
 	return nil
 }
 

@@ -183,6 +183,9 @@ func makePCSyncDirHandler(
 		if folder.Drive == "vault" {
 			return
 		}
+		if srv := getSrv(); srv != nil && srv.IsOffline() {
+			return
+		}
 		rel, err := filepath.Rel(folder.LocalPath, dirPath)
 		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 			return

@@ -183,7 +183,7 @@ func (c *CloudSync) FlushManual(drive string) {
 }
 
 // FlushNow cancels any pending debounce timer for drive and invokes onFlush immediately.
-func (c *CloudSync) FlushNow(drive string) {
+func (c *CloudSync) FlushNow(drive string) error {
 	c.mu.Lock()
 	if t := c.idleTimers[drive]; t != nil {
 		t.Stop()
@@ -195,12 +195,13 @@ func (c *CloudSync) FlushNow(drive string) {
 	if fn != nil {
 		if err := fn(drive); err != nil {
 			c.scheduleRetry(drive)
-		} else {
-			c.mu.Lock()
-			delete(c.retryAttempts, drive)
-			c.mu.Unlock()
+			return err
 		}
+		c.mu.Lock()
+		delete(c.retryAttempts, drive)
+		c.mu.Unlock()
 	}
+	return nil
 }
 
 // Stop flushes any pending dirty drives synchronously and cancels timers on shutdown.
