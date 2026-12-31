@@ -1,7 +1,12 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc30` Deep QA Audit Complete (5 atomic commits on top of `3351a04` / `v0.9.0-rc29`)
-**Active Branch:** `main` (`0.9.0-rc30`, Android `versionCode 49`)
+**Current Phase:** `v0.9.0-rc31` Deep Audit Patch Complete (3 atomic commits on top of `10131e4` / `v0.9.0-rc30`)
+**Active Branch:** `main` (`0.9.0-rc31`, Android `versionCode 50`)
+
+## `v0.9.0-rc31` Audit Patch Complete (3 of 3)
+1. `[x]` **Phase 1 (`8a025e6`)** — Repaired `ThumbSyncer` batching via `StageAppendBatch` (`active_pack.go`, `active_pack_test.go`, `thumb_wire.go`), reconstructed full nested ancestor folder chains (`rebuild_apply.go`, `rebuild_apply_test.go`), added Vault upload `Touch()` + `POST /api/v1/vault/touch` + `POST /api/v1/vfs/backup-now` (`routes_transfers.go`, `routes_vault.go`, `routes_vfs_rebuild.go`, `server.go`), and wired `ResetTGClient` on Offline Mode ON (`routes_system.go`, `main.go`).
+2. `[x]` **Phase 2 (`2ee64e5`)** — Made `addJob` idempotent (`useTransferStore.ts`) + `DownloadChoiceModal` double-tap guard, fixed tray quit order & second-instance reload (`desktop/main.go`), busted FUSE PDF thumb cache (`FileCard.tsx`, `ws.ts`), streamed Android single-file upload progress (`SafFolderHelper.kt`, `SafTransferPlugin.kt`), synced Vault activity touch + added **Backup Index Now** button (`VaultTopBanner.tsx`, `VfsRecoverySection.tsx`).
+3. `[x]` **Phase 3** — Bumped all 6 manifests to `0.9.0-rc31` (`versionCode 50`), passed full gates, tagged `v0.9.0-rc31`.
 
 ## `v0.9.0-rc30` Deep Audit Fixes Complete (5 of 5)
 1. `[x]` **Phase 1 (`1d263eb`)** — Auth/OTP & transient `406` recovery (`gotd_backend.go`, `auth_flow.go`, `vfs_pull.go`), `ParentPath` caption preservation (`caption_codec.go`), `mkdir` ops events (`ops_events.go`, `routes_nodes.go`), real folder-name rebuild synthesis + untagged doc recovery + 1000-op scan (`rebuild_apply.go`, `vfs_rebuild.go`).
@@ -97,4 +102,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Push `main` + tag `v0.9.0-rc30` and verify CI/release builds on PC & Android.
+- Push `main` + tag `v0.9.0-rc31` and verify CI/release builds on PC & Android.
