@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"time"
 
+	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -152,9 +154,43 @@ func (s *Server) handleResetStorageCache(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusServiceUnavailable, "DB_UNAVAILABLE", "Normal drive database is not available.")
 		return
 	}
+	if s.vaultHolder != nil {
+		s.vaultHolder.Lock("cache_reset")
+	}
+	if s.vaultDB != nil {
+		_ = s.vaultDB.Lock()
+	}
+	if s.vaultThumbWipe != nil {
+		s.vaultThumbWipe()
+	}
+	if s.thumbCache != nil {
+		s.thumbCache.WipeVaultCache()
+		s.thumbCache.ClearDisk()
+	}
+	ClearThumbNegCache()
+	if s.streamCache != nil {
+		s.streamCache.ClearAll()
+	}
+	engine.ClearVaultHeaderCache()
+	if p := s.paths.VaultDBPath(); p != "" {
+		_ = os.Remove(p)
+	}
+	if p := s.vaultHeaderPath(); p != "" {
+		_ = os.Remove(p)
+	}
 	if err := vfs.ResetNormalDriveData(r.Context(), s.normalDB.DB()); err != nil {
 		writeError(w, http.StatusInternalServerError, "RESET_CACHE_FAILED", err.Error())
 		return
+	}
+	_, _ = s.normalDB.DB().ExecContext(r.Context(), `
+DELETE FROM meta WHERE key LIKE 'last_pulled_%'
+   OR key LIKE 'last_weekly_snapshot_%'
+   OR key LIKE 'ops_msg:%'
+   OR key = 'has_ever_synced_non_empty'`)
+	if s.hub != nil {
+		s.hub.Broadcast("vault.locked", map[string]any{"reason": "cache_reset"})
+		s.hub.Broadcast("drive.refresh", map[string]any{"drive": "normal"})
+		s.hub.Broadcast("drive.refresh", map[string]any{"drive": "vault"})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"reset": true})
 }

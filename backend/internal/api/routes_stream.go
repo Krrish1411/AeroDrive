@@ -18,7 +18,7 @@ import (
 
 const (
 	streamBlockSize   = int64(512 * 1024)
-	maxOpenRangeBytes = int64(8 * 1024 * 1024)
+	maxOpenRangeBytes = int64(2 * 1024 * 1024)
 )
 
 func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {

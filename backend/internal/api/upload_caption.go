@@ -95,6 +95,40 @@ func (s *Server) emitOpsEventAsync(drive, op, nodeID, newName, newParentID strin
 	}, nodeID)
 }
 
+const maxEncodedOpsLen = 950
+
+// ChunkMkdirTreeOps splits folder nodes into batches whose encoded OpsEvent length
+// stays safely within maxEncodedOpsLen (<= 950 chars, under Telegram's 1024-char cap).
+func ChunkMkdirTreeOps(drive string, nodes []tg.OpsFolderNode, ts int64, sizeKey []byte) [][]tg.OpsFolderNode {
+	if len(nodes) == 0 {
+		return nil
+	}
+	var batches [][]tg.OpsFolderNode
+	batch := make([]tg.OpsFolderNode, 0, 6)
+	for _, n := range nodes {
+		cand := make([]tg.OpsFolderNode, len(batch)+1)
+		copy(cand, batch)
+		cand[len(batch)] = n
+		enc, err := tg.EncodeOpsEvent(tg.OpsEvent{
+			Op: "mkdir_tree", Drive: drive, Tree: cand, Timestamp: ts,
+		}, sizeKey)
+		if err == nil && len(enc) <= maxEncodedOpsLen {
+			batch = cand
+			continue
+		}
+		if len(batch) > 0 {
+			batches = append(batches, batch)
+			batch = []tg.OpsFolderNode{n}
+		} else {
+			batches = append(batches, []tg.OpsFolderNode{n})
+		}
+	}
+	if len(batch) > 0 {
+		batches = append(batches, batch)
+	}
+	return batches
+}
+
 func (s *Server) emitMkdirTreeAsync(drive string, nodes []tg.OpsFolderNode) {
 	if s == nil || s.postOpsEv == nil || s.IsOffline() || len(nodes) == 0 {
 		return
@@ -102,11 +136,15 @@ func (s *Server) emitMkdirTreeAsync(drive string, nodes []tg.OpsFolderNode) {
 	if drive == "" {
 		drive = "normal"
 	}
+	var sizeKey []byte
+	if drive == "vault" && s.vaultKeyFn != nil {
+		if mk, err := s.vaultKeyFn(); err == nil && len(mk) == 32 {
+			sizeKey = mk
+			defer clear(sizeKey)
+		}
+	}
 	ts := time.Now().Unix()
-	const maxBatch = 6
-	for i := 0; i < len(nodes); i += maxBatch {
-		end := min(len(nodes), i+maxBatch)
-		chunk := append([]tg.OpsFolderNode(nil), nodes[i:end]...)
+	for _, chunk := range ChunkMkdirTreeOps(drive, nodes, ts, sizeKey) {
 		s.emitOpsRawAsync(drive, tg.OpsEvent{
 			Op:        "mkdir_tree",
 			Drive:     drive,
