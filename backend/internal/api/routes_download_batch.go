@@ -116,8 +116,12 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	target := uniqueDownloadPath(dlDir, label+".zip")
-	tmpPath := target + ".part"
+	target, tmpPath, reservedFile, rErr := reserveDownloadPath(dlDir, label+".zip")
+	if rErr != nil {
+		clear(masterKey)
+		writeError(w, http.StatusInternalServerError, "DOWNLOAD_FILE_FAILED", rErr.Error())
+		return
+	}
 	dlCtx, cancel := context.WithCancel(parentCtx)
 	s.registerDriveTransferCancel(jobID, body.Drive, cancel)
 
@@ -150,11 +154,7 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 			s.unregisterTransferCancel(jobID)
 			s.ramPurger.PurgeNow(false)
 		}()
-		f, oErr := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if oErr != nil {
-			emit(filepath.Base(target), 0, "failed", oErr.Error())
-			return
-		}
+		f := reservedFile
 		zw := zip.NewWriter(f)
 		for i, item := range items {
 			hdr := &zip.FileHeader{Name: filepath.ToSlash(item.relPath), Method: zipMethodForCategory(item.node.Category), Modified: time.Now()}

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -118,8 +119,12 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 	if safeName == "" || safeName == "." || safeName == ".." {
 		safeName = "aerodrive-download"
 	}
-	target := uniqueDownloadPath(dlDir, safeName)
-	tmpPath := target + ".part"
+	target, tmpPath, reservedFile, rErr := reserveDownloadPath(dlDir, safeName)
+	if rErr != nil {
+		clear(masterKey)
+		writeError(w, http.StatusInternalServerError, "DOWNLOAD_FILE_FAILED", rErr.Error())
+		return
+	}
 	parentCtx := s.baseCtx
 	if parentCtx == nil {
 		parentCtx = context.Background()
@@ -158,11 +163,7 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 			s.unregisterTransferCancel(jobID)
 			s.ramPurger.PurgeNow(false)
 		}()
-		f, oErr := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if oErr != nil {
-			emitProgress(0, 0, "failed", oErr.Error())
-			return
-		}
+		f := reservedFile
 		var offset int64
 		remaining := node.SizeBytes
 		startTime := time.Now()
@@ -245,18 +246,42 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func uniqueDownloadPath(dir, name string) string {
-	candidate := filepath.Join(dir, name)
-	if _, err := os.Stat(candidate); os.IsNotExist(err) {
-		return candidate
+var downloadReserveMu sync.Mutex
+
+func reserveDownloadPath(dir, name string) (finalPath, tmpPath string, f *os.File, err error) {
+	downloadReserveMu.Lock()
+	defer downloadReserveMu.Unlock()
+
+	tryReserve := func(candidate string) (string, string, *os.File, bool) {
+		if _, err := os.Stat(candidate); !os.IsNotExist(err) {
+			return "", "", nil, false
+		}
+		tp := candidate + ".part"
+		if _, err := os.Stat(tp); !os.IsNotExist(err) {
+			return "", "", nil, false
+		}
+		hf, oErr := os.OpenFile(tp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if oErr != nil {
+			return "", "", nil, false
+		}
+		return candidate, tp, hf, true
+	}
+
+	if fp, tp, hf, ok := tryReserve(filepath.Join(dir, name)); ok {
+		return fp, tp, hf, nil
 	}
 	ext := filepath.Ext(name)
 	base := strings.TrimSuffix(name, ext)
 	for i := 1; i < 1000; i++ {
-		c := filepath.Join(dir, fmt.Sprintf("%s (%d)%s", base, i, ext))
-		if _, err := os.Stat(c); os.IsNotExist(err) {
-			return c
+		if fp, tp, hf, ok := tryReserve(filepath.Join(dir, fmt.Sprintf("%s (%d)%s", base, i, ext))); ok {
+			return fp, tp, hf, nil
 		}
 	}
-	return candidate
+	tsCand := filepath.Join(dir, fmt.Sprintf("%s (%d)%s", base, time.Now().UnixMilli(), ext))
+	tp := tsCand + ".part"
+	hf, oErr := os.OpenFile(tp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if oErr != nil {
+		return "", "", nil, oErr
+	}
+	return tsCand, tp, hf, nil
 }

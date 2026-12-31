@@ -62,6 +62,8 @@ func TestCloudAndLocalDBTableSplit(t *testing.T) {
 		"transfer_jobs":      true,
 		"sync_folders":       true,
 		"pending_tg_deletes": true,
+		"sync_folder_files":  true,
+		"sync_folder_modes":  true,
 	}
 	if len(localTables) != len(wantLocal) {
 		t.Fatalf("local_state.db expected %d tables, got %v", len(wantLocal), localTables)

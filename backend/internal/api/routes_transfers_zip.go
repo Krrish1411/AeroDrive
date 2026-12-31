@@ -179,6 +179,10 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "ZIP_OFFSET_FAILED", err.Error())
 		return
 	}
+	if zipFileSize > splitPartBytes {
+		writeError(w, http.StatusRequestEntityTooLarge, "ZIP_TOO_LARGE", "Bundled folder exceeds 1.9 GB limit; upload individual files instead.")
+		return
+	}
 
 	var (
 		blobID  string
@@ -232,13 +236,18 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	rollbackBlob := func() {
+		if chatID != 0 && msgID > 0 {
+			s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: chatID, MessageID: msgID}})
+		}
+	}
 	tx, err := db.BeginTx(r.Context(), nil)
 	if err != nil {
+		rollbackBlob()
 		writeError(w, http.StatusInternalServerError, "TX_BEGIN_FAILED", err.Error())
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
-
 	now := time.Now().Unix()
 	var nullableBlob sql.NullString
 	if blobID != "" {
@@ -246,32 +255,34 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, ?, ?, ?, ?, ?, NULL, 1, 0, ?, ?)`,
 			blobID, blobKind, chatID, topicID, msgID, zipBytes, isEnc, now); err != nil {
+			rollbackBlob()
 			writeError(w, http.StatusInternalServerError, "BLOB_INSERT_FAILED", err.Error())
 			return
 		}
 		nullableBlob = sql.NullString{String: blobID, Valid: true}
 	}
-
 	if _, err := tx.ExecContext(r.Context(), `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'zip_folder', 'application/zip', 'other', ?, ?, 0, ?, ?)`,
 		zipFolderID, parentID, bundleName, totalSize, nullableBlob, now, now); err != nil {
+		rollbackBlob()
 		writeError(w, http.StatusInternalServerError, "ZIP_FOLDER_INSERT_FAILED", err.Error())
 		return
 	}
-
 	if err := insertNestedZipEntries(r.Context(), tx, zipFolderID, nullableBlob, entries, now); err != nil {
+		rollbackBlob()
 		writeError(w, http.StatusInternalServerError, "ZIP_ENTRY_INSERT_FAILED", err.Error())
 		return
 	}
 	if len(emptyDirs) > 0 {
 		if err := insertEmptySubfolders(r.Context(), tx, zipFolderID, emptyDirs, now); err != nil {
+			rollbackBlob()
 			writeError(w, http.StatusInternalServerError, "ZIP_EMPTY_DIR_FAILED", err.Error())
 			return
 		}
 	}
-
 	if err := tx.Commit(); err != nil {
+		rollbackBlob()
 		writeError(w, http.StatusInternalServerError, "TX_COMMIT_FAILED", err.Error())
 		return
 	}

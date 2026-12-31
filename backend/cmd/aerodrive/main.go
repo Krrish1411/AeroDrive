@@ -209,6 +209,7 @@ func run() error {
 	}
 
 	pcUploader := newPCSyncUploader(normalDB, blobStore, cloudSync, func() *api.Server { return srv })
+	defer pcUploader.Close()
 	pcSync, pcErr := pcsync.NewFolderWatcher(localDB.DB(), 0, pcUploader.HandleFileReady)
 	if pcErr == nil {
 		pcSync.SetOnDirReady(makePCSyncDirHandler(normalDB, cloudSync, func() *api.Server { return srv }))

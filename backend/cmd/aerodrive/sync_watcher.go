@@ -59,12 +59,24 @@ func startAutoSyncWatcher(
 				debounceTimer.Stop()
 			}
 			debounceTimer = time.AfterFunc(400*time.Millisecond, func() {
+				if ctx.Err() != nil {
+					return
+				}
 				pullCtx, pCancel := context.WithTimeout(ctx, 25*time.Second)
 				defer pCancel()
 				_, _ = pullFn(pullCtx)
 			})
 			debounceMu.Unlock()
 		})
+		go func() {
+			<-ctx.Done()
+			debounceMu.Lock()
+			if debounceTimer != nil {
+				debounceTimer.Stop()
+				debounceTimer = nil
+			}
+			debounceMu.Unlock()
+		}()
 	}
 
 	go func() {

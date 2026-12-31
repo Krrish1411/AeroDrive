@@ -20,25 +20,42 @@ const (
 // It returns (nodeID, deduped, error).
 type FileUploadFunc func(ctx context.Context, folder SyncFolder, filePath, relPath string, size int64) (string, bool, error)
 
-// SyncUploader tracks already-synced files per watched folder and drives real uploads.
+// SyncUploader tracks already-synced files per watched folder and drives bounded real uploads.
 type SyncUploader struct {
 	db     *sql.DB
 	upload FileUploadFunc
 	notify func(eventType string, payload any)
 	mu     sync.Mutex
 	active map[string]bool
+	sem    chan struct{}
+	ctx    context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
 }
 
-// NewSyncUploader creates a SyncUploader and ensures its local tracking tables exist.
+// NewSyncUploader creates a SyncUploader with a 3-worker upload concurrency cap and shutdown ctx.
 func NewSyncUploader(db *sql.DB, upload FileUploadFunc, notify func(eventType string, payload any)) *SyncUploader {
+	ctx, cancel := context.WithCancel(context.Background())
 	su := &SyncUploader{
 		db:     db,
 		upload: upload,
 		notify: notify,
 		active: make(map[string]bool),
+		sem:    make(chan struct{}, 3),
+		ctx:    ctx,
+		cancel: cancel,
 	}
-	su.ensureTables(context.Background())
+	su.ensureTables(ctx)
 	return su
+}
+
+// Close cancels in-flight uploads and waits for active workers to exit.
+func (u *SyncUploader) Close() {
+	if u == nil {
+		return
+	}
+	u.cancel()
+	u.wg.Wait()
 }
 
 func (u *SyncUploader) ensureTables(ctx context.Context) {
@@ -143,7 +160,16 @@ func (u *SyncUploader) HandleFileReady(folder SyncFolder, filePath string) {
 		u.mu.Unlock()
 	}()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	u.wg.Add(1)
+	defer u.wg.Done()
+	select {
+	case u.sem <- struct{}{}:
+		defer func() { <-u.sem }()
+	case <-u.ctx.Done():
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(u.ctx, 20*time.Minute)
 	defer cancel()
 	if u.isAlreadySynced(ctx, folder.ID, rel, info.Size(), info.ModTime().Unix()) {
 		return

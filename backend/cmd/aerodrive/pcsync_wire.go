@@ -82,9 +82,10 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' A
 			}
 		}
 		fileName := filepath.Base(relPath)
-		if u, uErr := vfs.UniqueChildName(ctx, db, parentID, fileName, false); uErr == nil {
-			fileName = u
-		}
+		var existingNodeID, existingBlobID string
+		_ = db.QueryRowContext(ctx, `
+SELECT id, COALESCE(blob_id, '') FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'file' AND is_trashed = 0 LIMIT 1`,
+			parentID, fileName).Scan(&existingNodeID, &existingBlobID)
 		mimeType := mime.TypeByExtension(strings.ToLower(filepath.Ext(fileName)))
 		if mimeType == "" {
 			mimeType = "application/octet-stream"
@@ -139,6 +140,9 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' A
 
 		now := time.Now().Unix()
 		nodeID := uuid.NewString()
+		if existingNodeID != "" {
+			nodeID = existingNodeID
+		}
 		tx, txErr := db.BeginTx(ctx, nil)
 		if txErr != nil {
 			return "", false, txErr
@@ -150,11 +154,22 @@ VALUES (?, 'individual', ?, ?, ?, ?, ?, 1, 0, 0, ?)`,
 			blobID, chatID, topicID, msgID, size, hashHex, now); bErr != nil {
 			return "", false, bErr
 		}
-		if _, nErr := tx.ExecContext(ctx, `
+		if existingNodeID != "" {
+			if _, nErr := tx.ExecContext(ctx, `
+UPDATE nodes SET blob_id = ?, size_bytes = ?, mime_type = ?, category = ?, updated_at = ? WHERE id = ?`,
+				blobID, size, mimeType, cat, now, existingNodeID); nErr != nil {
+				return "", false, nErr
+			}
+			if existingBlobID != "" && existingBlobID != blobID {
+				_, _ = tx.ExecContext(ctx, `UPDATE blobs SET ref_count = (SELECT COUNT(*) FROM nodes WHERE blob_id = ?) WHERE id = ?`, existingBlobID, existingBlobID)
+			}
+		} else {
+			if _, nErr := tx.ExecContext(ctx, `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
-			nodeID, parentID, fileName, mimeType, cat, size, blobID, now, now); nErr != nil {
-			return "", false, nErr
+				nodeID, parentID, fileName, mimeType, cat, size, blobID, now, now); nErr != nil {
+				return "", false, nErr
+			}
 		}
 		if err := tx.Commit(); err != nil {
 			return "", false, err

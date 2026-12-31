@@ -66,7 +66,7 @@ VALUES (?, ?, ?)`, chID, int64(id), now)
 	}
 }
 
-// DrainPendingTelegramDeletes retries queued Telegram message deletions in batches.
+// DrainPendingTelegramDeletes retries queued Telegram message deletions in batches of 200 until empty.
 func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 	db := s.localStateDB()
 	if db == nil || s.deleteMsgs == nil {
@@ -78,34 +78,53 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 	if offline {
 		return 0
 	}
-	rows, err := db.QueryContext(ctx, `SELECT channel_id, message_id FROM pending_tg_deletes ORDER BY id ASC LIMIT 200`)
-	if err != nil {
-		return 0
-	}
-	byChannel := make(map[int64][]int)
-	for rows.Next() {
-		var chID, msgID int64
-		if rows.Scan(&chID, &msgID) == nil && chID > 0 && msgID > 0 {
-			byChannel[chID] = append(byChannel[chID], int(msgID))
+	totalDrained := 0
+	for {
+		if ctx.Err() != nil {
+			break
 		}
-	}
-	_ = rows.Close()
-
-	drained := 0
-	for chID, msgIDs := range byChannel {
-		delCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
-		err := s.deleteMsgs(delCtx, chID, msgIDs)
-		cancel()
+		rows, err := db.QueryContext(ctx, `SELECT channel_id, message_id FROM pending_tg_deletes ORDER BY id ASC LIMIT 200`)
 		if err != nil {
-			log.Printf("aerodrive: drain pending telegram deletes (ch=%d) failed: %v", chID, err)
-			continue
+			break
 		}
-		for _, id := range msgIDs {
-			_, _ = db.ExecContext(ctx, `DELETE FROM pending_tg_deletes WHERE channel_id = ? AND message_id = ?`, chID, int64(id))
-			drained++
+		byChannel := make(map[int64][]int)
+		rowCount := 0
+		for rows.Next() {
+			var chID, msgID int64
+			if rows.Scan(&chID, &msgID) == nil && chID > 0 && msgID > 0 {
+				byChannel[chID] = append(byChannel[chID], int(msgID))
+				rowCount++
+			}
+		}
+		_ = rows.Close()
+		if rowCount == 0 {
+			break
+		}
+		batchDrained := 0
+		for chID, msgIDs := range byChannel {
+			delCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+			err := s.deleteMsgs(delCtx, chID, msgIDs)
+			cancel()
+			if err != nil {
+				log.Printf("aerodrive: drain pending telegram deletes (ch=%d) failed: %v", chID, err)
+				continue
+			}
+			for _, id := range msgIDs {
+				_, _ = db.ExecContext(ctx, `DELETE FROM pending_tg_deletes WHERE channel_id = ? AND message_id = ?`, chID, int64(id))
+				batchDrained++
+			}
+		}
+		totalDrained += batchDrained
+		if batchDrained == 0 || rowCount < 200 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return totalDrained
+		case <-time.After(350 * time.Millisecond):
 		}
 	}
-	return drained
+	return totalDrained
 }
 
 // PurgeExpiredTrashAll runs the 30-day trash auto-purge on Normal Drive (and Vault if unlocked)

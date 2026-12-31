@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
@@ -178,9 +180,16 @@ func (fw *FolderWatcher) Start() {
 				if f, ok := fw.matchFolder(ev.Name); ok {
 					fw.scheduleSettle(f, ev.Name)
 				}
-			case _, ok := <-fw.watcher.Errors:
+			case wErr, ok := <-fw.watcher.Errors:
 				if !ok {
 					return
+				}
+				if wErr != nil {
+					if errors.Is(wErr, syscall.ENOSPC) {
+						log.Printf("pcsync: inotify watch limit reached (ENOSPC): %v", wErr)
+					} else {
+						log.Printf("pcsync: watcher error: %v", wErr)
+					}
 				}
 			}
 		}

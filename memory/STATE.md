@@ -1,12 +1,13 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc40` — Phase 3 Complete (awaiting Phase 4)
+**Current Phase:** `v0.9.0-rc40` — Phase 4 Complete (awaiting Phase 5)
 **Active Branch:** `main` (base `v0.9.0-rc39`, Android `versionCode 58`)
 
 ## `v0.9.0-rc40` Phase Progress
 1. `[x]` **Phase 1 (`3e3712c`)** — Unified `MarkDirty` -> SQLite `dirty_*` + retry backoff, shutdown flush ctx, pre-upload remote check/merge + `IntegrityGate` update, `node_props` pull + full-replace Time Machine restore, thumb `updated_at` bump.
 2. `[x]` **Phase 2 (`bd46a21`)** — Eliminated Vault `/tmp` spills & `thumbCache` post-lock race, set `no-store, private` on Vault streams, synced rotated `vault_header.json` + paginated `#Vault-VFS-Backups`, shared `config.AtomicWriteFile`, persisted Vault lockout & fail-closed Linux keyring, redacted Vault logs & cleaned up failed setup header.
-3. `[x]` **Phase 3** — Live `COUNT(*)` blob deletion truth, `file_part` symmetry across move/copy/trash/restore, batch ZIP `file_part` exclusion & path dedup + 220-byte UTF-8 filename cap, safe Logout/Reset (`409 SYNC_FLUSH_FAILED` unless `force_discard`), completed offline read-only guards.
+3. `[x]` **Phase 3 (`46d60d3`)** — Live `COUNT(*)` blob deletion truth, `file_part` symmetry across move/copy/trash/restore, batch ZIP `file_part` exclusion & path dedup + 220-byte UTF-8 filename cap, safe Logout/Reset (`409 SYNC_FLUSH_FAILED` unless `force_discard`), completed offline read-only guards.
+4. `[x]` **Phase 4** — `WSHub.SendToClient` race & `writePump` leak fixes + progress cap, 2h inline video ticket TTL + refresh, multipart 5m stall watchdog & >1.9 GB ZIP rollback, atomic `reserveDownloadPath` & batch ZIP error reporting, `pcsync` 3-worker pool + shutdown ctx + in-place edits, `local_state.db` v1 DDL + pre-migration `.bak` + independent startup cleanup contexts & looped delete drain.
 
 ## `v0.9.0-rc39` Red-Team Cleanup (7 of 7)
 1. `[x]` **Phase 1 (`b789217`)** — Keyring fail-closed, Argon2id rate limit, durable atomic writes, Vault lock persist guard & stream-ticket epoch revocation.
@@ -27,4 +28,4 @@
 - **`v0.9.0-rc32` (`85de8c8`, `vc 51`)** — Transfer-safe Vault lock + blur-lock hotfix, 5-topic split, Time-Machine snapshot picker.
 
 ## Next Step
-- Wait for `"Continue Phase 4"` (do not push, bump versions, or tag yet).
+- Wait for `"Continue Phase 5"` (do not push, bump versions, or tag yet).

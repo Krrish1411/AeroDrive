@@ -41,6 +41,22 @@ CREATE TABLE IF NOT EXISTS pending_tg_deletes (
     created_at INTEGER NOT NULL,
     UNIQUE(channel_id, message_id)
 );
+
+CREATE TABLE IF NOT EXISTS sync_folder_files (
+    folder_id TEXT NOT NULL,
+    rel_path TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    mtime_unix INTEGER NOT NULL,
+    node_id TEXT NOT NULL,
+    synced_at INTEGER NOT NULL,
+    PRIMARY KEY (folder_id, rel_path)
+);
+
+CREATE TABLE IF NOT EXISTS sync_folder_modes (
+    folder_id TEXT PRIMARY KEY,
+    sync_mode TEXT NOT NULL DEFAULT 'individual'
+);
+PRAGMA user_version = 1;
 `
 
 // LocalDB manages the device-local WAL SQLite database (never uploaded to Telegram).

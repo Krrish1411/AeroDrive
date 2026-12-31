@@ -103,7 +103,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 	var doneBytes int64
 	startedAt := time.Now()
 	lastEmit := time.Time{}
-	emitProgress := func(partsDone int, phase, status string) {
+	emitProgress := func(partsDone int, phase, status string, errMsg ...string) {
 		if jobID == "" {
 			return
 		}
@@ -111,12 +111,16 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 		if elapsed := time.Since(startedAt).Seconds(); elapsed > 0.05 && status == "running" {
 			speed = int64(float64(doneBytes) / elapsed)
 		}
-		s.hub.Broadcast("transfer.progress", map[string]any{
+		p := map[string]any{
 			"job_id": jobID, "name": safeName, "drive": drive,
 			"direction": "download", "bytes_done": doneBytes, "bytes_total": totalBytes,
 			"speed_bps": speed, "parts_done": partsDone, "parts_total": len(items),
 			"phase": phase, "status": status,
-		})
+		}
+		if len(errMsg) > 0 && errMsg[0] != "" {
+			p["error"] = errMsg[0]
+		}
+		s.hub.Broadcast("transfer.progress", p)
 	}
 	emitProgress(0, "zipping_download", "running")
 	hadErr := false
@@ -157,8 +161,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 				if rErr == nil {
 					rErr = errors.New("empty chunk")
 				}
-				_ = rErr
-				emitProgress(idx, "failed", "failed")
+				emitProgress(idx, "failed", "failed", rErr.Error())
 				hadErr = true
 				break
 			}

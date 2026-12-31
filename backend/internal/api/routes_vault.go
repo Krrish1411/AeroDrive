@@ -191,6 +191,11 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.BumpVaultEpoch()
+	go func() {
+		pCtx, cancel := context.WithTimeout(s.baseCtx, 30*time.Second)
+		defer cancel()
+		s.PurgeExpiredTrashAll(pCtx)
+	}()
 	writeJSON(w, http.StatusOK, map[string]any{"unlocked": true})
 }
 

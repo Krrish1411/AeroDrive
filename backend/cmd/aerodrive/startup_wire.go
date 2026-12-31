@@ -39,9 +39,13 @@ func startBackgroundJobs(
 			if readMetaInt64(bootCtx, normalDB, "dirty_vault") == 1 {
 				cloudSync.FlushNow("vault")
 			}
-			// Finding #7: Run 30-day trash auto-purge and drain pending Telegram message deletes.
-			srv.PurgeExpiredTrashAll(bootCtx)
-			srv.DrainPendingTelegramDeletes(bootCtx)
+			// Finding #7: Run 30-day trash auto-purge and drain pending Telegram message deletes with independent contexts.
+			purgeCtx, purgeCancel := context.WithTimeout(ctx, 30*time.Second)
+			srv.PurgeExpiredTrashAll(purgeCtx)
+			purgeCancel()
+			drainCtx, drainCancel := context.WithTimeout(ctx, 30*time.Second)
+			srv.DrainPendingTelegramDeletes(drainCtx)
+			drainCancel()
 		}()
 	}
 	// Periodic 6-hour 30-day trash auto-purge (Finding #7).

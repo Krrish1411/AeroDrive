@@ -99,9 +99,7 @@ func (s *Server) runIndividualDownloadFile(j individualDownloadJob, db *sql.DB, 
 		emit(0, 0, "failed", err.Error())
 		return
 	}
-	fullDest := uniqueDownloadPath(filepath.Dir(rawDest), filepath.Base(rawDest))
-	tmp := fullDest + ".part"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	fullDest, tmp, f, err := reserveDownloadPath(filepath.Dir(rawDest), filepath.Base(rawDest))
 	if err != nil {
 		emit(0, 0, "failed", err.Error())
 		return

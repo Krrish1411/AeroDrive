@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,7 +18,10 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
-const splitPartBytes = int64(1900 * 1024 * 1024) // 1.9 GB per part (safe below Telegram 2 GB limit + ADVC overhead)
+const (
+	splitPartBytes   = int64(1900 * 1024 * 1024) // 1.9 GB per part (safe below Telegram 2 GB limit + ADVC overhead)
+	partStallTimeout = 5 * time.Minute
+)
 
 type multiPartUploadReq struct {
 	drive     string
@@ -103,10 +107,20 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 			partExpected = req.totalSize - cumDone
 		}
 
+		var lastActivity atomic.Int64
+		lastActivity.Store(time.Now().UnixNano())
+		var isPaused atomic.Bool
 		counter := &countingReader{
-			r:          io.LimitReader(buffered, splitPartBytes),
-			waitPaused: s.pauseWaitFunc(ctx, req.jobID, req.fileName, req.drive, "upload", req.totalSize),
+			r: io.LimitReader(buffered, splitPartBytes),
+			waitPaused: func() error {
+				isPaused.Store(true)
+				err := s.pauseWaitFunc(ctx, req.jobID, req.fileName, req.drive, "upload", req.totalSize)()
+				isPaused.Store(false)
+				lastActivity.Store(time.Now().UnixNano())
+				return err
+			},
 			onTick: func(partDone int64, speedBps int64) {
+				lastActivity.Store(time.Now().UnixNano())
 				if req.drive == "vault" && s.vaultHolder != nil && time.Since(lastVaultTouch) >= 10*time.Second {
 					lastVaultTouch = time.Now()
 					s.vaultHolder.Touch()
@@ -136,7 +150,7 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 			partSrc = encReader
 		}
 
-		partCtx, partCancel := context.WithTimeout(ctx, 60*time.Minute)
+		partCtx, stopWD := startPartStallWatchdog(ctx, &lastActivity, &isPaused, partStallTimeout)
 		partFileName := fmt.Sprintf("%s.part%03d", req.fileName, partIdx+1)
 		if partIdx == 0 {
 			partFileName = req.fileName
@@ -148,8 +162,17 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 			PartIdx: partIdx + 1, PartTot: partsTotal, PartGrp: partGrpID,
 		})
 
-		bID, cID, tID, mID, cErr := s.commitVol(upCtx, blobKind, partSrc)
-		partCancel()
+		var bID string
+		var cID, tID, mID int64
+		var cErr error
+		for attempt := 0; attempt < 3; attempt++ {
+			bID, cID, tID, mID, cErr = s.commitVol(upCtx, blobKind, partSrc)
+			if cErr == nil || ctx.Err() != nil || counter.n > 0 || attempt == 2 {
+				break
+			}
+			time.Sleep(time.Duration(attempt+1) * 2 * time.Second)
+		}
+		stopWD()
 		if cErr != nil || ctx.Err() != nil {
 			if cID != 0 && mID > 0 {
 				s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: cID, MessageID: mID}})

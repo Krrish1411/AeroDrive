@@ -11,6 +11,8 @@ import (
 
 const (
 	progressThrottleInterval = 250 * time.Millisecond // max 4 updates/sec
+	progressStaleTTL         = 10 * time.Minute
+	progressMaxEntries       = 200
 	wsSendBufferSize         = 32
 )
 
@@ -45,8 +47,16 @@ func (h *WSHub) SetOnConnect(fn func(c *wsClient)) {
 
 // SendToClient delivers a single JSON event frame to one connected WS client.
 func (h *WSHub) SendToClient(c *wsClient, eventType string, payload any) {
+	if c == nil {
+		return
+	}
 	frame, err := json.Marshal(WSEvent{Type: eventType, TS: time.Now().UnixMilli(), Payload: payload})
 	if err != nil {
+		return
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if _, ok := h.clients[c]; !ok {
 		return
 	}
 	select {
@@ -128,6 +138,26 @@ func (h *WSHub) Broadcast(eventType string, payload any) {
 				h.mu.Unlock()
 				return
 			}
+			if len(h.lastProgressByJob) >= progressMaxEntries {
+				for k, ts := range h.lastProgressByJob {
+					if now.Sub(ts) > progressStaleTTL {
+						delete(h.lastProgressByJob, k)
+					}
+				}
+				if len(h.lastProgressByJob) >= progressMaxEntries {
+					var oldestKey string
+					var oldestTS time.Time
+					for k, ts := range h.lastProgressByJob {
+						if oldestKey == "" || ts.Before(oldestTS) {
+							oldestKey = k
+							oldestTS = ts
+						}
+					}
+					if oldestKey != "" {
+						delete(h.lastProgressByJob, oldestKey)
+					}
+				}
+			}
 			h.lastProgressByJob[jobKey] = now
 		}
 		h.mu.Unlock()
@@ -200,6 +230,7 @@ func (h *WSHub) readPump(c *wsClient) {
 }
 
 func (h *WSHub) writePump(c *wsClient) {
+	defer func() { _ = c.conn.Close() }()
 	for msg := range c.send {
 		_ = c.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 		if err := c.conn.WriteMessage(websocket.TextMessage, msg); err != nil {

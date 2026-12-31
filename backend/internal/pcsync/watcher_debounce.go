@@ -32,6 +32,7 @@ func (fw *FolderWatcher) scheduleSettle(folder SyncFolder, filePath string) {
 			return
 		}
 		delete(fw.timers, filePath)
+		fn := fw.onReady
 		fw.mu.Unlock()
 		cur, err := os.Stat(filePath)
 		if err != nil || cur.IsDir() {
@@ -41,8 +42,8 @@ func (fw *FolderWatcher) scheduleSettle(folder SyncFolder, filePath string) {
 			fw.scheduleSettle(folder, filePath)
 			return
 		}
-		if fw.onReady != nil {
-			fw.onReady(folder, filePath)
+		if fn != nil {
+			fn(folder, filePath)
 		}
 	})
 	fw.mu.Unlock()

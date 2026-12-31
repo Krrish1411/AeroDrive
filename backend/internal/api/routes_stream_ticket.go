@@ -13,6 +13,7 @@ import (
 
 const (
 	streamTicketTTL         = 5 * time.Minute
+	inlineStreamTicketTTL   = 2 * time.Hour
 	externalStreamTicketTTL = 4 * time.Hour
 )
 
@@ -111,7 +112,10 @@ func (s *Server) handleIssueStreamTicket(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	ttl := streamTicketTTL
-	if body.Purpose == "external" {
+	switch body.Purpose {
+	case "inline":
+		ttl = inlineStreamTicketTTL
+	case "external":
 		ttl = externalStreamTicketTTL
 	}
 	ticket, expiresAt := IssueStreamTicketWithEpoch(s.token, body.Drive, body.NodeID, ttl, s.vaultEpoch.Load(), time.Now())

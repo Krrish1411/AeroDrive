@@ -5,8 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/krrish1411/aerodrive/backend/internal/config"
 )
 
 type columnMigration struct {
@@ -55,7 +61,9 @@ func applySchemaVersioned(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	_ = userVer
+	if userVer > 0 && userVer < CurrentSchemaVersion {
+		backupDBBeforeMigration(ctx, db, userVer)
+	}
 
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -69,6 +77,11 @@ func applySchemaVersioned(ctx context.Context, db *sql.DB) error {
 
 	if err := ensureNodeColumnsTx(ctx, tx); err != nil {
 		return err
+	}
+	if userVer < CurrentSchemaVersion {
+		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET category = 'other' WHERE node_type = 'zip_folder' AND category = 'archive'`); err != nil {
+			return fmt.Errorf("vfs.applySchema: backfill zip_folder category: %w", err)
+		}
 	}
 
 	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", CurrentSchemaVersion)); err != nil {
@@ -142,4 +155,48 @@ func ensureNodeColumnsTx(ctx context.Context, db *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+func backupDBBeforeMigration(ctx context.Context, db *sql.DB, fromVer int) {
+	rows, err := db.QueryContext(ctx, `PRAGMA database_list;`)
+	if err != nil {
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	var mainPath string
+	for rows.Next() {
+		var seq int
+		var name, file string
+		if rows.Scan(&seq, &name, &file) == nil && name == "main" {
+			mainPath = file
+			break
+		}
+	}
+	if mainPath == "" || mainPath == ":memory:" {
+		return
+	}
+	raw, err := os.ReadFile(mainPath)
+	if err != nil || len(raw) == 0 {
+		return
+	}
+	bakPath := fmt.Sprintf("%s.pre-v%d.bak", mainPath, fromVer)
+	if err := config.AtomicWriteFile(bakPath, raw, 0o600); err != nil {
+		log.Printf("vfs.migration: backup %s failed: %v", bakPath, err)
+		return
+	}
+	dir := filepath.Dir(mainPath)
+	prefix := filepath.Base(mainPath) + ".pre-v"
+	if entries, err := os.ReadDir(dir); err == nil {
+		var baks []string
+		for _, e := range entries {
+			if !e.IsDir() && strings.HasPrefix(e.Name(), prefix) && strings.HasSuffix(e.Name(), ".bak") {
+				baks = append(baks, filepath.Join(dir, e.Name()))
+			}
+		}
+		sort.Strings(baks)
+		for len(baks) > 2 {
+			_ = os.Remove(baks[0])
+			baks = baks[1:]
+		}
+	}
 }

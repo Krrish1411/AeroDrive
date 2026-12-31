@@ -90,15 +90,25 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   useEffect(() => {
     let active = true;
     const targetId = node.id;
+    let refreshTimer: number | undefined;
+    const scheduleInlineRefresh = () => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        if (!active) return;
+        void fetchStreamTicket(drive, targetId, 'inline')
+          .then((t) => { if (active) { setTicket({ nodeId: targetId, token: t }); scheduleInlineRefresh(); } })
+          .catch(() => undefined);
+      }, 115 * 60 * 1000);
+    };
     const safetyTimer = window.setTimeout(() => { if (active) setTicketSettledFor(targetId); }, 2500);
     void fetchStreamTicket(drive, targetId, 'inline')
-      .then((t) => { if (active) setTicket({ nodeId: targetId, token: t }); })
+      .then((t) => { if (active) { setTicket({ nodeId: targetId, token: t }); scheduleInlineRefresh(); } })
       .catch(() => undefined)
       .finally(() => { window.clearTimeout(safetyTimer); if (active) setTicketSettledFor(targetId); });
     void fetchStreamTicket(drive, targetId, 'external')
       .then((t) => { if (active) setExternalTicket({ nodeId: targetId, token: t }); })
       .catch(() => undefined);
-    return () => { active = false; window.clearTimeout(safetyTimer); };
+    return () => { active = false; window.clearTimeout(safetyTimer); window.clearTimeout(refreshTimer); };
   }, [drive, node.id]);
   const activeTicket = ticket?.nodeId === node.id ? ticket.token : null;
   const activeExternalTicket = externalTicket?.nodeId === node.id ? externalTicket.token : null;
