@@ -1,15 +1,15 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc34` Phase 1 Complete (1 of 6 phases committed locally)
-**Active Branch:** `main` (target `0.9.0-rc34`, Android `versionCode 53`)
+**Current Phase:** `v0.9.0-rc34` Complete (6 atomic commits on top of `b37c38c` / `v0.9.0-rc33`)
+**Active Branch:** `main` (`0.9.0-rc34`, Android `versionCode 53`)
 
-## `v0.9.0-rc34` In Progress (1 of 6)
-1. `[x]` **Phase 1** — Enabled 4-thread 512 KB parallel `gotd` uploader (`gotd_blobs.go`) and reset weekly/sync meta keys on new channel (`gotd_channels.go`).
-2. `[ ]` **Phase 2** — Vault video player playback fix (ADVC header cache, volatile RAM stream cache, touch during playback, external player blur guard).
-3. `[ ]` **Phase 3** — Fix 220 MB RAM spike on thumbnails (disk-streamed fallback + concurrency cap), Snapchat ffmpeg fix, flush `.atp` before VFS sync.
-4. `[ ]` **Phase 4** — Compact `ADOP1|` `mkdir_tree` (1 message per folder tree instead of 13).
-5. `[ ]` **Phase 5** — Frontend UX polish: active transfer #1 top, multi-folder drag-and-drop, instant folder double-click.
-6. `[ ]` **Phase 6** — Bump all 6 manifests to `0.9.0-rc34` (`vc 53`), full suite, push & tag.
+## `v0.9.0-rc34` Complete (6 of 6)
+1. `[x]` **Phase 1 (`713af37`)** — Enabled 4-thread 512 KB parallel `gotd` uploader (`gotd_blobs.go`) and reset weekly/sync meta keys on new channel (`gotd_channels.go`).
+2. `[x]` **Phase 2 (`8043983`)** — Extracted `advc_decrypt.go` (`DecryptRangeWithHeader`), cached ADVC headers in RAM (`range_reader.go`, cleared on Vault lock), enabled volatile RAM stream cache + 10s `Touch()` (`routes_stream.go`), guarded external player blur-lock (`MediaPlayerModal.tsx`).
+3. `[x]` **Phase 3 (`7e7b4da`)** — Streamed video/PDF thumb fallback directly to `0600` temp file with `mediaFallbackSem=1` / `thumbFetchSem=2` (`routes_thumbs_fallback.go`, `routes_thumbs_helpers.go`), hardened Snapchat `ffmpeg` (`video_thumb.go`: `6s`, `-an -sn`, `1s -> 0s -> unseeked`), flushed `.atp` before VFS sync (`sync_wire.go`, `main.go`).
+4. `[x]` **Phase 4 (`059b541`)** — Added compact `mkdir_tree` `OpsEvent` batching (`ops_events.go`, `vfs_rebuild.go`, `upload_caption.go`, `routes_transfers_dir.go`, `ops_events_test.go`).
+5. `[x]` **Phase 5 (`5d5e9c5`)** — Pinned active `running` transfer #1 top (`TransferDrawer.tsx`), added multi-folder drag-and-drop (`routes_transfers_paths.go`, `useNativeFileDrop.ts`), fixed rapid folder double-click (`FileCard.tsx`).
+6. `[x]` **Phase 6** — Bumped all 6 manifests to `0.9.0-rc34` (`versionCode 53`), passed full Go/TS/lint/build/300-line/parity gates, tagged `v0.9.0-rc34`.
 
 ## `v0.9.0-rc33` Complete (5 of 5)
 1. `[x]` **Phase 1 (`b84b006`)** — Fixed Vault permanent delete Telegram blob cleanup (`repo_trash_purge.go`: handle `vault_volume` individual files) + `TestPermanentDeleteVaultIndividualFileDeletesTelegramBlob` (`repo_trash_wave1_test.go`).
@@ -124,4 +124,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Continue with `v0.9.0-rc34` **Phase 2** (Vault video player playback fix: ADVC header cache, volatile RAM stream cache, auto-lock touch, external player blur guard).
+- Push `main` + tag `v0.9.0-rc34` (`versionCode 53`) and verify CI/release builds on PC & Android.
