@@ -20,10 +20,18 @@ func (s *Server) handleInspectLocalPaths(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON body")
 		return
 	}
+	type inspectedDir struct {
+		Path       string `json:"path"`
+		Name       string `json:"name"`
+		FileCount  int    `json:"file_count"`
+		TotalBytes int64  `json:"total_bytes"`
+	}
 	var hasDirs bool
 	var firstDirPath, firstDirName string
 	var fileCount int
 	var totalBytes int64
+	var dirs []inspectedDir
+	var looseFiles []string
 	for _, raw := range req.Paths {
 		p := strings.TrimSpace(raw)
 		if p == "" {
@@ -39,6 +47,8 @@ func (s *Server) handleInspectLocalPaths(w http.ResponseWriter, r *http.Request)
 				firstDirPath = p
 				firstDirName = filepath.Base(p)
 			}
+			var dCount int
+			var dBytes int64
 			_ = filepath.WalkDir(p, func(wp string, d os.DirEntry, wErr error) error {
 				if wErr != nil || pcsync.ShouldIgnorePath(wp) {
 					if wErr == nil && d.IsDir() {
@@ -52,13 +62,17 @@ func (s *Server) handleInspectLocalPaths(w http.ResponseWriter, r *http.Request)
 				if info, iErr := d.Info(); iErr == nil {
 					fileCount++
 					totalBytes += info.Size()
+					dCount++
+					dBytes += info.Size()
 				}
 				return nil
 			})
+			dirs = append(dirs, inspectedDir{Path: p, Name: filepath.Base(p), FileCount: dCount, TotalBytes: dBytes})
 			continue
 		}
 		fileCount++
 		totalBytes += fi.Size()
+		looseFiles = append(looseFiles, p)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"has_dirs":       hasDirs,
@@ -66,6 +80,8 @@ func (s *Server) handleInspectLocalPaths(w http.ResponseWriter, r *http.Request)
 		"first_dir_name": firstDirName,
 		"file_count":     fileCount,
 		"total_bytes":    totalBytes,
+		"dirs":           dirs,
+		"loose_files":    looseFiles,
 	})
 }
 

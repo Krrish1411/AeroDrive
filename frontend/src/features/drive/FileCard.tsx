@@ -83,6 +83,7 @@ export function FileCard({
   const pressTimerRef = useRef<number | null>(null);
   const startPosRef = useRef<{ x: number; y: number } | null>(null);
   const didLongPressRef = useRef(false);
+  const lastOpenedRef = useRef<{ id: string; ts: number }>({ id: '', ts: 0 });
   const thumbCacheVersion = useUiStore((s) => s.thumbCacheVersion);
 
   useEffect(() => { setThumbFailed(false); setThumbLoaded(false); }, [node.id, drive]);
@@ -111,9 +112,20 @@ export function FileCard({
     if (!startPosRef.current || e.touches.length !== 1) return;
     if (Math.hypot(e.touches[0].clientX - startPosRef.current.x, e.touches[0].clientY - startPosRef.current.y) > 8) clearPressTimer();
   };
+  const openOnce = () => {
+    const now = Date.now();
+    if (lastOpenedRef.current.id === node.id && now - lastOpenedRef.current.ts < 180) return;
+    lastOpenedRef.current = { id: node.id, ts: now };
+    onOpen(node);
+  };
   const handleClick = (e: React.MouseEvent) => {
     if (didLongPressRef.current) { didLongPressRef.current = false; e.preventDefault(); e.stopPropagation(); return; }
     if (!isTouchDevice) {
+      if (e.detail >= 2) {
+        e.preventDefault();
+        openOnce();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey || e.shiftKey) && onToggleSelect) {
         e.preventDefault();
         onToggleSelect(node.id, e.shiftKey);
@@ -127,12 +139,12 @@ export function FileCard({
       onToggleSelect(node.id, e.shiftKey);
       return;
     }
-    onOpen(node);
+    openOnce();
   };
   const handleDoubleClick = (e: React.MouseEvent) => {
     if (isTouchDevice) return;
     e.preventDefault();
-    onOpen(node);
+    openOnce();
   };
   const handleDragStart = (e: React.DragEvent) => {
     e.dataTransfer.effectAllowed = 'move';

@@ -135,11 +135,44 @@ export function useNativeFileDrop({
         first_dir_name?: string;
         file_count: number;
         total_bytes: number;
+        dirs?: Array<{ path: string; name: string; file_count: number; total_bytes: number }>;
+        loose_files?: string[];
       }>('/api/v1/transfers/inspect-local-paths', {
         method: 'POST',
         body: JSON.stringify({ paths }),
       })
-        .then((insp) => {
+        .then(async (insp) => {
+          const dirs = insp.dirs ?? [];
+          const looseFiles = insp.loose_files ?? [];
+          if (dirs.length === 1 && looseFiles.length === 0 && onDropFolder) {
+            onDropFolder({
+              path: dirs[0].path,
+              name: dirs[0].name || dirs[0].path,
+              fileCount: dirs[0].file_count,
+              totalBytes: dirs[0].total_bytes,
+            });
+            return;
+          }
+          if (dirs.length > 1 || (dirs.length >= 1 && looseFiles.length > 0)) {
+            await Promise.all(
+              dirs.map((d) =>
+                apiRequest('/api/v1/transfers/upload-local-dir', {
+                  method: 'POST',
+                  body: JSON.stringify({ drive, parent_id: parentId, dir_path: d.path, mode: 'individual' }),
+                })
+              )
+            );
+            if (looseFiles.length > 0) {
+              await apiRequest('/api/v1/transfers/upload-local-paths', {
+                method: 'POST',
+                body: JSON.stringify({ drive, parent_id: parentId, paths: looseFiles }),
+              });
+            }
+            const extra = looseFiles.length > 0 ? ` and ${looseFiles.length} file${looseFiles.length === 1 ? '' : 's'}` : '';
+            showToast(`Uploading ${dirs.length} folder${dirs.length === 1 ? '' : 's'}${extra}...`);
+            refreshAfter();
+            return;
+          }
           if (insp.has_dirs && insp.first_dir_path && onDropFolder) {
             onDropFolder({
               path: insp.first_dir_path,
@@ -147,15 +180,14 @@ export function useNativeFileDrop({
               fileCount: insp.file_count,
               totalBytes: insp.total_bytes,
             });
-            return null;
+            return;
           }
-          return apiRequest<{ queued_files: number }>('/api/v1/transfers/upload-local-paths', {
+          const res = await apiRequest<{ queued_files: number }>('/api/v1/transfers/upload-local-paths', {
             method: 'POST',
             body: JSON.stringify({ drive, parent_id: parentId, paths }),
-          }).then((res) => {
-            showToast(`Queued ${res.queued_files} dropped file${res.queued_files === 1 ? '' : 's'} for upload`);
-            refreshAfter();
           });
+          showToast(`Queued ${res.queued_files} dropped file${res.queued_files === 1 ? '' : 's'} for upload`);
+          refreshAfter();
         })
         .catch((err) => {
           showToast(err instanceof Error ? err.message : 'Native file drop upload failed');

@@ -12,7 +12,13 @@ interface TransferDrawerProps {
   panel?: boolean;
 }
 
-const isLiveStatus = (s: string) => s === 'running' || s === 'paused' || s === 'queued';
+const statusRank = (s: string): number => {
+  if (s === 'running') return 0;
+  if (s === 'paused') return 1;
+  if (s === 'queued') return 2;
+  if (s === 'failed') return 3;
+  return 4;
+};
 
 export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
   const jobs = useTransferStore((s) => s.jobs);
@@ -64,9 +70,9 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
   const sortedJobs = useMemo(
     () =>
       [...jobs].sort((a, b) => {
-        const aLive = isLiveStatus(a.status) ? 0 : 1;
-        const bLive = isLiveStatus(b.status) ? 0 : 1;
-        if (aLive !== bLive) return aLive - bLive;
+        const ra = statusRank(a.status);
+        const rb = statusRank(b.status);
+        if (ra !== rb) return ra - rb;
         return (b.updated_at ?? 0) - (a.updated_at ?? 0);
       }),
     [jobs]
