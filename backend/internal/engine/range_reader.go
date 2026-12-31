@@ -31,6 +31,20 @@ func ClearVaultHeaderCache() {
 	vaultHeaderMu.Unlock()
 }
 
+func cacheADVCHeader(blobID string, hdr crypto.ADVCHeader) {
+	vaultHeaderMu.Lock()
+	if len(vaultHeaderCache) >= maxVaultHeaderCacheEntries {
+		for k, old := range vaultHeaderCache {
+			clear(old.FileSalt[:])
+			clear(old.NoncePrefix[:])
+			delete(vaultHeaderCache, k)
+			break
+		}
+	}
+	vaultHeaderCache[blobID] = hdr
+	vaultHeaderMu.Unlock()
+}
+
 func getOrFetchADVCHeader(ctx context.Context, blobID string, fetcher BlobRangeFetcher) (crypto.ADVCHeader, error) {
 	vaultHeaderMu.Lock()
 	if h, ok := vaultHeaderCache[blobID]; ok {
@@ -47,18 +61,49 @@ func getOrFetchADVCHeader(ctx context.Context, blobID string, fetcher BlobRangeF
 	if err != nil {
 		return crypto.ADVCHeader{}, err
 	}
-	vaultHeaderMu.Lock()
-	if len(vaultHeaderCache) >= maxVaultHeaderCacheEntries {
-		for k, old := range vaultHeaderCache {
-			clear(old.FileSalt[:])
-			clear(old.NoncePrefix[:])
-			delete(vaultHeaderCache, k)
-			break
-		}
-	}
-	vaultHeaderCache[blobID] = hdr
-	vaultHeaderMu.Unlock()
+	cacheADVCHeader(blobID, hdr)
 	return hdr, nil
+}
+
+func readEncryptedRange(ctx context.Context, blobID string, fetcher BlobRangeFetcher, masterKey []byte, off, ln int64) ([]byte, error) {
+	vaultHeaderMu.Lock()
+	hdr, cached := vaultHeaderCache[blobID]
+	vaultHeaderMu.Unlock()
+	if cached {
+		return crypto.DecryptRangeWithHeader(ctx, func(cCtx context.Context, cOff, cLen int64) ([]byte, error) {
+			return fetcher.FetchBlobRange(cCtx, blobID, cOff, cLen)
+		}, masterKey, hdr, off, ln)
+	}
+	if off == 0 && ln > 0 {
+		endBlock := (ln - 1) / int64(crypto.ADVCPlainBlockSize)
+		totalCipher := int64(crypto.ADVCHeaderSize) + (endBlock+1)*int64(crypto.ADVCCipherBlockSz)
+		raw, err := fetcher.FetchBlobRange(ctx, blobID, 0, totalCipher)
+		if err != nil {
+			return nil, fmt.Errorf("engine.rangeReader: fetch ADVC initial range: %w", err)
+		}
+		defer clear(raw)
+		hdr, err = crypto.ParseADVCHeader(raw)
+		if err != nil {
+			return nil, err
+		}
+		cacheADVCHeader(blobID, hdr)
+		return crypto.DecryptRangeWithHeader(ctx, func(_ context.Context, cOff, cLen int64) ([]byte, error) {
+			if cOff < 0 || cOff >= int64(len(raw)) {
+				return []byte{}, nil
+			}
+			end := min(int64(len(raw)), cOff+cLen)
+			out := make([]byte, end-cOff)
+			copy(out, raw[cOff:end])
+			return out, nil
+		}, masterKey, hdr, 0, ln)
+	}
+	hdr, err := getOrFetchADVCHeader(ctx, blobID, fetcher)
+	if err != nil {
+		return nil, err
+	}
+	return crypto.DecryptRangeWithHeader(ctx, func(cCtx context.Context, cOff, cLen int64) ([]byte, error) {
+		return fetcher.FetchBlobRange(cCtx, blobID, cOff, cLen)
+	}, masterKey, hdr, off, ln)
 }
 
 // BlobRangeFetcher reads an arbitrary ciphertext or plaintext byte slice from a stored Telegram blob.
@@ -93,13 +138,7 @@ func ReadNodeRange(
 
 	rawFetch := func(ctx context.Context, off, ln int64) ([]byte, error) {
 		if isEncrypted {
-			hdr, hErr := getOrFetchADVCHeader(ctx, blobID, fetcher)
-			if hErr != nil {
-				return nil, hErr
-			}
-			return crypto.DecryptRangeWithHeader(ctx, func(cCtx context.Context, cOff, cLen int64) ([]byte, error) {
-				return fetcher.FetchBlobRange(cCtx, blobID, cOff, cLen)
-			}, masterKey, hdr, off, ln)
+			return readEncryptedRange(ctx, blobID, fetcher, masterKey, off, ln)
 		}
 		return fetcher.FetchBlobRange(ctx, blobID, off, ln)
 	}

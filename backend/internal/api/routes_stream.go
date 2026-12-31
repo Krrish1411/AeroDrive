@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	streamBlockSize   = int64(512 * 1024)
-	maxOpenRangeBytes = int64(1 * 1024 * 1024)
+	streamBlockSize      = int64(512 * 1024)
+	vaultStreamBlockSize = int64(7 * 64 * 1024) // 448 KB: 7 ADVC blocks fit inside one 512 KB TG chunk.
+	maxOpenRangeBytes    = int64(1 * 1024 * 1024)
 )
 
 func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
@@ -80,14 +81,17 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Read first slice via 512 KB-aligned volatile RAM StreamChunkCache (Vault blocks wipe on lock).
+	blockSz := streamBlockSize
+	if isVault {
+		blockSz = vaultStreamBlockSize
+	}
 	useCache := s.streamCache != nil && node.BlobID != nil && *node.BlobID != "" && node.NodeType != "zip_entry"
 	readAligned := func(ctx context.Context, logicalOff int64, maxLen int64) ([]byte, error) {
 		if !useCache {
 			return engine.ReadNodeRangeDB(ctx, db, node, s.blobFetcher, masterKey, logicalOff, maxLen)
 		}
-		alignedOff := (logicalOff / streamBlockSize) * streamBlockSize
-		blockLen := min(streamBlockSize, max(int64(0), node.SizeBytes-alignedOff))
+		alignedOff := (logicalOff / blockSz) * blockSz
+		blockLen := min(blockSz, max(int64(0), node.SizeBytes-alignedOff))
 		if blockLen <= 0 {
 			return nil, nil
 		}
@@ -112,7 +116,7 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		if s.waitStreamPause(streamCtx, jobID, node.Name, drive, totalLen) != nil {
 			return
 		}
-		firstLen := min(totalLen, streamBlockSize)
+		firstLen := min(totalLen, blockSz)
 		var readErr error
 		firstChunk, readErr = readAligned(streamCtx, start, firstLen)
 		if (readErr != nil || len(firstChunk) == 0) && !errors.Is(readErr, tg.ErrSessionExpired) && streamCtx.Err() == nil {
@@ -155,15 +159,17 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		offset += n
 		remaining -= n
 		if useCache && offset < node.SizeBytes {
-			nextOff := (offset / streamBlockSize) * streamBlockSize
+			nextOff := (offset / blockSz) * blockSz
 			for step := int64(0); step < 1; step++ {
-				pOff := nextOff + step*streamBlockSize
+				pOff := nextOff + step*blockSz
 				if pOff >= node.SizeBytes {
 					break
 				}
-				pLen := min(streamBlockSize, node.SizeBytes-pOff)
+				pLen := min(blockSz, node.SizeBytes-pOff)
+				prefKey := append([]byte(nil), masterKey...)
 				s.streamCache.PrefetchAsync(s.baseCtx, *node.BlobID, pOff, isVault, func(fCtx context.Context) ([]byte, error) {
-					return engine.ReadNodeRangeDB(fCtx, db, node, s.blobFetcher, masterKey, pOff, pLen)
+					defer clear(prefKey)
+					return engine.ReadNodeRangeDB(fCtx, db, node, s.blobFetcher, prefKey, pOff, pLen)
 				})
 			}
 		}
@@ -178,7 +184,7 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 			lastVaultTouch = time.Now()
 			s.vaultHolder.Touch()
 		}
-		chunkLen := min(remaining, streamBlockSize)
+		chunkLen := min(remaining, blockSz)
 		chunk, readErr := s.readStreamChunkResilient(streamCtx, jobID, node.Name, drive, totalLen, func() ([]byte, error) {
 			return readAligned(streamCtx, offset, chunkLen)
 		})
@@ -205,8 +211,7 @@ func writeStreamHeaders(w http.ResponseWriter, node vfs.Node, mime, drive string
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Length", strconv.FormatInt(totalLen, 10))
 	if drive == "vault" {
-		w.Header().Set("Cache-Control", "private, no-cache, must-revalidate")
-		w.Header().Set("Pragma", "no-cache")
+		w.Header().Set("Cache-Control", "private, max-age=0, must-revalidate")
 	} else {
 		w.Header().Set("Cache-Control", "private, max-age=300")
 	}
@@ -236,22 +241,12 @@ func (s *Server) handleUpdatePlayback(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid playback payload.")
 		return
 	}
-	if body.PlaybackPosSec < 0 {
-		body.PlaybackPosSec = 0
-	}
+	if body.PlaybackPosSec < 0 { body.PlaybackPosSec = 0 }
 	db, ok := s.resolveDriveDB(w, body.Drive)
-	if !ok {
-		return
-	}
+	if !ok { return }
 	res, err := db.ExecContext(r.Context(), `UPDATE nodes SET playback_pos_sec = ? WHERE id = ?`, body.PlaybackPosSec, nodeID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "PLAYBACK_UPDATE_FAILED", err.Error())
-		return
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		writeError(w, http.StatusNotFound, "NODE_NOT_FOUND", "Node not found.")
-		return
-	}
+	if err != nil { writeError(w, http.StatusInternalServerError, "PLAYBACK_UPDATE_FAILED", err.Error()); return }
+	if n, _ := res.RowsAffected(); n == 0 { writeError(w, http.StatusNotFound, "NODE_NOT_FOUND", "Node not found."); return }
 	writeJSON(w, http.StatusOK, map[string]any{"saved": true, "playback_pos_sec": body.PlaybackPosSec})
 }
 
