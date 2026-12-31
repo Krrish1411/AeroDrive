@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"log"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -84,19 +83,8 @@ func newCloudSyncWire(
 				}
 				return cErr
 			}
-			vhPath := filepath.Join(paths.DataDir, "vault_header.json")
-			if vhRaw, vhErr := os.ReadFile(vhPath); vhErr == nil && len(vhRaw) > 0 {
-				var uploadedHdr string
-				if ndb != nil {
-					_ = ndb.QueryRowContext(syncCtx, `SELECT value FROM meta WHERE key = 'last_pulled_vault_header_msg_id'`).Scan(&uploadedHdr)
-				}
-				if uploadedHdr == "" {
-					hCtx := tg.WithUploadMeta(syncCtx, "vault_header.json", "application/json")
-					if _, _, _, hMsgID, hErr := blobStore.CommitVolume(hCtx, "vfs_vault_snapshot", bytes.NewReader(vhRaw)); hErr == nil && hMsgID > 0 && ndb != nil {
-						execMetaSet(syncCtx, ndb, "last_pulled_vault_header_msg_id", strconv.FormatInt(hMsgID, 10))
-					}
-				}
-			}
+			lastVaultMsgID := readMetaInt64Ctx(syncCtx, ndb, "last_pulled_vault_msg_id")
+			maybeUploadVaultHeader(syncCtx, paths.DataDir, ndb, blobStore, lastVaultMsgID)
 			raw, rErr := os.ReadFile(paths.VaultDBPath())
 			if rErr != nil {
 				err = rErr
@@ -107,6 +95,7 @@ func newCloudSyncWire(
 				lastMsgID = newVaultMsgID
 				if err == nil && newVaultMsgID > 0 && ndb != nil {
 					execMetaSet(syncCtx, ndb, "last_pulled_vault_msg_id", strconv.FormatInt(newVaultMsgID, 10))
+					maybeUploadVaultHeader(syncCtx, paths.DataDir, ndb, blobStore, newVaultMsgID)
 					maybeUploadWeeklySnapshot(syncCtx, ndb, blobStore, drive, nowUTC, raw)
 					pruneRemoteSnapshotsBestEffort(syncCtx, ndb, blobStore, drive, chID, newVaultMsgID)
 				}

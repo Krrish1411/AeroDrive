@@ -213,7 +213,8 @@ func writeStreamHeaders(w http.ResponseWriter, node vfs.Node, mime, drive string
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Length", strconv.FormatInt(totalLen, 10))
 	if drive == "vault" {
-		w.Header().Set("Cache-Control", "private, max-age=0, must-revalidate")
+		w.Header().Set("Cache-Control", "no-store, private")
+		w.Header().Set("Pragma", "no-cache")
 	} else {
 		w.Header().Set("Cache-Control", "private, max-age=300")
 	}

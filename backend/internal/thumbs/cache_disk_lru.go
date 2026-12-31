@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/krrish1411/aerodrive/backend/internal/config"
 )
 
 // SetMaxDiskBytes updates the Normal-Drive disk LRU cap and immediately evicts oldest entries.
@@ -93,13 +95,7 @@ func (c *ThumbCache) putDiskLocked(rawKey string, data []byte) {
 		return
 	}
 	target := filepath.Join(c.diskDir, key+".thumb")
-	tmp := target + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		_ = os.Remove(tmp)
-		return
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
+	if err := config.AtomicWriteFile(target, data, 0o600); err != nil {
 		return
 	}
 	if el, ok := c.diskIndex[key]; ok {

@@ -13,6 +13,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/krrish1411/aerodrive/backend/internal/config"
 )
 
 const (
@@ -208,29 +210,5 @@ func decryptVaultBlob(raw, key []byte) ([]byte, error) {
 }
 
 func atomicWriteVDB(target string, data []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(target), ".vault_vdb_*.tmp")
-	if err != nil {
-		return fmt.Errorf("open tmp: %w", err)
-	}
-	tmp := f.Name()
-	_ = f.Chmod(vaultFilePerm)
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmp)
-		return fmt.Errorf("write tmp: %w", err)
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmp)
-		return fmt.Errorf("sync tmp: %w", err)
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("close tmp: %w", err)
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("rename: %w", err)
-	}
-	return os.Chmod(target, vaultFilePerm)
+	return config.AtomicWriteFile(target, data, vaultFilePerm)
 }

@@ -68,24 +68,26 @@ func (s *Server) runLocalDirZipUpload(
 		s.hub.Broadcast("transfer.progress", payload)
 	}
 	fail := func(total int64, reason string) {
-		log.Printf("aerodrive: local dir zip %s failed: %s", bundleName, reason)
+		logName := bundleName
+		if drive == "vault" {
+			logName = "<vault-item>"
+		}
+		log.Printf("aerodrive: local dir zip %s failed: %s", logName, reason)
 		broadcast("failed", "failed", 0, total, 0, reason)
 	}
 
-	tmpZip, err := os.CreateTemp("", "aerodrive-dirzip-*.zip")
+	s.cfgMu.RLock()
+	ramCap := s.cfg.RAMCapMB
+	s.cfgMu.RUnlock()
+	spool, err := newZipSpoolTarget(drive, "aerodrive-dirzip-*.zip", ramCap)
 	if err != nil {
 		fail(0, "create temp zip: "+err.Error())
 		return
 	}
-	tmpZipPath := tmpZip.Name()
-	_ = os.Chmod(tmpZipPath, 0o600)
-	defer func() {
-		_ = tmpZip.Close()
-		_ = os.Remove(tmpZipPath)
-	}()
+	defer spool.closeFn()
 
 	broadcast("packing", "running", 0, 0, 0, "")
-	zw := zip.NewWriter(tmpZip)
+	zw := zip.NewWriter(spool.writer)
 	var totalRawSize int64
 	writtenFiles := 0
 	relToPath := make(map[string]string, len(filePaths))
@@ -152,45 +154,16 @@ func (s *Server) runLocalDirZipUpload(
 		return
 	}
 
-	zipStat, err := tmpZip.Stat()
-	if err != nil {
-		fail(totalRawSize, "zip stat: "+err.Error())
-		return
-	}
-	zipFileSize := zipStat.Size()
-	zr, err := zip.NewReader(tmpZip, zipFileSize)
+	entries, zipFileSize, seekR, err := readSpoolZipEntries(spool, vfs.ZipManifestEntryName)
 	if err != nil {
 		fail(zipFileSize, "zip read offsets: "+err.Error())
-		return
-	}
-	entries := make([]zipEntryMeta, 0, len(zr.File))
-	for _, zf := range zr.File {
-		if zf.Name == vfs.ZipManifestEntryName {
-			continue
-		}
-		off, oErr := zf.DataOffset()
-		if oErr != nil {
-			fail(zipFileSize, "zip offset: "+oErr.Error())
-			return
-		}
-		entries = append(entries, zipEntryMeta{
-			nodeID: uuid.NewString(),
-			name:   zf.Name,
-			size:   int64(zf.CompressedSize64),
-			offset: off,
-			method: zf.Method,
-		})
-	}
-
-	if _, err := tmpZip.Seek(0, io.SeekStart); err != nil {
-		fail(zipFileSize, "zip seek: "+err.Error())
 		return
 	}
 
 	blobKind := "zip_volume"
 	isEnc := 0
 	counter := &countingReader{
-		r:          tmpZip,
+		r:          seekR,
 		waitPaused: s.pauseWaitFunc(ctx, jobID, bundleName, drive, "upload", zipFileSize),
 		onTick: func(done, speedBps int64) {
 			broadcast("uploading", "running", done, zipFileSize, speedBps, "")

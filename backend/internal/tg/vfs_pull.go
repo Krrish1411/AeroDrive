@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -16,6 +17,7 @@ import (
 	"github.com/gotd/td/telegram/downloader"
 	"github.com/gotd/td/tg"
 	"github.com/gotd/td/tgerr"
+	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -116,23 +118,47 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 				normalCands = append(normalCands, snapCandidate{msgID: int64(m.ID), doc: doc})
 			}
 		}
-		vaultMsgs, vErr := fetchTopicMsgs(vaultTopicVFSID)
-		if vErr == nil {
-			for _, mc := range vaultMsgs {
-				m, ok := mc.(*tg.Message)
-				if !ok {
-					continue
+		if vaultTopicVFSID > 0 {
+			offsetID := 0
+			for page := 0; page < 5; page++ {
+				replies, vErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
+					Peer:     peer,
+					MsgID:    int(vaultTopicVFSID),
+					OffsetID: offsetID,
+					Limit:    100,
+				})
+				if vErr != nil {
+					log.Printf("tg.pullVFSSnapshots: fetch vault topic page %d failed: %v", page, vErr)
+					break
 				}
-				doc := extractTGDocument(m)
-				if doc == nil {
-					continue
+				msgs := extractTGMessageClasses(replies)
+				if len(msgs) == 0 {
+					break
 				}
-				fname := strings.TrimSpace(extractDocFileName(doc))
-				if strings.EqualFold(fname, "vault_header.json") {
-					headerCands = append(headerCands, snapCandidate{msgID: int64(m.ID), doc: doc})
-				} else if drv, _, ok := vfs.ClassifySnapshotFilename(fname); ok && drv == "vault" {
-					vaultCands = append(vaultCands, snapCandidate{msgID: int64(m.ID), doc: doc})
+				minID := 0
+				for _, mc := range msgs {
+					m, ok := mc.(*tg.Message)
+					if !ok {
+						continue
+					}
+					if minID == 0 || m.ID < minID {
+						minID = m.ID
+					}
+					doc := extractTGDocument(m)
+					if doc == nil {
+						continue
+					}
+					fname := strings.TrimSpace(extractDocFileName(doc))
+					if strings.EqualFold(fname, "vault_header.json") {
+						headerCands = append(headerCands, snapCandidate{msgID: int64(m.ID), doc: doc})
+					} else if drv, _, ok := vfs.ClassifySnapshotFilename(fname); ok && drv == "vault" {
+						vaultCands = append(vaultCands, snapCandidate{msgID: int64(m.ID), doc: doc})
+					}
 				}
+				if (len(headerCands) > 0 && len(vaultCands) > 0) || len(msgs) < 100 || minID <= 0 {
+					break
+				}
+				offsetID = minID
 			}
 		}
 
@@ -207,17 +233,16 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 			hc := headerCands[0]
 			if (vhMissing || (!vaultUnlocked && !dirtyVault && hc.msgID > lastPulledHeader)) && hc.doc.Size <= 256*1024 {
 				var hbuf bytes.Buffer
-				hloc := &tg.InputDocumentFileLocation{
-					ID:            hc.doc.ID,
-					AccessHash:    hc.doc.AccessHash,
-					FileReference: hc.doc.FileReference,
-				}
-				if _, dErr := dl.Download(client.API(), hloc).Stream(runCtx, &hbuf); dErr == nil && hbuf.Len() > 0 {
-					tmpH := vhPath + ".tmp"
-					if wErr := os.WriteFile(tmpH, hbuf.Bytes(), 0o600); wErr == nil {
-						if os.Rename(tmpH, vhPath) == nil {
-							res.VaultHeaderRestored = true
-							_, _ = normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_vault_header_msg_id', ?)`, strconv.FormatInt(hc.msgID, 10))
+				hloc := &tg.InputDocumentFileLocation{ID: hc.doc.ID, AccessHash: hc.doc.AccessHash, FileReference: hc.doc.FileReference}
+				if _, dErr := dl.Download(client.API(), hloc).Stream(runCtx, &hbuf); dErr != nil {
+					log.Printf("tg.pullVFSSnapshots: download vault_header.json (msg %d) failed: %v", hc.msgID, dErr)
+				} else if hbuf.Len() > 0 {
+					if wErr := config.AtomicWriteFile(vhPath, hbuf.Bytes(), 0o600); wErr != nil {
+						log.Printf("tg.pullVFSSnapshots: write vault_header.json failed: %v", wErr)
+					} else {
+						res.VaultHeaderRestored = true
+						if _, mErr := normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_vault_header_msg_id', ?)`, strconv.FormatInt(hc.msgID, 10)); mErr != nil {
+							log.Printf("tg.pullVFSSnapshots: meta last_pulled_vault_header_msg_id failed: %v", mErr)
 						}
 					}
 				}
@@ -231,18 +256,24 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 			vc := vaultCands[0]
 			if (vaultMissing || vc.msgID > lastPulledVault) && vc.doc.Size <= maxVFSSnapshotBytes {
 				var vbuf bytes.Buffer
-				loc := &tg.InputDocumentFileLocation{
-					ID:            vc.doc.ID,
-					AccessHash:    vc.doc.AccessHash,
-					FileReference: vc.doc.FileReference,
-				}
-				if _, dErr := dl.Download(client.API(), loc).Stream(runCtx, &vbuf); dErr == nil && vbuf.Len() > 0 {
-					tmp := vaultDBPath + ".tmp"
-					if wErr := os.WriteFile(tmp, vbuf.Bytes(), 0o600); wErr == nil {
-						if os.Rename(tmp, vaultDBPath) == nil {
-							res.VaultRestored = true
-							res.VaultMsgID = vc.msgID
-							_, _ = normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_vault_msg_id', ?)`, strconv.FormatInt(vc.msgID, 10))
+				loc := &tg.InputDocumentFileLocation{ID: vc.doc.ID, AccessHash: vc.doc.AccessHash, FileReference: vc.doc.FileReference}
+				if _, dErr := dl.Download(client.API(), loc).Stream(runCtx, &vbuf); dErr != nil {
+					log.Printf("tg.pullVFSSnapshots: download vault.vdb (msg %d) failed: %v", vc.msgID, dErr)
+				} else if vbuf.Len() > 0 {
+					if !vaultMissing {
+						if prev, rErr := os.ReadFile(vaultDBPath); rErr == nil && len(prev) > 0 {
+							if bErr := config.AtomicWriteFile(vaultDBPath+".bak", prev, 0o600); bErr != nil {
+								log.Printf("tg.pullVFSSnapshots: backup vault.vdb failed: %v", bErr)
+							}
+						}
+					}
+					if wErr := config.AtomicWriteFile(vaultDBPath, vbuf.Bytes(), 0o600); wErr != nil {
+						log.Printf("tg.pullVFSSnapshots: write vault.vdb failed: %v", wErr)
+					} else {
+						res.VaultRestored = true
+						res.VaultMsgID = vc.msgID
+						if _, mErr := normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_vault_msg_id', ?)`, strconv.FormatInt(vc.msgID, 10)); mErr != nil {
+							log.Printf("tg.pullVFSSnapshots: meta last_pulled_vault_msg_id failed: %v", mErr)
 						}
 					}
 				}

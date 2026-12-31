@@ -102,9 +102,13 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 			}
 		}
 	}
+			logLabel := fp
+			if drive == "vault" {
+				logLabel = "<vault-item>"
+			}
 			f, openErr := os.Open(fp)
 			if openErr != nil {
-				log.Printf("aerodrive: uploadLocalDir open %s: %v", fp, openErr)
+				log.Printf("aerodrive: uploadLocalDir open %s: %v", logLabel, openErr)
 				reportFail(jobID, name, fi.Size(), openErr.Error())
 				return false
 			}
@@ -136,7 +140,7 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 					fileCancel()
 					s.unregisterTransferCancel(jobID)
 					_ = f.Close()
-					log.Printf("aerodrive: uploadLocalDir encrypt %s: %v", fp, encErr)
+					log.Printf("aerodrive: uploadLocalDir encrypt %s: %v", logLabel, encErr)
 					reportFail(jobID, name, fi.Size(), encErr.Error())
 					return false
 				}
@@ -161,7 +165,7 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				if upErr != nil {
 					errMsg = upErr.Error()
 				}
-				log.Printf("aerodrive: uploadLocalDir upload %s: %v", fp, upErr)
+				log.Printf("aerodrive: uploadLocalDir upload %s: %v", logLabel, upErr)
 				reportFail(jobID, name, fi.Size(), errMsg)
 				return false
 			}
@@ -172,7 +176,7 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 			ts := time.Now().Unix()
 			tx, txErr := db.BeginTx(batchCtx, nil)
 			if txErr != nil {
-				log.Printf("aerodrive: uploadLocalDir begin tx %s: %v", fp, txErr)
+				log.Printf("aerodrive: uploadLocalDir begin tx %s: %v", logLabel, txErr)
 				reportFail(jobID, name, fi.Size(), txErr.Error())
 				return false
 			}
@@ -183,7 +187,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 				blobID, blobKind, chatID, topicID, msgID, fi.Size(), hashVal, isEnc, ts)
 			if bErr != nil {
 				_ = tx.Rollback()
-				log.Printf("aerodrive: uploadLocalDir insert blob %s: %v", fp, bErr)
+				log.Printf("aerodrive: uploadLocalDir insert blob %s: %v", logLabel, bErr)
 				reportFail(jobID, name, fi.Size(), bErr.Error())
 				return false
 			}
@@ -193,7 +197,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 					resolvedBlobID = existingID
 					if _, rErr := tx.ExecContext(batchCtx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID); rErr != nil {
 						_ = tx.Rollback()
-						log.Printf("aerodrive: uploadLocalDir bump ref_count %s: %v", fp, rErr)
+						log.Printf("aerodrive: uploadLocalDir bump ref_count %s: %v", logLabel, rErr)
 						reportFail(jobID, name, fi.Size(), rErr.Error())
 						return false
 					}
@@ -204,12 +208,12 @@ INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_byt
 VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 				nodeID, pID, name, mime, cat, fi.Size(), resolvedBlobID, ts, ts); nErr != nil {
 				_ = tx.Rollback()
-				log.Printf("aerodrive: uploadLocalDir insert node %s: %v", fp, nErr)
+				log.Printf("aerodrive: uploadLocalDir insert node %s: %v", logLabel, nErr)
 				reportFail(jobID, name, fi.Size(), nErr.Error())
 				return false
 			}
 			if cErr := tx.Commit(); cErr != nil {
-				log.Printf("aerodrive: uploadLocalDir commit %s: %v", fp, cErr)
+				log.Printf("aerodrive: uploadLocalDir commit %s: %v", logLabel, cErr)
 				reportFail(jobID, name, fi.Size(), cErr.Error())
 				return false
 			}
@@ -218,9 +222,10 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 			}
 			s.markDriveDirty(drive)
 			if (cat == "photo" || strings.HasPrefix(mime, "image/")) && fi.Size() <= 15*1024*1024 {
+				vEpoch := s.vaultEpoch.Load()
 				if tf, tErr := os.Open(fp); tErr == nil {
 					if thumb, gErr := thumbs.GenerateThumbnailRAM(tf); gErr == nil && len(thumb) > 0 {
-						if s.thumbCache != nil {
+						if s.thumbCache != nil && (drive != "vault" || (s.vaultHolder != nil && s.vaultHolder.IsUnlocked() && s.vaultEpoch.Load() == vEpoch)) {
 							s.thumbCache.Put(drive, nodeID, thumb)
 						}
 						if drive != "vault" && s.thumbSync != nil {
@@ -229,28 +234,20 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 					}
 					_ = tf.Close()
 				}
-			} else if (cat == "video" || strings.HasPrefix(mime, "video/")) && fi.Size() <= 100*1024*1024 {
+			} else if drive != "vault" && (cat == "video" || strings.HasPrefix(mime, "video/")) && fi.Size() <= 100*1024*1024 {
 				go func(localPath, d, nid string) {
 					if thumb, gErr := thumbs.ExtractVideoThumbFFmpeg(s.baseCtx, localPath); gErr == nil && len(thumb) > 0 {
-						if s.thumbCache != nil {
-							s.thumbCache.Put(d, nid, thumb)
-						}
+						if s.thumbCache != nil { s.thumbCache.Put(d, nid, thumb) }
 						s.markAsyncThumbReady(d, nid, len(thumb))
-						if d != "vault" && s.thumbSync != nil {
-							s.thumbSync(s.baseCtx, d, nid, thumb)
-						}
+						if s.thumbSync != nil { s.thumbSync(s.baseCtx, d, nid, thumb) }
 					}
 				}(fp, drive, nodeID)
-			} else if (mime == "application/pdf" || strings.HasSuffix(strings.ToLower(name), ".pdf")) && fi.Size() <= 25*1024*1024 {
+			} else if drive != "vault" && (mime == "application/pdf" || strings.HasSuffix(strings.ToLower(name), ".pdf")) && fi.Size() <= 25*1024*1024 {
 				go func(localPath, d, nid string) {
 					if thumb, gErr := thumbs.ExtractPdfThumbPdftoppm(s.baseCtx, localPath); gErr == nil && len(thumb) > 0 {
-						if s.thumbCache != nil {
-							s.thumbCache.Put(d, nid, thumb)
-						}
+						if s.thumbCache != nil { s.thumbCache.Put(d, nid, thumb) }
 						s.markAsyncThumbReady(d, nid, len(thumb))
-						if d != "vault" && s.thumbSync != nil {
-							s.thumbSync(s.baseCtx, d, nid, thumb)
-						}
+						if s.thumbSync != nil { s.thumbSync(s.baseCtx, d, nid, thumb) }
 					}
 				}(fp, drive, nodeID)
 			}

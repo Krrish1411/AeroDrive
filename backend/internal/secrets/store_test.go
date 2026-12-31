@@ -64,7 +64,12 @@ func TestStoreMissingReturnsErrNotFound(t *testing.T) {
 }
 
 func TestStoreCorruptPreservesFile(t *testing.T) {
-	store := NewStore(t.TempDir())
+	dir := t.TempDir()
+	store := NewStore(dir)
+	// Seed a salt-backed store first (a bare secrets.enc without secrets.salt fails closed when DBus keyring is unavailable).
+	if err := store.Seal(SecretsPayload{APIID: 1, APIHash: "init"}); err != nil {
+		t.Fatalf("seed store failed: %v", err)
+	}
 	corrupt := append(append([]byte{}, secretsMagic...), []byte("012345678901corrupted-bytes")...)
 	if err := os.WriteFile(store.Path(), corrupt, 0o600); err != nil {
 		t.Fatalf("write corrupt file failed: %v", err)

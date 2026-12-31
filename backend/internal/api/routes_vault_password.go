@@ -15,6 +15,7 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
 		return
 	}
+	setVaultLockoutDataDir(s.paths.DataDir)
 	if retrySec, blocked := checkVaultRateLimit(); blocked {
 		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
 		writeError(w, http.StatusTooManyRequests, "VAULT_RATE_LIMITED", "Too many failed attempts. Please wait and retry.")
@@ -75,6 +76,12 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_WRITE_FAILED", err.Error())
 		return
 	}
+	if s.normalDB != nil && s.normalDB.DB() != nil {
+		_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_vault_header', '1')`)
+	}
 	s.markDriveDirty("vault")
+	if s.cloudSync != nil {
+		go s.cloudSync.FlushNow("vault")
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"changed": true})
 }

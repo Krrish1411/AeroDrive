@@ -1,10 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"log"
+	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -120,4 +125,44 @@ func syncTimeoutForContext(parent context.Context) time.Duration {
 		return 12 * time.Second
 	}
 	return 45 * time.Second
+}
+
+// maybeUploadVaultHeader uploads vault_header.json when missing remotely, when its SHA-256
+// changed (password rotation), when dirty_vault_header='1', or when it lags >25 snapshots behind.
+func maybeUploadVaultHeader(ctx context.Context, dataDir string, ndb *sql.DB, blobStore *tg.GotdBlobStore, latestVaultMsgID int64) {
+	if blobStore == nil || ndb == nil {
+		return
+	}
+	vhPath := filepath.Join(dataDir, "vault_header.json")
+	vhRaw, err := os.ReadFile(vhPath)
+	if err != nil || len(vhRaw) == 0 {
+		return
+	}
+	sum := sha256.Sum256(vhRaw)
+	hashHex := hex.EncodeToString(sum[:])
+
+	var uploadedHdr, uploadedHash, dirtyHdr string
+	_ = ndb.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'last_pulled_vault_header_msg_id'`).Scan(&uploadedHdr)
+	_ = ndb.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'last_uploaded_vault_header_hash'`).Scan(&uploadedHash)
+	_ = ndb.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'dirty_vault_header'`).Scan(&dirtyHdr)
+	uploadedHdrMsgID, _ := strconv.ParseInt(uploadedHdr, 10, 64)
+
+	needsUpload := uploadedHdr == "" ||
+		uploadedHash != hashHex ||
+		dirtyHdr == "1" ||
+		(latestVaultMsgID > 0 && uploadedHdrMsgID > 0 && latestVaultMsgID-uploadedHdrMsgID > 25)
+	if !needsUpload {
+		return
+	}
+	hCtx := tg.WithUploadMeta(ctx, "vault_header.json", "application/json")
+	_, _, _, hMsgID, hErr := blobStore.CommitVolume(hCtx, "vfs_vault_snapshot", bytes.NewReader(vhRaw))
+	if hErr != nil {
+		log.Printf("aerodrive: sync: upload vault_header.json failed: %v", hErr)
+		return
+	}
+	if hMsgID > 0 {
+		execMetaSet(ctx, ndb, "last_pulled_vault_header_msg_id", strconv.FormatInt(hMsgID, 10))
+		execMetaSet(ctx, ndb, "last_uploaded_vault_header_hash", hashHex)
+		execMetaSet(ctx, ndb, "dirty_vault_header", "0")
+	}
 }

@@ -95,22 +95,26 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	defer clear(mk)
 
-	if err := writeVaultHeaderAtomic(s.vaultHeaderPath(), hdr); err != nil {
+	hdrPath := s.vaultHeaderPath()
+	if err := writeVaultHeaderAtomic(hdrPath, hdr); err != nil {
 		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_WRITE_FAILED", err.Error())
 		return
 	}
 	if err := s.vaultHolder.Unlock(mk); err != nil {
+		_ = os.Remove(hdrPath)
 		writeError(w, http.StatusInternalServerError, "VAULT_UNLOCK_FAILED", err.Error())
 		return
 	}
 	if err := s.vaultDB.Unlock(r.Context(), mk); err != nil {
 		s.vaultHolder.Lock("setup_error")
+		_ = os.Remove(hdrPath)
 		writeError(w, http.StatusInternalServerError, "VAULT_DB_UNLOCK_FAILED", err.Error())
 		return
 	}
 	if err := s.vaultDB.Persist(r.Context(), mk); err != nil {
 		_ = s.vaultDB.Lock()
 		s.vaultHolder.Lock("setup_error")
+		_ = os.Remove(hdrPath)
 		writeError(w, http.StatusInternalServerError, "VAULT_DB_PERSIST_FAILED", err.Error())
 		return
 	}
@@ -124,6 +128,7 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "VAULT_NOT_CONFIGURED", "Vault key holder is not configured.")
 		return
 	}
+	setVaultLockoutDataDir(s.paths.DataDir)
 	if retrySec, blocked := checkVaultRateLimit(); blocked {
 		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
 		writeError(w, http.StatusTooManyRequests, "VAULT_RATE_LIMITED", "Too many failed attempts. Please wait and retry.")

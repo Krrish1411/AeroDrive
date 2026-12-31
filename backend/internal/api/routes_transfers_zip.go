@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -88,18 +87,16 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Disable offline mode to upload files.")
 		return
 	}
-	tmpZip, tmpErr := os.CreateTemp("", "aerodrive-zip-*.zip")
+	s.cfgMu.RLock()
+	ramCap := s.cfg.RAMCapMB
+	s.cfgMu.RUnlock()
+	spool, tmpErr := newZipSpoolTarget(drive, "aerodrive-zip-*.zip", ramCap)
 	if tmpErr != nil {
 		writeError(w, http.StatusInternalServerError, "ZIP_TEMP_FAILED", tmpErr.Error())
 		return
 	}
-	tmpZipPath := tmpZip.Name()
-	_ = os.Chmod(tmpZipPath, 0o600)
-	defer func() {
-		_ = tmpZip.Close()
-		_ = os.Remove(tmpZipPath)
-	}()
-	zw := zip.NewWriter(tmpZip)
+	defer spool.closeFn()
+	zw := zip.NewWriter(spool.writer)
 	var entries []zipEntryMeta
 	var emptyDirs []string
 	var totalSize int64
@@ -176,7 +173,9 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var zipFileSize int64
-	if entries, zipFileSize, err = readZipStatAndOffsets(tmpZip); err != nil {
+	var seekR io.ReadSeeker
+	entries, zipFileSize, seekR, err = readSpoolZipEntries(spool, vfs.ZipManifestEntryName)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "ZIP_OFFSET_FAILED", err.Error())
 		return
 	}
@@ -192,7 +191,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	isEnc := 0
 	if s.commitVol != nil {
 		counter := &countingReader{
-			r:          tmpZip,
+			r:          seekR,
 			waitPaused: s.pauseWaitFunc(zipCtx, jobID, bundleName, drive, "upload", zipBytes),
 			onTick: func(done int64, speedBps int64) {
 				var ms runtime.MemStats
@@ -216,7 +215,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			}
 			uploadSrc = encReader
 		}
-		_, _ = tmpZip.Seek(0, io.SeekStart)
+		_, _ = seekR.Seek(0, io.SeekStart)
 		upCtx := tg.WithUploadMeta(zipCtx, bundleName, "application/zip")
 		upCtx = attachNodeUploadCaption(upCtx, db, drive, vaultMK, tg.CaptionMeta{
 			NodeID: zipFolderID, ParentID: parentID, Name: bundleName, NodeType: "zip_folder", MimeType: "application/zip", Size: totalSize,

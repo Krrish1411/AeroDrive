@@ -30,9 +30,15 @@ func trySecretServiceKey(dataDir string) ([]byte, bool, error) {
 	existingKeyringStore := secErr == nil && errors.Is(saltErr, os.ErrNotExist)
 
 	if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
+		if existingKeyringStore {
+			return nil, false, errors.New("secrets: desktop keyring session bus unavailable; refusing to downgrade to machine-id salt")
+		}
 		return nil, false, nil
 	}
 	if _, err := exec.LookPath("secret-tool"); err != nil {
+		if existingKeyringStore {
+			return nil, false, errors.New("secrets: secret-tool not found for existing keyring-backed store; refusing to downgrade")
+		}
 		return nil, false, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

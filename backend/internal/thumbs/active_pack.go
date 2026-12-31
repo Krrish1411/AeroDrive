@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/krrish1411/aerodrive/backend/internal/config"
 )
 
 const (
@@ -83,11 +85,11 @@ func (m *ActivePackManager) Append(drive, nodeID string, thumb []byte) (packData
 	st.Entries = append(st.Entries, entry)
 	frozen = len(st.Entries) >= ActivePackMaxItems || len(packData) >= ActivePackMaxBytes
 
-	if err = os.WriteFile(m.packPath(drive), packData, 0o600); err != nil {
+	if err = config.AtomicWriteFile(m.packPath(drive), packData, 0o600); err != nil {
 		return nil, 0, false, ActivePackEntry{}, fmt.Errorf("thumbs.activePack: write pack: %w", err)
 	}
 	rawState, _ := json.Marshal(st)
-	if err = os.WriteFile(m.statePath(drive), rawState, 0o600); err != nil {
+	if err = config.AtomicWriteFile(m.statePath(drive), rawState, 0o600); err != nil {
 		return nil, 0, false, ActivePackEntry{}, fmt.Errorf("thumbs.activePack: write state: %w", err)
 	}
 	return packData, prevMsgID, frozen, entry, nil
@@ -114,7 +116,7 @@ func (m *ActivePackManager) MarkUploaded(drive, blobID string, msgID int64, froz
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(m.statePath(drive), rawState, 0o600)
+	return config.AtomicWriteFile(m.statePath(drive), rawState, 0o600)
 }
 
 // CurrentEntries returns a snapshot of all thumbnail entries in the active rolling pack.
@@ -251,14 +253,14 @@ func (m *ActivePackManager) CommitUploaded(drive, blobID string, msgID int64, pa
 	if err := os.MkdirAll(m.dir, 0o700); err != nil {
 		return fmt.Errorf("thumbs.activePack: mkdir: %w", err)
 	}
-	if err := os.WriteFile(m.packPath(drive), packData, 0o600); err != nil {
+	if err := config.AtomicWriteFile(m.packPath(drive), packData, 0o600); err != nil {
 		return fmt.Errorf("thumbs.activePack: write pack: %w", err)
 	}
 	rawState, err := json.Marshal(ActivePackState{MsgID: msgID, BlobID: blobID, Entries: entries})
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(m.statePath(drive), rawState, 0o600)
+	return config.AtomicWriteFile(m.statePath(drive), rawState, 0o600)
 }
 
 // Hydrate seeds the active rolling pack from an existing <1MB Telegram pack
@@ -269,12 +271,12 @@ func (m *ActivePackManager) Hydrate(drive, blobID string, msgID int64, data []by
 	if err := os.MkdirAll(m.dir, 0o700); err != nil {
 		return fmt.Errorf("thumbs.activePack: mkdir: %w", err)
 	}
-	if err := os.WriteFile(m.packPath(drive), data, 0o600); err != nil {
+	if err := config.AtomicWriteFile(m.packPath(drive), data, 0o600); err != nil {
 		return fmt.Errorf("thumbs.activePack: hydrate pack: %w", err)
 	}
 	raw, err := json.Marshal(ActivePackState{MsgID: msgID, BlobID: blobID, Entries: entries})
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(m.statePath(drive), raw, 0o600)
+	return config.AtomicWriteFile(m.statePath(drive), raw, 0o600)
 }

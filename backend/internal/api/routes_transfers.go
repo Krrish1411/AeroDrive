@@ -144,7 +144,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 					tmpVidW    *cappedTempWriter
 					srcReader  io.Reader = part
 				)
-				if (drive == "normal" || drive == "vault") && inferCategory(fileName) == "video" && len(thumbWebP) == 0 && hintTotal <= maxFfmpegThumbSrcBytes {
+				if drive == "normal" && inferCategory(fileName) == "video" && len(thumbWebP) == 0 && hintTotal <= maxFfmpegThumbSrcBytes {
 					if tf, tfErr := os.CreateTemp("", "aerodrive-vthumb-*"+filepath.Ext(fileName)); tfErr == nil {
 						tmpVidPath = tf.Name()
 						_ = os.Chmod(tmpVidPath, 0o600)

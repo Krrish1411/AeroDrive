@@ -1,25 +1,83 @@
 package api
 
 import (
-	"fmt"
+	"encoding/json"
 	"math"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/krrish1411/aerodrive/backend/internal/config"
 )
+
+const (
+	vaultLockoutFileName = "vault_lockout.json"
+	maxVaultLockoutSec   = 300
+)
+
+type vaultLockoutState struct {
+	FailCount    int   `json:"fail_count"`
+	LockoutUntil int64 `json:"lockout_until"`
+}
 
 var (
 	vaultKdfMu        sync.Mutex
 	vaultFailMu       sync.Mutex
 	vaultFailCount    int
 	vaultLockoutUntil time.Time
+	vaultLockoutPath  string
 )
+
+func setVaultLockoutDataDir(dataDir string) {
+	if dataDir == "" {
+		return
+	}
+	vaultFailMu.Lock()
+	defer vaultFailMu.Unlock()
+	p := filepath.Join(dataDir, vaultLockoutFileName)
+	if vaultLockoutPath == p {
+		return
+	}
+	vaultLockoutPath = p
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	var st vaultLockoutState
+	if json.Unmarshal(raw, &st) == nil {
+		vaultFailCount = st.FailCount
+		if st.LockoutUntil > 0 {
+			vaultLockoutUntil = time.Unix(st.LockoutUntil, 0)
+		} else {
+			vaultLockoutUntil = time.Time{}
+		}
+	}
+}
+
+func persistVaultLockoutLocked() {
+	if vaultLockoutPath == "" {
+		return
+	}
+	var untilUnix int64
+	if !vaultLockoutUntil.IsZero() {
+		untilUnix = vaultLockoutUntil.Unix()
+	}
+	raw, err := json.Marshal(vaultLockoutState{
+		FailCount:    vaultFailCount,
+		LockoutUntil: untilUnix,
+	})
+	if err != nil {
+		return
+	}
+	_ = config.AtomicWriteFile(vaultLockoutPath, raw, 0o600)
+}
 
 func resetVaultRateLimit() {
 	vaultFailMu.Lock()
 	vaultFailCount = 0
 	vaultLockoutUntil = time.Time{}
+	persistVaultLockoutLocked()
 	vaultFailMu.Unlock()
 }
 
@@ -28,9 +86,10 @@ func recordVaultFailure() {
 	vaultFailCount++
 	if vaultFailCount > 3 {
 		shift := vaultFailCount - 3
-		delay := time.Duration(math.Min(float64(30), float64(int(1)<<min(shift, 5)))) * time.Second
-		vaultLockoutUntil = time.Now().Add(delay)
+		delaySec := math.Min(float64(maxVaultLockoutSec), float64(int(1)<<min(shift, 9)))
+		vaultLockoutUntil = time.Now().Add(time.Duration(delaySec) * time.Second)
 	}
+	persistVaultLockoutLocked()
 	vaultFailMu.Unlock()
 }
 
@@ -49,41 +108,5 @@ func checkVaultRateLimit() (retryAfterSec int, blocked bool) {
 }
 
 func atomicWriteFileDurable(target string, data []byte, perm os.FileMode) error {
-	dir := filepath.Dir(target)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, ".aero-atomic-*")
-	if err != nil {
-		return fmt.Errorf("create tmp: %w", err)
-	}
-	tmp := f.Name()
-	if err := f.Chmod(perm); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmp)
-		return fmt.Errorf("chmod tmp: %w", err)
-	}
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmp)
-		return fmt.Errorf("write tmp: %w", err)
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmp)
-		return fmt.Errorf("sync tmp: %w", err)
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("close tmp: %w", err)
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("rename: %w", err)
-	}
-	if df, dErr := os.Open(dir); dErr == nil {
-		_ = df.Sync()
-		_ = df.Close()
-	}
-	return nil
+	return config.AtomicWriteFile(target, data, perm)
 }

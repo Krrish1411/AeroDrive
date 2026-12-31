@@ -177,7 +177,11 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			}
 			fNode, cErr := vfs.CreateFolder(r.Context(), db, uuid.NewString(), pID, d.Name())
 			if cErr != nil {
-				log.Printf("aerodrive: uploadLocalDir create folder %s: %v", p, cErr)
+				lp := p
+				if drive == "vault" {
+					lp = "<vault-item>"
+				}
+				log.Printf("aerodrive: uploadLocalDir create folder %s: %v", lp, cErr)
 				return nil
 			}
 			if fNode.ID != "" {
@@ -189,7 +193,11 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 		filePaths = append(filePaths, p)
 		return nil
 	}); walkErr != nil {
-		log.Printf("aerodrive: uploadLocalDir walk %s: %v", dirPath, walkErr)
+		ld := dirPath
+		if drive == "vault" {
+			ld = "<vault-item>"
+		}
+		log.Printf("aerodrive: uploadLocalDir walk %s: %v", ld, walkErr)
 	}
 	s.emitMkdirTreeAsync(drive, treeFolders)
 

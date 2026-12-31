@@ -238,33 +238,8 @@ func Save(paths Paths, cfg AppConfig) error {
 	}
 	encoded = append(encoded, '\n')
 
-	target := paths.ConfigFile()
-	tmp := target + ".tmp"
-
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, filePerm)
-	if err != nil {
-		return fmt.Errorf("config.save: open tmp: %w", err)
-	}
-	if _, err := f.Write(encoded); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmp)
-		return fmt.Errorf("config.save: write tmp: %w", err)
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmp)
-		return fmt.Errorf("config.save: sync tmp: %w", err)
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("config.save: close tmp: %w", err)
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("config.save: rename: %w", err)
-	}
-	if err := os.Chmod(target, filePerm); err != nil {
-		return fmt.Errorf("config.save: chmod: %w", err)
+	if err := AtomicWriteFile(paths.ConfigFile(), encoded, filePerm); err != nil {
+		return fmt.Errorf("config.save: %w", err)
 	}
 	return nil
 }
