@@ -14,9 +14,12 @@ import (
 )
 
 const (
-	MaxThumbEdge        = 640
-	MaxClientThumbBytes = 140 * 1024 // 140 KB cap for client-supplied WebP
-	TargetJPEGQuality   = 88
+	MaxThumbEdge         = 640
+	MaxClientThumbBytes  = 140 * 1024 // 140 KB cap for client-supplied WebP
+	MaxThumbSourceBytes  = 32 * 1024 * 1024
+	MaxThumbSourceEdge   = 16384
+	MaxThumbSourcePixels = 64_000_000
+	TargetJPEGQuality    = 88
 )
 
 var (
@@ -40,9 +43,19 @@ func ValidateClientWebP(data []byte) error {
 // GenerateThumbnailRAM decodes JPEG/PNG/WebP purely in RAM, applies EXIF orientation,
 // resizes max edge to MaxThumbEdge, and encodes compact JPEG bytes with zero temp files.
 func GenerateThumbnailRAM(r io.Reader) ([]byte, error) {
-	raw, err := io.ReadAll(r)
+	raw, err := io.ReadAll(io.LimitReader(r, MaxThumbSourceBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("thumbs.generate: read: %w", err)
+	}
+	if len(raw) > MaxThumbSourceBytes {
+		return nil, fmt.Errorf("thumbs.generate: source exceeds 32 MB limit: %w", ErrThumbTooLarge)
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		return nil, fmt.Errorf("thumbs.generate: decode config: %w", err)
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > MaxThumbSourceEdge || cfg.Height > MaxThumbSourceEdge || int64(cfg.Width)*int64(cfg.Height) > MaxThumbSourcePixels {
+		return nil, fmt.Errorf("thumbs.generate: image dimensions %dx%d exceed safety cap: %w", cfg.Width, cfg.Height, ErrThumbTooLarge)
 	}
 	orient := readJPEGExifOrientation(raw)
 	src, _, err := image.Decode(bytes.NewReader(raw))

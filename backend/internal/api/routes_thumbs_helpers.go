@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"os/exec"
 	"sync"
 	"time"
 
@@ -10,9 +11,10 @@ import (
 )
 
 type thumbCall struct {
-	done chan struct{}
-	data []byte
-	err  error
+	done    chan struct{}
+	data    []byte
+	err     error
+	waiters int
 }
 
 type cachedPack struct {
@@ -75,8 +77,12 @@ func fetchNormalPackCached(ctx context.Context, fetcher engine.BlobRangeFetcher,
 	}
 	if existing, busy := packFlights[blobID]; busy {
 		packCacheMu.Unlock()
-		<-existing.done
-		return existing.data, existing.err
+		select {
+		case <-existing.done:
+			return existing.data, existing.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 	call := &thumbCall{done: make(chan struct{})}
 	packFlights[blobID] = call
@@ -109,6 +115,29 @@ func purgeIdlePackCache() {
 	packCacheMu.Lock()
 	clear(packCache)
 	packCacheMu.Unlock()
+}
+
+var (
+	ffmpegLookOnce  sync.Once
+	ffmpegAvailable bool
+	pdfLookOnce     sync.Once
+	pdfAvailable    bool
+)
+
+func hasFFmpegBinary() bool {
+	ffmpegLookOnce.Do(func() {
+		_, err := exec.LookPath("ffmpeg")
+		ffmpegAvailable = err == nil
+	})
+	return ffmpegAvailable
+}
+
+func hasPdftoppmBinary() bool {
+	pdfLookOnce.Do(func() {
+		_, err := exec.LookPath("pdftoppm")
+		pdfAvailable = err == nil
+	})
+	return pdfAvailable
 }
 
 func ClearThumbNegCache() {

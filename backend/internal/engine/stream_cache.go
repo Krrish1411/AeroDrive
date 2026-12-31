@@ -37,6 +37,7 @@ type StreamChunkCache struct {
 	maxBytes    int64
 	mu          sync.Mutex
 	curBytes    int64
+	vaultGen    uint64
 	ll          *list.List
 	entries     map[chunkKey]*list.Element
 	inflight    map[chunkKey]*chunkFlight
@@ -92,14 +93,20 @@ func (c *StreamChunkCache) GetOrFetch(
 	}
 	fl := &chunkFlight{done: make(chan struct{})}
 	c.inflight[key] = fl
+	startGen := c.vaultGen
 	c.mu.Unlock()
 
 	fetchCtx, cancel := context.WithTimeout(ctx, streamFetchTimeout)
 	data, err := fetchFn(fetchCtx)
 	cancel()
 
+	staleVault := false
 	if err == nil && len(data) > 0 {
-		c.put(key, data, isVault)
+		if !c.putIfGen(key, data, isVault, startGen) {
+			clear(data)
+			data = nil
+			staleVault = true
+		}
 	}
 
 	c.mu.Lock()
@@ -112,26 +119,30 @@ func (c *StreamChunkCache) GetOrFetch(
 	if err != nil {
 		return nil, err
 	}
+	if staleVault {
+		return nil, nil
+	}
 	cp := make([]byte, len(data))
 	copy(cp, data)
 	return cp, nil
 }
 
 // PrefetchAsync warms the next 512 KB block in the background (bounded to 2 concurrent workers).
+// Returns true if a background goroutine was launched to invoke fetchFn; false if skipped.
 func (c *StreamChunkCache) PrefetchAsync(
 	parentCtx context.Context,
 	blobID string,
 	nextAlignedOffset int64,
 	isVault bool,
 	fetchFn func(context.Context) ([]byte, error),
-) {
+) bool {
 	key := chunkKey{blobID: blobID, alignedOffset: nextAlignedOffset}
 	c.mu.Lock()
 	_, cached := c.entries[key]
 	_, busy := c.inflight[key]
 	c.mu.Unlock()
 	if cached || busy {
-		return
+		return false
 	}
 	select {
 	case c.prefetchSem <- struct{}{}:
@@ -141,18 +152,30 @@ func (c *StreamChunkCache) PrefetchAsync(
 			defer cancel()
 			_, _ = c.GetOrFetch(bgCtx, blobID, nextAlignedOffset, isVault, fetchFn)
 		}()
+		return true
 	default:
 		// Semaphore full; skip speculative prefetch to avoid starving active seeks.
+		return false
 	}
 }
 
 func (c *StreamChunkCache) put(key chunkKey, data []byte, isVault bool) {
+	c.mu.Lock()
+	gen := c.vaultGen
+	c.mu.Unlock()
+	c.putIfGen(key, data, isVault, gen)
+}
+
+func (c *StreamChunkCache) putIfGen(key chunkKey, data []byte, isVault bool, startGen uint64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if isVault && c.vaultGen != startGen {
+		return false
+	}
 	cp := make([]byte, len(data))
 	copy(cp, data)
 	sz := int64(len(cp))
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	if existing, ok := c.entries[key]; ok {
 		old := existing.Value.(*chunkEntry)
 		if old.isVault {
@@ -178,12 +201,14 @@ func (c *StreamChunkCache) put(key chunkKey, data []byte, isVault bool) {
 			clear(ent.data)
 		}
 	}
+	return true
 }
 
 // WipeVault zeroes and evicts every Vault chunk held in RAM immediately on Vault lock.
 func (c *StreamChunkCache) WipeVault() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.vaultGen++
 	for el := c.ll.Front(); el != nil; {
 		next := el.Next()
 		ent := el.Value.(*chunkEntry)

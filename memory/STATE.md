@@ -1,10 +1,11 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc39` Phase 1 Complete (1 of 7 phases committed locally)
+**Current Phase:** `v0.9.0-rc39` Phase 2 Complete (2 of 7 phases committed locally)
 **Active Branch:** `main` (target `0.9.0-rc39`)
 
-## `v0.9.0-rc39` In Progress (1 of 7)
-1. `[x]` **Phase 1** — Security, Crypto & Persistence Hardening: keyring fail-closed (`machine_key_linux.go`), Argon2id serialization + backoff (`routes_vault_guard.go`, `routes_vault.go`, `routes_vault_password.go`), safe Vault lock persist (`handleVaultLock`), durable atomic writes (`store.go`, `routes_vault_guard.go`, `vfs_snapshots.go`), Vault stream-ticket epoch revocation (`routes_stream_ticket.go`, `middleware.go`, `server.go`, `main.go`), static path prefix & `\r` strip (`routes_static.go`, `routes_stream.go`), `rc39_security_test.go`.
+## `v0.9.0-rc39` In Progress (2 of 7)
+1. `[x]` **Phase 1 (`b789217`)** — Security, Crypto & Persistence Hardening: keyring fail-closed (`machine_key_linux.go`), Argon2id serialization + backoff (`routes_vault_guard.go`, `routes_vault.go`, `routes_vault_password.go`), safe Vault lock persist (`handleVaultLock`), durable atomic writes (`store.go`, `routes_vault_guard.go`, `vfs_snapshots.go`), Vault stream-ticket epoch revocation (`routes_stream_ticket.go`, `middleware.go`, `server.go`, `main.go`), static path prefix & `\r` strip (`routes_static.go`, `routes_stream.go`), `rc39_security_test.go`.
+2. `[x]` **Phase 2** — Streaming, Thumbnails & Memory Safety: ref-counted Vault thumb race fix + binary checks + semaphore order (`routes_thumbs_fallback.go`, `routes_thumbs_helpers.go`), `StreamChunkCache` `vaultGen` post-lock guard & `PrefetchAsync` `bool` key cleanup (`stream_cache.go`, `routes_stream.go`), 32 MB / 16384px / 64MP image bomb cap (`encoder.go`), EXIF `2/4/5/7` (`exif_orient.go`), truncated batch ZIP abort (`routes_download_batch_stream.go`), plus 3 unit test files.
 
 ## `v0.9.0-rc38` Complete (3 of 3)
 1. `[x]` **Phase 1 (`c0115fd`)** — Self-indexed `ATP1` thumbnail packs (`pack_index.go`, `pack_index_test.go`, `thumb_wire.go`, `thumb_wire_vault.go`), rebuild thumbnail re-linking (`vfs_rebuild_thumbs.go`, `vfs_rebuild.go`), zero-disk Vault fallback hardening (`routes_thumbs_fallback.go`).

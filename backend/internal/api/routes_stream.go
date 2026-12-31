@@ -167,10 +167,12 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 				}
 				pLen := min(blockSz, node.SizeBytes-pOff)
 				prefKey := append([]byte(nil), masterKey...)
-				s.streamCache.PrefetchAsync(s.baseCtx, *node.BlobID, pOff, isVault, func(fCtx context.Context) ([]byte, error) {
+				if !s.streamCache.PrefetchAsync(s.baseCtx, *node.BlobID, pOff, isVault, func(fCtx context.Context) ([]byte, error) {
 					defer clear(prefKey)
 					return engine.ReadNodeRangeDB(fCtx, db, node, s.blobFetcher, prefKey, pOff, pLen)
-				})
+				}) {
+					clear(prefKey)
+				}
 			}
 		}
 	}

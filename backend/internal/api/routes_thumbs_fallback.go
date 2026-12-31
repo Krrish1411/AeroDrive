@@ -50,6 +50,10 @@ func (s *Server) serveThumbFallback(
 		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
 		return
 	}
+	if (isVid && !hasFFmpegBinary()) || (isPdf && !hasPdftoppmBinary()) {
+		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
+		return
+	}
 
 	key := drive + ":" + nodeID
 	thumbFlightMu.Lock()
@@ -62,30 +66,61 @@ func (s *Server) serveThumbFallback(
 		delete(thumbNegCache, key)
 	}
 	if existing, busy := thumbFlights[key]; busy {
+		existing.waiters++
 		thumbFlightMu.Unlock()
-		<-existing.done
-		if existing.err == nil && len(existing.data) > 0 {
-			writeThumbResponse(w, drive, existing.data)
+		select {
+		case <-existing.done:
+		case <-r.Context().Done():
+			thumbFlightMu.Lock()
+			existing.waiters--
+			if drive == "vault" && existing.waiters == 0 {
+				select {
+				case <-existing.done:
+					clear(existing.data)
+				default:
+				}
+			}
+			thumbFlightMu.Unlock()
+			return
+		}
+		var out []byte
+		ok := existing.err == nil && len(existing.data) > 0
+		if ok {
+			out = append([]byte(nil), existing.data...)
+		}
+		thumbFlightMu.Lock()
+		existing.waiters--
+		if drive == "vault" && existing.waiters == 0 {
+			clear(existing.data)
+		}
+		thumbFlightMu.Unlock()
+		if ok {
+			writeThumbResponse(w, drive, out)
+			if drive == "vault" {
+				clear(out)
+			}
 			return
 		}
 		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
 		return
 	}
-	call := &thumbCall{done: make(chan struct{})}
+	call := &thumbCall{done: make(chan struct{}), waiters: 1}
 	thumbFlights[key] = call
 	thumbFlightMu.Unlock()
 
 	queueCtx, queueCancel := context.WithTimeout(r.Context(), thumbQueueTimeout)
-	select {
-	case thumbFetchSem <- struct{}{}:
-		defer func() { <-thumbFetchSem }()
-	case <-queueCtx.Done():
-		call.err = queueCtx.Err()
-	}
-	if (isPdf || isVid) && call.err == nil {
+	if isPdf || isVid {
 		select {
 		case mediaFallbackSem <- struct{}{}:
 			defer func() { <-mediaFallbackSem }()
+		case <-queueCtx.Done():
+			call.err = queueCtx.Err()
+		}
+	}
+	if call.err == nil {
+		select {
+		case thumbFetchSem <- struct{}{}:
+			defer func() { <-thumbFetchSem }()
 		case <-queueCtx.Done():
 			call.err = queueCtx.Err()
 		}
@@ -219,10 +254,22 @@ func (s *Server) serveThumbFallback(
 	}
 	thumbFlightMu.Unlock()
 
-	if call.err == nil && len(call.data) > 0 {
-		writeThumbResponse(w, drive, call.data)
+	var out []byte
+	ok := call.err == nil && len(call.data) > 0
+	if ok {
+		out = append([]byte(nil), call.data...)
+	}
+	thumbFlightMu.Lock()
+	call.waiters--
+	if drive == "vault" && call.waiters == 0 {
+		clear(call.data)
+	}
+	thumbFlightMu.Unlock()
+
+	if ok {
+		writeThumbResponse(w, drive, out)
 		if drive == "vault" {
-			clear(call.data)
+			clear(out)
 		}
 		return
 	}

@@ -80,6 +80,14 @@ func applyExifOrientation(src image.Image, orient int) image.Image {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
 	switch orient {
+	case 2: // Horizontal flip
+		dst := image.NewRGBA(image.Rect(0, 0, w, h))
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				dst.Set(w-1-x, y, src.At(b.Min.X+x, b.Min.Y+y))
+			}
+		}
+		return dst
 	case 3: // 180 deg
 		dst := image.NewRGBA(image.Rect(0, 0, w, h))
 		for y := 0; y < h; y++ {
@@ -88,11 +96,35 @@ func applyExifOrientation(src image.Image, orient int) image.Image {
 			}
 		}
 		return dst
+	case 4: // Vertical flip
+		dst := image.NewRGBA(image.Rect(0, 0, w, h))
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				dst.Set(x, h-1-y, src.At(b.Min.X+x, b.Min.Y+y))
+			}
+		}
+		return dst
+	case 5: // Transpose (mirror horizontal + 270 CW)
+		dst := image.NewRGBA(image.Rect(0, 0, h, w))
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				dst.Set(y, x, src.At(b.Min.X+x, b.Min.Y+y))
+			}
+		}
+		return dst
 	case 6: // 90 deg CW
 		dst := image.NewRGBA(image.Rect(0, 0, h, w))
 		for y := 0; y < h; y++ {
 			for x := 0; x < w; x++ {
 				dst.Set(h-1-y, x, src.At(b.Min.X+x, b.Min.Y+y))
+			}
+		}
+		return dst
+	case 7: // Transverse (mirror horizontal + 90 CW)
+		dst := image.NewRGBA(image.Rect(0, 0, h, w))
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				dst.Set(h-1-y, w-1-x, src.At(b.Min.X+x, b.Min.Y+y))
 			}
 		}
 		return dst

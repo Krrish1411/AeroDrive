@@ -119,6 +119,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 		})
 	}
 	emitProgress(0, "zipping_download", "running")
+	hadErr := false
 	for idx, item := range items {
 		hdr := &zip.FileHeader{
 			Name:     filepath.ToSlash(item.relPath),
@@ -128,8 +129,8 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 		fw, cErr := zw.CreateHeader(hdr)
 		if cErr != nil {
 			emitProgress(idx, "failed", "failed")
-			_ = zw.Close()
-			return
+			hadErr = true
+			break
 		}
 		var off int64
 		rem := item.node.SizeBytes
@@ -142,7 +143,6 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 				}
 			}); err != nil {
 				emitProgress(idx, "cancelled", "cancelled")
-				_ = zw.Close()
 				runtime.GC()
 				return
 			}
@@ -151,7 +151,6 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 			if rErr != nil || len(chunk) == 0 {
 				if errors.Is(rErr, context.Canceled) || ctx.Err() != nil {
 					emitProgress(idx, "cancelled", "cancelled")
-					_ = zw.Close()
 					runtime.GC()
 					return
 				}
@@ -160,8 +159,8 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 				}
 				_ = rErr
 				emitProgress(idx, "failed", "failed")
-				_ = zw.Close()
-				return
+				hadErr = true
+				break
 			}
 			_, wErr := fw.Write(chunk)
 			n := int64(len(chunk))
@@ -169,13 +168,12 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 			if wErr != nil {
 				if ctx.Err() != nil {
 					emitProgress(idx, "cancelled", "cancelled")
-					_ = zw.Close()
 					runtime.GC()
 					return
 				}
 				emitProgress(idx, "failed", "failed")
-				_ = zw.Close()
-				return
+				hadErr = true
+				break
 			}
 			off += n
 			rem -= n
@@ -185,6 +183,12 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 				lastEmit = time.Now()
 			}
 		}
+		if hadErr {
+			break
+		}
+	}
+	if hadErr {
+		return
 	}
 	_ = zw.Close()
 	emitProgress(len(items), "completed", "completed")
