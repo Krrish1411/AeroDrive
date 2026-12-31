@@ -119,7 +119,7 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 	target := uniqueDownloadPath(dlDir, label+".zip")
 	tmpPath := target + ".part"
 	dlCtx, cancel := context.WithCancel(parentCtx)
-	s.registerTransferCancel(jobID, cancel)
+	s.registerDriveTransferCancel(jobID, body.Drive, cancel)
 
 	startTime := time.Now()
 	lastEmit := time.Time{}

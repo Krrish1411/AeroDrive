@@ -107,7 +107,7 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 			}
 			h := blake3.New()
 			fileCtx, fileCancel := context.WithTimeout(batchCtx, 20*time.Minute)
-			s.registerTransferCancel(jobID, fileCancel)
+			s.registerDriveTransferCancel(jobID, drive, fileCancel)
 			counter := &countingReader{
 				r:          io.TeeReader(f, h),
 				waitPaused: s.pauseWaitFunc(fileCtx, jobID, name, drive, "upload", fi.Size()),

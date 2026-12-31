@@ -1,7 +1,14 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc31` Deep Audit Patch Complete (3 atomic commits on top of `10131e4` / `v0.9.0-rc30`)
-**Active Branch:** `main` (`0.9.0-rc31`, Android `versionCode 50`)
+**Current Phase:** `v0.9.0-rc32` Phase 3 Complete (3 of 5 phases committed locally)
+**Active Branch:** `main` (target `0.9.0-rc32`, Android `versionCode 51`)
+
+## `v0.9.0-rc32` In Progress (3 of 5)
+1. `[x]` **Phase 1 (`96288ff`)** — Upload integrity, empty-hash & live-node dedup hardening, pre-upload `nodeID` captions, leaf-preserving caption clamp, deterministic sibling-folder rebuild.
+2. `[x]` **Phase 2 (`b1dae9b`)** — Deleted `.atp` thumbnail pruning (`active_pack_prune.go`, `thumb_prune.go`), on-demand PDF fallback & async thumb re-sync (`routes_thumbs.go`).
+3. `[x]` **Phase 3** — Vault transfer-safe lock (`409 VAULT_TRANSFER_ACTIVE` / `force_cancel: true`), per-drive transfer registry (`transfer_registry.go`), orphan-blob cancel cleanup, 1-latest `ADOP1|`/`ADOPV1:` compaction (`upload_caption.go`, `routes_nodes_copy.go`), `vault_transfer_test.go`.
+4. `[ ]` **Phase 4** — 5-topic VFS split (`#Normal-VFS-Backups` / `#Vault-VFS-Backups`), snapshot naming/retention, list/restore APIs, empty-DB channel probe.
+5. `[ ]` **Phase 5** — Frontend Android upload resilience, Vault hybrid lock modal, Time-Machine snapshot picker, empty-DB rebuild prompt, 6-manifest bump to `0.9.0-rc32` (`vc 51`).
 
 ## `v0.9.0-rc31` Audit Patch Complete (3 of 3)
 1. `[x]` **Phase 1 (`8a025e6`)** — Repaired `ThumbSyncer` batching via `StageAppendBatch` (`active_pack.go`, `active_pack_test.go`, `thumb_wire.go`), reconstructed full nested ancestor folder chains (`rebuild_apply.go`, `rebuild_apply_test.go`), added Vault upload `Touch()` + `POST /api/v1/vault/touch` + `POST /api/v1/vfs/backup-now` (`routes_transfers.go`, `routes_vault.go`, `routes_vfs_rebuild.go`, `server.go`), and wired `ResetTGClient` on Offline Mode ON (`routes_system.go`, `main.go`).
@@ -102,4 +109,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Push `main` + tag `v0.9.0-rc31` and verify CI/release builds on PC & Android.
+- Continue with `v0.9.0-rc32` **Phase 4** (5-topic VFS split, snapshot naming/retention, list/restore APIs, empty-DB channel probe).

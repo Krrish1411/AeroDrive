@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 )
@@ -171,6 +172,27 @@ func (s *Server) handleVaultTouch(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ForceCancel bool `json:"force_cancel"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	if active := s.activeDriveTransferCount("vault"); active > 0 {
+		if !body.ForceCancel {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error":        "VAULT_TRANSFER_ACTIVE",
+				"message":      "Vault transfers are currently in progress.",
+				"active_count": active,
+			})
+			return
+		}
+		s.cancelDriveTransfers("vault")
+		deadline := time.Now().Add(800 * time.Millisecond)
+		for time.Now().Before(deadline) && s.activeDriveTransferCount("vault") > 0 {
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
 	s.persistVaultIfUnlocked(r.Context())
 	if s.vaultHolder != nil {
 		s.vaultHolder.Lock("manual")

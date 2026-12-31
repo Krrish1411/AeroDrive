@@ -51,7 +51,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		jobID = uuid.NewString()
 	}
 	zipCtx, zipCancel := context.WithCancel(r.Context())
-	s.registerTransferCancel(jobID, zipCancel)
+	s.registerDriveTransferCancel(jobID, drive, zipCancel)
 	s.ramPurger.Touch()
 	defer func() { zipCancel(); s.unregisterTransferCancel(jobID); s.ramPurger.PurgeNow(false) }()
 
@@ -223,8 +223,8 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		})
 		var cErr error
 		blobID, chatID, topicID, msgID, cErr = s.commitVol(upCtx, blobKind, uploadSrc)
-		if cErr != nil {
-			if errors.Is(cErr, context.Canceled) || zipCtx.Err() == context.Canceled {
+		if cErr != nil || s.abortIfCancelledWithOrphanCleanup(zipCtx, chatID, msgID) {
+			if cErr == nil || errors.Is(cErr, context.Canceled) || zipCtx.Err() == context.Canceled {
 				s.emitZipStatus(jobID, bundleName, drive, "cancelled")
 				return
 			}

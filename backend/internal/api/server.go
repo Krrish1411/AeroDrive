@@ -41,7 +41,7 @@ type Deps struct {
 	BlobFetcher engine.BlobRangeFetcher
 	CommitVol      engine.VolumeCommitFunc
 	DeleteMessages func(ctx context.Context, channelID int64, msgIDs []int) error
-	PostOpsEvent   func(ctx context.Context, text string) (int64, error)
+	PostOpsEvent   func(ctx context.Context, drive, text string) (int64, error)
 	RebuildFromTG  func(ctx context.Context, db *sql.DB, drive string, vaultMK []byte) (vfs.RebuildReport, error)
 	ResetTGClient  func()
 	VaultKeyFn  func() ([]byte, error)
@@ -74,7 +74,7 @@ type Server struct {
 	blobFetcher engine.BlobRangeFetcher
 	commitVol     engine.VolumeCommitFunc
 	deleteMsgs    func(ctx context.Context, channelID int64, msgIDs []int) error
-	postOpsEv     func(ctx context.Context, text string) (int64, error)
+	postOpsEv     func(ctx context.Context, drive, text string) (int64, error)
 	rebuildFromTG func(ctx context.Context, db *sql.DB, drive string, vaultMK []byte) (vfs.RebuildReport, error)
 	resetTGClient func()
 	vaultKeyFn  func() ([]byte, error)
@@ -95,7 +95,7 @@ type Server struct {
 	pauseGate       *transferPauseGate
 	ramPurger       *ramPurger
 	transfersMu     sync.Mutex
-	activeTransfers map[string]context.CancelFunc
+	activeTransfers map[string]activeTransfer
 }
 
 // NewServer constructs a configured loopback API server with auth and CORS middleware.

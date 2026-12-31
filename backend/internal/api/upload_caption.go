@@ -3,12 +3,32 @@ package api
 import (
 	"context"
 	"database/sql"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
+
+func (s *Server) opsMsgMetaKey(drive, nodeID string) string {
+	if drive == "" {
+		drive = "normal"
+	}
+	return "ops_msg:" + drive + ":" + nodeID
+}
+
+func (s *Server) loadStorageChannelID(ctx context.Context) int64 {
+	if s == nil || s.normalDB == nil || s.normalDB.DB() == nil {
+		return 0
+	}
+	var raw string
+	if s.normalDB.DB().QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, tg.MetaStorageChannelID).Scan(&raw) != nil {
+		return 0
+	}
+	id, _ := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	return id
+}
 
 func buildUploadDisplayPath(ctx context.Context, db *sql.DB, parentID, name string) string {
 	cleanName := strings.TrimSpace(name)
@@ -100,6 +120,25 @@ func (s *Server) emitOpsEventAsync(drive, op, nodeID, newName, newParentID strin
 		}
 		ctx, cancel := context.WithTimeout(s.baseCtx, 15*time.Second)
 		defer cancel()
-		_, _ = s.postOpsEv(ctx, encoded)
+		var oldMsgID int64
+		metaKey := s.opsMsgMetaKey(drive, nodeID)
+		if nodeID != "" && s.normalDB != nil && s.normalDB.DB() != nil {
+			var raw string
+			if s.normalDB.DB().QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, metaKey).Scan(&raw) == nil {
+				oldMsgID, _ = strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+			}
+		}
+		newMsgID, pErr := s.postOpsEv(ctx, drive, encoded)
+		if pErr != nil || newMsgID <= 0 {
+			return
+		}
+		if nodeID != "" && s.normalDB != nil && s.normalDB.DB() != nil {
+			_, _ = s.normalDB.DB().ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`, metaKey, strconv.FormatInt(newMsgID, 10))
+		}
+		if oldMsgID > 0 && oldMsgID != newMsgID {
+			if chID := s.loadStorageChannelID(ctx); chID > 0 {
+				s.deleteTelegramBlobs(ctx, []vfs.TelegramBlobRef{{ChannelID: chID, MessageID: oldMsgID}})
+			}
+		}
 	}(vaultMK)
 }

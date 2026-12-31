@@ -135,7 +135,7 @@ func DecodeOpsEvent(text string, vaultKey []byte) (OpsEvent, bool, error) {
 }
 
 // PostOpsEvent posts a lightweight append-only OpsEvent text message into #VFS-Index-Backups.
-func (b *GotdBlobStore) PostOpsEvent(ctx context.Context, text string) (int64, error) {
+func (b *GotdBlobStore) PostOpsEvent(ctx context.Context, _ string, text string) (int64, error) {
 	chID := b.metaInt(ctx, MetaStorageChannelID)
 	topicID := b.metaInt(ctx, MetaTopicVFSID)
 	if chID == 0 || topicID == 0 {

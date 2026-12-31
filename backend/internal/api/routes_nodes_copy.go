@@ -9,6 +9,8 @@ import (
 	"net/http"
 
 	"github.com/google/uuid"
+	"strconv"
+	"strings"
 
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -47,7 +49,21 @@ func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
 	if body.Drive == "vault" {
 		s.persistVaultIfUnlocked(r.Context())
 	}
-	s.deleteTelegramBlobs(r.Context(), res.TelegramBlobsToDelete)
+	refs := append([]vfs.TelegramBlobRef(nil), res.TelegramBlobsToDelete...)
+	if s.normalDB != nil && s.normalDB.DB() != nil {
+		chID := s.loadStorageChannelID(r.Context())
+		for _, id := range body.NodeIDs {
+			metaKey := s.opsMsgMetaKey(body.Drive, id)
+			var raw string
+			if s.normalDB.DB().QueryRowContext(r.Context(), `SELECT value FROM meta WHERE key = ?`, metaKey).Scan(&raw) == nil {
+				if mid, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64); err == nil && mid > 0 && chID > 0 {
+					refs = append(refs, vfs.TelegramBlobRef{ChannelID: chID, MessageID: mid})
+				}
+			}
+			_, _ = s.normalDB.DB().ExecContext(r.Context(), `DELETE FROM meta WHERE key = ?`, metaKey)
+		}
+	}
+	s.deleteTelegramBlobs(r.Context(), refs)
 	if body.Drive != "vault" && res.DeletedNodes > 0 && s.thumbPrune != nil {
 		idsCopy := append([]string(nil), body.NodeIDs...)
 		go s.thumbPrune(s.baseCtx, body.Drive, idsCopy)

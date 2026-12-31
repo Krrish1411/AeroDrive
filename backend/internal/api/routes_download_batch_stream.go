@@ -66,7 +66,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	if jobID != "" {
-		s.registerTransferCancel(jobID, cancel)
+		s.registerDriveTransferCancel(jobID, drive, cancel)
 		defer s.unregisterTransferCancel(jobID)
 	}
 

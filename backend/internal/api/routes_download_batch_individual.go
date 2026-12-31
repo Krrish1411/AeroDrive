@@ -33,7 +33,7 @@ func (s *Server) startIndividualBatchDownloads(
 	for _, item := range items {
 		itemJobID := fmt.Sprintf("dl-%s", uuid.NewString()[:8])
 		itemCtx, itemCancel := context.WithCancel(parentCtx)
-		s.registerTransferCancel(itemJobID, itemCancel)
+		s.registerDriveTransferCancel(itemJobID, drive, itemCancel)
 		jobs = append(jobs, individualDownloadJob{item: item, jobID: itemJobID, ctx: itemCtx, cancel: itemCancel})
 		jobSpecs = append(jobSpecs, map[string]any{
 			"job_id":     itemJobID,

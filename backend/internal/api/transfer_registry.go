@@ -1,0 +1,109 @@
+package api
+
+import (
+	"context"
+	"os"
+
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+)
+
+type cappedTempWriter struct {
+	f        *os.File
+	written  int64
+	limit    int64
+	overflow bool
+}
+
+func (c *cappedTempWriter) Write(p []byte) (int, error) {
+	if c.f == nil || c.overflow {
+		return len(p), nil
+	}
+	if c.written+int64(len(p)) > c.limit {
+		c.overflow = true
+		_ = c.f.Close()
+		c.f = nil
+		return len(p), nil
+	}
+	n, err := c.f.Write(p)
+	c.written += int64(n)
+	return len(p), err
+}
+
+type activeTransfer struct {
+	drive  string
+	cancel context.CancelFunc
+}
+
+func (s *Server) registerTransferCancel(jobID string, cancel context.CancelFunc) {
+	s.registerDriveTransferCancel(jobID, "normal", cancel)
+}
+
+func (s *Server) registerDriveTransferCancel(jobID, drive string, cancel context.CancelFunc) {
+	if jobID == "" || cancel == nil {
+		return
+	}
+	if drive == "" {
+		drive = "normal"
+	}
+	s.transfersMu.Lock()
+	if s.activeTransfers == nil {
+		s.activeTransfers = make(map[string]activeTransfer)
+	}
+	s.activeTransfers[jobID] = activeTransfer{drive: drive, cancel: cancel}
+	s.transfersMu.Unlock()
+}
+
+func (s *Server) activeDriveTransferCount(drive string) int {
+	if drive == "" {
+		drive = "normal"
+	}
+	s.transfersMu.Lock()
+	defer s.transfersMu.Unlock()
+	count := 0
+	for _, t := range s.activeTransfers {
+		if t.drive == drive {
+			count++
+		}
+	}
+	return count
+}
+
+func (s *Server) cancelDriveTransfers(drive string) int {
+	if drive == "" {
+		drive = "normal"
+	}
+	s.transfersMu.Lock()
+	var toCancel []context.CancelFunc
+	for id, t := range s.activeTransfers {
+		if t.drive == drive {
+			if t.cancel != nil {
+				toCancel = append(toCancel, t.cancel)
+			}
+			delete(s.activeTransfers, id)
+		}
+	}
+	s.transfersMu.Unlock()
+	for _, fn := range toCancel {
+		fn()
+	}
+	return len(toCancel)
+}
+
+func (s *Server) unregisterTransferCancel(jobID string) {
+	if jobID == "" {
+		return
+	}
+	s.transfersMu.Lock()
+	delete(s.activeTransfers, jobID)
+	s.transfersMu.Unlock()
+}
+
+func (s *Server) abortIfCancelledWithOrphanCleanup(ctx context.Context, cID, mID int64) bool {
+	if ctx.Err() == nil {
+		return false
+	}
+	if cID != 0 && mID > 0 {
+		s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: cID, MessageID: mID}})
+	}
+	return true
+}

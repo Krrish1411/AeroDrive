@@ -16,27 +16,6 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
-func (s *Server) registerTransferCancel(jobID string, cancel context.CancelFunc) {
-	if jobID == "" || cancel == nil {
-		return
-	}
-	s.transfersMu.Lock()
-	if s.activeTransfers == nil {
-		s.activeTransfers = make(map[string]context.CancelFunc)
-	}
-	s.activeTransfers[jobID] = cancel
-	s.transfersMu.Unlock()
-}
-
-func (s *Server) unregisterTransferCancel(jobID string) {
-	if jobID == "" {
-		return
-	}
-	s.transfersMu.Lock()
-	delete(s.activeTransfers, jobID)
-	s.transfersMu.Unlock()
-}
-
 // handleCancelTransfer aborts an in-flight upload/download job (Finding #8).
 func (s *Server) handleCancelTransfer(w http.ResponseWriter, r *http.Request) {
 	jobID := strings.TrimSpace(r.PathValue("jobId"))
@@ -45,15 +24,15 @@ func (s *Server) handleCancelTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.transfersMu.Lock()
-	cancel, ok := s.activeTransfers[jobID]
+	entry, ok := s.activeTransfers[jobID]
 	if ok {
 		delete(s.activeTransfers, jobID)
 	}
 	s.transfersMu.Unlock()
 
 	s.pauseGate.ResumeJob(jobID)
-	if ok && cancel != nil {
-		cancel()
+	if ok && entry.cancel != nil {
+		entry.cancel()
 	}
 	s.hub.Broadcast("transfer.progress", map[string]any{
 		"job_id": jobID,
@@ -146,7 +125,7 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 		parentCtx = context.Background()
 	}
 	dlCtx, cancel := context.WithCancel(parentCtx)
-	s.registerTransferCancel(jobID, cancel)
+	s.registerDriveTransferCancel(jobID, body.Drive, cancel)
 
 	emitProgress := func(done int64, speedBps int64, status string, errMsg string) {
 		payload := map[string]any{

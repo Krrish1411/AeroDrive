@@ -44,7 +44,7 @@ func (s *Server) runLocalDirZipUpload(
 	defer clear(vaultMK)
 	jobID := uuid.NewString()
 	ctx, cancel := context.WithCancel(s.baseCtx)
-	s.registerTransferCancel(jobID, cancel)
+	s.registerDriveTransferCancel(jobID, drive, cancel)
 	defer func() {
 		cancel()
 		s.unregisterTransferCancel(jobID)

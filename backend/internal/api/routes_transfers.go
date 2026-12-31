@@ -27,28 +27,6 @@ const (
 	maxFfmpegThumbSrcBytes = 100 * 1024 * 1024
 )
 
-type cappedTempWriter struct {
-	f        *os.File
-	written  int64
-	limit    int64
-	overflow bool
-}
-
-func (c *cappedTempWriter) Write(p []byte) (int, error) {
-	if c.f == nil || c.overflow {
-		return len(p), nil
-	}
-	if c.written+int64(len(p)) > c.limit {
-		c.overflow = true
-		_ = c.f.Close()
-		c.f = nil
-		return len(p), nil
-	}
-	n, err := c.f.Write(p)
-	c.written += int64(n)
-	return len(p), err
-}
-
 func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
 		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Disable offline mode to upload files.")
@@ -126,7 +104,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 		jobID = uuid.NewString()
 	}
 	upCtxBase, upCancel := context.WithCancel(r.Context())
-	s.registerTransferCancel(jobID, upCancel)
+	s.registerDriveTransferCancel(jobID, drive, upCancel)
 	defer func() {
 		upCancel()
 		s.unregisterTransferCancel(jobID)
@@ -220,8 +198,12 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 				})
 				bID, cID, tID, mID, cErr := s.commitVol(uploadCtx, commitKind, uploadSrc)
 				_ = part.Close()
-				if cErr != nil {
-					writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", cErr.Error())
+				if cErr != nil || s.abortIfCancelledWithOrphanCleanup(upCtxBase, cID, mID) {
+					if cErr != nil {
+						writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", cErr.Error())
+					} else {
+						writeError(w, http.StatusConflict, "UPLOAD_CANCELLED", "Upload cancelled.")
+					}
 					return
 				}
 				if hintTotal > 0 && counter.n == 0 {
