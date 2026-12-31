@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { apiRequest } from '../lib/api';
 import { useTransferStore } from './useTransferStore';
+import { clearVaultPdfThumbFallbacks } from '../hooks/usePdfThumbFallback';
 
 interface VaultState {
   initialized: boolean;
@@ -40,7 +41,10 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   markInitialized: (initialized) => set({ initialized }),
   markUnlocked: (autoLockSec) =>
     set({ initialized: true, unlocked: true, autoLockSec, remainingSec: autoLockSec, pendingLockAfterTransfers: false }),
-  markLocked: () => set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false }),
+  markLocked: () => {
+    clearVaultPdfThumbFallbacks();
+    set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
+  },
   setLockOnBlur: (lockOnBlur) => set({ lockOnBlur }),
   setAutoLockSec: (autoLockSec) =>
     set((s) => ({ autoLockSec, remainingSec: s.unlocked ? autoLockSec : s.remainingSec })),
@@ -67,6 +71,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
           ts.updateJobStatus(j.id, 'cancelled');
         }
       }
+      clearVaultPdfThumbFallbacks();
       set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     }
     try {
@@ -74,12 +79,14 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         method: 'POST',
         body: JSON.stringify({ force_cancel: Boolean(forceCancel) }),
       });
+      clearVaultPdfThumbFallbacks();
       set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       if (!forceCancel && /transfer|in progress|VAULT_TRANSFER_ACTIVE/i.test(msg)) {
         return; // Keep UI unlocked to stay in sync with backend.
       }
+      clearVaultPdfThumbFallbacks();
       set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     }
   },

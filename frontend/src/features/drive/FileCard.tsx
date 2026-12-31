@@ -5,6 +5,7 @@ import { buildThumbUrl, formatBytes } from '../../lib/api';
 import { createDragGhostCanvas } from '../../lib/dragGhost';
 import { folderIconColorClass, folderIconStyle } from '../../lib/folderColors';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
+import { usePdfThumbFallback } from '../../hooks/usePdfThumbFallback';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
@@ -196,7 +197,9 @@ export function FileCard({
     : null;
   const { src: thumbSrc, failed: thumbFetchFailed } = useAuthedMediaUrl(thumbUrl, `${node.updated_at || node.id}:${thumbCacheVersion}`);
   const showThumb = wantsThumb && Boolean(thumbSrc) && !thumbFetchFailed;
-  const isThumbReady = thumbLoaded || (Boolean(thumbSrc) && loadedThumbUrls.has(thumbSrc!));
+  const pdfFallbackSrc = usePdfThumbFallback(isPdf && (!wantsThumb || thumbFetchFailed || thumbFailed), drive, node, `${node.updated_at || 0}:${thumbCacheVersion}`);
+  const effectiveThumbSrc = showThumb ? thumbSrc : pdfFallbackSrc;
+  const isThumbReady = thumbLoaded || (Boolean(effectiveThumbSrc) && loadedThumbUrls.has(effectiveThumbSrc!));
 
   if (listMode || isFolder) {
     return (
@@ -246,19 +249,12 @@ export function FileCard({
             {selected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
           </span>
         )}
-        {showThumb && thumbSrc ? (
+        {effectiveThumbSrc ? (
           <>
             {!isThumbReady && <div className="absolute inset-0 aero-skeleton aero-skeleton-delayed pointer-events-none" />}
-            <img
-              src={thumbSrc}
-              alt={node.name}
-              draggable={false}
-              loading="lazy"
-              decoding="async"
-              onLoad={() => { if (thumbSrc) loadedThumbUrls.add(thumbSrc); setThumbLoaded(true); }}
-              onError={() => setThumbFailed(true)}
-              className={`w-full h-full object-contain pointer-events-none select-none transition-all duration-200 group-hover:scale-[1.02] ${isThumbReady ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.01]'}`}
-            />
+            <img src={effectiveThumbSrc} alt={node.name} draggable={false} loading="lazy" decoding="async"
+              onLoad={() => { loadedThumbUrls.add(effectiveThumbSrc); setThumbLoaded(true); }} onError={() => setThumbFailed(true)}
+              className={`w-full h-full object-contain pointer-events-none select-none transition-all duration-200 group-hover:scale-[1.02] ${isThumbReady ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.01]'}`} />
           </>
         ) : (
           <NodeIcon node={node} />
