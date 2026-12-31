@@ -143,11 +143,12 @@ func run() error {
 	channelMgr.SetUserClient(userClient)
 	mountMgr.SetBlobFetcher(blobStore)
 
-	cloudSync := newCloudSyncWire(ctx, paths, &cfg, channelMgr, blobStore, vaultDB, func() *api.Server { return srv })
+	var thumbSyncer *tg.ThumbSyncer
+	cloudSync := newCloudSyncWire(ctx, paths, &cfg, channelMgr, blobStore, vaultDB, func() *api.Server { return srv }, func() *tg.ThumbSyncer { return thumbSyncer })
 	defer cloudSync.Stop()
 
 	packMgr := thumbs.NewActivePackManager(paths.ThumbCacheDir())
-	thumbSyncer := tg.NewThumbSyncer(blobStore, normalDB, vaultDB, packMgr, cloudSync)
+	thumbSyncer = tg.NewThumbSyncer(blobStore, normalDB, vaultDB, packMgr, cloudSync)
 	syncPullFn := func(pCtx context.Context) (tg.VFSPullResult, error) {
 		if srv != nil {
 			srv.Hub().Broadcast("sync.status", map[string]any{"state": "pulling"})

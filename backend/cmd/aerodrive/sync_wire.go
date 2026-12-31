@@ -27,6 +27,7 @@ func newCloudSyncWire(
 	blobStore *tg.GotdBlobStore,
 	_ *vfs.VaultDB,
 	getSrv func() *api.Server,
+	getThumbSyncer func() *tg.ThumbSyncer,
 ) *syncer.CloudSync {
 	host, _ := os.Hostname()
 	if host == "" {
@@ -131,6 +132,11 @@ func newCloudSyncWire(
 					_, _ = ndb.ExecContext(syncCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('has_ever_synced_non_empty', '1')`)
 				}
 				_, _ = ndb.ExecContext(syncCtx, `INSERT INTO meta (key, value) VALUES ('last_push_ts', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, strconv.FormatInt(time.Now().Unix(), 10))
+				if getThumbSyncer != nil {
+					if ts := getThumbSyncer(); ts != nil {
+						ts.FlushNow(syncCtx)
+					}
+				}
 				_, _ = ndb.ExecContext(syncCtx, "PRAGMA wal_checkpoint(TRUNCATE);")
 			}
 			raw, rErr := os.ReadFile(paths.NormalDBPath())

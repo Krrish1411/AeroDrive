@@ -34,11 +34,12 @@ func maxThumbFallbackSourceSize() int64 {
 }
 
 var (
-	thumbFlightMu sync.Mutex
-	thumbFlights  = make(map[string]*thumbCall)
-	thumbNegCache = make(map[string]time.Time)
-	thumbFetchSem = make(chan struct{}, 4)
-	packCacheMu   sync.Mutex
+	thumbFlightMu    sync.Mutex
+	thumbFlights     = make(map[string]*thumbCall)
+	thumbNegCache    = make(map[string]time.Time)
+	thumbFetchSem    = make(chan struct{}, 2)
+	mediaFallbackSem = make(chan struct{}, 1)
+	packCacheMu      sync.Mutex
 	packCache     = make(map[string]cachedPack)
 	packFlights   = make(map[string]*thumbCall)
 )

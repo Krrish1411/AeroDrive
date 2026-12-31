@@ -82,36 +82,25 @@ func (s *Server) serveThumbFallback(
 	case <-queueCtx.Done():
 		call.err = queueCtx.Err()
 	}
+	if (isPdf || isVid) && call.err == nil {
+		select {
+		case mediaFallbackSem <- struct{}{}:
+			defer func() { <-mediaFallbackSem }()
+		case <-queueCtx.Done():
+			call.err = queueCtx.Err()
+		}
+	}
 	queueCancel()
+
 	fetchCtx, cancel := context.WithTimeout(r.Context(), thumbFetchTimeout)
 	defer cancel()
 
-	var buf []byte
-	var off int64
-	rem := node.SizeBytes
-	for rem > 0 && call.err == nil {
-		if fetchCtx.Err() != nil {
-			call.err = fetchCtx.Err()
-			break
-		}
-		cl := min(int64(engine.ChunkSize), rem)
-		chunk, rErr := engine.ReadNodeRange(fetchCtx, node, s.blobFetcher, masterKey, off, cl)
-		if rErr != nil || len(chunk) == 0 {
-			call.err = rErr
-			break
-		}
-		buf = append(buf, chunk...)
-		if drive == "vault" {
-			clear(chunk)
-		}
-		off += int64(len(chunk))
-		rem -= int64(len(chunk))
-	}
-
-	if call.err == nil && len(buf) > 0 {
+	var largeSrc bool
+	if call.err == nil {
 		var thumbBytes []byte
 		var gErr error
 		if isPdf || isVid {
+			// Stream directly to a 0600 temp file so 12-25 MB videos/PDFs never spike Go heap RAM.
 			pattern := "ad-pdf-fb-*.pdf"
 			if isVid {
 				ext := strings.ToLower(filepath.Ext(node.Name))
@@ -120,28 +109,82 @@ func (s *Server) serveThumbFallback(
 				}
 				pattern = "ad-vid-fb-*" + ext
 			}
-			if tf, fErr := os.CreateTemp("", pattern); fErr == nil {
+			tf, fErr := os.CreateTemp("", pattern)
+			if fErr != nil {
+				call.err = fErr
+			} else {
 				tmpPath := tf.Name()
 				_ = os.Chmod(tmpPath, 0o600)
-				_, wErr := tf.Write(buf)
+				defer func() { _ = os.Remove(tmpPath) }()
+				var off int64
+				rem := node.SizeBytes
+				for rem > 0 && call.err == nil {
+					if fetchCtx.Err() != nil {
+						call.err = fetchCtx.Err()
+						break
+					}
+					cl := min(int64(engine.ChunkSize), rem)
+					chunk, rErr := engine.ReadNodeRange(fetchCtx, node, s.blobFetcher, masterKey, off, cl)
+					if rErr != nil || len(chunk) == 0 {
+						call.err = rErr
+						break
+					}
+					_, wErr := tf.Write(chunk)
+					if drive == "vault" {
+						clear(chunk)
+					}
+					if wErr != nil {
+						call.err = wErr
+						break
+					}
+					off += int64(len(chunk))
+					rem -= int64(len(chunk))
+				}
 				_ = tf.Close()
-				if wErr == nil {
+				if call.err == nil {
 					if isPdf {
 						thumbBytes, gErr = thumbs.ExtractPdfThumbPdftoppm(fetchCtx, tmpPath)
 					} else {
 						thumbBytes, gErr = thumbs.ExtractVideoThumbFFmpeg(fetchCtx, tmpPath)
 					}
-				} else {
-					gErr = wErr
 				}
-				_ = os.Remove(tmpPath)
-			} else {
-				gErr = fErr
+				largeSrc = node.SizeBytes > 3*1024*1024
 			}
 		} else {
-			thumbBytes, gErr = thumbs.GenerateThumbnailRAM(bytes.NewReader(buf))
+			var buf []byte
+			var off int64
+			rem := node.SizeBytes
+			for rem > 0 && call.err == nil {
+				if fetchCtx.Err() != nil {
+					call.err = fetchCtx.Err()
+					break
+				}
+				cl := min(int64(engine.ChunkSize), rem)
+				chunk, rErr := engine.ReadNodeRange(fetchCtx, node, s.blobFetcher, masterKey, off, cl)
+				if rErr != nil || len(chunk) == 0 {
+					call.err = rErr
+					break
+				}
+				buf = append(buf, chunk...)
+				if drive == "vault" {
+					clear(chunk)
+				}
+				off += int64(len(chunk))
+				rem -= int64(len(chunk))
+			}
+			largeSrc = len(buf) > 3*1024*1024
+			if call.err == nil && len(buf) > 0 {
+				thumbBytes, gErr = thumbs.GenerateThumbnailRAM(bytes.NewReader(buf))
+				if (gErr != nil || len(thumbBytes) == 0) && len(buf) <= 2*1024*1024 {
+					thumbBytes = append([]byte(nil), buf...)
+					gErr = nil
+				}
+			}
+			if drive == "vault" {
+				clear(buf)
+			}
 		}
-		if gErr == nil && len(thumbBytes) > 0 {
+		if call.err == nil && gErr == nil && len(thumbBytes) > 0 {
 			call.data = thumbBytes
 			if drive == "normal" && s.thumbCache != nil {
 				if contentKey != "" {
@@ -153,16 +196,9 @@ func (s *Server) serveThumbFallback(
 			if drive == "normal" && s.thumbSync != nil && (!blobID.Valid || blobID.String == "") {
 				go s.thumbSync(s.baseCtx, drive, nodeID, append([]byte(nil), call.data...))
 			}
-		} else if isImg && len(buf) <= 2*1024*1024 {
-			call.data = buf
 		}
 	}
 
-	largeSrc := len(buf) > 4*1024*1024
-	if drive == "vault" {
-		clear(buf)
-	}
-	buf = nil
 	if largeSrc {
 		triggerLargeThumbGC()
 	}

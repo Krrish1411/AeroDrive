@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// ExtractVideoThumbFFmpeg extracts a single 560px JPEG/WebP preview frame at 1s using ffmpeg.
-// If ffmpeg is unavailable or times out (3s limit), it returns (nil, nil) so uploads never block.
+// ExtractVideoThumbFFmpeg extracts a single 560px JPEG preview frame using ffmpeg.
+// Tries 1s, 0s, and unseeked frame 1 so rotated/HEVC Snapchat MP4s still succeed (6s limit).
 func ExtractVideoThumbFFmpeg(ctx context.Context, inputPath string) ([]byte, error) {
 	if inputPath == "" {
 		return nil, nil
@@ -17,7 +17,7 @@ func ExtractVideoThumbFFmpeg(ctx context.Context, inputPath string) ([]byte, err
 	if err != nil {
 		return nil, nil
 	}
-	tCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	tCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 
 	runAt := func(seek string) []byte {
@@ -25,7 +25,7 @@ func ExtractVideoThumbFFmpeg(ctx context.Context, inputPath string) ([]byte, err
 		if seek != "" {
 			args = append(args, "-ss", seek)
 		}
-		args = append(args, "-i", inputPath, "-frames:v", "1", "-vf", "scale=560:-2", "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "5", "pipe:1")
+		args = append(args, "-i", inputPath, "-an", "-sn", "-frames:v", "1", "-vf", "scale=560:-2", "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "5", "pipe:1")
 		cmd := exec.CommandContext(tCtx, bin, args...)
 		var out bytes.Buffer
 		cmd.Stdout = &out
@@ -34,8 +34,10 @@ func ExtractVideoThumbFFmpeg(ctx context.Context, inputPath string) ([]byte, err
 		}
 		return out.Bytes()
 	}
-	if b := runAt("00:00:01"); len(b) > 0 {
-		return b, nil
+	for _, seek := range []string{"00:00:01", "00:00:00", ""} {
+		if b := runAt(seek); len(b) > 0 {
+			return b, nil
+		}
 	}
-	return runAt(""), nil
+	return nil, nil
 }
