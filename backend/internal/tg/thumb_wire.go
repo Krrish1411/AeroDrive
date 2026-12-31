@@ -148,10 +148,11 @@ func (t *ThumbSyncer) flushLocked(ctx context.Context, drive string) {
 		return
 	}
 
+	uploadBytes := thumbs.AppendPackFooter(packData, entries)
 	upCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	upCtx = WithUploadMeta(upCtx, fileName, "application/octet-stream")
-	_, chID, topicID, newMsgID, err := t.blobStore.CommitVolume(upCtx, kind, bytes.NewReader(packData))
+	_, chID, topicID, newMsgID, err := t.blobStore.CommitVolume(upCtx, kind, bytes.NewReader(uploadBytes))
 	if err != nil {
 		log.Printf("aerodrive: thumbs upload (%s): %v", drive, err)
 		return
@@ -173,7 +174,7 @@ func (t *ThumbSyncer) flushLocked(ctx context.Context, drive string) {
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?)`,
-		newBlobID, kind, chID, topicID, newMsgID, int64(len(packData)), int64(len(entries)), isEnc, now); err != nil {
+		newBlobID, kind, chID, topicID, newMsgID, int64(len(uploadBytes)), int64(len(entries)), isEnc, now); err != nil {
 		log.Printf("aerodrive: thumbs insert blob: %v", err)
 		return
 	}
@@ -234,7 +235,8 @@ ORDER BY thumb_offset ASC`, blobID)
 			entries = append(entries, e)
 		}
 	}
-	_ = t.packMgr.Hydrate(drive, blobID, msgID, packBytes, entries)
+	rawPayload, _, _ := thumbs.StripPackFooter(packBytes)
+	_ = t.packMgr.Hydrate(drive, blobID, msgID, rawPayload, entries)
 }
 
 func (t *ThumbSyncer) cleanupOrphanThumbPacks(ctx context.Context, db *sql.DB, kind string, chID int64) {

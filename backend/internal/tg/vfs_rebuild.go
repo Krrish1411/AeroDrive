@@ -234,6 +234,7 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 	if err != nil {
 		return vfs.RebuildReport{}, fmt.Errorf("tg.rebuild: apply: %w", err)
 	}
+	b.relinkThumbPacksAfterRebuild(ctx, db, drive, chID, vaultMK)
 	report.ScannedMessages = scanned
 	report.SkippedUntagged = skippedUntagged
 	return report, nil

@@ -46,7 +46,7 @@ func (s *Server) serveThumbFallback(
 	isImg := nErr == nil && (node.Category == "photo" || strings.HasPrefix(node.MimeType, "image/"))
 	isPdf := nErr == nil && (node.MimeType == "application/pdf" || strings.HasSuffix(strings.ToLower(node.Name), ".pdf"))
 	isVid := nErr == nil && isThumbVideoNode(node)
-	if (!isImg && !isPdf && !isVid) || node.BlobID == nil || node.SizeBytes <= 0 || node.SizeBytes > maxThumbFallbackSourceSize() {
+	if (!isImg && !isPdf && !isVid) || (drive == "vault" && (isPdf || isVid)) || node.BlobID == nil || node.SizeBytes <= 0 || node.SizeBytes > maxThumbFallbackSourceSize() {
 		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
 		return
 	}
@@ -124,7 +124,7 @@ func (s *Server) serveThumbFallback(
 						break
 					}
 					cl := min(int64(engine.ChunkSize), rem)
-					chunk, rErr := engine.ReadNodeRange(fetchCtx, node, s.blobFetcher, masterKey, off, cl)
+					chunk, rErr := engine.ReadNodeRangeDB(fetchCtx, db, node, s.blobFetcher, masterKey, off, cl)
 					if rErr != nil || len(chunk) == 0 {
 						call.err = rErr
 						break
@@ -160,7 +160,7 @@ func (s *Server) serveThumbFallback(
 					break
 				}
 				cl := min(int64(engine.ChunkSize), rem)
-				chunk, rErr := engine.ReadNodeRange(fetchCtx, node, s.blobFetcher, masterKey, off, cl)
+				chunk, rErr := engine.ReadNodeRangeDB(fetchCtx, db, node, s.blobFetcher, masterKey, off, cl)
 				if rErr != nil || len(chunk) == 0 {
 					call.err = rErr
 					break

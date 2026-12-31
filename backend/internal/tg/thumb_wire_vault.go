@@ -208,7 +208,9 @@ func (t *ThumbSyncer) uploadAndCommitVaultPackLocked(
 	chID, fallbackTopicID int64, prevBlobID string, prevMsgID int64,
 	plainPack []byte, entries []thumbs.ActivePackEntry,
 ) error {
-	encReader, err := crypto.NewADVCEncryptReader(bytes.NewReader(plainPack), mk)
+	framedPlain := thumbs.AppendPackFooter(plainPack, entries)
+	defer clear(framedPlain)
+	encReader, err := crypto.NewADVCEncryptReader(bytes.NewReader(framedPlain), mk)
 	if err != nil {
 		return err
 	}

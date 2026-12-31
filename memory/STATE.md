@@ -1,7 +1,12 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc37` Complete (hotfix committed locally)
-**Active Branch:** `main` (released `0.9.0-rc37`, Android `versionCode 56`)
+**Current Phase:** `v0.9.0-rc38` Phase 1 Complete (1 of 3 phases committed locally)
+**Active Branch:** `main` (target `0.9.0-rc38`, Android `versionCode 57`)
+
+## `v0.9.0-rc38` In Progress (1 of 3)
+1. `[x]` **Phase 1** — Self-indexed `ATP1` thumbnail packs (`pack_index.go`, `pack_index_test.go`, `thumb_wire.go`, `thumb_wire_vault.go`), rebuild thumbnail re-linking (`vfs_rebuild_thumbs.go`, `vfs_rebuild.go`), zero-disk Vault fallback hardening (`routes_thumbs_fallback.go`).
+2. `[ ]` **Phase 2** — Android Vault instant progressive streaming (`PrefetchAsync` key copy, single-fetch ADVC header, `448 KB` block alignment, WebView `Cache-Control`).
+3. `[ ]` **Phase 3** — 6-manifest bump to `0.9.0-rc38` (`versionCode 57`), full gate, push & tag.
 
 ## `v0.9.0-rc37` Complete (Hotfix)
 1. `[x]` **Vault Gate Status Sync** — Refreshed `/api/v1/vault/status` on mount + flipped `initialized: false` on `VAULT_NOT_INITIALIZED` (`VaultUnlockGate.tsx`), reset `initialized: false` on `cache_reset` (`ws.ts`), auto-pulled remote `vault_header.json` in `handleVaultUnlock` (`routes_vault.go`).
