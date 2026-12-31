@@ -1,12 +1,12 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc33` Phase 2 Complete (2 of 5 phases committed locally)
+**Current Phase:** `v0.9.0-rc33` Phase 3 Complete (3 of 5 phases committed locally)
 **Active Branch:** `main` (target `0.9.0-rc33`, Android `versionCode 52`)
 
-## `v0.9.0-rc33` In Progress (2 of 5)
+## `v0.9.0-rc33` In Progress (3 of 5)
 1. `[x]` **Phase 1 (`b84b006`)** — Fixed Vault permanent delete Telegram blob cleanup (`repo_trash_purge.go`: handle `vault_volume` individual files) + `TestPermanentDeleteVaultIndividualFileDeletesTelegramBlob` (`repo_trash_wave1_test.go`).
-2. `[x]` **Phase 2** — Emitted `mkdir` ops on dir upload (`routes_transfers_dir.go`), added `buildFuseDisplayPath` (`fuse_commit_helpers_linux.go`, `fuse_write_handle_linux.go`), extracted `rebuild_folders.go` with `mkdir`-first seeding + transitive ancestors + deep-12/renamed-folder tests (`rebuild_apply_test.go`).
-3. `[ ]` **Phase 3** — Android/PC video thumbs, JPEG client thumbs, PC video fallback, clear thumb neg-cache on rebuild.
+2. `[x]` **Phase 2 (`ba3b4cf`)** — Emitted `mkdir` ops on dir upload (`routes_transfers_dir.go`), added `buildFuseDisplayPath` (`fuse_commit_helpers_linux.go`, `fuse_write_handle_linux.go`), extracted `rebuild_folders.go` with `mkdir`-first seeding + transitive ancestors + deep-12/renamed-folder tests (`rebuild_apply_test.go`).
+3. `[x]` **Phase 3** — Accepted JPEG+WebP client thumbs (`encoder.go`), hardened Android video thumb extraction (`clientThumb.ts`), extracted `routes_thumbs_fallback.go` with PC video/PDF fallback + 15s cooldown, cleared neg-cache on rebuild (`routes_vfs_rebuild.go`), self-healed dedup thumbs (`routes_transfers_commit.go`).
 4. `[ ]` **Phase 4** — Collapsible Encrypted Vault Trash section so Normal Trash never errors when Vault is locked.
 5. `[ ]` **Phase 5** — Bump all 6 manifests to `0.9.0-rc33` (`vc 52`), full suite, push & tag.
 
@@ -116,4 +116,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Continue with `v0.9.0-rc33` **Phase 3** (Android/PC video thumbs, JPEG client thumbs, PC video fallback, and clear thumb neg-cache on rebuild).
+- Continue with `v0.9.0-rc33` **Phase 4** (collapsible Encrypted Vault Trash section so Normal Trash never errors when Vault is locked).

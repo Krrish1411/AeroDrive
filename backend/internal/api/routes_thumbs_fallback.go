@@ -1,0 +1,194 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/krrish1411/aerodrive/backend/internal/engine"
+	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+)
+
+const thumbMediaFallbackCooldown = 15 * time.Second
+
+func isThumbVideoNode(node vfs.Node) bool {
+	if node.Category == "video" || strings.HasPrefix(node.MimeType, "video/") {
+		return true
+	}
+	switch strings.ToLower(filepath.Ext(node.Name)) {
+	case ".mp4", ".mkv", ".mov", ".webm", ".m4v", ".avi":
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Server) serveThumbFallback(
+	w http.ResponseWriter,
+	r *http.Request,
+	db *sql.DB,
+	drive, nodeID, contentKey string,
+	blobID sql.NullString,
+	masterKey []byte,
+) {
+	if s.blobFetcher == nil {
+		writeError(w, http.StatusNotFound, "THUMB_FETCHER_UNAVAILABLE", "Blob fetcher not configured.")
+		return
+	}
+	node, nErr := vfs.GetNode(r.Context(), db, nodeID)
+	isImg := nErr == nil && (node.Category == "photo" || strings.HasPrefix(node.MimeType, "image/"))
+	isPdf := nErr == nil && (node.MimeType == "application/pdf" || strings.HasSuffix(strings.ToLower(node.Name), ".pdf"))
+	isVid := nErr == nil && isThumbVideoNode(node)
+	if (!isImg && !isPdf && !isVid) || node.BlobID == nil || node.SizeBytes <= 0 || node.SizeBytes > maxThumbFallbackSourceSize() {
+		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
+		return
+	}
+
+	key := drive + ":" + nodeID
+	thumbFlightMu.Lock()
+	if exp, neg := thumbNegCache[key]; neg {
+		if time.Now().Before(exp) {
+			thumbFlightMu.Unlock()
+			writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail unavailable.")
+			return
+		}
+		delete(thumbNegCache, key)
+	}
+	if existing, busy := thumbFlights[key]; busy {
+		thumbFlightMu.Unlock()
+		<-existing.done
+		if existing.err == nil && len(existing.data) > 0 {
+			writeThumbResponse(w, drive, existing.data)
+			return
+		}
+		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
+		return
+	}
+	call := &thumbCall{done: make(chan struct{})}
+	thumbFlights[key] = call
+	thumbFlightMu.Unlock()
+
+	queueCtx, queueCancel := context.WithTimeout(r.Context(), thumbQueueTimeout)
+	select {
+	case thumbFetchSem <- struct{}{}:
+		defer func() { <-thumbFetchSem }()
+	case <-queueCtx.Done():
+		call.err = queueCtx.Err()
+	}
+	queueCancel()
+	fetchCtx, cancel := context.WithTimeout(r.Context(), thumbFetchTimeout)
+	defer cancel()
+
+	var buf []byte
+	var off int64
+	rem := node.SizeBytes
+	for rem > 0 && call.err == nil {
+		if fetchCtx.Err() != nil {
+			call.err = fetchCtx.Err()
+			break
+		}
+		cl := min(int64(engine.ChunkSize), rem)
+		chunk, rErr := engine.ReadNodeRange(fetchCtx, node, s.blobFetcher, masterKey, off, cl)
+		if rErr != nil || len(chunk) == 0 {
+			call.err = rErr
+			break
+		}
+		buf = append(buf, chunk...)
+		if drive == "vault" {
+			clear(chunk)
+		}
+		off += int64(len(chunk))
+		rem -= int64(len(chunk))
+	}
+
+	if call.err == nil && len(buf) > 0 {
+		var thumbBytes []byte
+		var gErr error
+		if isPdf || isVid {
+			pattern := "ad-pdf-fb-*.pdf"
+			if isVid {
+				ext := strings.ToLower(filepath.Ext(node.Name))
+				if ext == "" {
+					ext = ".mp4"
+				}
+				pattern = "ad-vid-fb-*" + ext
+			}
+			if tf, fErr := os.CreateTemp("", pattern); fErr == nil {
+				tmpPath := tf.Name()
+				_ = os.Chmod(tmpPath, 0o600)
+				_, wErr := tf.Write(buf)
+				_ = tf.Close()
+				if wErr == nil {
+					if isPdf {
+						thumbBytes, gErr = thumbs.ExtractPdfThumbPdftoppm(fetchCtx, tmpPath)
+					} else {
+						thumbBytes, gErr = thumbs.ExtractVideoThumbFFmpeg(fetchCtx, tmpPath)
+					}
+				} else {
+					gErr = wErr
+				}
+				_ = os.Remove(tmpPath)
+			} else {
+				gErr = fErr
+			}
+		} else {
+			thumbBytes, gErr = thumbs.GenerateThumbnailRAM(bytes.NewReader(buf))
+		}
+		if gErr == nil && len(thumbBytes) > 0 {
+			call.data = thumbBytes
+			if drive == "normal" && s.thumbCache != nil {
+				if contentKey != "" {
+					s.thumbCache.PutByKey(contentKey, call.data, sniffThumbMIME(call.data))
+				} else {
+					s.thumbCache.Put(drive, nodeID, call.data)
+				}
+			}
+			if drive == "normal" && s.thumbSync != nil && (!blobID.Valid || blobID.String == "") {
+				go s.thumbSync(s.baseCtx, drive, nodeID, append([]byte(nil), call.data...))
+			}
+		} else if isImg && len(buf) <= 2*1024*1024 {
+			call.data = buf
+		}
+	}
+
+	largeSrc := len(buf) > 4*1024*1024
+	if drive == "vault" {
+		clear(buf)
+	}
+	buf = nil
+	if largeSrc {
+		triggerLargeThumbGC()
+	}
+	close(call.done)
+
+	thumbFlightMu.Lock()
+	delete(thumbFlights, key)
+	if !s.IsOffline() {
+		ttl := thumbNegTTL
+		if isPdf || isVid {
+			ttl = thumbMediaFallbackCooldown
+		}
+		if call.err == nil && len(call.data) == 0 {
+			thumbNegCache[key] = time.Now().Add(ttl)
+		} else if call.err != nil && !errors.Is(call.err, context.Canceled) && !errors.Is(call.err, context.DeadlineExceeded) {
+			thumbNegCache[key] = time.Now().Add(ttl)
+		}
+	}
+	thumbFlightMu.Unlock()
+
+	if call.err == nil && len(call.data) > 0 {
+		writeThumbResponse(w, drive, call.data)
+		if drive == "vault" {
+			clear(call.data)
+		}
+		return
+	}
+	writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
+}

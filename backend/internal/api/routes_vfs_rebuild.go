@@ -167,6 +167,7 @@ func (s *Server) handleRebuildFromTelegram(w http.ResponseWriter, r *http.Reques
 		s.persistVaultIfUnlocked(r.Context())
 	}
 	s.markDriveDirty(drive)
+	ClearThumbNegCache()
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive, "reason": "rebuild"})
 	writeJSON(w, http.StatusOK, report)
 }

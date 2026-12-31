@@ -20,8 +20,9 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
-  video.preload = 'metadata';
+  video.preload = 'auto';
   let timer: number | undefined;
+  let loadedFallbackTimer: number | undefined;
   try {
     return await new Promise<Blob | null>((resolve) => {
       let settled = false;
@@ -29,17 +30,11 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
         if (settled) return;
         settled = true;
         if (timer !== undefined) window.clearTimeout(timer);
+        if (loadedFallbackTimer !== undefined) window.clearTimeout(loadedFallbackTimer);
         resolve(val);
       };
 
-      timer = window.setTimeout(() => done(null), 2500);
-
-      video.onloadedmetadata = () => {
-        const targetTime = Math.min(2, Math.max(0, (video.duration || 0) * 0.1));
-        video.currentTime = targetTime;
-      };
-
-      video.onseeked = () => {
+      const captureFrame = () => {
         const w = video.videoWidth;
         const h = video.videoHeight;
         if (!w || !h) {
@@ -67,11 +62,29 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
         }, 'image/webp', 0.88);
       };
 
+      timer = window.setTimeout(() => done(null), 7000);
+
+      video.onloadedmetadata = () => {
+        const targetTime = Math.min(2, Math.max(0, (video.duration || 0) * 0.1));
+        video.currentTime = targetTime;
+      };
+
+      video.onloadeddata = () => {
+        if (video.currentTime === 0 && !settled) {
+          loadedFallbackTimer = window.setTimeout(() => {
+            if (!settled) captureFrame();
+          }, 1800);
+        }
+      };
+
+      video.onseeked = captureFrame;
       video.onerror = () => done(null);
       video.src = objectUrl;
+      try { video.load(); } catch { /* ignore */ }
     });
   } finally {
     if (timer !== undefined) window.clearTimeout(timer);
+    if (loadedFallbackTimer !== undefined) window.clearTimeout(loadedFallbackTimer);
     video.src = '';
     try { video.load(); } catch { /* ignore */ }
     URL.revokeObjectURL(objectUrl);

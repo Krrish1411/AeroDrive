@@ -24,12 +24,14 @@ var (
 	ErrThumbTooLarge    = errors.New("ERR_THUMB_TOO_LARGE")
 )
 
-// ValidateClientWebP checks RIFF....WEBP magic bytes and the 140 KB size cap.
+// ValidateClientWebP checks WebP (RIFF....WEBP) or JPEG (FF D8 FF) magic bytes and the 140 KB size cap.
 func ValidateClientWebP(data []byte) error {
 	if len(data) == 0 || len(data) > MaxClientThumbBytes {
 		return fmt.Errorf("thumbs.validateWebP: size %d: %w", len(data), ErrThumbTooLarge)
 	}
-	if len(data) < 12 || !bytes.Equal(data[0:4], []byte("RIFF")) || !bytes.Equal(data[8:12], []byte("WEBP")) {
+	isWebP := len(data) >= 12 && bytes.Equal(data[0:4], []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP"))
+	isJPEG := len(data) >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF
+	if !isWebP && !isJPEG {
 		return fmt.Errorf("thumbs.validateWebP: bad header: %w", ErrInvalidThumbWebP)
 	}
 	return nil

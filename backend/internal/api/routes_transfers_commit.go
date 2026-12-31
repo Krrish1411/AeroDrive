@@ -106,10 +106,24 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 		fileName = uName
 	}
 	thumbSize := len(thumbWebP)
+	var tBlobVal any
+	var tOff int64
+	if deduped && thumbSize == 0 && nullableBlob.Valid {
+		var sBlob sql.NullString
+		var sOff, sSize int64
+		if tx.QueryRowContext(r.Context(), `
+SELECT thumb_blob_id, thumb_offset, thumb_size FROM nodes
+WHERE blob_id = ? AND node_type != 'zip_entry' AND thumb_blob_id IS NOT NULL AND thumb_size > 0 LIMIT 1`,
+			nullableBlob.String).Scan(&sBlob, &sOff, &sSize) == nil && sBlob.Valid && sSize > 0 {
+			tBlobVal = sBlob.String
+			tOff = sOff
+			thumbSize = int(sSize)
+		}
+	}
 	if _, err := tx.ExecContext(r.Context(), `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, thumb_size, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 0, ?, ?)`,
-		nodeID, parentID, fileName, mimeType, cat, sizeBytes, nullableBlob, thumbSize, now, now); err != nil {
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, thumb_blob_id, thumb_offset, thumb_size, is_trashed, created_at, updated_at)
+VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+		nodeID, parentID, fileName, mimeType, cat, sizeBytes, nullableBlob, tBlobVal, tOff, thumbSize, now, now); err != nil {
 		writeError(w, http.StatusInternalServerError, "NODE_INSERT_FAILED", err.Error())
 		return
 	}
