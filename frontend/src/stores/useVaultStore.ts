@@ -22,6 +22,12 @@ interface VaultState {
   lockNow: (forceCancel?: boolean) => Promise<void>;
 }
 
+function hasActiveVaultTransfers(): boolean {
+  return useTransferStore
+    .getState()
+    .jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued'));
+}
+
 export const useVaultStore = create<VaultState>((set, get) => ({
   initialized: false,
   unlocked: false,
@@ -61,15 +67,20 @@ export const useVaultStore = create<VaultState>((set, get) => ({
           ts.updateJobStatus(j.id, 'cancelled');
         }
       }
+      set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     }
-    set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     try {
       await apiRequest('/api/v1/vault/lock', {
         method: 'POST',
         body: JSON.stringify({ force_cancel: Boolean(forceCancel) }),
       });
-    } catch {
-      // Backend may already be locked or offline.
+      set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (!forceCancel && /transfer|in progress|VAULT_TRANSFER_ACTIVE/i.test(msg)) {
+        return; // Keep UI unlocked to stay in sync with backend.
+      }
+      set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     }
   },
 }));
@@ -84,7 +95,7 @@ export function bindVaultBlurAutoLock(): () => void {
 
   const maybeLock = () => {
     const st = useVaultStore.getState();
-    if (st.unlocked && st.lockOnBlur && !st.isFilePickerOpen) {
+    if (st.unlocked && st.lockOnBlur && !st.isFilePickerOpen && !hasActiveVaultTransfers()) {
       void st.lockNow(false);
     }
   };
