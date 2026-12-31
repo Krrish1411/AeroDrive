@@ -1,12 +1,17 @@
 import { useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
 
 /**
  * Tracks the active soft-keyboard height via window.visualViewport and exposes
  * it as the CSS custom property `--aero-kb-inset` on :root so fixed modals and
- * bottom sheets shift smoothly above the Android keyboard when adjustNothing is set.
+ * bottom sheets shift smoothly above the keyboard. On native Android, MainActivity
+ * owns `--aero-kb-inset` directly so visualViewport never clobbers it with 0px.
  */
 export function useKeyboardInset() {
   useEffect(() => {
+    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+      return;
+    }
     const vv = window.visualViewport;
     if (!vv) return;
 

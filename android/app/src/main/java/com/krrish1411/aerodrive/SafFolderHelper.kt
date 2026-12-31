@@ -114,7 +114,7 @@ object SafFolderHelper {
                     writeFormField(out, boundary, "rel_path", entry.relativePath)
                     val baseName = entry.relativePath.substringAfterLast('/')
                     out.writeBytes("--$boundary\r\n")
-                    out.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"${sanitizeName(baseName)}\"\r\n")
+                    out.write("Content-Disposition: form-data; name=\"file\"; filename=\"${sanitizeName(baseName)}\"\r\n".toByteArray(Charsets.UTF_8))
                     out.writeBytes("Content-Type: ${entry.mimeType}\r\n\r\n")
                     context.contentResolver.openInputStream(entry.uri)?.use { input ->
                         while (true) {
@@ -234,7 +234,7 @@ object SafFolderHelper {
             requestMethod = "POST"; doOutput = true; setChunkedStreamingMode(chunkSize)
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-            connectTimeout = 10_000; readTimeout = 60_000
+            connectTimeout = 10_000; readTimeout = 300_000
         }
         try {
             var sent = 0L
@@ -243,7 +243,7 @@ object SafFolderHelper {
                 writeFormField(out, boundary, "drive", drive)
                 if (parentId.isNotEmpty()) writeFormField(out, boundary, "parent_id", parentId)
                 out.writeBytes("--$boundary\r\n")
-                out.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"${sanitizeName(fileName)}\"\r\n")
+                out.write("Content-Disposition: form-data; name=\"file\"; filename=\"${sanitizeName(fileName)}\"\r\n".toByteArray(Charsets.UTF_8))
                 out.writeBytes("Content-Type: application/octet-stream\r\n\r\n")
                 val buf = ByteArray(chunkSize)
                 context.contentResolver.openInputStream(uri)?.use { input ->

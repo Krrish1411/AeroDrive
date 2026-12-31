@@ -16,16 +16,19 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
         }
-        ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (view, insets) -> {
-            int imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
-            float density = getResources().getDisplayMetrics().density;
-            int imeCssPx = Math.round(imeBottom / Math.max(1f, density));
-            if (getBridge() != null && getBridge().getWebView() != null) {
-                String js = "document.documentElement.style.setProperty('--aero-kb-inset','" + imeCssPx + "px')";
-                getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
-            }
-            return insets;
-        });
+        android.view.View contentView = findViewById(android.R.id.content);
+        if (contentView != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, insets) -> {
+                int imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+                float density = getResources().getDisplayMetrics().density;
+                int imeCssPx = Math.round(imeBottom / Math.max(1f, density));
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    String js = "window.__aeroNativeKbInset=true;document.documentElement.style.setProperty('--aero-kb-inset','" + imeCssPx + "px')";
+                    getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
+                }
+                return ViewCompat.onApplyWindowInsets(view, insets);
+            });
+        }
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {

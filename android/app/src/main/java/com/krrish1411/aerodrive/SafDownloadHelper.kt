@@ -10,6 +10,7 @@ import java.net.URL
 
 object SafDownloadHelper {
     private const val MAX_RETRIES = 8
+    private const val RANGE_CHUNK_BYTES = 8L * 1024L * 1024L
 
     fun downloadResumableToMediaStore(
         resolver: ContentResolver,
@@ -37,7 +38,12 @@ object SafDownloadHelper {
                         requestMethod = "GET"
                         setRequestProperty("Authorization", "Bearer $token")
                         if (totalWritten > 0L) {
-                            setRequestProperty("Range", "bytes=$totalWritten-")
+                            val rangeEnd = if (expectedTotal > 0L) {
+                                minOf(expectedTotal - 1L, totalWritten + RANGE_CHUNK_BYTES - 1L)
+                            } else {
+                                totalWritten + RANGE_CHUNK_BYTES - 1L
+                            }
+                            setRequestProperty("Range", "bytes=$totalWritten-$rangeEnd")
                         }
                         connectTimeout = 15_000
                         readTimeout = 0
@@ -51,17 +57,20 @@ object SafDownloadHelper {
                         throw IOException("download_failed_http_$code")
                     }
 
-                    if (expectedTotal <= 0L) {
-                        expectedTotal = parseExpectedTotal(conn, totalWritten)
+                    val (chunkExpected, parsedTotal) = parseRangeHeaders(conn, totalWritten)
+                    if (expectedTotal <= 0L && parsedTotal > 0L) {
+                        expectedTotal = parsedTotal
                         onProgress(totalWritten, expectedTotal.coerceAtLeast(0L), 0L, "downloading")
                     }
 
+                    var bytesReadThisRequest = 0L
                     conn.inputStream.use { input ->
                         while (!isCancelled()) {
                             val n = input.read(buf)
                             if (n <= 0) break
                             output.write(buf, 0, n)
                             totalWritten += n
+                            bytesReadThisRequest += n
                             val now = System.currentTimeMillis()
                             if (now - lastEmitMs >= 150L) {
                                 lastEmitMs = now
@@ -72,6 +81,10 @@ object SafDownloadHelper {
                     }
 
                     if (isCancelled()) throw IOException("cancelled")
+                    if (code == 206 && chunkExpected > 0L && bytesReadThisRequest == chunkExpected && expectedTotal > 0L && totalWritten < expectedTotal) {
+                        retries = 0
+                        continue
+                    }
                     if (expectedTotal > 0L && totalWritten < expectedTotal) {
                         throw IOException("unexpected end of stream ($totalWritten/$expectedTotal)")
                     }
@@ -104,16 +117,28 @@ object SafDownloadHelper {
         return totalWritten
     }
 
-    private fun parseExpectedTotal(conn: HttpURLConnection, offset: Long): Long {
+    private fun parseRangeHeaders(conn: HttpURLConnection, offset: Long): Pair<Long, Long> {
+        var chunkExpected = -1L
+        var total = -1L
         val contentRange = conn.getHeaderField("Content-Range")
         if (!contentRange.isNullOrBlank()) {
             val slash = contentRange.lastIndexOf('/')
             if (slash >= 0 && slash + 1 < contentRange.length) {
-                val totalStr = contentRange.substring(slash + 1).trim()
-                totalStr.toLongOrNull()?.let { if (it > 0L) return it }
+                total = contentRange.substring(slash + 1).trim().toLongOrNull() ?: -1L
+            }
+            val rangePart = contentRange.substringAfter("bytes ", "").substringBefore('/').trim()
+            val dash = rangePart.indexOf('-')
+            if (dash > 0 && dash + 1 < rangePart.length) {
+                val start = rangePart.substring(0, dash).toLongOrNull()
+                val end = rangePart.substring(dash + 1).toLongOrNull()
+                if (start != null && end != null && end >= start) {
+                    chunkExpected = end - start + 1L
+                }
             }
         }
         val len = conn.contentLengthLong
-        return if (len > 0L) offset + len else -1L
+        if (chunkExpected <= 0L && len > 0L) chunkExpected = len
+        if (total <= 0L && len > 0L) total = offset + len
+        return chunkExpected to total
     }
 }
