@@ -67,6 +67,12 @@ VALUES ('B-IND', 'individual', 1001, 2, 10, ?, ?, 1, ?)`, sz, hash, now)
 	if err != nil {
 		t.Fatalf("insert blob failed: %v", err)
 	}
+	_, err = db.ExecContext(ctx, `
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
+VALUES ('N-IND', ?, 'orig.txt', 'file', 'text/plain', 'doc', ?, 'B-IND', 0, ?, ?)`, vfs.NormalRootID, sz, now, now)
+	if err != nil {
+		t.Fatalf("insert live node failed: %v", err)
+	}
 
 	nodeID, hit, err := CheckAndLinkIndividualDedup(ctx, db, vfs.NormalRootID, "copy.txt", "text/plain", "doc", hash)
 	if err != nil || !hit || nodeID == "" {
@@ -77,6 +83,23 @@ VALUES ('B-IND', 'individual', 1001, 2, 10, ?, ?, 1, ?)`, sz, hash, now)
 	_ = db.QueryRowContext(ctx, `SELECT ref_count FROM blobs WHERE id = 'B-IND'`).Scan(&refCount)
 	if refCount != 2 {
 		t.Fatalf("expected ref_count=2 after dedup hit, got %d", refCount)
+	}
+
+	// Empty-file BLAKE3 must NEVER trigger dedup.
+	emptyHash, _, _ := ComputeBLAKE3Stream(bytes.NewReader(nil))
+	if _, eHit, eErr := CheckAndLinkIndividualDedup(ctx, db, vfs.NormalRootID, "empty.txt", "text/plain", "doc", emptyHash); eErr != nil || eHit {
+		t.Fatalf("expected empty hash dedup rejected, got hit=%t err=%v", eHit, eErr)
+	}
+
+	// Zero message_id blob must NEVER trigger dedup.
+	_, _ = db.ExecContext(ctx, `
+INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, created_at)
+VALUES ('B-ZERO', 'individual', 1001, 2, 0, 10, 'deadbeef', 1, ?)`, now)
+	_, _ = db.ExecContext(ctx, `
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
+VALUES ('N-ZERO', ?, 'zero.txt', 'file', 'text/plain', 'doc', 10, 'B-ZERO', 0, ?, ?)`, vfs.NormalRootID, now, now)
+	if _, zHit, zErr := CheckAndLinkIndividualDedup(ctx, db, vfs.NormalRootID, "zero2.txt", "text/plain", "doc", "deadbeef"); zErr != nil || zHit {
+		t.Fatalf("expected zero-message_id blob dedup rejected, got hit=%t err=%v", zHit, zErr)
 	}
 }
 

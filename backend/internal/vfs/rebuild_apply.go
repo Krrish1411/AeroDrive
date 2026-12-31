@@ -93,7 +93,11 @@ VALUES (?, NULL, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`,
 	existingNodes := map[string]bool{rootID: true}
 	referencedParents := make(map[string]bool)
 
-	for _, m := range msgs {
+	sortedMsgs := make([]RebuiltMessage, len(msgs))
+	copy(sortedMsgs, msgs)
+	sort.Slice(sortedMsgs, func(i, j int) bool { return sortedMsgs[i].MsgID < sortedMsgs[j].MsgID })
+
+	for _, m := range sortedMsgs {
 		ts := m.CreatedAt
 		if ts <= 0 {
 			ts = now
@@ -176,7 +180,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), 0, ?, ?)`,
 			folderParents[op.NodeID] = strings.TrimSpace(op.NewParentID)
 		}
 	}
-	for _, m := range msgs {
+	for _, m := range sortedMsgs {
 		if m.ParentID == "" || m.ParentID == rootID || strings.TrimSpace(m.ParentPath) == "" {
 			continue
 		}
@@ -190,6 +194,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), 0, ?, ?)`,
 				folderNames[m.ParentID] = leaf
 			}
 		}
+		if len(segs) == 1 && folderParents[m.ParentID] == "" {
+			folderParents[m.ParentID] = rootID
+			continue
+		}
 		if len(segs) > 1 && folderParents[m.ParentID] == "" {
 			curParent, acc := rootID, ""
 			for _, seg := range segs[:len(segs)-1] {
@@ -197,9 +205,14 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), 0, ?, ?)`,
 					continue
 				}
 				if acc == "" { acc = seg } else { acc += "/" + seg }
+				sortedIDs := make([]string, 0, len(folderNames))
+				for id := range folderNames { sortedIDs = append(sortedIDs, id) }
+				sort.Strings(sortedIDs)
 				var synthID string
-				for id, nm := range folderNames {
-					if nm == seg && folderParents[id] == curParent { synthID = id; break }
+				for _, id := range sortedIDs {
+					if folderNames[id] == seg && (folderParents[id] == curParent || (curParent == rootID && folderParents[id] == "")) {
+						synthID = id; break
+					}
 				}
 				if synthID == "" { synthID = shortFolderHashID(drive, acc) }
 				if _, ok := folderNames[synthID]; !ok { folderNames[synthID] = seg }

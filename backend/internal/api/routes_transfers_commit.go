@@ -11,6 +11,8 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
+const emptyUploadBlake3Hex = "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+
 type uploadCommitParams struct {
 	drive     string
 	db        *sql.DB
@@ -19,6 +21,7 @@ type uploadCommitParams struct {
 	mimeType  string
 	cat       string
 	jobID     string
+	nodeID    string
 	blobID    string
 	chatID    int64
 	topicID   int64
@@ -33,7 +36,14 @@ func (s *Server) commitUploadedNode(w http.ResponseWriter, r *http.Request, p up
 	mimeType, cat, jobID, blobID := p.mimeType, p.cat, p.jobID, p.blobID
 	chatID, topicID, msgID, hashHex := p.chatID, p.topicID, p.msgID, p.hashHex
 	sizeBytes, thumbWebP := p.sizeBytes, p.thumbWebP
-	nodeID := uuid.NewString()
+	if blobID != "" && (chatID == 0 || msgID <= 0) {
+		writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_INCOMPLETE", "Telegram did not confirm uploaded message.")
+		return
+	}
+	nodeID := p.nodeID
+	if nodeID == "" {
+		nodeID = uuid.NewString()
+	}
 	now := time.Now().Unix()
 
 	tx, err := db.BeginTx(r.Context(), nil)
@@ -58,10 +68,13 @@ func (s *Server) commitUploadedNode(w http.ResponseWriter, r *http.Request, p up
 		reused := false
 		dupMsgID := msgID
 		dupChatID := chatID
-		if blobKind == "individual" && hashHex != "" {
+		if blobKind == "individual" && hashHex != "" && hashHex != emptyUploadBlake3Hex {
 			var existingID string
-			if qErr := tx.QueryRowContext(r.Context(),
-				`SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? LIMIT 1`, hashHex).Scan(&existingID); qErr == nil && existingID != "" {
+			if qErr := tx.QueryRowContext(r.Context(), `
+SELECT id FROM blobs
+WHERE kind = 'individual' AND blake3_hash = ?
+  AND channel_id != 0 AND message_id > 0 AND size_bytes > 0 AND ref_count > 0
+LIMIT 1`, hashHex).Scan(&existingID); qErr == nil && existingID != "" {
 				if _, uErr := tx.ExecContext(r.Context(), `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID); uErr != nil {
 					writeError(w, http.StatusInternalServerError, "BLOB_REF_UPDATE_FAILED", uErr.Error())
 					return

@@ -44,8 +44,11 @@ func (s *Server) handleCheckDedup(w http.ResponseWriter, r *http.Request) {
 		sizeMatch := false
 		if body.SizeBytes > 0 {
 			var count int
-			if qErr := db.QueryRowContext(r.Context(),
-				`SELECT COUNT(1) FROM blobs WHERE kind = 'individual' AND size_bytes = ? AND blake3_hash IS NOT NULL`,
+			if qErr := db.QueryRowContext(r.Context(), `
+SELECT COUNT(1) FROM blobs
+WHERE kind = 'individual' AND size_bytes = ? AND blake3_hash IS NOT NULL
+  AND channel_id != 0 AND message_id > 0 AND size_bytes > 0 AND ref_count > 0
+  AND EXISTS (SELECT 1 FROM nodes n WHERE n.blob_id = blobs.id AND n.is_trashed = 0)`,
 				body.SizeBytes,
 			).Scan(&count); qErr == nil && count > 0 {
 				sizeMatch = true

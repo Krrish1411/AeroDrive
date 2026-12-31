@@ -109,6 +109,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 		hintTotal, _ = strconv.ParseInt(q.Get("size_bytes"), 10, 64)
 		thumbWebP []byte
 		hashHex   string
+		preNodeID string
 		sizeBytes int64
 		gotFile   bool
 		blobID    string
@@ -212,9 +213,10 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 					uploadSrc = encReader
 				}
 				mimeForCap := inferMimeType(fileName)
+				nodeID := uuid.NewString()
 				uploadCtx := tg.WithUploadMeta(upCtxBase, fileName, mimeForCap)
 				uploadCtx = attachNodeUploadCaption(uploadCtx, db, drive, vaultMK, tg.CaptionMeta{
-					ParentID: parentID, Name: fileName, NodeType: "file", MimeType: mimeForCap, Size: hintTotal,
+					NodeID: nodeID, ParentID: parentID, Name: fileName, NodeType: "file", MimeType: mimeForCap, Size: hintTotal,
 				})
 				bID, cID, tID, mID, cErr := s.commitVol(uploadCtx, commitKind, uploadSrc)
 				_ = part.Close()
@@ -222,6 +224,18 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 					writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", cErr.Error())
 					return
 				}
+				if hintTotal > 0 && counter.n == 0 {
+					if cID != 0 && mID > 0 {
+						s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: cID, MessageID: mID}})
+					}
+					writeError(w, http.StatusBadRequest, "EMPTY_UPLOAD_STREAM", "Upload stream was empty; please retry.")
+					return
+				}
+				if bID == "" || cID == 0 || mID <= 0 {
+					writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_INCOMPLETE", "Telegram did not confirm uploaded message.")
+					return
+				}
+				preNodeID = nodeID
 				sum := hasher.Sum(nil)
 				hashHex = hex.EncodeToString(sum)
 				sizeBytes = counter.n
@@ -255,7 +269,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "MISSING_FILE", "Multipart 'file' part is required.")
 		return
 	}
-	if sizeBytes == 0 {
+	if sizeBytes == 0 && s.commitVol == nil {
 		if parsed, convErr := strconv.ParseInt(q.Get("size_bytes"), 10, 64); convErr == nil && parsed > 0 {
 			sizeBytes = parsed
 		}
@@ -278,7 +292,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 
 	s.commitUploadedNode(w, r, uploadCommitParams{
 		drive: drive, db: db, parentID: parentID, fileName: fileName,
-		mimeType: mimeType, cat: cat, jobID: jobID, blobID: blobID,
+		mimeType: mimeType, cat: cat, jobID: jobID, nodeID: preNodeID, blobID: blobID,
 		chatID: chatID, topicID: topicID, msgID: msgID, hashHex: hashHex,
 		sizeBytes: sizeBytes, thumbWebP: thumbWebP,
 	})

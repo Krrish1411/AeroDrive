@@ -40,6 +40,45 @@ type CaptionMeta struct {
 	PartGrp    string `json:"pg,omitempty"`
 }
 
+func clampParentPathSegments(dir string, maxRunes int) string {
+	clean := strings.Trim(strings.ReplaceAll(strings.TrimSpace(dir), "\\", "/"), "/")
+	if clean == "" || maxRunes <= 0 {
+		return ""
+	}
+	parts := strings.Split(clean, "/")
+	kept := make([]string, 0, len(parts))
+	total := 0
+	for i := len(parts) - 1; i >= 0; i-- {
+		seg := strings.TrimSpace(parts[i])
+		if seg == "" || seg == "." || seg == ".." {
+			continue
+		}
+		segLen := utf8.RuneCountInString(seg)
+		sep := 0
+		if len(kept) > 0 {
+			sep = 1
+		}
+		if len(kept) == 0 {
+			if segLen > maxRunes {
+				kept = append(kept, clampRunes(seg, maxRunes))
+			} else {
+				kept = append(kept, seg)
+			}
+			total = utf8.RuneCountInString(kept[0])
+			continue
+		}
+		if total+sep+segLen+1 > maxRunes {
+			break
+		}
+		kept = append(kept, seg)
+		total += sep + segLen
+	}
+	for i, j := 0, len(kept)-1; i < j; i, j = i+1, j-1 {
+		kept[i], kept[j] = kept[j], kept[i]
+	}
+	return "/" + strings.Join(kept, "/")
+}
+
 func extractParentDirPath(displayPath string) string {
 	p := strings.TrimSpace(displayPath)
 	if p == "" || !strings.Contains(p, "/") {
@@ -53,7 +92,7 @@ func extractParentDirPath(displayPath string) string {
 	if dir == "" || dir == "/" || strings.Contains(dir, "...") {
 		return ""
 	}
-	return clampRunes(dir, maxCaptionParentRunes)
+	return clampParentPathSegments(dir, maxCaptionParentRunes)
 }
 
 // ClampTelegramCaption truncates s to at most MaxTelegramCaptionRunes Unicode runes.
@@ -98,7 +137,7 @@ func EncodeNormalCaption(m CaptionMeta) string {
 	if wire.ParentPath == "" {
 		wire.ParentPath = extractParentDirPath(m.Path)
 	}
-	wire.ParentPath = clampRunes(wire.ParentPath, maxCaptionParentRunes)
+	wire.ParentPath = clampParentPathSegments(wire.ParentPath, maxCaptionParentRunes)
 	wire.Path = ""
 	wire.Name = clampRunes(wire.Name, maxCaptionNameRunes)
 	raw, err := json.Marshal(wire)
@@ -168,7 +207,7 @@ func EncodeVaultCaption(m CaptionMeta, masterKey []byte) (string, error) {
 	if wire.ParentPath == "" {
 		wire.ParentPath = extractParentDirPath(m.Path)
 	}
-	wire.ParentPath = clampRunes(wire.ParentPath, maxCaptionParentRunes)
+	wire.ParentPath = clampParentPathSegments(wire.ParentPath, maxCaptionParentRunes)
 	wire.Path = ""
 	wire.Name = clampRunes(wire.Name, maxCaptionNameRunes)
 	plain, err := json.Marshal(wire)

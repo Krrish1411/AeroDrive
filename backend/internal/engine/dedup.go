@@ -13,6 +13,8 @@ import (
 	"github.com/zeebo/blake3"
 )
 
+const emptyFileBlake3Hex = "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+
 // ComputeBLAKE3Stream hashes r in 512 KB streaming chunks with zero temp files.
 func ComputeBLAKE3Stream(r io.Reader) (string, int64, error) {
 	h := blake3.New()
@@ -54,7 +56,7 @@ func CheckAndLinkIndividualDedupWithSource(
 	db *sql.DB,
 	parentID, name, mimeType, category, blake3Hash string,
 ) (nodeID string, sourceNodeID string, hit bool, err error) {
-	if blake3Hash == "" {
+	if blake3Hash == "" || blake3Hash == emptyFileBlake3Hex {
 		return "", "", false, nil
 	}
 	if category == "" {
@@ -73,8 +75,15 @@ func CheckAndLinkIndividualDedupWithSource(
 	var blobID string
 	var sizeBytes int64
 	err = tx.QueryRowContext(ctx, `
-SELECT id, size_bytes FROM blobs
-WHERE kind = 'individual' AND blake3_hash = ?`, blake3Hash).Scan(&blobID, &sizeBytes)
+SELECT b.id, b.size_bytes FROM blobs b
+WHERE b.kind = 'individual'
+  AND b.blake3_hash = ?
+  AND b.channel_id != 0
+  AND b.message_id > 0
+  AND b.size_bytes > 0
+  AND b.ref_count > 0
+  AND EXISTS (SELECT 1 FROM nodes n WHERE n.blob_id = b.id AND n.is_trashed = 0)
+LIMIT 1`, blake3Hash).Scan(&blobID, &sizeBytes)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", "", false, nil

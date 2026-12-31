@@ -219,7 +219,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		_, _ = tmpZip.Seek(0, io.SeekStart)
 		upCtx := tg.WithUploadMeta(zipCtx, bundleName, "application/zip")
 		upCtx = attachNodeUploadCaption(upCtx, db, drive, vaultMK, tg.CaptionMeta{
-			ParentID: parentID, Name: bundleName, NodeType: "zip_folder", MimeType: "application/zip", Size: totalSize,
+			NodeID: zipFolderID, ParentID: parentID, Name: bundleName, NodeType: "zip_folder", MimeType: "application/zip", Size: totalSize,
 		})
 		var cErr error
 		blobID, chatID, topicID, msgID, cErr = s.commitVol(upCtx, blobKind, uploadSrc)

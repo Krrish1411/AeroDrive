@@ -153,3 +153,40 @@ func TestApplyTelegramRebuildNestedParentPathChain(t *testing.T) {
 		t.Fatalf("unexpected folder chain: %s (%s) -> %s -> %s", p1Name, p1Parent, p2Name, p3Name)
 	}
 }
+
+func TestApplyTelegramRebuildDeterministicWithSiblingFolders(t *testing.T) {
+	ctx := context.Background()
+	ndb, err := OpenNormalDB(ctx, filepath.Join(t.TempDir(), "det.db"))
+	if err != nil {
+		t.Fatalf("OpenNormalDB: %v", err)
+	}
+	defer ndb.Close()
+
+	_, err = ApplyTelegramRebuild(ctx, ndb.DB(), "normal", []RebuiltMessage{
+		{
+			MsgID: 41, ChannelID: 555, TopicID: 2,
+			FileName: "contract.pdf", MimeType: "application/pdf", SizeBytes: 2048,
+			CreatedAt: 1000, BlobKind: "individual",
+			NodeID: "file-a", ParentID: "folder-one", ParentPath: "/Finance", NodeType: "file",
+		},
+		{
+			MsgID: 42, ChannelID: 555, TopicID: 2,
+			FileName: "receipt.pdf", MimeType: "application/pdf", SizeBytes: 1024,
+			CreatedAt: 1001, BlobKind: "individual",
+			NodeID: "file-b", ParentID: "folder-sub", ParentPath: "/Finance/2026", NodeType: "file",
+		},
+	}, []RebuiltOp{
+		{Op: "mkdir", NodeID: "folder-one", NewName: "Finance", NewParentID: NormalRootID, Timestamp: 900},
+		{Op: "mkdir", NodeID: "folder-sub", NewName: "2026", NewParentID: "folder-one", Timestamp: 901},
+	})
+	if err != nil {
+		t.Fatalf("ApplyTelegramRebuild: %v", err)
+	}
+
+	var pA, pB string
+	_ = ndb.DB().QueryRowContext(ctx, `SELECT parent_id FROM nodes WHERE id = 'file-a'`).Scan(&pA)
+	_ = ndb.DB().QueryRowContext(ctx, `SELECT parent_id FROM nodes WHERE id = 'file-b'`).Scan(&pB)
+	if pA != "folder-one" || pB != "folder-sub" {
+		t.Fatalf("expected deterministic placement (folder-one, folder-sub), got (%q, %q)", pA, pB)
+	}
+}

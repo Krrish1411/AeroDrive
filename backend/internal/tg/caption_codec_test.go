@@ -99,3 +99,29 @@ func TestVaultCaptionCodecZeroPlaintextAndRoundTrip(t *testing.T) {
 		t.Fatalf("expected wrong key to fail decryption, got ok=%v err=%v", ok, err)
 	}
 }
+
+func TestCaptionKeepsLeafSegmentOnUltraDeepPath(t *testing.T) {
+	deepDir := "/" + strings.Repeat("NestedFolderAlphaBeta/", 50) + "ExactLeaf2026"
+	if len(deepDir) < 1024 {
+		t.Fatalf("expected >1024 char deepDir, got %d", len(deepDir))
+	}
+	encoded := EncodeNormalCaption(CaptionMeta{
+		NodeID:   "node-ultra",
+		ParentID: "pid-leaf",
+		Name:     "final_report.pdf",
+		Path:     deepDir + "/final_report.pdf",
+		NodeType: "file",
+		MimeType: "application/pdf",
+		Size:     12345,
+	})
+	if n := utf8.RuneCountInString(encoded); n > MaxTelegramCaptionRunes {
+		t.Fatalf("caption exceeded 1024 runes: %d", n)
+	}
+	got, ok := DecodeNormalCaption(encoded)
+	if !ok {
+		t.Fatalf("DecodeNormalCaption failed")
+	}
+	if !strings.HasSuffix(got.ParentPath, "ExactLeaf2026") {
+		t.Fatalf("expected leaf folder preserved in ParentPath, got %q", got.ParentPath)
+	}
+}
