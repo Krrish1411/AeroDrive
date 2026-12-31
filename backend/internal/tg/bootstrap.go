@@ -13,33 +13,36 @@ const (
 	StorageGroupTitle = "AeroDrive Storage"
 	StorageGroupAbout = "Managed by AeroDrive v2 — Do not delete messages manually"
 
-	TopicNormalName    = "#Normal-Drive"
-	TopicVaultName     = "#Encrypted-Vault"
-	TopicNormalVFSName = "#Normal-VFS-Backups"
-	TopicVaultVFSName  = "#Vault-VFS-Backups"
-	TopicThumbsName    = "#Thumbnails"
+	TopicNormalName      = "#Normal-Drive"
+	TopicVaultName       = "#Encrypted-Vault"
+	TopicNormalVFSName   = "#Normal-VFS-Backups"
+	TopicVaultVFSName    = "#Vault-VFS-Backups"
+	TopicThumbsName      = "#Thumbnails"
+	TopicVaultThumbsName = "#Vault-Thumbnails"
 
-	MetaStorageChannelID = "storage_channel_id"
-	MetaTopicNormalID    = "topic_normal_id"
-	MetaTopicVaultID     = "topic_vault_id"
-	MetaTopicNormalVFSID = "topic_normal_vfs_id"
-	MetaTopicVaultVFSID  = "topic_vault_vfs_id"
-	MetaTopicThumbsID    = "topic_thumbs_id"
+	MetaStorageChannelID   = "storage_channel_id"
+	MetaTopicNormalID      = "topic_normal_id"
+	MetaTopicVaultID       = "topic_vault_id"
+	MetaTopicNormalVFSID   = "topic_normal_vfs_id"
+	MetaTopicVaultVFSID    = "topic_vault_vfs_id"
+	MetaTopicThumbsID      = "topic_thumbs_id"
+	MetaTopicVaultThumbsID = "topic_vault_thumbs_id"
 )
 
 var (
 	ErrChannelsTooMuch = errors.New("telegram account reached maximum channel limit (CHANNELS_TOO_MUCH)")
 )
 
-// StorageTopology holds permanent Telegram IDs for the AeroDrive supergroup and its 5 topics.
+// StorageTopology holds permanent Telegram IDs for the AeroDrive supergroup and its 6 topics.
 // access_hash is deliberately excluded and resolved lazily per worker in RAM.
 type StorageTopology struct {
-	ChannelID        int64 `json:"storage_channel_id"`
-	NormalTopicID    int   `json:"topic_normal_id"`
-	VaultTopicID     int   `json:"topic_vault_id"`
-	NormalVFSTopicID int   `json:"topic_normal_vfs_id"`
-	VaultVFSTopicID  int   `json:"topic_vault_vfs_id"`
-	ThumbsTopicID    int   `json:"topic_thumbs_id"`
+	ChannelID          int64 `json:"storage_channel_id"`
+	NormalTopicID      int   `json:"topic_normal_id"`
+	VaultTopicID       int   `json:"topic_vault_id"`
+	NormalVFSTopicID   int   `json:"topic_normal_vfs_id"`
+	VaultVFSTopicID    int   `json:"topic_vault_vfs_id"`
+	ThumbsTopicID      int   `json:"topic_thumbs_id"`
+	VaultThumbsTopicID int   `json:"topic_vault_thumbs_id"`
 }
 
 // MetaStore persists permanent topology metadata in normal_vfs.db.
@@ -128,6 +131,7 @@ func EnsureStorageGroup(ctx context.Context, api BootstrapAPI, meta MetaStore) (
 		{TopicNormalVFSName, MetaTopicNormalVFSID, &topo.NormalVFSTopicID},
 		{TopicVaultVFSName, MetaTopicVaultVFSID, &topo.VaultVFSTopicID},
 		{TopicThumbsName, MetaTopicThumbsID, &topo.ThumbsTopicID},
+		{TopicVaultThumbsName, MetaTopicVaultThumbsID, &topo.VaultThumbsTopicID},
 	}
 
 	for _, req := range required {
@@ -171,12 +175,16 @@ func loadTopologyFromMeta(ctx context.Context, meta MetaStore) (StorageTopology,
 	if v, ok, err := meta.GetMeta(ctx, MetaTopicThumbsID); err == nil && ok {
 		topo.ThumbsTopicID, _ = strconv.Atoi(v)
 	}
+	if v, ok, err := meta.GetMeta(ctx, MetaTopicVaultThumbsID); err == nil && ok {
+		topo.VaultThumbsTopicID, _ = strconv.Atoi(v)
+	}
 	complete := topo.ChannelID > 0 &&
 		topo.NormalTopicID > 0 &&
 		topo.VaultTopicID > 0 &&
 		topo.NormalVFSTopicID > 0 &&
 		topo.VaultVFSTopicID > 0 &&
-		topo.ThumbsTopicID > 0
+		topo.ThumbsTopicID > 0 &&
+		topo.VaultThumbsTopicID > 0
 	return topo, complete
 }
 

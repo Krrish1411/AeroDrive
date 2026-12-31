@@ -194,6 +194,11 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 			time.Sleep(25 * time.Millisecond)
 		}
 	}
+	if s.vaultThumbFlush != nil {
+		fCtx, fCancel := context.WithTimeout(r.Context(), 5*time.Second)
+		_ = s.vaultThumbFlush(fCtx)
+		fCancel()
+	}
 	s.persistVaultIfUnlocked(r.Context())
 	if s.vaultHolder != nil {
 		s.vaultHolder.Lock("manual")
@@ -206,6 +211,9 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 		s.streamCache.WipeVault()
 	}
 	engine.ClearVaultHeaderCache()
+	if s.vaultThumbWipe != nil {
+		s.vaultThumbWipe()
+	}
 	// Finding #4: If the Vault had unsent changes persisted right before locking,
 	// trigger an immediate background flush of the encrypted vault.vdb so changes are never lost.
 	if s.normalDB != nil && s.normalDB.DB() != nil && s.cloudSync != nil {

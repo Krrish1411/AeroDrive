@@ -66,8 +66,8 @@ func TestEnsureStorageGroupCreateAndIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureStorageGroup first run failed: %v", err)
 	}
-	if api.createdGroups != 1 || len(api.createdTopics) != 5 {
-		t.Fatalf("expected 1 group + 5 topics created, got groups=%d topics=%v", api.createdGroups, api.createdTopics)
+	if api.createdGroups != 1 || len(api.createdTopics) != 6 {
+		t.Fatalf("expected 1 group + 6 topics created, got groups=%d topics=%v", api.createdGroups, api.createdTopics)
 	}
 
 	// Second run MUST be 100% idempotent (0 new groups, 0 new topics).
@@ -75,7 +75,7 @@ func TestEnsureStorageGroupCreateAndIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnsureStorageGroup second run failed: %v", err)
 	}
-	if topo1 != topo2 || api.createdGroups != 1 || len(api.createdTopics) != 5 {
+	if topo1 != topo2 || api.createdGroups != 1 || len(api.createdTopics) != 6 {
 		t.Fatalf("bootstrap not idempotent: topo1=%+v topo2=%+v groups=%d topics=%v", topo1, topo2, api.createdGroups, api.createdTopics)
 	}
 }
@@ -93,10 +93,11 @@ func TestEnsureStorageGroupDiscoveryAndMissingTopic(t *testing.T) {
 		existingGroupID: 7770001,
 		nextTopicID:     50,
 		topics: map[string]int{
-			TopicNormalName:    2,
-			TopicVaultName:     3,
-			TopicNormalVFSName: 4,
-			TopicVaultVFSName:  5,
+			TopicNormalName:      2,
+			TopicVaultName:       3,
+			TopicNormalVFSName:   4,
+			TopicVaultVFSName:    5,
+			TopicVaultThumbsName: 6,
 		},
 	}
 

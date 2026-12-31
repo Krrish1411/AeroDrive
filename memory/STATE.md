@@ -1,7 +1,14 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc34` Complete (6 atomic commits on top of `b37c38c` / `v0.9.0-rc33`)
-**Active Branch:** `main` (`0.9.0-rc34`, Android `versionCode 53`)
+**Current Phase:** `v0.9.0-rc35` Phase 1 Complete (1 of 5 phases committed locally)
+**Active Branch:** `main` (target `0.9.0-rc35`, Android `versionCode 54`)
+
+## `v0.9.0-rc35` In Progress (1 of 5)
+1. `[x]` **Phase 1** — Added 6th `#Vault-Thumbnails` topic (`bootstrap.go`, `gotd_channels_helpers.go`, `gotd_blobs.go`), RAM-only ADVC-encrypted Vault thumbnail sync (`thumb_wire_vault.go`, `thumb_wire_vault_prune.go`, `thumb_wire.go`, `thumb_prune.go`), PC Vault `ffmpeg` video thumbs (`routes_transfers.go`), flush-before-lock & `WipeVaultMemory` (`routes_vault.go`, `main.go`, `server.go`).
+2. `[ ]` **Phase 2** — Dynamic `ADOP1|` `mkdir_tree` length chunking (`<= 950`), full Vault+Normal cache reset, 2 MB dynamic streaming.
+3. `[ ]` **Phase 3** — Multi-folder drag-and-drop Individual vs Virtual ZIP decision modal.
+4. `[ ]` **Phase 4** — Lazy frontend `pdfjs-dist` PDF thumbnail fallback.
+5. `[ ]` **Phase 5** — Bump all 6 manifests to `0.9.0-rc35` (`vc 54`), full suite, push & tag.
 
 ## `v0.9.0-rc34` Complete (6 of 6)
 1. `[x]` **Phase 1 (`713af37`)** — Enabled 4-thread 512 KB parallel `gotd` uploader (`gotd_blobs.go`) and reset weekly/sync meta keys on new channel (`gotd_channels.go`).
@@ -124,4 +131,4 @@
 - **`v0.9.0-rc13`:** `[x]` Tagged & pushed at `2b0bae1` (Android `versionCode 32`).
 
 ## Next Step
-- Push `main` + tag `v0.9.0-rc34` (`versionCode 53`) and verify CI/release builds on PC & Android.
+- Continue with `v0.9.0-rc35` **Phase 2** (dynamic `ADOP1|` `mkdir_tree` chunking, full Vault+Normal cache reset, 2 MB dynamic streaming).

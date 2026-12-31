@@ -39,6 +39,7 @@ func (m *ChannelManager) provisionTopicsOnChannel(
 		{TopicNormalVFSName, MetaTopicNormalVFSID, &topo.NormalVFSTopicID},
 		{TopicVaultVFSName, MetaTopicVaultVFSID, &topo.VaultVFSTopicID},
 		{TopicThumbsName, MetaTopicThumbsID, &topo.ThumbsTopicID},
+		{TopicVaultThumbsName, MetaTopicVaultThumbsID, &topo.VaultThumbsTopicID},
 	}
 
 	for _, req := range required {

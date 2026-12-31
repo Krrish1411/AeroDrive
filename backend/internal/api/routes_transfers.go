@@ -138,9 +138,10 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 					tmpVidW    *cappedTempWriter
 					srcReader  io.Reader = part
 				)
-				if drive == "normal" && inferCategory(fileName) == "video" && len(thumbWebP) == 0 && hintTotal <= maxFfmpegThumbSrcBytes {
+				if (drive == "normal" || drive == "vault") && inferCategory(fileName) == "video" && len(thumbWebP) == 0 && hintTotal <= maxFfmpegThumbSrcBytes {
 					if tf, tfErr := os.CreateTemp("", "aerodrive-vthumb-*"+filepath.Ext(fileName)); tfErr == nil {
 						tmpVidPath = tf.Name()
+						_ = os.Chmod(tmpVidPath, 0o600)
 						tmpVidW = &cappedTempWriter{f: tf, limit: maxFfmpegThumbSrcBytes}
 						srcReader = io.TeeReader(part, tmpVidW)
 						defer func(p string) { _ = os.Remove(p) }(tmpVidPath)

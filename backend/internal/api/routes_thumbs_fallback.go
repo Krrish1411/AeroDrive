@@ -186,14 +186,14 @@ func (s *Server) serveThumbFallback(
 		}
 		if call.err == nil && gErr == nil && len(thumbBytes) > 0 {
 			call.data = thumbBytes
-			if drive == "normal" && s.thumbCache != nil {
-				if contentKey != "" {
+			if s.thumbCache != nil {
+				if drive == "normal" && contentKey != "" {
 					s.thumbCache.PutByKey(contentKey, call.data, sniffThumbMIME(call.data))
 				} else {
 					s.thumbCache.Put(drive, nodeID, call.data)
 				}
 			}
-			if drive == "normal" && s.thumbSync != nil && (!blobID.Valid || blobID.String == "") {
+			if s.thumbSync != nil && (!blobID.Valid || blobID.String == "") {
 				go s.thumbSync(s.baseCtx, drive, nodeID, append([]byte(nil), call.data...))
 			}
 		}

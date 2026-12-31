@@ -29,9 +29,14 @@ type ThumbSyncer struct {
 	vaultDB      *vfs.VaultDB
 	packMgr      *thumbs.ActivePackManager
 	cloudSync    *syncer.CloudSync
-	pending      []thumbs.ActivePackItem
-	pendingBytes int
-	flushTimer   *time.Timer
+	pending           []thumbs.ActivePackItem
+	pendingBytes      int
+	flushTimer        *time.Timer
+	vaultKeyFn        func() ([]byte, error)
+	vaultPending      []thumbs.ActivePackItem
+	vaultPendingBytes int
+	vaultFlushTimer   *time.Timer
+	vaultPack         vaultActivePack
 }
 
 // NewThumbSyncer constructs a rolling thumbnail pack syncer.
@@ -57,9 +62,8 @@ func (t *ThumbSyncer) SyncThumbnail(ctx context.Context, drive, nodeID string, t
 	if t == nil || len(thumb) == 0 || t.blobStore == nil || t.packMgr == nil || t.normalDB == nil {
 		return
 	}
-	// Security rule (Finding #1): NEVER upload Vault thumbnails to Telegram.
-	// Vault previews remain strictly in volatile RAM cache and are wiped on lock.
 	if drive == "vault" {
+		t.syncVaultThumbnail(ctx, nodeID, thumb)
 		return
 	}
 
@@ -100,10 +104,16 @@ func (t *ThumbSyncer) FlushNow(ctx context.Context) error {
 		t.flushTimer.Stop()
 		t.flushTimer = nil
 	}
-	if len(t.pending) == 0 {
-		return nil
+	if len(t.pending) > 0 {
+		t.flushLocked(ctx, "normal")
 	}
-	t.flushLocked(ctx, "normal")
+	if t.vaultFlushTimer != nil {
+		t.vaultFlushTimer.Stop()
+		t.vaultFlushTimer = nil
+	}
+	if len(t.vaultPending) > 0 {
+		t.flushVaultLocked(ctx)
+	}
 	return nil
 }
 

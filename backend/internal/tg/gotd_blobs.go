@@ -145,6 +145,8 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 		topicKey = MetaTopicVaultVFSID
 	case strings.Contains(kind, "vfs"):
 		topicKey = MetaTopicNormalVFSID
+	case kind == "vault_thumb_pack":
+		topicKey = MetaTopicVaultThumbsID
 	case strings.Contains(kind, "thumb"):
 		topicKey = MetaTopicThumbsID
 	case strings.Contains(kind, "vault"):
@@ -157,7 +159,9 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 		if strings.TrimSpace(meta.Caption) != "" {
 			msgCaption = ClampTelegramCaption(meta.Caption)
 		}
-		if strings.Contains(kind, "vault") && !strings.Contains(kind, "vfs") {
+		if kind == "vault_thumb_pack" {
+			fileName = "thumb_pack_vault.atp.vault"
+		} else if strings.Contains(kind, "vault") && !strings.Contains(kind, "vfs") {
 			fileName = "aerodrive_volume.vault"
 		} else if kind == "zip_volume" {
 			mimeType = "application/zip"
@@ -177,6 +181,8 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 				mimeType = meta.MimeType
 			}
 		}
+	} else if kind == "vault_thumb_pack" {
+		fileName = "thumb_pack_vault.atp.vault"
 	} else if strings.Contains(kind, "vault") && !strings.Contains(kind, "vfs") {
 		fileName = "aerodrive_volume.vault"
 	}

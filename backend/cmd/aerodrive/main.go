@@ -149,6 +149,7 @@ func run() error {
 
 	packMgr := thumbs.NewActivePackManager(paths.ThumbCacheDir())
 	thumbSyncer = tg.NewThumbSyncer(blobStore, normalDB, vaultDB, packMgr, cloudSync)
+	thumbSyncer.SetVaultKeyFn(vaultHolder.CopyKey)
 	syncPullFn := func(pCtx context.Context) (tg.VFSPullResult, error) {
 		if srv != nil {
 			srv.Hub().Broadcast("sync.status", map[string]any{"state": "pulling"})
@@ -210,39 +211,21 @@ func run() error {
 	}
 
 	srv, err = api.NewServer(api.Deps{
-		Version:     appVersion,
-		Token:       token,
-		UIDir:       resolvedUIDir,
-		Paths:       paths,
-		Config:      cfg,
-		NormalDB:    normalDB,
-		LocalDB:     localDB,
-		VaultDB:     vaultDB,
-		VaultHolder: vaultHolder,
-		VaultKeyFn:  vaultHolder.CopyKey,
-		Secrets:     secretStore,
-		ThumbCache:  thumbCache,
-		ThumbSync:   thumbSyncer.SyncThumbnail,
-		ThumbPrune:  thumbSyncer.PruneDeletedThumbnails,
-		SyncPullFn:    syncPullFn,
-		ListSnapshots: blobStore.ListRemoteSnapshots,
+		Version: appVersion, Token: token, UIDir: resolvedUIDir, Paths: paths, Config: cfg,
+		NormalDB: normalDB, LocalDB: localDB, VaultDB: vaultDB, VaultHolder: vaultHolder,
+		VaultKeyFn: vaultHolder.CopyKey, Secrets: secretStore, ThumbCache: thumbCache,
+		ThumbSync: thumbSyncer.SyncThumbnail, ThumbPrune: thumbSyncer.PruneDeletedThumbnails,
+		VaultThumbWipe: thumbSyncer.WipeVaultMemory, VaultThumbFlush: thumbSyncer.FlushVaultNow,
+		SyncPullFn: syncPullFn, ListSnapshots: blobStore.ListRemoteSnapshots,
 		RestoreSnapshot: func(rCtx context.Context, drive string, msgID int64) (int, error) {
 			return blobStore.RestoreRemoteSnapshotByMsgID(rCtx, drive, msgID, normalDB.DB(), paths.VaultDBPath(), vaultDB.IsUnlocked())
 		},
 		ProbeChannelFiles: blobStore.ProbeChannelHasFiles,
-		AuthMgr:     authMgr,
-		QRMgr:       qrMgr,
-		BotMgr:      botMgr,
-		BlobFetcher: blobStore,
-		CommitVol:      blobStore.CommitVolume,
-		DeleteMessages: blobStore.DeleteMessages,
-		PostOpsEvent:   blobStore.PostOpsEvent,
-		RebuildFromTG:  blobStore.RebuildDriveFromTelegram,
-		ResetTGClient:  userClient.Reset,
-		CloudSync:   cloudSync,
-		PCSync:      pcSync,
-		MountMgr:    mountMgr,
-		ChannelMgr:  channelMgr,
+		AuthMgr: authMgr, QRMgr: qrMgr, BotMgr: botMgr, BlobFetcher: blobStore,
+		CommitVol: blobStore.CommitVolume, DeleteMessages: blobStore.DeleteMessages,
+		PostOpsEvent: blobStore.PostOpsEvent, RebuildFromTG: blobStore.RebuildDriveFromTelegram,
+		ResetTGClient: userClient.Reset, CloudSync: cloudSync, PCSync: pcSync,
+		MountMgr: mountMgr, ChannelMgr: channelMgr,
 	})
 	if err != nil {
 		return fmt.Errorf("main.run: new server: %w", err)

@@ -14,7 +14,7 @@ import (
 // queues and compacts/deletes the active Normal Drive .atp pack in #Thumbnails.
 // Never touches Vault (Vault thumbnails live strictly in volatile RAM).
 func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, deletedNodeIDs []string) {
-	if t == nil || drive == "vault" || len(deletedNodeIDs) == 0 || t.blobStore == nil || t.packMgr == nil || t.normalDB == nil {
+	if t == nil || len(deletedNodeIDs) == 0 || t.blobStore == nil {
 		return
 	}
 	delSet := make(map[string]bool, len(deletedNodeIDs))
@@ -29,6 +29,14 @@ func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, 
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
+
+	if drive == "vault" {
+		t.pruneVaultThumbnailsLocked(ctx, delSet)
+		return
+	}
+	if t.packMgr == nil || t.normalDB == nil {
+		return
+	}
 
 	if len(t.pending) > 0 {
 		keptPending := make([]thumbs.ActivePackItem, 0, len(t.pending))

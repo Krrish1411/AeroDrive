@@ -48,8 +48,10 @@ type Deps struct {
 	CloudSync   *syncer.CloudSync
 	PCSync      *pcsync.FolderWatcher
 	ThumbCache  *thumbs.ThumbCache
-	ThumbSync   func(ctx context.Context, drive, nodeID string, thumb []byte)
-	ThumbPrune  func(ctx context.Context, drive string, nodeIDs []string)
+	ThumbSync         func(ctx context.Context, drive, nodeID string, thumb []byte)
+	ThumbPrune        func(ctx context.Context, drive string, nodeIDs []string)
+	VaultThumbWipe    func()
+	VaultThumbFlush   func(ctx context.Context) error
 	SyncPullFn        func(ctx context.Context) (tg.VFSPullResult, error)
 	ListSnapshots     func(ctx context.Context, drive string) ([]tg.RemoteSnapshotInfo, error)
 	RestoreSnapshot   func(ctx context.Context, drive string, msgID int64) (int, error)
@@ -85,8 +87,10 @@ type Server struct {
 	pcSync      *pcsync.FolderWatcher
 	thumbCache  *thumbs.ThumbCache
 	streamCache *engine.StreamChunkCache
-	thumbSync   func(ctx context.Context, drive, nodeID string, thumb []byte)
-	thumbPrune  func(ctx context.Context, drive string, nodeIDs []string)
+	thumbSync         func(ctx context.Context, drive, nodeID string, thumb []byte)
+	thumbPrune        func(ctx context.Context, drive string, nodeIDs []string)
+	vaultThumbWipe    func()
+	vaultThumbFlush   func(ctx context.Context) error
 	syncPullFn        func(ctx context.Context) (tg.VFSPullResult, error)
 	listSnapshots     func(ctx context.Context, drive string) ([]tg.RemoteSnapshotInfo, error)
 	restoreSnapshot   func(ctx context.Context, drive string, msgID int64) (int, error)
@@ -127,43 +131,22 @@ func NewServer(deps Deps) (*Server, error) {
 		ownsLocalDB = true
 	}
 	s := &Server{
-		version:     deps.Version,
-		token:       deps.Token,
-		paths:       deps.Paths,
-		cfg:         deps.Config,
-		normalDB:    deps.NormalDB,
-		localDB:     localDB,
-		ownsLocalDB: ownsLocalDB,
-		vaultDB:     deps.VaultDB,
-		vaultHolder: deps.VaultHolder,
-		secrets:     deps.Secrets,
-		authMgr:     deps.AuthMgr,
-		qrMgr:       deps.QRMgr,
-		botMgr:      deps.BotMgr,
-		blobFetcher: deps.BlobFetcher,
-		commitVol:     deps.CommitVol,
-		deleteMsgs:    deps.DeleteMessages,
-		postOpsEv:     deps.PostOpsEvent,
-		rebuildFromTG: deps.RebuildFromTG,
-		resetTGClient: deps.ResetTGClient,
-		vaultKeyFn:  deps.VaultKeyFn,
-		cloudSync:   deps.CloudSync,
-		pcSync:      deps.PCSync,
-		thumbCache:  deps.ThumbCache,
-		streamCache: engine.NewStreamChunkCache(engine.DefaultStreamCacheBytes),
-		thumbSync:   deps.ThumbSync,
-		thumbPrune:  deps.ThumbPrune,
-		syncPullFn:        deps.SyncPullFn,
-		listSnapshots:     deps.ListSnapshots,
-		restoreSnapshot:   deps.RestoreSnapshot,
-		probeChannelFiles: deps.ProbeChannelFiles,
-		mountMgr:          deps.MountMgr,
-		channelMgr:  deps.ChannelMgr,
-		hub:         NewWSHub(),
-		pauseGate:   newTransferPauseGate(),
-		ramPurger:   newRAMPurger(purgeIdlePackCache),
-		baseCtx:     baseCtx,
-		baseCancel:  baseCancel,
+		version: deps.Version, token: deps.Token, paths: deps.Paths, cfg: deps.Config,
+		normalDB: deps.NormalDB, localDB: localDB, ownsLocalDB: ownsLocalDB,
+		vaultDB: deps.VaultDB, vaultHolder: deps.VaultHolder, secrets: deps.Secrets,
+		authMgr: deps.AuthMgr, qrMgr: deps.QRMgr, botMgr: deps.BotMgr,
+		blobFetcher: deps.BlobFetcher, commitVol: deps.CommitVol,
+		deleteMsgs: deps.DeleteMessages, postOpsEv: deps.PostOpsEvent,
+		rebuildFromTG: deps.RebuildFromTG, resetTGClient: deps.ResetTGClient,
+		vaultKeyFn: deps.VaultKeyFn, cloudSync: deps.CloudSync, pcSync: deps.PCSync,
+		thumbCache: deps.ThumbCache, streamCache: engine.NewStreamChunkCache(engine.DefaultStreamCacheBytes),
+		thumbSync: deps.ThumbSync, thumbPrune: deps.ThumbPrune,
+		vaultThumbWipe: deps.VaultThumbWipe, vaultThumbFlush: deps.VaultThumbFlush,
+		syncPullFn: deps.SyncPullFn, listSnapshots: deps.ListSnapshots,
+		restoreSnapshot: deps.RestoreSnapshot, probeChannelFiles: deps.ProbeChannelFiles,
+		mountMgr: deps.MountMgr, channelMgr: deps.ChannelMgr,
+		hub: NewWSHub(), pauseGate: newTransferPauseGate(),
+		ramPurger: newRAMPurger(purgeIdlePackCache), baseCtx: baseCtx, baseCancel: baseCancel,
 	}
 	s.hub.SetOnConnect(func(c *wsClient) {
 		online, offlineMode := s.CurrentNetworkStatus()
