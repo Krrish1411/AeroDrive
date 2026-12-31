@@ -172,7 +172,7 @@ export default function App() {
   }, [markFilePickerOpened, markFilePickerClosed]);
 
   const activeTransferCount = useTransferStore((s) =>
-    Object.values(s.jobs).filter((j) => j.status === 'running' || j.status === 'queued').length
+    Object.values(s.jobs).filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length
   );
   const activeVaultTransferCount = useTransferStore((s) =>
     s.jobs.filter((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued')).length

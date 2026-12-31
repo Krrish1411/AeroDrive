@@ -226,7 +226,21 @@ class SafTransferPlugin : Plugin() {
         }
         val endpoint = AeroDriveService.currentEndpoint() ?: run { call.reject("engine_not_ready"); return }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            call.reject("mediastore_requires_android_10_plus")
+            ioPool.execute {
+                val entry = ActiveDownload(); activeDownloads[jobId] = entry
+                val target = SafDownloadHelper.resolveLegacyDownloadFile(context, fileName)
+                try {
+                    val total = SafDownloadHelper.downloadResumableToFile(target, endpoint.url, streamPath, endpoint.token, CHUNK_SIZE, { entry.cancelled }, { entry.conn = it }) { done, totalBytes, speedBps, phase ->
+                        notifyListeners("safDownloadProgress", JSObject().apply { put("jobId", jobId); put("bytesDone", done); put("bytesTotal", totalBytes); put("speedBps", speedBps); put("phase", phase) })
+                    }
+                    call.resolve(JSObject().apply { put("uri", Uri.fromFile(target).toString()); put("file_name", target.name); put("bytesWritten", total) })
+                } catch (e: Exception) {
+                    target.delete()
+                    if (entry.cancelled) call.reject("cancelled", "CANCELLED") else call.reject("download_error: ${e.message}", e)
+                } finally {
+                    activeDownloads.remove(jobId); try { entry.conn?.disconnect() } catch (_: Exception) {}
+                }
+            }
             return
         }
 

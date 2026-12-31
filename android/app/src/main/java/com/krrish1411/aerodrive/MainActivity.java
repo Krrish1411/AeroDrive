@@ -20,8 +20,9 @@ public class MainActivity extends BridgeActivity {
         if (contentView != null) {
             ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, insets) -> {
                 int imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+                int navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
                 float density = getResources().getDisplayMetrics().density;
-                int imeCssPx = Math.round(imeBottom / Math.max(1f, density));
+                int imeCssPx = Math.round(Math.max(0, imeBottom - navBottom) / Math.max(1f, density));
                 if (getBridge() != null && getBridge().getWebView() != null) {
                     String js = "window.__aeroNativeKbInset=true;document.documentElement.style.setProperty('--aero-kb-inset','" + imeCssPx + "px')";
                     getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));

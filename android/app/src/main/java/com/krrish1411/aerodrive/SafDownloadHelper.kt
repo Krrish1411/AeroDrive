@@ -4,7 +4,10 @@ import android.content.ContentResolver
 import android.content.ContentValues
 import android.net.Uri
 import android.provider.MediaStore
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -23,6 +26,54 @@ object SafDownloadHelper {
         onConn: (HttpURLConnection?) -> Unit,
         onProgress: (bytesDone: Long, bytesTotal: Long, speedBps: Long, phase: String) -> Unit
     ): Long {
+        val total = resolver.openOutputStream(itemUri)?.use { output ->
+            streamResumable(output, endpointUrl, streamPath, token, chunkSize, isCancelled, onConn, onProgress)
+        } ?: throw IllegalStateException("mediastore_output_stream_null")
+        if (isCancelled()) throw IOException("cancelled")
+        val doneValues = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+        resolver.update(itemUri, doneValues, null, null)
+        return total
+    }
+
+    fun resolveLegacyDownloadFile(context: android.content.Context, fileName: String): File {
+        val baseDir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "AeroDrive")
+        val dir = if (baseDir.exists() || baseDir.mkdirs()) baseDir else (context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir)
+        val safeName = SafFolderHelper.sanitizeName(fileName)
+        var target = File(dir, safeName)
+        var idx = 1
+        while (target.exists()) {
+            val dot = safeName.lastIndexOf('.')
+            target = File(dir, if (dot > 0) "${safeName.substring(0, dot)}_$idx${safeName.substring(dot)}" else "${safeName}_$idx")
+            idx++
+        }
+        return target
+    }
+
+    fun downloadResumableToFile(
+        targetFile: File,
+        endpointUrl: String,
+        streamPath: String,
+        token: String,
+        chunkSize: Int,
+        isCancelled: () -> Boolean,
+        onConn: (HttpURLConnection?) -> Unit,
+        onProgress: (bytesDone: Long, bytesTotal: Long, speedBps: Long, phase: String) -> Unit
+    ): Long {
+        return FileOutputStream(targetFile).use { output ->
+            streamResumable(output, endpointUrl, streamPath, token, chunkSize, isCancelled, onConn, onProgress)
+        }
+    }
+
+    private fun streamResumable(
+        output: OutputStream,
+        endpointUrl: String,
+        streamPath: String,
+        token: String,
+        chunkSize: Int,
+        isCancelled: () -> Boolean,
+        onConn: (HttpURLConnection?) -> Unit,
+        onProgress: (bytesDone: Long, bytesTotal: Long, speedBps: Long, phase: String) -> Unit
+    ): Long {
         var totalWritten = 0L
         var expectedTotal = -1L
         var retries = 0
@@ -30,90 +81,86 @@ object SafDownloadHelper {
         var lastEmitMs = startMs
         val buf = ByteArray(chunkSize)
 
-        resolver.openOutputStream(itemUri)?.use { output ->
-            while (!isCancelled()) {
-                var conn: HttpURLConnection? = null
-                try {
-                    conn = (URL("$endpointUrl$streamPath").openConnection() as HttpURLConnection).apply {
-                        requestMethod = "GET"
-                        setRequestProperty("Authorization", "Bearer $token")
-                        if (totalWritten > 0L) {
-                            val rangeEnd = if (expectedTotal > 0L) {
-                                minOf(expectedTotal - 1L, totalWritten + RANGE_CHUNK_BYTES - 1L)
-                            } else {
-                                totalWritten + RANGE_CHUNK_BYTES - 1L
-                            }
-                            setRequestProperty("Range", "bytes=$totalWritten-$rangeEnd")
+        while (!isCancelled()) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL("$endpointUrl$streamPath").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Authorization", "Bearer $token")
+                    if (totalWritten > 0L) {
+                        val rangeEnd = if (expectedTotal > 0L) {
+                            minOf(expectedTotal - 1L, totalWritten + RANGE_CHUNK_BYTES - 1L)
+                        } else {
+                            totalWritten + RANGE_CHUNK_BYTES - 1L
                         }
-                        connectTimeout = 15_000
-                        readTimeout = 0
+                        setRequestProperty("Range", "bytes=$totalWritten-$rangeEnd")
                     }
-                    onConn(conn)
-                    if (isCancelled()) throw IOException("cancelled")
-
-                    val code = conn.responseCode
-                    val okCode = if (totalWritten == 0L) code == 200 else (code == 206)
-                    if (!okCode) {
-                        throw IOException("download_failed_http_$code")
-                    }
-
-                    val (chunkExpected, parsedTotal) = parseRangeHeaders(conn, totalWritten)
-                    if (expectedTotal <= 0L && parsedTotal > 0L) {
-                        expectedTotal = parsedTotal
-                        onProgress(totalWritten, expectedTotal.coerceAtLeast(0L), 0L, "downloading")
-                    }
-
-                    var bytesReadThisRequest = 0L
-                    conn.inputStream.use { input ->
-                        while (!isCancelled()) {
-                            val n = input.read(buf)
-                            if (n <= 0) break
-                            output.write(buf, 0, n)
-                            totalWritten += n
-                            bytesReadThisRequest += n
-                            val now = System.currentTimeMillis()
-                            if (now - lastEmitMs >= 150L) {
-                                lastEmitMs = now
-                                val speedBps = if (now > startMs) (totalWritten * 1000L) / (now - startMs) else 0L
-                                onProgress(totalWritten, expectedTotal.coerceAtLeast(0L), speedBps, "downloading")
-                            }
-                        }
-                    }
-
-                    if (isCancelled()) throw IOException("cancelled")
-                    if (code == 206 && chunkExpected > 0L && bytesReadThisRequest == chunkExpected && expectedTotal > 0L && totalWritten < expectedTotal) {
-                        retries = 0
-                        continue
-                    }
-                    if (expectedTotal > 0L && totalWritten < expectedTotal) {
-                        throw IOException("unexpected end of stream ($totalWritten/$expectedTotal)")
-                    }
-                    output.flush()
-                    break
-                } catch (e: IOException) {
-                    if (isCancelled()) throw e
-                    val msg = e.message ?: ""
-                    if (msg.startsWith("download_failed_http_4") || retries >= MAX_RETRIES) {
-                        throw e
-                    }
-                    retries++
-                    onProgress(totalWritten, expectedTotal.coerceAtLeast(0L), 0L, "waiting_network")
-                    val waitMs = (retries * 2000L).coerceAtMost(10_000L)
-                    try {
-                        Thread.sleep(waitMs)
-                    } catch (_: InterruptedException) {
-                        throw IOException("cancelled")
-                    }
-                } finally {
-                    onConn(null)
-                    try { conn?.disconnect() } catch (_: Exception) {}
+                    connectTimeout = 15_000
+                    readTimeout = 0
                 }
+                onConn(conn)
+                if (isCancelled()) throw IOException("cancelled")
+
+                val code = conn.responseCode
+                val okCode = if (totalWritten == 0L) code == 200 else (code == 206)
+                if (!okCode) {
+                    throw IOException("download_failed_http_$code")
+                }
+
+                val (chunkExpected, parsedTotal) = parseRangeHeaders(conn, totalWritten)
+                if (expectedTotal <= 0L && parsedTotal > 0L) {
+                    expectedTotal = parsedTotal
+                    onProgress(totalWritten, expectedTotal.coerceAtLeast(0L), 0L, "downloading")
+                }
+
+                var bytesReadThisRequest = 0L
+                conn.inputStream.use { input ->
+                    while (!isCancelled()) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        output.write(buf, 0, n)
+                        totalWritten += n
+                        bytesReadThisRequest += n
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmitMs >= 150L) {
+                            lastEmitMs = now
+                            val speedBps = if (now > startMs) (totalWritten * 1000L) / (now - startMs) else 0L
+                            onProgress(totalWritten, expectedTotal.coerceAtLeast(0L), speedBps, "downloading")
+                        }
+                    }
+                }
+
+                if (isCancelled()) throw IOException("cancelled")
+                if (code == 206 && chunkExpected > 0L && bytesReadThisRequest == chunkExpected && expectedTotal > 0L && totalWritten < expectedTotal) {
+                    retries = 0
+                    continue
+                }
+                if (expectedTotal > 0L && totalWritten < expectedTotal) {
+                    throw IOException("unexpected end of stream ($totalWritten/$expectedTotal)")
+                }
+                output.flush()
+                break
+            } catch (e: IOException) {
+                if (isCancelled()) throw e
+                val msg = e.message ?: ""
+                if (msg.startsWith("download_failed_http_4") || retries >= MAX_RETRIES) {
+                    throw e
+                }
+                retries++
+                onProgress(totalWritten, expectedTotal.coerceAtLeast(0L), 0L, "waiting_network")
+                val waitMs = (retries * 2000L).coerceAtMost(10_000L)
+                try {
+                    Thread.sleep(waitMs)
+                } catch (_: InterruptedException) {
+                    throw IOException("cancelled")
+                }
+            } finally {
+                onConn(null)
+                try { conn?.disconnect() } catch (_: Exception) {}
             }
-        } ?: throw IllegalStateException("mediastore_output_stream_null")
+        }
 
         if (isCancelled()) throw IOException("cancelled")
-        val doneValues = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-        resolver.update(itemUri, doneValues, null, null)
         return totalWritten
     }
 

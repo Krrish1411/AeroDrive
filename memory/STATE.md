@@ -1,6 +1,6 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc40` — Phase 5 Complete (awaiting Phase 6)
+**Current Phase:** `v0.9.0-rc40` — Phase 6 Complete (awaiting Phase 7)
 **Active Branch:** `main` (base `v0.9.0-rc39`, Android `versionCode 58`)
 
 ## `v0.9.0-rc40` Phase Progress
@@ -9,6 +9,7 @@
 3. `[x]` **Phase 3 (`46d60d3`)** — Live `COUNT(*)` blob deletion truth, `file_part` symmetry across move/copy/trash/restore, batch ZIP `file_part` exclusion & path dedup + 220-byte UTF-8 filename cap, safe Logout/Reset (`409 SYNC_FLUSH_FAILED` unless `force_discard`), completed offline read-only guards.
 4. `[x]` **Phase 4 (`b4abfb7`)** — `WSHub.SendToClient` race & `writePump` leak fixes + progress cap, 2h inline video ticket TTL + refresh, multipart 5m stall watchdog & >1.9 GB ZIP rollback, atomic `reserveDownloadPath` & batch ZIP error reporting, `pcsync` 3-worker pool + shutdown ctx + in-place edits, `local_state.db` v1 DDL + pre-migration `.bak` + independent startup cleanup contexts & looped delete drain.
 5. `[x]` **Phase 5** — Deferred desktop engine start into `OnStartup` (after `SingleInstanceLock`), wired `WriteHooks.PersistVault`, fixed FUSE `Rename`/`Rmdir`/`Setattr`/`Create` + 25 MB edit cap, atomic `.aeroconfig` import & runtime hot-reload (`pool.SetMode`), optional scoped `?ticket=` on `buildStreamUrl`/`buildThumbUrl`.
+6. `[x]` **Phase 6** — Blocked Android Back on 24-word recovery screen (`VaultSetupWizard.tsx`), added API < 29 chunked download streaming fallback (`SafDownloadHelper.kt`, `SafTransferPlugin.kt`, `download.ts`), fixed `SafFolderHelper.kt` null-stream multipart framing & `readTimeout = 0`, kept `AeroDriveService` alive during `paused`/`waiting_network` (`App.tsx`), subtracted `navigationBars` from `ime` inset (`MainActivity.java`).
 
 ## `v0.9.0-rc39` Red-Team Cleanup (7 of 7)
 1. `[x]` **Phase 1 (`b789217`)** — Keyring fail-closed, Argon2id rate limit, durable atomic writes, Vault lock persist guard & stream-ticket epoch revocation.
@@ -29,4 +30,4 @@
 - **`v0.9.0-rc32` (`85de8c8`, `vc 51`)** — Transfer-safe Vault lock + blur-lock hotfix, 5-topic split, Time-Machine snapshot picker.
 
 ## Next Step
-- Wait for `"Continue Phase 6"` (do not push, bump versions, or tag yet).
+- Wait for `"Continue Phase 7"` (do not push, bump versions, or tag yet).

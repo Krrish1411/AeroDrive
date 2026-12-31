@@ -160,11 +160,9 @@ export async function downloadDriveFile(
         return 'Download cancelled';
       }
       const msg = err instanceof Error ? err.message : '';
-      if (!msg.includes('mediastore_requires_android_10_plus')) {
-        useTransferStore.getState().updateJobStatus(jobId, 'failed', msg || 'Download failed');
-        throw err;
-      }
-      useTransferStore.getState().updateJobStatus(jobId, 'completed');
+      useTransferStore.getState().updateJobStatus(jobId, 'failed', msg || 'Download failed');
+      useUiStore.getState().showToast(msg || 'Download failed');
+      throw err;
     } finally {
       if (dlListener) await dlListener.remove().catch(() => undefined);
     }

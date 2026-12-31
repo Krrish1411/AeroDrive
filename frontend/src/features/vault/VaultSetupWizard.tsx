@@ -1,9 +1,10 @@
 import { useFocusTrap } from '../../hooks/useFocusTrap';
-import { useRef, useMemo, useState } from 'react';
+import { useRef, useMemo, useState, useEffect } from 'react';
 import { Check, Copy, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useVaultStore } from '../../stores/useVaultStore';
 import { useDriveStore } from '../../stores/useDriveStore';
+import { useUiStore } from '../../stores/useUiStore';
 
 interface VaultSetupWizardProps {
   onClose: () => void;
@@ -23,6 +24,18 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
 
   const markUnlocked = useVaultStore((s) => s.markUnlocked);
   const autoLockSec = useVaultStore((s) => s.autoLockSec);
+  const showToast = useUiStore((s) => s.showToast);
+
+  useEffect(() => {
+    const onBack = (e: Event) => {
+      if (step === 'mnemonic' || step === 'verify') {
+        e.preventDefault();
+        showToast('Save and verify your 24 recovery words before closing.');
+      }
+    };
+    window.addEventListener('aerodrive:close-local-overlays', onBack);
+    return () => window.removeEventListener('aerodrive:close-local-overlays', onBack);
+  }, [step, showToast]);
 
   const rules = useMemo(
     () => [

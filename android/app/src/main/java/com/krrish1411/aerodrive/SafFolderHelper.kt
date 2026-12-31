@@ -103,7 +103,7 @@ object SafFolderHelper {
             requestMethod = "POST"; doOutput = true; setChunkedStreamingMode(STREAM_CHUNK)
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-            connectTimeout = 10_000; readTimeout = 300_000
+            connectTimeout = 10_000; readTimeout = 0
         }
         try {
             val buf = ByteArray(STREAM_CHUNK)
@@ -111,14 +111,15 @@ object SafFolderHelper {
             var lastEmit = 0L
             DataOutputStream(conn.outputStream).use { out ->
                 for ((idx, entry) in scan.entries.withIndex()) {
+                    val input = context.contentResolver.openInputStream(entry.uri) ?: continue
                     writeFormField(out, boundary, "rel_path", entry.relativePath)
                     val baseName = entry.relativePath.substringAfterLast('/')
                     out.writeBytes("--$boundary\r\n")
                     out.write("Content-Disposition: form-data; name=\"file\"; filename=\"${sanitizeName(baseName)}\"\r\n".toByteArray(Charsets.UTF_8))
                     out.writeBytes("Content-Type: ${entry.mimeType}\r\n\r\n")
-                    context.contentResolver.openInputStream(entry.uri)?.use { input ->
+                    input.use { stream ->
                         while (true) {
-                            val n = input.read(buf)
+                            val n = stream.read(buf)
                             if (n <= 0) break
                             out.write(buf, 0, n)
                             totalSent += n
@@ -128,7 +129,7 @@ object SafFolderHelper {
                                 onProgress(totalSent, scan.totalBytes, idx, scan.entries.size, scan.rootName)
                             }
                         }
-                    } ?: continue
+                    }
                     out.writeBytes("\r\n")
                 }
                 for (dir in emptyDirs) {
@@ -234,7 +235,7 @@ object SafFolderHelper {
             requestMethod = "POST"; doOutput = true; setChunkedStreamingMode(chunkSize)
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-            connectTimeout = 10_000; readTimeout = 300_000
+            connectTimeout = 10_000; readTimeout = 0
         }
         try {
             var sent = 0L
