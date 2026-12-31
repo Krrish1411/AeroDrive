@@ -85,12 +85,45 @@ func attachNodeUploadCaption(ctx context.Context, db *sql.DB, drive string, vaul
 }
 
 func (s *Server) emitOpsEventAsync(drive, op, nodeID, newName, newParentID string) {
+	s.emitOpsRawAsync(drive, tg.OpsEvent{
+		Op:          op,
+		Drive:       drive,
+		NodeID:      nodeID,
+		NewName:     newName,
+		NewParentID: newParentID,
+		Timestamp:   time.Now().Unix(),
+	}, nodeID)
+}
+
+func (s *Server) emitMkdirTreeAsync(drive string, nodes []tg.OpsFolderNode) {
+	if s == nil || s.postOpsEv == nil || s.IsOffline() || len(nodes) == 0 {
+		return
+	}
+	if drive == "" {
+		drive = "normal"
+	}
+	ts := time.Now().Unix()
+	const maxBatch = 6
+	for i := 0; i < len(nodes); i += maxBatch {
+		end := min(len(nodes), i+maxBatch)
+		chunk := append([]tg.OpsFolderNode(nil), nodes[i:end]...)
+		s.emitOpsRawAsync(drive, tg.OpsEvent{
+			Op:        "mkdir_tree",
+			Drive:     drive,
+			Tree:      chunk,
+			Timestamp: ts,
+		}, "")
+	}
+}
+
+func (s *Server) emitOpsRawAsync(drive string, ev tg.OpsEvent, nodeID string) {
 	if s == nil || s.postOpsEv == nil || s.IsOffline() {
 		return
 	}
 	if drive == "" {
 		drive = "normal"
 	}
+	ev.Drive = drive
 	var vaultMK []byte
 	if drive == "vault" {
 		if s.vaultKeyFn == nil {
@@ -101,14 +134,6 @@ func (s *Server) emitOpsEventAsync(drive, op, nodeID, newName, newParentID strin
 			return
 		}
 		vaultMK = mk
-	}
-	ev := tg.OpsEvent{
-		Op:          op,
-		Drive:       drive,
-		NodeID:      nodeID,
-		NewName:     newName,
-		NewParentID: newParentID,
-		Timestamp:   time.Now().Unix(),
 	}
 	go func(key []byte) {
 		if len(key) > 0 {

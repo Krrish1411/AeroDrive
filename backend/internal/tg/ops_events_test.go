@@ -67,3 +67,31 @@ func TestOpsEventVaultZeroPlaintext(t *testing.T) {
 		t.Fatalf("expected wrong key to fail, got ok=%v err=%v", ok, err)
 	}
 }
+
+func TestOpsEventMkdirTreeRoundTrip(t *testing.T) {
+	in := OpsEvent{
+		Op:    "mkdir_tree",
+		Drive: "normal",
+		Tree: []OpsFolderNode{
+			{ID: "d0", ParentID: "root", Name: "Stress"},
+			{ID: "d1", ParentID: "d0", Name: "Level1"},
+			{ID: "d2", ParentID: "d1", Name: "Level2"},
+			{ID: "d3", ParentID: "d2", Name: "Level3"},
+		},
+		Timestamp: 1700001234,
+	}
+	encoded, err := EncodeOpsEvent(in, nil)
+	if err != nil {
+		t.Fatalf("EncodeOpsEvent mkdir_tree: %v", err)
+	}
+	if len(encoded) > 1024 {
+		t.Fatalf("expected compact mkdir_tree <= 1024 chars, got %d", len(encoded))
+	}
+	got, ok, err := DecodeOpsEvent(encoded, nil)
+	if err != nil || !ok {
+		t.Fatalf("DecodeOpsEvent mkdir_tree: ok=%v err=%v", ok, err)
+	}
+	if got.Op != "mkdir_tree" || len(got.Tree) != 4 || got.Tree[3].ID != "d3" || got.Tree[3].ParentID != "d2" {
+		t.Fatalf("unexpected decoded mkdir_tree: %+v", got)
+	}
+}

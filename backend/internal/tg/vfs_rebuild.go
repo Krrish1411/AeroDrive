@@ -197,13 +197,25 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 					}
 					ev, found, dErr := DecodeOpsEvent(m.Message, vaultMK)
 					if found && dErr == nil && ev.Drive == drive {
-						rebuiltOps = append(rebuiltOps, vfs.RebuiltOp{
-							Op:          ev.Op,
-							NodeID:      ev.NodeID,
-							NewName:     ev.NewName,
-							NewParentID: ev.NewParentID,
-							Timestamp:   ev.Timestamp,
-						})
+						if ev.Op == "mkdir_tree" && len(ev.Tree) > 0 {
+							for _, fn := range ev.Tree {
+								rebuiltOps = append(rebuiltOps, vfs.RebuiltOp{
+									Op:          "mkdir",
+									NodeID:      fn.ID,
+									NewName:     fn.Name,
+									NewParentID: fn.ParentID,
+									Timestamp:   ev.Timestamp,
+								})
+							}
+						} else {
+							rebuiltOps = append(rebuiltOps, vfs.RebuiltOp{
+								Op:          ev.Op,
+								NodeID:      ev.NodeID,
+								NewName:     ev.NewName,
+								NewParentID: ev.NewParentID,
+								Timestamp:   ev.Timestamp,
+							})
+						}
 					}
 				}
 				if len(msgs) < limit || minID == 0 || minID == opsOffset {

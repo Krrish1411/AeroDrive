@@ -24,15 +24,23 @@ const (
 	opsEventNonceSize    = 12
 )
 
+// OpsFolderNode is one compact folder entry inside a batched mkdir_tree OpsEvent.
+type OpsFolderNode struct {
+	ID       string `json:"i"`
+	ParentID string `json:"p"`
+	Name     string `json:"n"`
+}
+
 // OpsEvent is a tiny append-only Telegram log entry for bulk renames, moves, and deletes.
 type OpsEvent struct {
-	Version     int    `json:"v"`
-	Op          string `json:"op"`    // "mkdir", "rename", "move", "delete"
-	Drive       string `json:"drive"` // "normal" or "vault"
-	NodeID      string `json:"id"`
-	NewName     string `json:"name,omitempty"`
-	NewParentID string `json:"pid,omitempty"`
-	Timestamp   int64  `json:"ts"`
+	Version     int             `json:"v"`
+	Op          string          `json:"op"`    // "mkdir", "mkdir_tree", "rename", "move", "delete"
+	Drive       string          `json:"drive"` // "normal" or "vault"
+	NodeID      string          `json:"id,omitempty"`
+	NewName     string          `json:"name,omitempty"`
+	NewParentID string          `json:"pid,omitempty"`
+	Tree        []OpsFolderNode `json:"tree,omitempty"`
+	Timestamp   int64           `json:"ts"`
 }
 
 func deriveVaultOpsKey(masterKey []byte) ([]byte, error) {

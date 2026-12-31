@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
+	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 	"github.com/zeebo/blake3"
 )
@@ -161,7 +162,7 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rootID := rootNode.ID
-	s.emitOpsEventAsync(drive, "mkdir", rootNode.ID, rootNode.Name, parentID)
+	treeFolders := []tg.OpsFolderNode{{ID: rootNode.ID, ParentID: parentID, Name: rootNode.Name}}
 
 	folderIDs := map[string]string{dirPath: rootID}
 	var filePaths []string
@@ -181,7 +182,7 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			}
 			if fNode.ID != "" {
 				folderIDs[p] = fNode.ID
-				s.emitOpsEventAsync(drive, "mkdir", fNode.ID, fNode.Name, pID)
+				treeFolders = append(treeFolders, tg.OpsFolderNode{ID: fNode.ID, ParentID: pID, Name: fNode.Name})
 			}
 			return nil
 		}
@@ -190,6 +191,7 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 	}); walkErr != nil {
 		log.Printf("aerodrive: uploadLocalDir walk %s: %v", dirPath, walkErr)
 	}
+	s.emitMkdirTreeAsync(drive, treeFolders)
 
 	go func() {
 		defer clear(vaultMK)
