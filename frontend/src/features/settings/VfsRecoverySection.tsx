@@ -4,6 +4,7 @@ import { apiRequest } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { useVaultStore } from '../../stores/useVaultStore';
+import { VfsSnapshotPicker } from './VfsSnapshotPicker';
 
 interface VFSStatusDTO {
   schema_version: number;
@@ -163,6 +164,7 @@ export function VfsRecoverySection() {
           </button>
         </div>
       )}
+      <VfsSnapshotPicker />
     </div>
   );
 }

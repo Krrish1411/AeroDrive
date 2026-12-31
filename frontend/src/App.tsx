@@ -170,6 +170,13 @@ export default function App() {
   const activeTransferCount = useTransferStore((s) =>
     Object.values(s.jobs).filter((j) => j.status === 'running' || j.status === 'queued').length
   );
+  const activeVaultTransferCount = useTransferStore((s) =>
+    s.jobs.filter((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued')).length
+  );
+  const pendingVaultLock = useVaultStore((s) => s.pendingLockAfterTransfers);
+  useEffect(() => {
+    if (pendingVaultLock && vaultUnlocked && activeVaultTransferCount === 0) void useVaultStore.getState().lockNow(true);
+  }, [pendingVaultLock, vaultUnlocked, activeVaultTransferCount]);
 
   useEffect(() => {
     const cap = (window as unknown as { Capacitor?: { Plugins?: { EngineBridge?: { setTransferActive?: (opts: { active: boolean }) => Promise<void> } } } }).Capacitor?.Plugins?.EngineBridge;

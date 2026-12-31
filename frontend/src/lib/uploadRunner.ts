@@ -2,6 +2,7 @@ import { blake3 } from '@noble/hashes/blake3.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { apiRequest, formatBytes } from './api';
 import { extractImageThumbWebP, extractPdfThumbWebP, extractVideoThumbWebP } from './clientThumb';
+import { isAndroidNative } from './platform';
 import { useTransferStore } from '../stores/useTransferStore';
 
 const activeUploadJobIds = new Set<string>();
@@ -108,8 +109,22 @@ export async function runUploadBatch({
     return curParent;
   };
 
+  // On Android WebView, snapshot small multi-file selections upfront so content:// handles do not expire mid-batch.
+  const preparedFiles: File[] = isAndroidNative() && files.length > 1
+    ? await Promise.all(files.map(async (f) => {
+        if (f.size > 0 && f.size <= 25 * 1024 * 1024) {
+          try {
+            return new File([await f.arrayBuffer()], f.name, { type: f.type, lastModified: f.lastModified });
+          } catch {
+            return f;
+          }
+        }
+        return f;
+      }))
+    : files;
+
   // Enqueue ALL selected files upfront so the full queue is visible immediately.
-  const queueEntries = files.map((file, idx) => {
+  const queueEntries = preparedFiles.map((file, idx) => {
     const jobId = `up-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`;
     useTransferStore.getState().addJob({
       id: jobId,
@@ -181,7 +196,7 @@ export async function runUploadBatch({
           if (hashRes.deduped) {
             useTransferStore.getState().updateJobStatus(jobId, 'deduped');
             showToast(`Saved ${formatBytes(file.size)} — instant dedup (zero upload)`);
-            void refreshAfter();
+            await refreshAfter();
             continue;
           }
         }
@@ -218,7 +233,7 @@ export async function runUploadBatch({
         { method: 'POST', body: form }
       );
       useTransferStore.getState().updateJobStatus(jobId, res.deduped ? 'deduped' : 'completed');
-      void refreshAfter();
+      await refreshAfter();
     } catch (err) {
       if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status !== 'cancelled') {
         const msg = err instanceof Error ? err.message : `Upload failed: ${file.name}`;

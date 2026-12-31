@@ -5,6 +5,7 @@ import { apiRequest } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useUiStore } from '../../stores/useUiStore';
+import { EmptyDbRebuildPrompt } from './EmptyDbRebuildPrompt';
 
 interface StorageChannelSummary {
   id: number;
@@ -36,6 +37,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
   const [newTitle, setNewTitle] = useState('AeroDrive Storage');
   const [showCreateForm, setShowCreateForm] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [rebuildPrompt, setRebuildPrompt] = useState<{ title: string; hasNormal: boolean; hasVault: boolean } | null>(null);
   const load = async () => {
     setLoading(true);
     setError(null);
@@ -56,16 +58,10 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
     }
   };
 
+  useEffect(() => { if (open) void load(); }, [open]);
   useEffect(() => {
     if (!open) return;
-    void load();
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && busyId === null) onClose();
-    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && busyId === null) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose, busyId]);
@@ -75,11 +71,15 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
     setBusyId(ch.id);
     setError(null);
     try {
-      const res = await apiRequest<{ title: string; restored_nodes?: number }>('/api/v1/storage/select', {
+      const res = await apiRequest<{ title: string; restored_nodes?: number; has_normal_files?: boolean; has_vault_files?: boolean }>('/api/v1/storage/select', {
         method: 'POST',
         body: JSON.stringify({ channel_id: ch.id }),
       });
       const label = res.title || ch.title;
+      if ((res.restored_nodes ?? 0) === 0 && (res.has_normal_files || res.has_vault_files)) {
+        setRebuildPrompt({ title: label, hasNormal: Boolean(res.has_normal_files), hasVault: Boolean(res.has_vault_files) });
+        return;
+      }
       onConnected(res.restored_nodes && res.restored_nodes > 0 ? `${label} (${res.restored_nodes} items restored)` : label);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to link channel.');
@@ -110,31 +110,17 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
     }
   };
   return (
-    <div
-      className="aero-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="storage-channel-title"
-      onClick={() => { if (busyId === null) onClose(); }}
-    >
+    <div className="aero-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="storage-channel-title" onClick={() => { if (busyId === null) onClose(); }}>
       <div onClick={(e) => e.stopPropagation()} ref={dialogRef} className="aero-modal aero-modal-pop w-full max-w-lg max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="rounded-lg bg-[var(--accent-drive-soft)] p-2 text-drive"><Database className="w-4 h-4" /></div>
             <div>
               <h2 id="storage-channel-title" className="text-sm font-semibold text-ink">Telegram Storage Channel</h2>
-              <p className="text-xs text-ink-2">Link an existing channel or create a private 4-topic forum drive.</p>
+              <p className="text-xs text-ink-2">Link an existing channel or create a private 5-topic forum drive.</p>
             </div>
           </div>
-          <button
-            type="button"
-            disabled={busyId !== null}
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-ink-2 hover:text-ink hover:bg-elevated"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <button type="button" disabled={busyId !== null} onClick={onClose} className="p-1.5 rounded-lg text-ink-2 hover:text-ink hover:bg-elevated" aria-label="Close"><X className="w-4 h-4" /></button>
         </div>
 
         {!loading && channels.some((c) => c.is_aerodrive) && (
@@ -285,6 +271,15 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
           </button>
         )}
 
+        {rebuildPrompt && (
+          <EmptyDbRebuildPrompt
+            title={rebuildPrompt.title}
+            hasNormal={rebuildPrompt.hasNormal}
+            hasVault={rebuildPrompt.hasVault}
+            onDone={(label) => { setRebuildPrompt(null); onConnected(label); }}
+            onError={setError}
+          />
+        )}
         {error && <p className="text-xs text-[var(--status-danger)] text-center">{error}</p>}
       </div>
     </div>

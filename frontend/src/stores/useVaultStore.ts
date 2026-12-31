@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { apiRequest } from '../lib/api';
+import { useTransferStore } from './useTransferStore';
 
 interface VaultState {
   initialized: boolean;
@@ -8,15 +9,17 @@ interface VaultState {
   remainingSec: number;
   lockOnBlur: boolean;
   isFilePickerOpen: boolean;
+  pendingLockAfterTransfers: boolean;
   markInitialized: (initialized: boolean) => void;
   markUnlocked: (autoLockSec: number) => void;
   markLocked: () => void;
   setLockOnBlur: (enabled: boolean) => void;
   setAutoLockSec: (sec: number) => void;
+  setPendingLockAfterTransfers: (pending: boolean) => void;
   tickCountdown: () => void;
   markFilePickerOpened: () => void;
   markFilePickerClosed: () => void;
-  lockNow: () => Promise<void>;
+  lockNow: (forceCancel?: boolean) => Promise<void>;
 }
 
 export const useVaultStore = create<VaultState>((set, get) => ({
@@ -26,20 +29,22 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   remainingSec: 120,
   lockOnBlur: true,
   isFilePickerOpen: false,
+  pendingLockAfterTransfers: false,
 
   markInitialized: (initialized) => set({ initialized }),
   markUnlocked: (autoLockSec) =>
-    set({ initialized: true, unlocked: true, autoLockSec, remainingSec: autoLockSec }),
-  markLocked: () => set({ unlocked: false, remainingSec: 0 }),
+    set({ initialized: true, unlocked: true, autoLockSec, remainingSec: autoLockSec, pendingLockAfterTransfers: false }),
+  markLocked: () => set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false }),
   setLockOnBlur: (lockOnBlur) => set({ lockOnBlur }),
   setAutoLockSec: (autoLockSec) =>
     set((s) => ({ autoLockSec, remainingSec: s.unlocked ? autoLockSec : s.remainingSec })),
+  setPendingLockAfterTransfers: (pendingLockAfterTransfers) => set({ pendingLockAfterTransfers }),
 
   tickCountdown: () => {
     const { unlocked, remainingSec, autoLockSec } = get();
     if (!unlocked || autoLockSec <= 0) return;
     if (remainingSec <= 1) {
-      void get().lockNow();
+      void get().lockNow(false);
       return;
     }
     set({ remainingSec: remainingSec - 1 });
@@ -48,10 +53,21 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   markFilePickerOpened: () => set({ isFilePickerOpen: true }),
   markFilePickerClosed: () => set({ isFilePickerOpen: false }),
 
-  lockNow: async () => {
-    set({ unlocked: false, remainingSec: 0 });
+  lockNow: async (forceCancel = false) => {
+    if (forceCancel) {
+      const ts = useTransferStore.getState();
+      for (const j of ts.jobs) {
+        if (j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused')) {
+          ts.updateJobStatus(j.id, 'cancelled');
+        }
+      }
+    }
+    set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     try {
-      await apiRequest('/api/v1/vault/lock', { method: 'POST' });
+      await apiRequest('/api/v1/vault/lock', {
+        method: 'POST',
+        body: JSON.stringify({ force_cancel: Boolean(forceCancel) }),
+      });
     } catch {
       // Backend may already be locked or offline.
     }
@@ -69,7 +85,7 @@ export function bindVaultBlurAutoLock(): () => void {
   const maybeLock = () => {
     const st = useVaultStore.getState();
     if (st.unlocked && st.lockOnBlur && !st.isFilePickerOpen) {
-      void st.lockNow();
+      void st.lockNow(false);
     }
   };
 
