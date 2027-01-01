@@ -93,6 +93,7 @@ func (m *BotManager) HydratePool() error {
 		}
 		return fmt.Errorf("tg.bots.hydrate: %w", err)
 	}
+	m.pool.ClearBots()
 	for _, b := range payload.BotTokens {
 		if !b.Enabled || strings.TrimSpace(b.Token) == "" {
 			continue
@@ -170,6 +171,15 @@ func (m *BotManager) AddBot(ctx context.Context, label, rawToken string) (BotInf
 	if len(payload.BotTokens) >= MaxBotWorkers {
 		m.storeMu.Unlock()
 		return BotInfo{}, fmt.Errorf("tg.bots.add: %w", ErrMaxBotsReached)
+	}
+	botPrefix := strings.SplitN(token, ":", 2)[0]
+	for _, existing := range payload.BotTokens {
+		if strings.TrimSpace(existing.Token) == token ||
+			(username != "" && strings.EqualFold(existing.Username, username)) ||
+			(botPrefix != "" && strings.SplitN(strings.TrimSpace(existing.Token), ":", 2)[0] == botPrefix) {
+			m.storeMu.Unlock()
+			return BotInfo{}, fmt.Errorf("tg.bots.add: %w", ErrDuplicateBot)
+		}
 	}
 	payload.BotTokens = append(payload.BotTokens, cred)
 	if err := m.store.Seal(payload); err != nil {
@@ -256,6 +266,13 @@ func (m *BotManager) TestBot(ctx context.Context, id string) (BotInfo, error) {
 	}
 
 	_, username, err := m.provisioner.ValidateBotToken(ctx, target.Token)
+	if err == nil {
+		if hp, ok := m.provisioner.(*HTTPBotProvisioner); ok && hp.StorageChannelID != nil {
+			if chID := hp.StorageChannelID(ctx); chID > 0 {
+				err = hp.CheckBotInChannel(ctx, target.Token, chID)
+			}
+		}
+	}
 	degraded := err != nil
 	m.mu.Lock()
 	m.degraded[id] = degraded

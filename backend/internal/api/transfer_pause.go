@@ -90,6 +90,15 @@ func (g *transferPauseGate) IsNetworkOffline() bool {
 	return g.netOffline
 }
 
+func (g *transferPauseGate) IsAllPaused() bool {
+	if g == nil {
+		return false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.globalPaused
+}
+
 func (g *transferPauseGate) SetGlobalPaused(paused bool) {
 	if g == nil {
 		return
@@ -174,6 +183,10 @@ func (s *Server) handleResumeTransfer(w http.ResponseWriter, r *http.Request) {
 	s.pauseGate.ResumeJob(id)
 	s.hub.Broadcast("transfer.progress", map[string]any{"job_id": id, "status": "running", "phase": "uploading"})
 	writeJSON(w, http.StatusOK, map[string]any{"paused": false, "job_id": id})
+}
+
+func (s *Server) handleTransfersStatus(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"paused": s.pauseGate.IsAllPaused()})
 }
 
 func (s *Server) handlePauseAllTransfers(w http.ResponseWriter, _ *http.Request) {

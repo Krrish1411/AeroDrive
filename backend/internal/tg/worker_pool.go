@@ -88,6 +88,22 @@ func (p *WorkerPool) Register(w *Worker) {
 	p.workers[w.ID] = w
 }
 
+// ClearBots removes all bot workers from the pool while keeping non-bot workers.
+func (p *WorkerPool) ClearBots() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	kept := make([]string, 0, len(p.order))
+	for _, id := range p.order {
+		w := p.workers[id]
+		if w != nil && w.IsBot {
+			delete(p.workers, id)
+			continue
+		}
+		kept = append(kept, id)
+	}
+	p.order = kept
+}
+
 // MarkDegraded toggles the degraded state on the named worker.
 func (p *WorkerPool) MarkDegraded(id string, degraded bool) {
 	p.mu.RLock()

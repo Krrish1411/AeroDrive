@@ -87,7 +87,8 @@ func (s *Server) runLocalDirZipUpload(
 	defer spool.closeFn()
 
 	broadcast("packing", "running", 0, 0, 0, "")
-	zw := zip.NewWriter(spool.writer)
+	cw := &zipCountingWriter{w: spool.writer}
+	zw := zip.NewWriter(cw)
 	var totalRawSize int64
 	writtenFiles := 0
 	relToPath := make(map[string]string, len(filePaths))
@@ -117,7 +118,7 @@ func (s *Server) runLocalDirZipUpload(
 			return
 		}
 		hdr := &zip.FileHeader{Name: rel, Method: zip.Store, Modified: fi.ModTime()}
-		fw, cErr := zw.CreateHeader(hdr)
+		fw, dataOff, cErr := createZipHeaderWithOffset(zw, cw, hdr)
 		if cErr != nil {
 			_ = f.Close()
 			fail(totalRawSize, "zip entry header: "+cErr.Error())
@@ -130,7 +131,7 @@ func (s *Server) runLocalDirZipUpload(
 			return
 		}
 		totalRawSize += n
-		manifestEntries = append(manifestEntries, zipEntryMeta{nodeID: uuid.NewString(), name: rel, size: n})
+		manifestEntries = append(manifestEntries, zipEntryMeta{nodeID: uuid.NewString(), name: rel, size: n, offset: dataOff, method: hdr.Method})
 		writtenFiles++
 	}
 	if writtenFiles == 0 && len(emptyDirs) == 0 {
@@ -160,7 +161,7 @@ func (s *Server) runLocalDirZipUpload(
 		return
 	}
 
-	entries, zipFileSize, seekR, err := readSpoolZipEntries(spool, vfs.ZipManifestEntryName)
+	entries, zipFileSize, seekR, err := readSpoolZipEntries(spool, vfs.ZipManifestEntryName, manifestEntries)
 	if err != nil {
 		fail(zipFileSize, "zip read offsets: "+err.Error())
 		return

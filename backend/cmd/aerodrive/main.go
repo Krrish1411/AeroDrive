@@ -113,9 +113,8 @@ func run() error {
 	gotdBackend := tg.NewGotdAuthBackend(secretStore, storeMu)
 	authMgr := tg.NewAuthManager(secretStore, storeMu, gotdBackend)
 	limiter := tg.NewWorkerLimiter(nil)
+	tg.SetFloodWaitObserver(func(d time.Duration) { limiter.RecordFloodWait(d) })
 	pool := tg.NewWorkerPool(cfg.TransferMode, limiter)
-	botMgr := tg.NewBotManager(secretStore, storeMu, pool, &tg.HTTPBotProvisioner{})
-	_ = botMgr.HydratePool()
 	qrMgr := tg.NewQRLoginManager(authMgr, func(eventType string, payload any) {
 		if srv != nil {
 			srv.Hub().Broadcast(eventType, payload)
@@ -144,6 +143,9 @@ func run() error {
 	defer userClient.Close()
 	blobStore.SetUserClient(userClient)
 	channelMgr.SetUserClient(userClient)
+	gotdBackend.SetUserClient(userClient)
+	botMgr := tg.NewBotManager(secretStore, storeMu, pool, &tg.HTTPBotProvisioner{UserClient: userClient, MetaDB: normalDB.DB(), StorageChannelID: func(c context.Context) int64 { id, _ := channelMgr.ActiveChannel(c); return id }})
+	_ = botMgr.HydratePool()
 	mountMgr.SetBlobFetcher(blobStore)
 
 	var thumbSyncer *tg.ThumbSyncer

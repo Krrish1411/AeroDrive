@@ -152,14 +152,27 @@ func ReadNodeRange(
 		return rawFetch(ctx, node.ZipOffset+start, length)
 	}
 
-	// DEFLATE zip_entry: fetch compressed entry slice in RAM and inflate requested range.
-	compData, err := rawFetch(ctx, node.ZipOffset, node.ZipCompSize)
-	if err != nil {
-		return nil, fmt.Errorf("engine.rangeReader: fetch deflate slice: %w", err)
+	// DEFLATE zip_entry: stream compressed chunks for entries > 2 MB to avoid buffering in RAM.
+	const deflateStreamThreshold = int64(2 << 20)
+	var srcReader io.Reader
+	if node.ZipCompSize > deflateStreamThreshold {
+		srcReader = &chunkedRangeReader{
+			ctx:       ctx,
+			fetch:     rawFetch,
+			offset:    node.ZipOffset,
+			remaining: node.ZipCompSize,
+			chunkSize: 512 * 1024,
+		}
+	} else {
+		compData, err := rawFetch(ctx, node.ZipOffset, node.ZipCompSize)
+		if err != nil {
+			return nil, fmt.Errorf("engine.rangeReader: fetch deflate slice: %w", err)
+		}
+		defer clear(compData)
+		srcReader = bytes.NewReader(compData)
 	}
-	defer clear(compData)
 
-	fr := flate.NewReader(bytes.NewReader(compData))
+	fr := flate.NewReader(srcReader)
 	defer func() { _ = fr.Close() }()
 
 	if start > 0 {
@@ -174,4 +187,48 @@ func ReadNodeRange(
 		return nil, fmt.Errorf("engine.rangeReader: inflate: %w", err)
 	}
 	return out[:n], nil
+}
+
+type chunkedRangeReader struct {
+	ctx       context.Context
+	fetch     func(ctx context.Context, off, ln int64) ([]byte, error)
+	offset    int64
+	remaining int64
+	chunkSize int64
+	buf       []byte
+	pos       int
+}
+
+func (r *chunkedRangeReader) Read(p []byte) (int, error) {
+	if r.pos < len(r.buf) {
+		n := copy(p, r.buf[r.pos:])
+		r.pos += n
+		if r.pos >= len(r.buf) {
+			clear(r.buf)
+			r.buf = nil
+			r.pos = 0
+		}
+		return n, nil
+	}
+	if r.remaining <= 0 {
+		return 0, io.EOF
+	}
+	ln := min(r.remaining, r.chunkSize)
+	chunk, err := r.fetch(r.ctx, r.offset, ln)
+	if err != nil {
+		return 0, err
+	}
+	if len(chunk) == 0 {
+		return 0, io.EOF
+	}
+	r.offset += int64(len(chunk))
+	r.remaining -= int64(len(chunk))
+	n := copy(p, chunk)
+	if n < len(chunk) {
+		r.buf = chunk
+		r.pos = n
+	} else {
+		clear(chunk)
+	}
+	return n, nil
 }

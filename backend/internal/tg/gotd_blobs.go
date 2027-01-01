@@ -11,7 +11,6 @@ import (
 	"sync"
 
 	"github.com/gotd/td/telegram"
-	"github.com/gotd/td/telegram/uploader"
 	"github.com/gotd/td/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 )
@@ -198,15 +197,7 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 			return fmt.Errorf("resolve storage channel %d failed (refusing Saved Messages fallback): %w", chID, pErr)
 		}
 		peer := &tg.InputPeerChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash}
-		var inputFile tg.InputFileClass
-		uErr := withFloodWaitRetry(runCtx, func() error {
-			var e error
-			inputFile, e = uploader.NewUploader(client.API()).
-				WithThreads(4).
-				WithPartSize(512 * 1024).
-				FromReader(runCtx, fileName, r)
-			return e
-		})
+		inputFile, uErr := uploadFromReaderSafe(runCtx, client, fileName, r)
 		if uErr != nil {
 			return uErr
 		}
@@ -257,15 +248,7 @@ func (b *GotdBlobStore) UploadSnapshot(ctx context.Context, topicKey, fileName, 
 		return nil
 	}
 	return b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
-		var inputFile tg.InputFileClass
-		uErr := withFloodWaitRetry(runCtx, func() error {
-			var e error
-			inputFile, e = uploader.NewUploader(client.API()).
-				WithThreads(4).
-				WithPartSize(512 * 1024).
-				FromReader(runCtx, fileName, r)
-			return e
-		})
+		inputFile, uErr := uploadFromReaderSafe(runCtx, client, fileName, r)
 		if uErr != nil {
 			return uErr
 		}

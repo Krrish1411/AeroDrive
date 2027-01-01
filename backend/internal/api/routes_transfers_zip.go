@@ -96,7 +96,8 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer spool.closeFn()
-	zw := zip.NewWriter(spool.writer)
+	cw := &zipCountingWriter{w: spool.writer}
+	zw := zip.NewWriter(cw)
 	var entries []zipEntryMeta
 	var emptyDirs []string
 	var totalSize int64
@@ -143,7 +144,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 		hdr := &zip.FileHeader{Name: name, Method: zip.Store}
 		hdr.Modified = time.Now()
-		fw, cErr := zw.CreateHeader(hdr)
+		fw, dataOff, cErr := createZipHeaderWithOffset(zw, cw, hdr)
 		if cErr != nil {
 			_ = part.Close()
 			writeError(w, http.StatusInternalServerError, "ZIP_CREATE_FAILED", cErr.Error())
@@ -155,7 +156,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "ZIP_WRITE_FAILED", cpErr.Error())
 			return
 		}
-		entries = append(entries, zipEntryMeta{name: name, size: written})
+		entries = append(entries, zipEntryMeta{nodeID: uuid.NewString(), name: name, size: written, offset: dataOff, method: hdr.Method})
 		totalSize += written
 	}
 
@@ -172,7 +173,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 
 	var zipFileSize int64
 	var seekR io.ReadSeeker
-	entries, zipFileSize, seekR, err = readSpoolZipEntries(spool, vfs.ZipManifestEntryName)
+	entries, zipFileSize, seekR, err = readSpoolZipEntries(spool, vfs.ZipManifestEntryName, entries)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "ZIP_OFFSET_FAILED", err.Error())
 		return
@@ -183,14 +184,11 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var (
-		blobID  string
-		chatID  int64
-		topicID int64
-		msgID   int64
+		blobID, blobKind string
+		chatID, topicID, msgID int64
 	)
-	zipBytes := zipFileSize
-	blobKind := "zip_volume"
-	isEnc := 0
+	zipBytes, isEnc := zipFileSize, 0
+	blobKind = "zip_volume"
 	if s.commitVol != nil {
 		counter := &countingReader{
 			r:          seekR,
@@ -246,6 +244,9 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
+	if uName, uErr := vfs.UniqueChildNameTx(r.Context(), tx, parentID, bundleName, true); uErr == nil {
+		bundleName = uName
+	}
 	now := time.Now().Unix()
 	var nullableBlob sql.NullString
 	if blobID != "" {

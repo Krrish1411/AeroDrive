@@ -26,6 +26,9 @@ func isPermanentSessionRevoked(err error) bool {
 // and probes UsersGetUsers(InputUserSelf) on the primary DC before declaring the session dead.
 // Returns true only when the primary DC definitively confirms the session is revoked.
 func (u *UserClient) handlePotentialRevocation(triggerErr error) bool {
+	if u.revoking.Load() {
+		return false
+	}
 	u.verifyMu.Lock()
 	defer u.verifyMu.Unlock()
 

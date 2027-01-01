@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
@@ -68,6 +69,7 @@ type UserClient struct {
 	storeMu    *sync.Mutex
 	onExpired  func()
 	verifyMu   sync.Mutex
+	revoking   atomic.Bool
 	mu         sync.Mutex
 	client     *telegram.Client
 	readyCh    chan struct{}

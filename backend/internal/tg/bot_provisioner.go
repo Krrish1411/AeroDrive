@@ -2,17 +2,23 @@ package tg
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/gotd/td/telegram"
+	"github.com/gotd/td/tg"
 )
 
 // HTTPBotProvisioner validates Telegram Bot API tokens using /getMe with a bounded timeout.
 type HTTPBotProvisioner struct {
 	Client           *http.Client
 	BaseURL          string
+	UserClient       *UserClient
+	MetaDB           *sql.DB
 	StorageChannelID func(context.Context) int64
 }
 
@@ -115,7 +121,42 @@ func (p *HTTPBotProvisioner) CheckBotInChannel(ctx context.Context, rawToken str
 	return nil
 }
 
-// PromoteBotAdmin promotes the bot via ChannelsEditAdmin when UserClient is wired.
-func (p *HTTPBotProvisioner) PromoteBotAdmin(_ context.Context, _ int64, _ BotAdminRights) error {
-	return nil
+// PromoteBotAdmin promotes the bot via ChannelsEditAdmin using the active UserClient.
+// Fails closed if UserClient or storage channel is unavailable.
+func (p *HTTPBotProvisioner) PromoteBotAdmin(ctx context.Context, botUserID int64, rights BotAdminRights) error {
+	if p == nil || p.UserClient == nil {
+		return fmt.Errorf("tg.botProvisioner: user client not configured for admin promotion")
+	}
+	if p.StorageChannelID == nil {
+		return fmt.Errorf("tg.botProvisioner: storage channel resolver not configured")
+	}
+	chID := p.StorageChannelID(ctx)
+	if chID <= 0 {
+		return fmt.Errorf("tg.botProvisioner: storage channel not configured")
+	}
+	if botUserID <= 0 {
+		return fmt.Errorf("tg.botProvisioner: invalid bot user id")
+	}
+	return p.UserClient.Run(ctx, func(runCtx context.Context, client *telegram.Client) error {
+		ch, err := resolveInputChannelWithMeta(runCtx, client.API(), p.MetaDB, chID)
+		if err != nil {
+			return fmt.Errorf("tg.botProvisioner: resolve channel: %w", err)
+		}
+		_, err = client.API().ChannelsEditAdmin(runCtx, &tg.ChannelsEditAdminRequest{
+			Channel: ch,
+			UserID:  &tg.InputUser{UserID: botUserID},
+			AdminRights: tg.ChatAdminRights{
+				PostMessages:   rights.PostMessages,
+				EditMessages:   rights.EditMessages,
+				DeleteMessages: rights.DeleteMessages,
+				ManageTopics:   rights.ManageTopics,
+				BanUsers:       rights.BanUsers,
+			},
+			Rank: "AeroDrive Bot",
+		})
+		if err != nil {
+			return fmt.Errorf("tg.botProvisioner: ChannelsEditAdmin: %w", err)
+		}
+		return nil
+	})
 }

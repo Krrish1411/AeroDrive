@@ -18,10 +18,14 @@ func (m *ChannelManager) provisionTopicsOnChannel(
 	existing := map[string]int{}
 
 	peer := &tg.InputPeerChannel{ChannelID: inputCh.ChannelID, AccessHash: inputCh.AccessHash}
-	if res, err := api.MessagesGetForumTopics(ctx, &tg.MessagesGetForumTopicsRequest{
+	res, err := api.MessagesGetForumTopics(ctx, &tg.MessagesGetForumTopicsRequest{
 		Peer:  peer,
 		Limit: 100,
-	}); err == nil && res != nil {
+	})
+	if err != nil {
+		return StorageTopology{}, fmt.Errorf("tg.provisionTopics: list forum topics: %w", err)
+	}
+	if res != nil {
 		for _, tc := range res.Topics {
 			if ft, ok := tc.(*tg.ForumTopic); ok {
 				existing[ft.Title] = ft.ID
@@ -80,13 +84,14 @@ func findChannelByID(ctx context.Context, api *tg.Client, channelID int64) (*tg.
 			return nil, err
 		}
 		var chats []tg.ChatClass
+		var users []tg.UserClass
 		var msgs []tg.MessageClass
 		var ds []tg.DialogClass
 		switch d := dialogs.(type) {
 		case *tg.MessagesDialogs:
-			chats, msgs, ds = d.Chats, d.Messages, d.Dialogs
+			chats, users, msgs, ds = d.Chats, d.Users, d.Messages, d.Dialogs
 		case *tg.MessagesDialogsSlice:
-			chats, msgs, ds = d.Chats, d.Messages, d.Dialogs
+			chats, users, msgs, ds = d.Chats, d.Users, d.Messages, d.Dialogs
 		}
 		for _, c := range chats {
 			if ch, ok := c.(*tg.Channel); ok && ch.ID == channelID {
@@ -99,12 +104,32 @@ func findChannelByID(ctx context.Context, api *tg.Client, channelID int64) (*tg.
 		if lastMsg, ok := msgs[len(msgs)-1].(*tg.Message); ok {
 			offsetDate = lastMsg.Date
 			offsetID = lastMsg.ID
-			offsetPeer = &tg.InputPeerEmpty{}
+			offsetPeer = resolveDialogOffsetPeer(lastMsg.PeerID, chats, users)
 		} else {
 			break
 		}
 	}
 	return nil, fmt.Errorf("channel %d not found in your Telegram dialogs", channelID)
+}
+
+func resolveDialogOffsetPeer(peer tg.PeerClass, chats []tg.ChatClass, users []tg.UserClass) tg.InputPeerClass {
+	switch p := peer.(type) {
+	case *tg.PeerChannel:
+		for _, c := range chats {
+			if ch, ok := c.(*tg.Channel); ok && ch.ID == p.ChannelID {
+				return &tg.InputPeerChannel{ChannelID: ch.ID, AccessHash: ch.AccessHash}
+			}
+		}
+	case *tg.PeerChat:
+		return &tg.InputPeerChat{ChatID: p.ChatID}
+	case *tg.PeerUser:
+		for _, u := range users {
+			if usr, ok := u.(*tg.User); ok && usr.ID == p.UserID {
+				return &tg.InputPeerUser{UserID: usr.ID, AccessHash: usr.AccessHash}
+			}
+		}
+	}
+	return &tg.InputPeerEmpty{}
 }
 
 func extractCreatedChannel(updates tg.UpdatesClass) *tg.Channel {

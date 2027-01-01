@@ -5,6 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
@@ -62,6 +65,13 @@ func (s *Server) handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"saved_encrypted": true})
 }
 
+var (
+	phoneAuthMu      sync.Mutex
+	phoneAuthLastReq = make(map[string]time.Time)
+)
+
+const otpCooldown = 30 * time.Second
+
 func (s *Server) handleAuthPhone(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAuthMgr(w) {
 		return
@@ -73,8 +83,20 @@ func (s *Server) handleAuthPhone(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid phone payload.")
 		return
 	}
+	key := strings.TrimSpace(body.Phone)
+	phoneAuthMu.Lock()
+	if last, ok := phoneAuthLastReq[key]; ok && time.Since(last) < otpCooldown {
+		phoneAuthMu.Unlock()
+		writeError(w, http.StatusTooManyRequests, "OTP_COOLDOWN", "Please wait 30 seconds before requesting another OTP code.")
+		return
+	}
+	phoneAuthLastReq[key] = time.Now()
+	phoneAuthMu.Unlock()
 	snap, err := s.authMgr.StartPhoneAuth(r.Context(), body.Phone)
 	if err != nil {
+		phoneAuthMu.Lock()
+		delete(phoneAuthLastReq, key)
+		phoneAuthMu.Unlock()
 		writeAuthError(w, err)
 		return
 	}
@@ -130,6 +152,13 @@ func (s *Server) handleAuthQRStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, state)
+}
+
+func (s *Server) handleAuthQRCancel(w http.ResponseWriter, _ *http.Request) {
+	if s.qrMgr != nil {
+		s.qrMgr.Cancel()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"cancelled": true})
 }
 
 func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {

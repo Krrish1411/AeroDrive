@@ -153,32 +153,55 @@ func (b *GotdBlobStore) PostOpsEvent(ctx context.Context, drive string, text str
 	if chID == 0 || topicID == 0 {
 		return 0, nil
 	}
+	const maxOpsChunk = 3800
+	chunks := chunkOpsMessage(text, maxOpsChunk)
 	var msgID int64
 	err := b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, chID)
 		if pErr != nil {
 			return pErr
 		}
-		req := &tg.MessagesSendMessageRequest{
-			Peer:     peer,
-			RandomID: randomInt64(),
-			Message:  ClampTelegramCaption(text),
+		for _, chunk := range chunks {
+			req := &tg.MessagesSendMessageRequest{
+				Peer:     peer,
+				RandomID: randomInt64(),
+				Message:  chunk,
+			}
+			req.SetReplyTo(&tg.InputReplyToMessage{ReplyToMsgID: int(topicID)})
+			var updates tg.UpdatesClass
+			sErr := withFloodWaitRetry(runCtx, func() error {
+				var e error
+				updates, e = client.API().MessagesSendMessage(runCtx, req)
+				return e
+			})
+			if sErr != nil {
+				return sErr
+			}
+			msgID = extractSentMsgID(updates)
 		}
-		req.SetReplyTo(&tg.InputReplyToMessage{ReplyToMsgID: int(topicID)})
-		var updates tg.UpdatesClass
-		sErr := withFloodWaitRetry(runCtx, func() error {
-			var e error
-			updates, e = client.API().MessagesSendMessage(runCtx, req)
-			return e
-		})
-		if sErr != nil {
-			return sErr
-		}
-		msgID = extractSentMsgID(updates)
 		return nil
 	})
 	if err != nil {
 		return 0, fmt.Errorf("tg.postOpsEvent: %w", err)
 	}
 	return msgID, nil
+}
+
+func chunkOpsMessage(text string, limit int) []string {
+	if limit <= 0 || len(text) <= limit {
+		return []string{text}
+	}
+	var out []string
+	for len(text) > limit {
+		cut := limit
+		if idx := strings.LastIndexByte(text[:limit], '\n'); idx > 0 {
+			cut = idx + 1
+		}
+		out = append(out, text[:cut])
+		text = text[cut:]
+	}
+	if text != "" {
+		out = append(out, text)
+	}
+	return out
 }

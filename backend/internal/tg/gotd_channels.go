@@ -152,13 +152,14 @@ func (m *ChannelManager) ListChannels(ctx context.Context) (StorageChannelsRespo
 				return dErr
 			}
 			var chats []tg.ChatClass
+			var users []tg.UserClass
 			var msgs []tg.MessageClass
 			var dlgList []tg.DialogClass
 			switch d := dialogs.(type) {
 			case *tg.MessagesDialogs:
-				chats, msgs, dlgList = d.Chats, d.Messages, d.Dialogs
+				chats, users, msgs, dlgList = d.Chats, d.Users, d.Messages, d.Dialogs
 			case *tg.MessagesDialogsSlice:
-				chats, msgs, dlgList = d.Chats, d.Messages, d.Dialogs
+				chats, users, msgs, dlgList = d.Chats, d.Users, d.Messages, d.Dialogs
 			}
 			for _, c := range chats {
 				ch, ok := c.(*tg.Channel)
@@ -187,6 +188,7 @@ func (m *ChannelManager) ListChannels(ctx context.Context) (StorageChannelsRespo
 			if lastMsg, ok := msgs[len(msgs)-1].(*tg.Message); ok {
 				offsetDate = lastMsg.Date
 				offsetID = lastMsg.ID
+				offsetPeer = resolveDialogOffsetPeer(lastMsg.PeerID, chats, users)
 			} else {
 				break
 			}

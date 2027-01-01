@@ -3,6 +3,7 @@ package tg
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -14,13 +15,15 @@ import (
 type fakeBotProvisioner struct {
 	failValidate bool
 	lastRights   BotAdminRights
+	seq          int64
 }
 
 func (f *fakeBotProvisioner) ValidateBotToken(_ context.Context, _ string) (int64, string, error) {
 	if f.failValidate {
 		return 0, "", errors.New("ACCESS_TOKEN_INVALID")
 	}
-	return 888001, "aero_worker_bot", nil
+	f.seq++
+	return 888000 + f.seq, fmt.Sprintf("aero_worker_bot_%d", f.seq), nil
 }
 
 func (f *fakeBotProvisioner) PromoteBotAdmin(_ context.Context, _ int64, rights BotAdminRights) error {
@@ -131,12 +134,15 @@ func TestBotManagerCapAndNilProvisionerGuard(t *testing.T) {
 	mgr := NewBotManager(store, &mu, NewWorkerPool(config.ModeHybridBot, nil), prov)
 
 	for i := 0; i < MaxBotWorkers; i++ {
-		if _, err := mgr.AddBot(ctx, "Bot", "tok"); err != nil {
+		if _, err := mgr.AddBot(ctx, "Bot", fmt.Sprintf("%d:validtoken%d", 10000+i, i)); err != nil {
 			t.Fatalf("AddBot %d failed: %v", i, err)
 		}
 	}
-	if _, err := mgr.AddBot(ctx, "Overflow", "tok"); !errors.Is(err, ErrMaxBotsReached) {
+	if _, err := mgr.AddBot(ctx, "Overflow", "99999:overflowtok"); !errors.Is(err, ErrMaxBotsReached) {
 		t.Fatalf("expected ErrMaxBotsReached on bot #11, got %v", err)
+	}
+	if _, err := mgr.AddBot(ctx, "Dup", "10000:validtoken0"); !errors.Is(err, ErrMaxBotsReached) && !errors.Is(err, ErrDuplicateBot) {
+		t.Fatalf("expected cap or duplicate error, got %v", err)
 	}
 
 	nilMgr := NewBotManager(store, &mu, NewWorkerPool(config.ModeHybridBot, nil), nil)

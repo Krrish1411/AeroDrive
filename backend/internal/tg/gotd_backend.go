@@ -18,13 +18,17 @@ import (
 // GotdAuthBackend implements PhoneAuthBackend using live gotd/td MTProto RPCs
 // backed by OS-encrypted session storage.
 type GotdAuthBackend struct {
-	store   *secrets.Store
-	storeMu *sync.Mutex
+	store      *secrets.Store
+	storeMu    *sync.Mutex
+	userClient *UserClient
 
 	mu      sync.Mutex
 	apiID   int
 	apiHash string
 }
+
+// SetUserClient attaches the shared serialized MTProto UserClient for safe remote logout.
+func (b *GotdAuthBackend) SetUserClient(uc *UserClient) { b.userClient = uc }
 
 // NewGotdAuthBackend constructs a live MTProto auth backend.
 func NewGotdAuthBackend(store *secrets.Store, storeMu *sync.Mutex) *GotdAuthBackend {
@@ -266,6 +270,12 @@ func is2FANeeded(err error) bool {
 
 // RemoteLogout invokes MTProto auth.logOut best-effort with a 5-second timeout (#21).
 func (b *GotdAuthBackend) RemoteLogout(ctx context.Context) error {
+	if b.userClient != nil {
+		if !b.userClient.revoking.CompareAndSwap(false, true) {
+			return nil
+		}
+		defer b.userClient.revoking.Store(false)
+	}
 	apiID, apiHash, err := b.creds()
 	if err != nil {
 		return err

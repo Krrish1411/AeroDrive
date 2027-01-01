@@ -82,7 +82,29 @@ func newZipSpoolTarget(drive, pattern string, ramCapMB int) (*zipSpoolTarget, er
 	}, nil
 }
 
-func readSpoolZipEntries(spool *zipSpoolTarget, skipName string) ([]zipEntryMeta, int64, io.ReadSeeker, error) {
+type zipCountingWriter struct {
+	w io.Writer
+	n int64
+}
+
+func (c *zipCountingWriter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.n += int64(n)
+	return n, err
+}
+
+func createZipHeaderWithOffset(zw *zip.Writer, cw *zipCountingWriter, hdr *zip.FileHeader) (io.Writer, int64, error) {
+	fw, err := zw.CreateHeader(hdr)
+	if err != nil {
+		return nil, 0, err
+	}
+	if err := zw.Flush(); err != nil {
+		return nil, 0, err
+	}
+	return fw, cw.n, nil
+}
+
+func readSpoolZipEntries(spool *zipSpoolTarget, skipName string, prior ...[]zipEntryMeta) ([]zipEntryMeta, int64, io.ReadSeeker, error) {
 	rAt, zipFileSize, seekR, err := spool.readerFn()
 	if err != nil {
 		return nil, 0, nil, err
@@ -90,6 +112,14 @@ func readSpoolZipEntries(spool *zipSpoolTarget, skipName string) ([]zipEntryMeta
 	zr, err := zip.NewReader(rAt, zipFileSize)
 	if err != nil {
 		return nil, zipFileSize, nil, err
+	}
+	idByName := make(map[string]string)
+	if len(prior) > 0 {
+		for _, p := range prior[0] {
+			if p.name != "" && p.nodeID != "" {
+				idByName[p.name] = p.nodeID
+			}
+		}
 	}
 	entries := make([]zipEntryMeta, 0, len(zr.File))
 	for _, zf := range zr.File {
@@ -100,8 +130,12 @@ func readSpoolZipEntries(spool *zipSpoolTarget, skipName string) ([]zipEntryMeta
 		if oErr != nil {
 			return nil, zipFileSize, nil, oErr
 		}
+		nodeID := idByName[zf.Name]
+		if nodeID == "" {
+			nodeID = uuid.NewString()
+		}
 		entries = append(entries, zipEntryMeta{
-			nodeID: uuid.NewString(),
+			nodeID: nodeID,
 			name:   zf.Name,
 			size:   int64(zf.CompressedSize64),
 			offset: off,

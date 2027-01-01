@@ -80,6 +80,30 @@ func (l *WorkerLimiter) ReportFloodWait(workerID string, err error) (time.Durati
 	return effective, true
 }
 
+// RecordFloodWait records a global FLOOD_WAIT cooldown on the primary user worker.
+func (l *WorkerLimiter) RecordFloodWait(wait time.Duration) {
+	if l == nil || wait <= 0 {
+		return
+	}
+	effective := wait + time.Second
+	resumeAt := time.Now().Add(effective)
+	slot := l.getOrCreateSlot("user")
+	targetNano := resumeAt.UnixNano()
+	for {
+		cur := slot.Load()
+		if cur >= targetNano || slot.CompareAndSwap(cur, targetNano) {
+			break
+		}
+	}
+	if l.emit != nil {
+		l.emit("flood.wait", FloodWaitEvent{
+			WorkerID: "user",
+			Seconds:  int(effective / time.Second),
+			ResumeAt: resumeAt.Unix(),
+		})
+	}
+}
+
 // IsBlocked reports whether workerID is currently cooling down from a flood wait.
 func (l *WorkerLimiter) IsBlocked(workerID string) bool {
 	l.mu.RLock()

@@ -138,6 +138,9 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "SECRETS_SAVE_FAILED", err.Error())
 		return
 	}
+	if s.botMgr != nil {
+		_ = s.botMgr.HydratePool()
+	}
 	if imported.Settings != nil {
 		if v, ok := imported.Settings["theme"].(string); ok && v != "" {
 			s.cfg.Theme = v

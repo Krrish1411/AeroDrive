@@ -173,6 +173,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/auth/otp", s.handleAuthOTP)
 	mux.HandleFunc("POST /api/v1/auth/2fa", s.handleAuth2FA)
 	mux.HandleFunc("POST /api/v1/auth/qr/start", s.handleAuthQRStart)
+	mux.HandleFunc("POST /api/v1/auth/qr/cancel", s.handleAuthQRCancel)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleAuthLogout)
 
 	mux.HandleFunc("GET /api/v1/bots", s.handleListBots)
@@ -198,6 +199,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/transfers/{jobId}/cancel", s.handleCancelTransfer)
 	mux.HandleFunc("POST /api/v1/transfers/{id}/pause", s.handlePauseTransfer)
 	mux.HandleFunc("POST /api/v1/transfers/{id}/resume", s.handleResumeTransfer)
+	mux.HandleFunc("GET /api/v1/transfers/status", s.handleTransfersStatus)
 	mux.HandleFunc("POST /api/v1/transfers/pause-all", s.handlePauseAllTransfers)
 	mux.HandleFunc("POST /api/v1/transfers/resume-all", s.handleResumeAllTransfers)
 	mux.HandleFunc("POST /api/v1/transfers/download", s.handleDownloadToDisk)
