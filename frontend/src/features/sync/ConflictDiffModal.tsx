@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { GitMerge } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useUiStore } from '../../stores/useUiStore';
@@ -7,9 +8,28 @@ interface ConflictDiffModalProps {
   conflict: ConflictDTO;
 }
 
+function conflictItemName(c: ConflictDTO): string {
+  for (const raw of [c.local.payload_json, c.remote.payload_json]) {
+    try {
+      const parsed = JSON.parse(raw) as { name?: string; path?: string };
+      if (parsed?.name) return parsed.name;
+      if (parsed?.path) return parsed.path;
+    } catch { /* ignore */ }
+  }
+  return 'This item';
+}
+
 export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
   const removeConflict = useUiStore((s) => s.removeConflict);
   const showToast = useUiStore((s) => s.showToast);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') removeConflict(conflict.id);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [conflict.id, removeConflict]);
 
   const resolve = async (choice: 'keep_local' | 'keep_cloud' | 'keep_both') => {
     try {
@@ -32,7 +52,7 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
           <h2 className="text-base font-semibold">Sync Conflict Detected</h2>
         </div>
         <p className="text-xs text-ink-2">
-          Node <span className="font-mono text-ink">{conflict.row_id}</span> was edited on two
+          <span className="font-medium text-ink">{conflictItemName(conflict)}</span> was edited on two
           devices. Choose which version to keep:
         </p>
 

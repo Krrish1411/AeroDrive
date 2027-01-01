@@ -27,6 +27,7 @@ const BASE_TABS: { id: SettingsTab; label: string }[] = [
 export default function SettingsView() {
   const [tab, setTab] = useState<SettingsTab>('general');
   const [cfg, setCfg] = useState<AppConfigDTO | null>(null);
+  const [configError, setConfigError] = useState<string | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<string>('');
   const [saving, setSaving] = useState(false);
   const { containerRef, registerItem, indicatorStyle } = useSlidingPill(tab);
@@ -42,7 +43,8 @@ export default function SettingsView() {
   const setAutoLockSec = useVaultStore((s) => s.setAutoLockSec);
   const setViewMode = useDriveStore((s) => s.setViewMode);
 
-  useEffect(() => {
+  const loadConfig = useCallback(() => {
+    setConfigError(null);
     apiRequest<AppConfigDTO>('/api/v1/config')
       .then((c) => {
         setCfg(c);
@@ -53,8 +55,14 @@ export default function SettingsView() {
         if (c.accent_color) setAccentColor(c.accent_color);
         if (c.custom_shortcuts) setCustomShortcuts(c.custom_shortcuts);
       })
-      .catch(() => undefined);
+      .catch((err) => {
+        setConfigError(err instanceof Error ? err.message : 'Failed to load settings');
+      });
   }, [setAccentColor, setCustomShortcuts, setViewMode]);
+
+  useEffect(() => {
+    loadConfig();
+  }, [loadConfig]);
 
   const isDirty = Boolean(cfg && savedSnapshot && JSON.stringify(cfg) !== savedSnapshot);
 
@@ -193,6 +201,18 @@ export default function SettingsView() {
         </div>
       </div>
 
+      {configError && !cfg && (
+        <div className="rounded-2xl border border-danger/30 bg-[var(--status-danger-soft)] p-5 flex flex-wrap items-center justify-between gap-3 text-xs text-danger">
+          <span>Unable to load settings: {configError}</span>
+          <button
+            type="button"
+            onClick={loadConfig}
+            className="min-h-[38px] px-3.5 rounded-xl bg-surface border border-danger/30 text-ink font-semibold hover:bg-hover"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {cfg && tab === 'general' && (
         <>
           <SettingsAppearanceAndStorage cfg={cfg} update={update} />

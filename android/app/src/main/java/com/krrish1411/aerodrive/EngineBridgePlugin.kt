@@ -159,4 +159,13 @@ class EngineBridgePlugin : Plugin() {
             call.reject("no_external_player: ${e.message}", e)
         }
     }
+
+    @PluginMethod
+    fun setSystemBarsTheme(call: PluginCall) {
+        val isDark = call.getBoolean("isDark", true) ?: true
+        activity?.runOnUiThread {
+            (activity as? MainActivity)?.applySystemBarAppearance(isDark)
+        }
+        call.resolve(JSObject().apply { put("isDark", isDark) })
+    }
 }

@@ -102,7 +102,7 @@ export default function App() {
 
   const drive = useDriveStore((s) => s.drive);
   const parentId = useDriveStore((s) => s.parentId);
-  const selectedIds = useDriveStore((s) => s.selectedIds);
+  const selectedCount = useDriveStore((s) => s.selectedIds.length);
   const fetchNodes = useDriveStore((s) => s.fetchNodes);
   const fetchStats = useDriveStore((s) => s.fetchStats);
   const vaultUnlocked = useVaultStore((s) => s.unlocked);
@@ -176,10 +176,10 @@ export default function App() {
   }, [markFilePickerOpened, closePickerSafely]);
 
   const activeTransferCount = useTransferStore((s) =>
-    Object.values(s.jobs).filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length
+    s.jobs.reduce((acc, j) => acc + (j.status === 'running' || j.status === 'queued' || j.status === 'paused' ? 1 : 0), 0)
   );
   const activeVaultTransferCount = useTransferStore((s) =>
-    s.jobs.filter((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued')).length
+    s.jobs.reduce((acc, j) => acc + (j.drive === 'vault' && (j.status === 'running' || j.status === 'queued') ? 1 : 0), 0)
   );
   const pendingVaultLock = useVaultStore((s) => s.pendingLockAfterTransfers);
   useEffect(() => {
@@ -287,7 +287,7 @@ export default function App() {
       {transfersPanelOpen ? <TransferDrawer panel /> : <TransferDrawer />}
       <MobileTransferBanner />
       <MobileBottomNav />
-      {(activeView === 'drive' || (activeView === 'vault' && vaultUnlocked)) && selectedIds.length === 0 && (
+      {(activeView === 'drive' || (activeView === 'vault' && vaultUnlocked)) && selectedCount === 0 && (
         <MobileUploadFab onUploadFiles={triggerUploadPicker} onUploadFolder={triggerFolderPicker} onNewFolder={() => setNewFolderOpen(true)} />
       )}
       <AppModals newFolderOpen={newFolderOpen} onCloseNewFolder={() => setNewFolderOpen(false)} onCreateFolder={submitCreateFolder} onConfirmUpload={handleConfirmUpload} />

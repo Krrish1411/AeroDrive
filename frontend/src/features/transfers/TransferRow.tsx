@@ -47,7 +47,7 @@ export function TransferRow({ job, onAction }: TransferRowProps) {
               type="button"
               onClick={() => onAction(job.id, 'pause')}
               aria-label="Pause"
-              className="min-h-[30px] min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-ink-2 active:scale-[0.97]"
+              className="min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-ink-2 active:scale-[0.97]"
             >
               <Pause className="w-3.5 h-3.5" />
             </button>
@@ -57,7 +57,7 @@ export function TransferRow({ job, onAction }: TransferRowProps) {
               type="button"
               onClick={() => onAction(job.id, 'resume')}
               aria-label="Resume"
-              className="min-h-[30px] min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-drive active:scale-[0.97]"
+              className="min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-drive active:scale-[0.97]"
             >
               <Play className="w-3.5 h-3.5" />
             </button>
@@ -67,7 +67,7 @@ export function TransferRow({ job, onAction }: TransferRowProps) {
               type="button"
               onClick={() => onAction(job.id, 'cancel')}
               aria-label="Cancel"
-              className="min-h-[30px] min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-danger active:scale-[0.97]"
+              className="min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-danger active:scale-[0.97]"
             >
               <X className="w-3.5 h-3.5" />
             </button>

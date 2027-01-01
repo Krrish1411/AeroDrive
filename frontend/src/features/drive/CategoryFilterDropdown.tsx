@@ -53,7 +53,7 @@ export function CategoryFilterDropdown() {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+        className={`min-h-[44px] min-w-[44px] sm:min-h-[34px] px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
           isFiltered
             ? 'border-drive/60 bg-drive/15 text-drive'
             : 'border-[var(--border-subtle)] bg-surface text-ink-2 hover:text-ink'
@@ -77,8 +77,9 @@ export function CategoryFilterDropdown() {
               key={id}
               type="button"
               role="menuitem"
+              tabIndex={open ? 0 : -1}
               onClick={() => handleSelect(id)}
-              className={`w-full min-h-[36px] px-2.5 rounded-lg text-xs font-medium flex items-center justify-between gap-2 transition-colors ${
+              className={`w-full min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-medium flex items-center justify-between gap-2 transition-colors ${
                 selected ? 'bg-drive/15 text-drive' : 'text-ink-2 hover:bg-hover hover:text-ink'
               }`}
             >

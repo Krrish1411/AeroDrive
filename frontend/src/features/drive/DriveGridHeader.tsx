@@ -93,7 +93,7 @@ export function DriveGridHeader({
               type="button"
               onClick={() => handleCrumbClick(visibleCrumbs.length - 2)}
               aria-label="Go up one folder"
-              className="min-h-[32px] min-w-[32px] rounded-md hover:bg-hover inline-flex items-center justify-center shrink-0 text-ink-2 hover:text-ink"
+              className="min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] rounded-md hover:bg-hover inline-flex items-center justify-center shrink-0 text-ink-2 hover:text-ink"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
             </button>
@@ -146,14 +146,14 @@ export function DriveGridHeader({
             <button
               type="button"
               onClick={onPaste}
-              className="min-h-[32px] px-3 rounded-lg bg-drive text-canvas font-semibold"
+              className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-drive text-canvas font-semibold"
             >
               Paste Here
             </button>
             <button
               type="button"
               onClick={onCancelClipboard}
-              className="min-h-[32px] px-2.5 rounded-lg bg-surface border border-[var(--border-subtle)] text-ink-2 hover:bg-hover"
+              className="min-h-[44px] sm:min-h-[32px] px-2.5 rounded-lg bg-surface border border-[var(--border-subtle)] text-ink-2 hover:bg-hover"
             >
               Cancel
             </button>

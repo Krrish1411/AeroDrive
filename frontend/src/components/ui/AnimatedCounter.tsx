@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import NumberFlow, { type Format } from '@number-flow/react';
 
 interface AnimatedCounterProps {
@@ -7,13 +8,22 @@ interface AnimatedCounterProps {
   className?: string;
 }
 
-const prefersReducedMotion = () =>
+const getReducedMotion = () =>
   typeof window !== 'undefined' &&
   Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
 export function AnimatedCounter({ value, format, suffix = '', className = '' }: AnimatedCounterProps) {
+  const [reduced, setReduced] = useState(getReducedMotion);
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!mq) return;
+    const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   const safeVal = Number.isFinite(value) ? value : 0;
-  if (prefersReducedMotion()) {
+  if (reduced) {
     const text = format
       ? new Intl.NumberFormat(undefined, format).format(safeVal)
       : String(safeVal);

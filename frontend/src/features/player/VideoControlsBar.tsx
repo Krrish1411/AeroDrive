@@ -103,7 +103,7 @@ export function VideoControlsBar({
             type="button"
             onClick={onToggleMute}
             aria-label={muted || volume === 0 ? 'Unmute' : 'Mute'}
-            className="min-h-[34px] min-w-[34px] rounded-full hover:bg-white/15 inline-flex items-center justify-center"
+            className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] rounded-full hover:bg-white/15 inline-flex items-center justify-center"
           >
             {muted || volume === 0 ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
@@ -125,7 +125,7 @@ export function VideoControlsBar({
               type="button"
               onClick={onPip}
               aria-label="Picture in Picture"
-              className="min-h-[34px] min-w-[34px] rounded-full hover:bg-white/15 inline-flex items-center justify-center"
+              className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] rounded-full hover:bg-white/15 inline-flex items-center justify-center"
             >
               <PictureInPicture2 className="w-4 h-4" />
             </button>
@@ -134,7 +134,7 @@ export function VideoControlsBar({
             type="button"
             onClick={() => setMoreOpen((v) => !v)}
             aria-label="More options"
-            className="min-h-[34px] min-w-[34px] rounded-full hover:bg-white/15 inline-flex items-center justify-center"
+            className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] rounded-full hover:bg-white/15 inline-flex items-center justify-center"
           >
             <MoreVertical className="w-4 h-4" />
           </button>
@@ -162,7 +162,7 @@ export function VideoControlsBar({
             type="button"
             onClick={onFullscreen}
             aria-label="Fullscreen"
-            className="min-h-[34px] min-w-[34px] rounded-full hover:bg-white/15 inline-flex items-center justify-center"
+            className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] rounded-full hover:bg-white/15 inline-flex items-center justify-center"
           >
             <Maximize2 className="w-4 h-4" />
           </button>

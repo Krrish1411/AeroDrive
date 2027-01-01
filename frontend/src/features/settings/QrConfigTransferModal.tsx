@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Download, QrCode, Upload, X } from 'lucide-react';
 import { isAeroConfigFileName, saveAeroConfigBytes } from './configExportHelper';
@@ -37,6 +37,12 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
     setPassphrase('');
     onClose();
   };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') handleClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const requestExport = async (format: 'qr' | 'file') => {
     return apiRequest<{ envelope_b64?: string; qr_chunks?: string[] }>('/api/v1/config/export', {
@@ -157,11 +163,11 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center aero-modal-backdrop p-3 pb-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))]">
-      <div className="aero-modal rounded-2xl w-full max-w-md max-h-[96%] overflow-y-auto aero-enter">
+      <div role="dialog" aria-modal="true" aria-labelledby="qr-config-modal-title" className="aero-modal rounded-2xl w-full max-w-md max-h-[96%] overflow-y-auto aero-enter">
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2">
             <QrCode className="w-5 h-5 text-drive" />
-            <h2 className="text-base font-semibold">Transfer Bots &amp; Config</h2>
+            <h2 id="qr-config-modal-title" className="text-base font-semibold">Transfer Bots &amp; Config</h2>
           </div>
           <button
             type="button"

@@ -30,6 +30,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   const syncError = useUiStore((s) => s.syncError);
   const lastSyncAt = useUiStore((s) => s.lastSyncAt);
   const lastVfsMsgId = useUiStore((s) => s.lastVfsMsgId);
+  const syncRef = useRef<HTMLDivElement | null>(null);
   const [syncOpen, setSyncOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
@@ -42,17 +43,26 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
         setCmdOpen((v) => !v);
       } else if (e.key === 'Escape') {
         setCmdOpen(false);
+        setSyncOpen(false);
       }
     };
+    const onPointerDown = (e: PointerEvent) => {
+      if (syncRef.current && !syncRef.current.contains(e.target as Node)) setSyncOpen(false);
+    };
+    const onPopState = () => setSyncOpen(false);
     window.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('popstate', onPopState);
     return () => {
       window.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('popstate', onPopState);
       if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
     };
   }, []);
 
   return (
-    <header className="sticky top-0 z-20 flex flex-wrap items-center gap-2.5 px-3 md:px-5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] pb-2.5 bg-surface/90 border-b border-[var(--border-subtle)]">
+    <header className="sticky top-0 z-20 flex flex-nowrap items-center gap-2 sm:gap-2.5 px-3 md:px-5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] pb-2.5 bg-surface/90 border-b border-[var(--border-subtle)] overflow-x-clip">
       <button
         type="button"
         onClick={toggleSidebarCollapsed}
@@ -77,7 +87,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
             }, 200);
           }}
           placeholder={isDesktopPlatform() ? 'Search files... (Ctrl+K)' : 'Search files...'}
-          className="w-full min-h-[40px] pl-9 pr-16 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-drive"
+          className="w-full min-h-[40px] pl-9 pr-9 sm:pr-16 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-drive"
         />
         <button
           type="button"
@@ -98,7 +108,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
           <WifiOff className="w-3.5 h-3.5" /> Offline Read-Only
         </div>
       ) : (
-        <div className="relative shrink-0">
+        <div ref={syncRef} className="relative shrink-0">
           <button
             type="button"
             onClick={() => setSyncOpen((v) => !v)}

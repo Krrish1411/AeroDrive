@@ -3,7 +3,9 @@ package com.krrish1411.aerodrive;
 import android.os.Bundle;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -15,6 +17,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VaultBiometricPlugin.class);
         registerPlugin(SafTransferPlugin.class);
         super.onCreate(savedInstanceState);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        applySystemBarAppearance(true);
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
         }
@@ -43,5 +47,14 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         });
+    }
+
+    public void applySystemBarAppearance(boolean isDark) {
+        WindowInsetsControllerCompat controller =
+            WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (controller != null) {
+            controller.setAppearanceLightStatusBars(!isDark);
+            controller.setAppearanceLightNavigationBars(!isDark);
+        }
     }
 }

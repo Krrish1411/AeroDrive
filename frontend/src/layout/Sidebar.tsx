@@ -99,6 +99,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
           type="button"
           onClick={onTriggerUpload}
           title="Upload Files"
+          aria-label="Upload Files"
           className={`${
             sidebarCollapsed ? 'w-10 h-10 rounded-xl' : 'w-full min-h-[40px] px-3 rounded-xl gap-2'
           } bg-drive text-canvas font-semibold text-xs flex items-center justify-center shadow-sm hover:opacity-95 active:scale-[0.98] transition-all duration-150`}
@@ -110,6 +111,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
           type="button"
           onClick={onTriggerFolderUpload ?? onTriggerUpload}
           title="Upload Folder"
+          aria-label="Upload Folder"
           className={`${
             sidebarCollapsed ? 'w-10 h-10 rounded-xl' : 'w-full min-h-[34px] px-3 rounded-xl gap-2'
           } bg-elevated/80 border border-[var(--border-subtle)] text-ink-2 hover:text-ink hover:bg-hover font-medium text-[11px] flex items-center justify-center active:scale-[0.98] transition-all duration-150`}
@@ -130,6 +132,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
           <button
             type="button"
             title="Normal Drive"
+            aria-label="Normal Drive"
             onClick={() => switchDrive('normal')}
             className={`${itemBase} min-h-[38px] text-xs font-medium flex items-center gap-2.5 relative transition-all duration-150 ${
               isNormalActive
@@ -143,6 +146,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
           <button
             type="button"
             title="Encrypted Vault"
+            aria-label="Encrypted Vault"
             onClick={() => switchDrive('vault')}
             className={`${itemBase} min-h-[38px] text-xs font-medium flex items-center relative transition-all duration-150 ${
               sidebarCollapsed ? '' : 'justify-between'
@@ -184,6 +188,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
                 key={id}
                 type="button"
                 title={label}
+                aria-label={label}
                 onClick={() => selectCategory(id)}
                 className={`${itemBase} min-h-[34px] text-xs flex items-center gap-2.5 relative transition-all duration-150 ${
                   active
@@ -207,6 +212,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
           <button
             type="button"
             title="Transfers"
+            aria-label="Transfers"
             onClick={() => {
               setTransfersPanelOpen(!transfersPanelOpen);
               setTransferWidgetOpen(false);
@@ -223,6 +229,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
           <button
             type="button"
             title="Trash & Cleanup"
+            aria-label="Trash & Cleanup"
             onClick={() => setActiveView('trash')}
             className={`${itemBase} min-h-[34px] text-xs flex items-center gap-2.5 relative transition-all duration-150 ${
               activeView === 'trash'
@@ -263,6 +270,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
         <button
           type="button"
           title="Settings"
+          aria-label="Settings"
           onClick={() => setActiveView('settings')}
           className={`${itemBase} min-h-[36px] text-xs font-medium flex items-center gap-2.5 relative transition-all duration-150 ${activeView === 'settings' ? 'bg-[var(--accent-drive-soft)] text-drive border border-[var(--accent-drive-border)]' : 'text-ink-2 border border-transparent hover:bg-hover hover:text-ink'}`}
         >

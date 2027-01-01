@@ -134,6 +134,12 @@ export const useUiStore = create<UiState>((set) => ({
     if (meta) {
       meta.setAttribute('content', theme === 'light' ? '#f8fafc' : theme === 'high-contrast' ? '#000000' : '#0b0f17');
     }
+    try {
+      const cap = (window as unknown as {
+        Capacitor?: { Plugins?: { EngineBridge?: { setSystemBarsTheme?: (opts: { isDark: boolean }) => Promise<void> } } };
+      }).Capacitor?.Plugins?.EngineBridge;
+      if (cap?.setSystemBarsTheme) void cap.setSystemBarsTheme({ isDark: theme !== 'light' }).catch(() => undefined);
+    } catch { /* ignore */ }
     set((s) => {
       applyAccentPalette(s.accentColor, theme);
       return { theme };

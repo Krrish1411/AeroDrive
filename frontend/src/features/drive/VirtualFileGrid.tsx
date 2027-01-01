@@ -106,26 +106,21 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const folders = useMemo(() => items.filter((n) => n.node_type === 'folder' || n.node_type === 'zip_folder'), [items]);
   const files = useMemo(() => items.filter((n) => n.node_type !== 'folder' && n.node_type !== 'zip_folder'), [items]);
   const orderedNodes = useMemo(() => [...folders, ...files], [folders, files]);
+  const folderCols = listMode ? 1 : containerWidth >= 1100 ? 4 : containerWidth >= 720 ? 3 : containerWidth >= 440 ? 2 : 1;
+  const virtualizeFolders = folders.length > 50;
+  const folderVirtualizer = useVirtualizer({
+    count: virtualizeFolders ? Math.ceil(folders.length / folderCols) : 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => (listMode ? 60 : 76),
+    overscan: 4,
+  });
   const cols = computeColumns(containerWidth, listMode);
   const rowCount = Math.ceil(files.length / cols);
   const estimatedRowH = listMode ? 60 : Math.ceil(((containerWidth - (cols - 1) * 12) / cols) * 0.625 + 60 + 12);
-
   const hasSelection = selectedIds.length > 0;
-  useEffect(() => {
-    setFilesOffsetTop(filesContainerRef.current?.offsetTop ?? 0);
-  }, [folders.length, files.length, cols, listMode, containerWidth, hasSelection]);
-
-  const virtualizer = useVirtualizer({
-    count: rowCount,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => estimatedRowH,
-    scrollMargin: filesOffsetTop,
-    overscan: 4,
-  });
-
-  useEffect(() => {
-    virtualizer.measure();
-  }, [cols, listMode, containerWidth, filesOffsetTop, virtualizer]);
+  useEffect(() => { setFilesOffsetTop(filesContainerRef.current?.offsetTop ?? 0); }, [folders.length, files.length, cols, listMode, containerWidth, hasSelection]);
+  const virtualizer = useVirtualizer({ count: rowCount, getScrollElement: () => scrollRef.current, estimateSize: () => estimatedRowH, scrollMargin: filesOffsetTop, overscan: 4 });
+  useEffect(() => { virtualizer.measure(); }, [cols, listMode, containerWidth, filesOffsetTop, virtualizer]);
 
   const handleOpenNode = (node: NodeDTO) => {
     if (node.node_type === 'folder' || node.node_type === 'zip_folder') {
@@ -176,6 +171,9 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
     onCardTouchEnd: touchDrag.end,
     onCardTouchCancel: touchDrag.cancel,
   });
+  const renderCard = (node: NodeDTO) => (
+    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} focused={focusedId === node.id} selectedCount={selectedIds.length} selectedIds={selectedIds} isCut={clipboard?.mode === 'cut' && clipboard.ids.includes(node.id)} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={touchDrag.drag.active && touchDrag.drag.ids.includes(node.id)} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
+  );
   const gridStyle = useMemo<React.CSSProperties>(() => ({ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }), [cols]);
 
   return (
@@ -222,30 +220,30 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
             {folders.length > 0 && (
               <section>
                 <h2 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-2">Folders</h2>
-                <div style={listMode ? undefined : { gridTemplateColumns: `repeat(${containerWidth >= 1100 ? 4 : containerWidth >= 720 ? 3 : containerWidth >= 440 ? 2 : 1}, minmax(0, 1fr))` }} className={listMode ? 'grid grid-cols-1 gap-2' : 'grid gap-3'}>
-                  {folders.map((node) => (
-                    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} focused={focusedId === node.id} selectedCount={selectedIds.length} selectedIds={selectedIds} isCut={clipboard?.mode === 'cut' && clipboard.ids.includes(node.id)} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={touchDrag.drag.active && touchDrag.drag.ids.includes(node.id)} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
-                  ))}
-                </div>
+                {virtualizeFolders ? (
+                  <div style={{ height: `${folderVirtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }}>
+                    {folderVirtualizer.getVirtualItems().map((vRow) => (
+                      <div key={vRow.key} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translate3d(0, ${vRow.start}px, 0)` }} className="pb-2">
+                        <div style={listMode ? undefined : { gridTemplateColumns: `repeat(${folderCols}, minmax(0, 1fr))` }} className={listMode ? 'grid grid-cols-1 gap-2' : 'grid gap-3'}>
+                          {folders.slice(vRow.index * folderCols, vRow.index * folderCols + folderCols).map(renderCard)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div style={listMode ? undefined : { gridTemplateColumns: `repeat(${folderCols}, minmax(0, 1fr))` }} className={listMode ? 'grid grid-cols-1 gap-2' : 'grid gap-3'}>{folders.map(renderCard)}</div>
+                )}
               </section>
             )}
             {files.length > 0 && (
               <section>
                 {folders.length > 0 && <h2 className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-2">Files</h2>}
                 <div ref={filesContainerRef} style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }}>
-                  {virtualizer.getVirtualItems().map((vRow) => {
-                    const start = vRow.index * cols;
-                    const slice = files.slice(start, start + cols);
-                    return (
-                      <div key={vRow.key} data-index={vRow.index} ref={virtualizer.measureElement} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translate3d(0, ${vRow.start - virtualizer.options.scrollMargin}px, 0)` }} className="pb-3">
-                        <div style={gridStyle} className="grid gap-3">
-                          {slice.map((node) => (
-                            <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedIds.includes(node.id)} focused={focusedId === node.id} selectedCount={selectedIds.length} selectedIds={selectedIds} isCut={clipboard?.mode === 'cut' && clipboard.ids.includes(node.id)} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={touchDrag.drag.active && touchDrag.drag.ids.includes(node.id)} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={(id, shift) => toggleSelect(id, shift)} onLongPress={(n) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } toggleSelect(n.id); }} onDropSelectedHere={(t) => void handleDropSelectedHere(t)} onDropIdsOnFolder={(t, ids) => void handleDropSelectedHere(t, ids)} onOpenMenu={(n, e) => setMenuState({ node: n, x: e.clientX, y: e.clientY })} />
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
+                  {virtualizer.getVirtualItems().map((vRow) => (
+                    <div key={vRow.key} data-index={vRow.index} ref={virtualizer.measureElement} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translate3d(0, ${vRow.start - virtualizer.options.scrollMargin}px, 0)` }} className="pb-3">
+                      <div style={gridStyle} className="grid gap-3">{files.slice(vRow.index * cols, vRow.index * cols + cols).map(renderCard)}</div>
+                    </div>
+                  ))}
                 </div>
               </section>
             )}
