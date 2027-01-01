@@ -56,7 +56,7 @@ func RepackFolderToBundle(
 SELECT n.id, n.name, n.size_bytes, n.blob_id, n.category
 FROM nodes n
 JOIN blobs b ON b.id = n.blob_id
-WHERE n.parent_id = ? AND n.node_type = 'file' AND n.is_trashed = 0 AND b.kind = 'individual'
+WHERE n.parent_id = ? AND n.node_type = 'file' AND n.is_trashed = 0 AND b.kind = 'individual' AND (n.part_group_id IS NULL OR n.part_group_id = '')
 ORDER BY n.name ASC`, remoteFolderID)
 	if err != nil {
 		return 0, fmt.Errorf("pcsync.repack: query files: %w", err)
@@ -205,6 +205,12 @@ ORDER BY n.name ASC`, remoteFolderID)
 		committed.SizeBytes = st.Size()
 	}
 
+	committedTx := false
+	defer func() {
+		if !committedTx && deleteFn != nil && committed.ChannelID != 0 && committed.MessageID > 0 {
+			deleteFn(context.Background(), []vfs.TelegramBlobRef{{ChannelID: committed.ChannelID, MessageID: committed.MessageID}})
+		}
+	}()
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("pcsync.repack: begin tx: %w", err)
@@ -231,17 +237,20 @@ WHERE id = ?`, committed.BlobID, m.offset, m.size, int(m.method), now, m.nodeID)
 		if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count - ? WHERE id = ?`, dec, oldID); err != nil {
 			return 0, fmt.Errorf("pcsync.repack: decrement ref_count %s: %w", oldID, err)
 		}
-		var refCount int
+		var left int
 		var chID, msgID int64
-		if qErr := tx.QueryRowContext(ctx, `SELECT ref_count, channel_id, message_id FROM blobs WHERE id = ?`, oldID).Scan(&refCount, &chID, &msgID); qErr == nil && refCount <= 0 {
-			if _, dErr := tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, oldID); dErr == nil && chID != 0 && msgID > 0 {
-				toDelete = append(toDelete, vfs.TelegramBlobRef{ChannelID: chID, MessageID: msgID})
+		if qErr := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ?`, oldID).Scan(&left); qErr == nil && left == 0 {
+			if sErr := tx.QueryRowContext(ctx, `SELECT channel_id, message_id FROM blobs WHERE id = ?`, oldID).Scan(&chID, &msgID); sErr == nil {
+				if _, dErr := tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, oldID); dErr == nil && chID != 0 && msgID > 0 {
+					toDelete = append(toDelete, vfs.TelegramBlobRef{ChannelID: chID, MessageID: msgID})
+				}
 			}
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("pcsync.repack: commit tx: %w", err)
 	}
+	committedTx = true
 
 	if deleteFn != nil && len(toDelete) > 0 {
 		deleteFn(ctx, toDelete)

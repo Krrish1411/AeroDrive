@@ -38,8 +38,8 @@ FROM blobs b
 WHERE b.kind IN ('zip_volume','vault_volume')
   AND b.size_bytes > 0
   AND b.dead_bytes > 0
-  AND (? <= 0 OR (b.dead_bytes * 100 / b.size_bytes) >= ?)
-ORDER BY (b.dead_bytes * 100 / b.size_bytes) DESC`, thresholdPct, thresholdPct)
+  AND (? <= 0 OR (CAST(b.dead_bytes AS REAL) * 100.0 / b.size_bytes) >= ?)
+ORDER BY (CAST(b.dead_bytes AS REAL) * 100.0 / b.size_bytes) DESC`, thresholdPct, thresholdPct)
 	if err != nil {
 		return nil, fmt.Errorf("engine.repack.list: %w", err)
 	}

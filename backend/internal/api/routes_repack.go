@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -76,6 +77,10 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 
 	res, err := engine.RepackVolume(r.Context(), db, blobID, s.blobFetcher, masterKey, s.commitVol)
 	if err != nil {
+		if errors.Is(err, engine.ErrRepackHasTrashedEntries) {
+			writeError(w, http.StatusConflict, "REPACK_HAS_TRASHED", err.Error())
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "REPACK_FAILED", err.Error())
 		return
 	}

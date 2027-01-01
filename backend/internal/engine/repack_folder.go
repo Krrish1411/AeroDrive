@@ -202,11 +202,13 @@ WHERE id = ?`, newBlobID, blobSize, now, folderID); err != nil {
 	var refsToDelete []vfs.TelegramBlobRef
 	for looseID, dec := range looseDec {
 		_, _ = tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count - ? WHERE id = ?`, dec, looseID)
-		var rc int
+		var left int
 		var r vfs.TelegramBlobRef
-		if qErr := tx.QueryRowContext(ctx, `SELECT id, kind, channel_id, topic_id, message_id, ref_count FROM blobs WHERE id = ?`, looseID).Scan(&r.BlobID, &r.Kind, &r.ChannelID, &r.TopicID, &r.MessageID, &rc); qErr == nil && rc <= 0 {
-			if _, dErr := tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, looseID); dErr == nil && r.MessageID > 0 {
-				refsToDelete = append(refsToDelete, r)
+		if qErr := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ?`, looseID).Scan(&left); qErr == nil && left == 0 {
+			if sErr := tx.QueryRowContext(ctx, `SELECT id, kind, channel_id, topic_id, message_id FROM blobs WHERE id = ?`, looseID).Scan(&r.BlobID, &r.Kind, &r.ChannelID, &r.TopicID, &r.MessageID); sErr == nil {
+				if _, dErr := tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, looseID); dErr == nil && r.MessageID > 0 {
+					refsToDelete = append(refsToDelete, r)
+				}
 			}
 		}
 	}
