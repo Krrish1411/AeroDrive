@@ -209,7 +209,7 @@ func run() error {
 	pcSync, pcErr := pcsync.NewFolderWatcher(localDB.DB(), 0, pcUploader.HandleFileReady)
 	if pcErr == nil {
 		pcSync.SetOnDirReady(makePCSyncDirHandler(normalDB, cloudSync, func() *api.Server { return srv }))
-		pcSync.SetOnRemove(makePCSyncRemoveHandler(normalDB, cloudSync, func() *api.Server { return srv }))
+		pcSync.SetOnRemove(makePCSyncRemoveHandler(normalDB, localDB, cloudSync, func() *api.Server { return srv }))
 		pcSync.SetOnFolderRemoved(func(id string) { pcUploader.CancelFolder(id); pcUploader.ClearFolderState(context.Background(), id) })
 		pcSync.SetOnRootMissing(func(f pcsync.SyncFolder) { pcUploader.CancelFolder(f.ID); log.Printf("pcsync: watched root missing: %s", f.LocalPath) })
 		_ = pcSync.LoadAndWatch(ctx)

@@ -7,7 +7,6 @@ import (
 	"io"
 	"log"
 	"mime"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -93,7 +92,7 @@ SELECT id, COALESCE(blob_id, '') FROM nodes WHERE parent_id = ? AND name = ? AND
 		}
 		cat := inferPCSyncCategory(fileName)
 
-		hf, err := os.Open(filePath)
+		hf, err := openNoFollow(filePath)
 		if err != nil {
 			return "", false, err
 		}
@@ -119,7 +118,7 @@ SELECT id, COALESCE(blob_id, '') FROM nodes WHERE parent_id = ? AND name = ? AND
 		jobID := "pcsync-" + uuid.NewString()
 		partsTotal := max(1, int((size+pcSyncPartSize-1)/pcSyncPartSize))
 		notify("transfer.progress", map[string]any{"job_id": jobID, "name": fileName, "drive": "normal", "direction": "upload", "bytes_done": 0, "bytes_total": size, "parts_done": 0, "parts_total": partsTotal, "phase": "uploading", "status": "running"})
-		f, err := os.Open(filePath)
+		f, err := openNoFollow(filePath)
 		if err != nil {
 			return "", false, err
 		}
@@ -234,6 +233,7 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' A
 
 func makePCSyncRemoveHandler(
 	normalDB *vfs.NormalDB,
+	localDB *vfs.LocalDB,
 	cloudSync *syncer.CloudSync,
 	getSrv func() *api.Server,
 ) func(folder pcsync.SyncFolder, removedPath string) {
@@ -274,6 +274,9 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1
 		if _, err := vfs.MoveToTrash(ctx, db, []string{targetID}); err != nil {
 			log.Printf("pcsync: failed to move deleted item to trash (%s): %v", rel, err)
 			return
+		}
+		if localDB != nil && localDB.DB() != nil {
+			_, _ = localDB.DB().ExecContext(ctx, `DELETE FROM sync_folder_files WHERE folder_id = ? AND rel_path = ?`, folder.ID, filepath.ToSlash(rel))
 		}
 		if cloudSync != nil {
 			cloudSync.MarkDirty("normal")

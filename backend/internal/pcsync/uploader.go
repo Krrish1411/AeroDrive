@@ -192,8 +192,8 @@ func (u *SyncUploader) HandleFileReady(folder SyncFolder, filePath string) {
 	if u.upload == nil {
 		return
 	}
-	info, err := os.Stat(filePath)
-	if err != nil || info.IsDir() {
+	info, err := os.Lstat(filePath)
+	if err != nil || info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return
 	}
 	rel, err := filepath.Rel(folder.LocalPath, filePath)

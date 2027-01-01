@@ -61,6 +61,10 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		wg.Add(1)
 		go func() { defer wg.Done(); _ = s.pcSync.Close() }()
 	}
+	if s.pcSyncUploader != nil {
+		wg.Add(1)
+		go func() { defer wg.Done(); s.pcSyncUploader.Close() }()
+	}
 	mountPC := make(chan struct{})
 	go func() { wg.Wait(); close(mountPC) }()
 	allDone := false

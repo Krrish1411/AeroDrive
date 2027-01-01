@@ -49,7 +49,12 @@ func uploadAndCommitPCSyncMultipart(
 		}
 		for chID, msgIDs := range byChat {
 			dCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			_ = blobStore.DeleteMessages(dCtx, chID, msgIDs)
+			if dErr := blobStore.DeleteMessages(dCtx, chID, msgIDs); dErr != nil && localDB != nil {
+				now := time.Now().Unix()
+				for _, mid := range msgIDs {
+					_, _ = localDB.ExecContext(dCtx, `INSERT OR IGNORE INTO pending_tg_deletes (channel_id, message_id, created_at) VALUES (?, ?, ?)`, chID, int64(mid), now)
+				}
+			}
 			cancel()
 		}
 	}

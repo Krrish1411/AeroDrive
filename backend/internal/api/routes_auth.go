@@ -217,6 +217,16 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.WipeVaultRuntimeState("logout")
 	}
+	if s.mountMgr != nil {
+		_ = s.mountMgr.Unmount()
+	}
+	if s.pcSync != nil {
+		s.pcSync.ClearAllWatches(r.Context())
+	} else if ldb := s.localStateDB(); ldb != nil {
+		_, _ = ldb.ExecContext(r.Context(), `DELETE FROM sync_folder_files`)
+		_, _ = ldb.ExecContext(r.Context(), `DELETE FROM sync_folder_modes`)
+		_, _ = ldb.ExecContext(r.Context(), `DELETE FROM sync_folders`)
+	}
 	if p := s.paths.VaultDBPath(); p != "" {
 		_ = os.Remove(p)
 		_ = os.Remove(p + ".bak")

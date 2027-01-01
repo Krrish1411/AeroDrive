@@ -158,3 +158,24 @@ func (fw *FolderWatcher) RemoveFolder(ctx context.Context, id string) error {
 	}
 	return nil
 }
+
+// ClearAllWatches stops all active folder watches/timers and clears sync_folders tables.
+func (fw *FolderWatcher) ClearAllWatches(ctx context.Context) {
+	if fw == nil {
+		return
+	}
+	fw.mu.Lock()
+	ids := make([]string, 0, len(fw.folders))
+	for _, f := range fw.folders {
+		ids = append(ids, f.ID)
+	}
+	fw.mu.Unlock()
+	for _, id := range ids {
+		_ = fw.RemoveFolder(ctx, id)
+	}
+	if fw.db != nil {
+		_, _ = fw.db.ExecContext(ctx, `DELETE FROM sync_folder_files`)
+		_, _ = fw.db.ExecContext(ctx, `DELETE FROM sync_folder_modes`)
+		_, _ = fw.db.ExecContext(ctx, `DELETE FROM sync_folders`)
+	}
+}

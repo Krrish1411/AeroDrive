@@ -92,51 +92,40 @@ func (m *Manager) Status() Status {
 	}
 }
 
-// OnVaultLock immediately evicts all cached decrypted Vault chunks from RAM.
+// OnVaultLock immediately evicts all cached decrypted Vault chunks and wipes open write buffers.
 func (m *Manager) OnVaultLock() {
-	if m != nil && m.cache != nil {
-		m.cache.InvalidatePrefix("vault:")
-	}
+	if m == nil { return }
+	m.wipeAllVaultHandles()
+	if m.cache != nil { m.cache.InvalidatePrefix("vault:") }
 }
 
 func forceLazyUnmount(mp string) error {
-	if mp == "" {
-		return nil
-	}
+	if mp == "" || !isAeroDriveMountInProcMounts(mp) { return nil }
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if bin, err := exec.LookPath("fusermount3"); err == nil {
-		return exec.CommandContext(ctx, bin, "-uz", mp).Run()
-	}
-	if bin, err := exec.LookPath("fusermount"); err == nil {
-		return exec.CommandContext(ctx, bin, "-uz", mp).Run()
-	}
+	if bin, err := exec.LookPath("fusermount3"); err == nil { return exec.CommandContext(ctx, bin, "-uz", mp).Run() }
+	if bin, err := exec.LookPath("fusermount"); err == nil { return exec.CommandContext(ctx, bin, "-uz", mp).Run() }
 	return nil
 }
 
 // Mount attaches a pure-Go FUSE root exposing Normal Drive and (when unlocked) Encrypted Vault.
 func (m *Manager) Mount(mountPoint string) error {
+	mp, err := validateSafeMountPoint(mountPoint)
+	if err != nil { return err }
+	mountPoint = mp
+	m.mu.Lock()
+	if m.server != nil { m.mu.Unlock(); return nil }
+	needPreUnmount := isPathMountedInProcMounts(mountPoint)
+	if !needPreUnmount {
+		if _, statErr := os.Stat(mountPoint); statErr != nil && !os.IsNotExist(statErr) { needPreUnmount = true }
+	}
+	m.mu.Unlock()
+	if needPreUnmount { _ = forceLazyUnmount(mountPoint) }
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.server != nil {
-		return nil
-	}
-	mp, err := validateSafeMountPoint(mountPoint)
-	if err != nil {
-		return err
-	}
-	mountPoint = mp
-	if isPathMountedInProcMounts(mountPoint) {
-		_ = forceLazyUnmount(mountPoint)
-	}
+	if m.server != nil { return nil }
 	createdDir := false
-	if _, statErr := os.Stat(mountPoint); statErr != nil {
-		if os.IsNotExist(statErr) {
-			createdDir = true
-		} else {
-			_ = forceLazyUnmount(mountPoint)
-		}
-	}
+	if _, statErr := os.Stat(mountPoint); os.IsNotExist(statErr) { createdDir = true }
 	if err := os.MkdirAll(mountPoint, 0o700); err != nil {
 		return fmt.Errorf("mount.linux: mkdir: %w", err)
 	}

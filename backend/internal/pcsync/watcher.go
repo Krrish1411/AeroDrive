@@ -37,6 +37,7 @@ type FolderWatcher struct {
 	onFolderRemoved func(folderID string)
 
 	mu                sync.Mutex
+	cbWg              sync.WaitGroup
 	timers            map[string]*time.Timer
 	removeTimers      map[string]*time.Timer
 	inFlightCallbacks int
@@ -245,7 +246,9 @@ func (fw *FolderWatcher) Close() error {
 	}
 	fw.mu.Unlock()
 	close(fw.stopCh)
-	return fw.watcher.Close()
+	err := fw.watcher.Close()
+	fw.cbWg.Wait()
+	return err
 }
 
 func (fw *FolderWatcher) watchTree(root string) error {

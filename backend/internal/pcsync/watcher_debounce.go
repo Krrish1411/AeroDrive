@@ -7,8 +7,8 @@ import (
 )
 
 func (fw *FolderWatcher) scheduleSettle(folder SyncFolder, filePath string) {
-	info, err := os.Stat(filePath)
-	if err != nil {
+	info, err := os.Lstat(filePath)
+	if err != nil || info.Mode()&os.ModeSymlink != 0 {
 		return
 	}
 	prevSize := info.Size()
@@ -35,8 +35,8 @@ func (fw *FolderWatcher) scheduleSettle(folder SyncFolder, filePath string) {
 		delete(fw.timers, filePath)
 		fn := fw.onReady
 		fw.mu.Unlock()
-		cur, err := os.Stat(filePath)
-		if err != nil || cur.IsDir() {
+		cur, err := os.Lstat(filePath)
+		if err != nil || cur.IsDir() || cur.Mode()&os.ModeSymlink != 0 {
 			return
 		}
 		if cur.Size() != prevSize || !cur.ModTime().Equal(prevMod) {
@@ -44,6 +44,8 @@ func (fw *FolderWatcher) scheduleSettle(folder SyncFolder, filePath string) {
 			return
 		}
 		if fn != nil {
+			fw.cbWg.Add(1)
+			defer fw.cbWg.Done()
 			fw.mu.Lock()
 			fw.inFlightCallbacks++
 			fw.mu.Unlock()

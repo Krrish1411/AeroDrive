@@ -93,6 +93,7 @@ func (d *fuseDirNode) Create(ctx context.Context, name string, _ uint32, _ uint3
 		fileNode: fn,
 		dirty:    true,
 	}
+	registerVaultHandle(fh)
 	applyFileAttrWithTime(&out.Attr, 0, fn.mtime)
 	inode := d.NewInode(ctx, fn, fs.StableAttr{
 		Mode: syscall.S_IFREG,

@@ -38,6 +38,7 @@ type fuseWriteHandle struct {
 	tmpPath  string
 	dirty        bool
 	flushed      bool
+	invalidated  bool
 	needsHydrate bool
 	existingSize int64
 }
@@ -60,7 +61,7 @@ func (h *fuseWriteHandle) Read(ctx context.Context, dest []byte, off int64) (fus
 		return fn.Read(ctx, nil, dest, off)
 	}
 	defer h.mu.Unlock()
-	if h.drive == "vault" && (h.mgr == nil || !h.mgr.isVaultUnlocked()) { return nil, syscall.EACCES }
+	if h.invalidated || (h.drive == "vault" && (h.mgr == nil || !h.mgr.isVaultUnlocked())) { return nil, syscall.EACCES }
 	if len(dest) == 0 || off < 0 { return fuse.ReadResultData(nil), 0 }
 	if h.tmpFile != nil {
 		n, err := h.tmpFile.ReadAt(dest, off)
@@ -106,7 +107,7 @@ func (h *fuseWriteHandle) Write(ctx context.Context, data []byte, off int64) (ui
 	if off < 0 { return 0, syscall.EINVAL }
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.drive == "vault" && !h.mgr.isVaultUnlocked() { return 0, syscall.EACCES }
+	if h.invalidated || (h.drive == "vault" && !h.mgr.isVaultUnlocked()) { return 0, syscall.EACCES }
 	if errno := h.hydrateLocked(ctx); errno != 0 { return 0, errno }
 	return h.writeBytesLocked(data, off)
 }
@@ -115,7 +116,7 @@ func (h *fuseWriteHandle) truncateTo(sz int64) syscall.Errno {
 	if sz < 0 { return syscall.EINVAL }
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.drive == "vault" && !h.mgr.isVaultUnlocked() { return syscall.EACCES }
+	if h.invalidated || (h.drive == "vault" && !h.mgr.isVaultUnlocked()) { return syscall.EACCES }
 	if sz == 0 {
 		h.needsHydrate = false
 	} else if h.needsHydrate {
@@ -150,19 +151,17 @@ func (h *fuseWriteHandle) truncateTo(sz int64) syscall.Errno {
 func (h *fuseWriteHandle) Flush(ctx context.Context) syscall.Errno {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if !h.dirty || h.flushed {
-		return 0
-	}
+	if h.invalidated { return syscall.EACCES }
+	if !h.dirty || h.flushed { return 0 }
 	return h.commitLocked(ctx)
 }
 
 func (h *fuseWriteHandle) Release(ctx context.Context) syscall.Errno {
+	defer unregisterVaultHandle(h)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	var errno syscall.Errno
-	if h.dirty && !h.flushed {
-		errno = h.commitLocked(ctx)
-	}
+	if !h.invalidated && h.dirty && !h.flushed { errno = h.commitLocked(ctx) }
 	if len(h.ramBuf) > 0 {
 		clear(h.ramBuf)
 		h.ramBuf = nil
@@ -233,29 +232,34 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 			src = bytes.NewReader(h.ramBuf)
 		}
 	}
-	kind := "individual"
-	isEnc := 0
+	if h.invalidated { return syscall.EACCES }
+	if h.tmpFile == nil {
+		snap := make([]byte, len(h.ramBuf))
+		copy(snap, h.ramBuf)
+		defer clear(snap)
+		src = bytes.NewReader(snap)
+	}
+	kind, isEnc := "individual", 0
 	var uploadSrc io.Reader = src
 	if h.drive == "vault" {
 		mk, err := h.mgr.vaultHolder.CopyKey()
-		if err != nil {
-			return syscall.EACCES
-		}
+		if err != nil { return syscall.EACCES }
 		defer clear(mk)
-		kind = "vault_volume"
-		isEnc = 1
+		kind, isEnc = "vault_volume", 1
 		encR, err := crypto.NewADVCEncryptReader(src, mk)
-		if err != nil {
-			return syscall.EIO
-		}
+		if err != nil { return syscall.EIO }
 		uploadSrc = encR
 	}
 	upCtx, tgName := buildFuseUploadContext(ctx, db, h.drive, h.nodeID, h.parentID, h.name, mimeType, size)
 	uploadSrc, finishTransfer := wrapFuseProgressReader(uploadSrc, h.drive, tgName, size, hooks.ReportTransfer)
+	h.mu.Unlock()
 	blobID, chID, topicID, msgID, err := hooks.CommitVolume(upCtx, kind, uploadSrc)
 	finishTransfer(err)
-	if err != nil {
-		return syscall.EIO
+	h.mu.Lock()
+	if err != nil { return syscall.EIO }
+	if h.invalidated {
+		if hooks.QueueDelete != nil && chID != 0 && msgID > 0 { hooks.QueueDelete(chID, msgID) }
+		return syscall.EACCES
 	}
 	now := time.Now().Unix()
 	var hashVal any = hex.EncodeToString(hasher.Sum(nil))

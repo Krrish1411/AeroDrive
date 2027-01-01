@@ -85,6 +85,7 @@ func (f *fuseFileNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, u
 			name:     name,
 			fileNode: f,
 		}
+		registerVaultHandle(wfh)
 		if flags&syscall.O_TRUNC == 0 && existingSize > 0 {
 			// Lazy O_RDWR hydration: avoid downloading the entire file until the first Write/Truncate.
 			wfh.needsHydrate = true

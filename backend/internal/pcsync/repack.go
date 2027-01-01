@@ -82,6 +82,10 @@ ORDER BY n.name ASC`, remoteFolderID)
 		})
 		totalBytes += size
 	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return 0, fmt.Errorf("pcsync.repack: rows: %w", err)
+	}
 	_ = rows.Close()
 	if len(sources) < 2 {
 		return 0, nil

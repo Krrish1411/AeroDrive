@@ -26,22 +26,39 @@ func validateSafeMountPoint(raw string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("mount.linux: abs home: %w", err)
 	}
+	homeReal, err := filepath.EvalSymlinks(homeAbs)
+	if err != nil {
+		homeReal = filepath.Clean(homeAbs)
+	}
 	if strings.TrimSpace(raw) == "" {
-		return filepath.Join(homeAbs, "AeroDrive"), nil
+		return filepath.Join(homeReal, "AeroDrive"), nil
 	}
 	abs, err := filepath.Abs(raw)
 	if err != nil {
 		return "", fmt.Errorf("mount.linux: abs mount point: %w", err)
 	}
 	abs = filepath.Clean(abs)
-	if forbiddenMountRoots[abs] || abs == homeAbs {
+	if forbiddenMountRoots[abs] || abs == homeAbs || abs == homeReal {
 		return "", fmt.Errorf("mount.linux: unsafe mount point %q", abs)
 	}
-	prefix := homeAbs + string(filepath.Separator)
-	if !strings.HasPrefix(abs, prefix) {
-		return "", fmt.Errorf("mount.linux: mount point must be inside %s", homeAbs)
+	if info, lErr := os.Lstat(abs); lErr == nil && info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("mount.linux: symlink mount point rejected %q", abs)
 	}
-	return abs, nil
+	var resolved string
+	if r, rErr := filepath.EvalSymlinks(abs); rErr == nil {
+		resolved = r
+	} else {
+		parentReal, pErr := filepath.EvalSymlinks(filepath.Dir(abs))
+		if pErr != nil {
+			parentReal = filepath.Clean(filepath.Dir(abs))
+		}
+		resolved = filepath.Join(parentReal, filepath.Base(abs))
+	}
+	prefix := homeReal + string(filepath.Separator)
+	if !strings.HasPrefix(resolved, prefix) {
+		return "", fmt.Errorf("mount.linux: mount point must be inside %s", homeReal)
+	}
+	return resolved, nil
 }
 
 func unescapeMountField(s string) string {
@@ -57,6 +74,10 @@ func (m *Manager) SetCacheLimitMB(mb int) {
 }
 
 func isPathMountedInProcMounts(mountPoint string) bool {
+	return isAeroDriveMountInProcMounts(mountPoint)
+}
+
+func isAeroDriveMountInProcMounts(mountPoint string) bool {
 	raw, err := os.ReadFile("/proc/mounts")
 	if err != nil {
 		return false
@@ -64,10 +85,10 @@ func isPathMountedInProcMounts(mountPoint string) bool {
 	target := filepath.Clean(mountPoint)
 	for _, line := range strings.Split(string(raw), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) < 2 {
+		if len(fields) < 3 {
 			continue
 		}
-		if filepath.Clean(unescapeMountField(fields[1])) == target {
+		if filepath.Clean(unescapeMountField(fields[1])) == target && fields[2] == "fuse.aerodrive" {
 			return true
 		}
 	}
