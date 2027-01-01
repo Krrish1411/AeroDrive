@@ -107,7 +107,11 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 		if vaultTopicVFSID > 0 {
 			vaultMsgs, vErr := fetchTopicDocumentsPaginated(runCtx, client.API(), peer, vaultTopicVFSID, 0)
 			if vErr != nil {
-				log.Printf("tg.pullVFSSnapshots: fetch vault topic documents failed: %v", vErr)
+				if isChannelDeletedErr(vErr) {
+					log.Printf("tg.pullVFSSnapshots: vault topic unavailable: %v", vErr)
+				} else {
+					return fmt.Errorf("fetch vault topic documents: %w", vErr)
+				}
 			}
 			for _, mc := range vaultMsgs {
 				m, ok := mc.(*tg.Message)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"fmt"
 	"log"
 	"os"
 	"strconv"
@@ -66,6 +67,8 @@ func fetchTopicDocumentsPaginated(ctx context.Context, api *tg.Client, peer *tg.
 	}
 	var all []tg.MessageClass
 	offsetID := 0
+	const pageSize = 100
+	truncated := false
 	for page := 0; page < maxPages; page++ {
 		res, err := api.MessagesSearch(ctx, &tg.MessagesSearchRequest{
 			Peer:     peer,
@@ -73,14 +76,13 @@ func fetchTopicDocumentsPaginated(ctx context.Context, api *tg.Client, peer *tg.
 			Filter:   &tg.InputMessagesFilterDocument{},
 			TopMsgID: int(topicID),
 			OffsetID: offsetID,
-			Limit:    100,
+			Limit:    pageSize,
 		})
 		if err != nil {
 			if page == 0 {
 				return nil, err
 			}
-			log.Printf("tg.fetchTopicDocumentsPaginated: topic %d page %d failed: %v", topicID, page, err)
-			break
+			return nil, fmt.Errorf("tg.fetchTopicDocs page %d: %w", page, err)
 		}
 		msgs := extractTGMessageClasses(res)
 		if len(msgs) == 0 {
@@ -93,10 +95,16 @@ func fetchTopicDocumentsPaginated(ctx context.Context, api *tg.Client, peer *tg.
 				minID = m.ID
 			}
 		}
-		if len(msgs) < 100 || minID <= 0 {
+		if len(msgs) < pageSize || minID <= 0 {
 			break
 		}
+		if page == maxPages-1 {
+			truncated = true
+		}
 		offsetID = minID
+	}
+	if truncated {
+		log.Printf("aerodrive: WARN topic %d hit maxPages=%d cap (%d docs)", topicID, maxPages, len(all))
 	}
 	return all, nil
 }

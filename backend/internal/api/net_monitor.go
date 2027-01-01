@@ -4,14 +4,18 @@ import (
 	"context"
 	"net"
 	"net/http"
-	"sync/atomic"
+	"sync"
 	"time"
 )
 
-var connectivityProbeAddrs = []string{
-	"149.154.167.50:443", // Telegram DC2
-	"1.1.1.1:443",        // Cloudflare fallback
-}
+var (
+	onlineVerifyInFlight sync.Map // map[*Server]bool
+
+	connectivityProbeAddrs = []string{
+		"149.154.167.50:443", // Telegram DC2
+		"1.1.1.1:443",        // Cloudflare fallback
+	}
+)
 
 // ProbeConnectivity performs a fast TCP dial check to detect live internet loss.
 func ProbeConnectivity(timeout time.Duration) bool {
@@ -33,7 +37,16 @@ func (s *Server) CurrentNetworkStatus() (online bool, offlineMode bool) {
 	return !(s.pauseGate != nil && s.pauseGate.IsNetworkOffline()), s.IsOffline()
 }
 
+func (s *Server) runVerifyAndPullOnOnline(ctx context.Context) {
+	if _, loaded := onlineVerifyInFlight.LoadOrStore(s, true); loaded {
+		return
+	}
+	defer onlineVerifyInFlight.Delete(s)
+	s.verifyAndPullOnOnline(ctx)
+}
+
 func (s *Server) handleNetCheck(w http.ResponseWriter, _ *http.Request) {
+	wasOffline := s.pauseGate != nil && s.pauseGate.IsNetworkOffline()
 	online := ProbeConnectivity(2 * time.Second)
 	s.pauseGate.SetNetworkOffline(!online)
 	offlineMode := s.IsOffline()
@@ -41,6 +54,9 @@ func (s *Server) handleNetCheck(w http.ResponseWriter, _ *http.Request) {
 		"online":       online,
 		"offline_mode": offlineMode,
 	})
+	if online && wasOffline {
+		go s.runVerifyAndPullOnOnline(s.baseCtx)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"online":       online,
 		"offline_mode": offlineMode,
@@ -54,7 +70,6 @@ func (s *Server) StartNetMonitor(ctx context.Context, interval time.Duration) {
 		interval = 4 * time.Second
 	}
 	go func() {
-		var reconnectRunning atomic.Bool
 		check := func(forceBroadcast bool) {
 			online := ProbeConnectivity(2 * time.Second)
 			prevOffline := s.pauseGate != nil && s.pauseGate.IsNetworkOffline()
@@ -66,12 +81,7 @@ func (s *Server) StartNetMonitor(ctx context.Context, interval time.Duration) {
 				})
 			}
 			if (forceBroadcast && online) || (prevOffline && online) {
-				if reconnectRunning.CompareAndSwap(false, true) {
-					go func() {
-						defer reconnectRunning.Store(false)
-						s.verifyAndPullOnOnline(ctx)
-					}()
-				}
+				go s.runVerifyAndPullOnOnline(ctx)
 			}
 		}
 		check(true)

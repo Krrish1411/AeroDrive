@@ -131,8 +131,8 @@ func syncTimeoutForContext(parent context.Context) time.Duration {
 }
 
 // maybeUploadVaultHeader uploads vault_header.json when missing remotely, when its SHA-256
-// changed (password rotation), when dirty_vault_header='1', or when it lags >25 snapshots behind.
-func maybeUploadVaultHeader(ctx context.Context, dataDir string, ndb *sql.DB, blobStore *tg.GotdBlobStore, latestVaultMsgID int64) {
+// content hash changed (password rotation), or when dirty_vault_header='1'.
+func maybeUploadVaultHeader(ctx context.Context, dataDir string, ndb *sql.DB, blobStore *tg.GotdBlobStore, _ int64) {
 	if blobStore == nil || ndb == nil {
 		return
 	}
@@ -146,14 +146,13 @@ func maybeUploadVaultHeader(ctx context.Context, dataDir string, ndb *sql.DB, bl
 
 	var uploadedHdr, uploadedHash, dirtyHdr string
 	_ = ndb.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'last_pulled_vault_header_msg_id'`).Scan(&uploadedHdr)
-	_ = ndb.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'last_uploaded_vault_header_hash'`).Scan(&uploadedHash)
+	_ = ndb.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'last_uploaded_vault_header_sha256'`).Scan(&uploadedHash)
 	_ = ndb.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'dirty_vault_header'`).Scan(&dirtyHdr)
 	uploadedHdrMsgID, _ := strconv.ParseInt(uploadedHdr, 10, 64)
 
-	needsUpload := uploadedHdr == "" ||
+	needsUpload := uploadedHdrMsgID == 0 ||
 		uploadedHash != hashHex ||
-		dirtyHdr == "1" ||
-		(latestVaultMsgID > 0 && uploadedHdrMsgID > 0 && latestVaultMsgID-uploadedHdrMsgID > 25)
+		dirtyHdr == "1"
 	if !needsUpload {
 		return
 	}
@@ -165,7 +164,7 @@ func maybeUploadVaultHeader(ctx context.Context, dataDir string, ndb *sql.DB, bl
 	}
 	if hMsgID > 0 {
 		execMetaSet(ctx, ndb, "last_pulled_vault_header_msg_id", strconv.FormatInt(hMsgID, 10))
-		execMetaSet(ctx, ndb, "last_uploaded_vault_header_hash", hashHex)
+		execMetaSet(ctx, ndb, "last_uploaded_vault_header_sha256", hashHex)
 		execMetaSet(ctx, ndb, "dirty_vault_header", "0")
 	}
 }

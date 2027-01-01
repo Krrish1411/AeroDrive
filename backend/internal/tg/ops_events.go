@@ -191,20 +191,27 @@ func EncodeOpsEventChunked(ev OpsEvent, vaultKey []byte, maxLen int) ([]string, 
 	return out, nil
 }
 
+// PostOpsEventWithKey chunks ev before encrypting each chunk (supports oversized Vault ADOPV1 events).
+func (b *GotdBlobStore) PostOpsEventWithKey(ctx context.Context, drive string, ev OpsEvent, vaultKey []byte) (int64, error) {
+	if drive != "" {
+		ev.Drive = drive
+	}
+	const maxOpsChunk = 3800
+	chunks, err := EncodeOpsEventChunked(ev, vaultKey, maxOpsChunk)
+	if err != nil {
+		return 0, fmt.Errorf("tg.postOpsEventWithKey: encode: %w", err)
+	}
+	return b.sendOpsEventChunks(ctx, ev.Drive, chunks)
+}
+
 // PostOpsEvent posts a lightweight append-only OpsEvent text message into #Normal-VFS-Backups or #Vault-VFS-Backups.
 func (b *GotdBlobStore) PostOpsEvent(ctx context.Context, drive string, text string) (int64, error) {
-	chID := b.metaInt(ctx, MetaStorageChannelID)
-	topicKey := MetaTopicNormalVFSID
-	if drive == "vault" {
-		topicKey = MetaTopicVaultVFSID
-	}
-	topicID := b.metaInt(ctx, topicKey)
-	if chID == 0 || topicID == 0 {
-		return 0, nil
-	}
 	const maxOpsChunk = 3800
 	chunks := []string{text}
 	if len(text) > maxOpsChunk {
+		if strings.HasPrefix(strings.TrimSpace(text), VaultOpsEventPrefix) {
+			return 0, fmt.Errorf("tg.postOpsEvent: encrypted vault payload exceeds %d bytes (%d); use PostOpsEventWithKey", maxOpsChunk, len(text))
+		}
 		if ev, ok, dErr := DecodeOpsEvent(text, nil); ok && dErr == nil && len(ev.Tree) > 1 {
 			split, sErr := EncodeOpsEventChunked(ev, nil, maxOpsChunk)
 			if sErr != nil {
@@ -214,6 +221,19 @@ func (b *GotdBlobStore) PostOpsEvent(ctx context.Context, drive string, text str
 		} else {
 			return 0, fmt.Errorf("tg.postOpsEvent: payload exceeds %d bytes (%d); split with EncodeOpsEventChunked", maxOpsChunk, len(text))
 		}
+	}
+	return b.sendOpsEventChunks(ctx, drive, chunks)
+}
+
+func (b *GotdBlobStore) sendOpsEventChunks(ctx context.Context, drive string, chunks []string) (int64, error) {
+	chID := b.metaInt(ctx, MetaStorageChannelID)
+	topicKey := MetaTopicNormalVFSID
+	if drive == "vault" {
+		topicKey = MetaTopicVaultVFSID
+	}
+	topicID := b.metaInt(ctx, topicKey)
+	if chID == 0 || topicID == 0 {
+		return 0, nil
 	}
 	var msgID int64
 	err := b.runWithUserClient(ctx, func(runCtx context.Context, client *telegram.Client) error {

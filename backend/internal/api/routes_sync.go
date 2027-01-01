@@ -1,12 +1,20 @@
 package api
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"path/filepath"
+	"strings"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/syncer"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 func (s *Server) handleListConflicts(w http.ResponseWriter, _ *http.Request) {
@@ -15,6 +23,70 @@ func (s *Server) handleListConflicts(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"conflicts": s.cloudSync.ListConflicts()})
+}
+
+func duplicateConflictingLocalNode(ctx context.Context, db *sql.DB, nodeID string) error {
+	if db == nil || strings.TrimSpace(nodeID) == "" || nodeID == "root" {
+		return nil
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("conflict keep_both: begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var parentID, name, mimeType string
+	var blobID sql.NullString
+	var sizeBytes int64
+	var isFolder int
+	qErr := tx.QueryRowContext(ctx,
+		`SELECT parent_id, name, is_folder, blob_id, size_bytes, mime_type FROM nodes WHERE id = ? AND trashed_at IS NULL`,
+		nodeID,
+	).Scan(&parentID, &name, &isFolder, &blobID, &sizeBytes, &mimeType)
+	if errors.Is(qErr, sql.ErrNoRows) {
+		return nil
+	}
+	if qErr != nil {
+		return fmt.Errorf("conflict keep_both: read node %s: %w", nodeID, qErr)
+	}
+	if isFolder == 1 {
+		return nil
+	}
+
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	stamp := time.Now().Format("2006-01-02 1504")
+	rawCopyName := fmt.Sprintf("%s (Conflict Copy %s)%s", stem, stamp, ext)
+	safeName, sErr := vfs.SanitizeNodeName(rawCopyName)
+	if sErr != nil {
+		safeName = fmt.Sprintf("conflict-copy-%s%s", stamp, ext)
+	}
+	uniqueName, uErr := vfs.UniqueChildNameTx(ctx, tx, parentID, safeName, false)
+	if uErr != nil {
+		uniqueName = safeName
+	}
+
+	newID := uuid.NewString()
+	now := time.Now().Unix()
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO nodes (id, parent_id, name, is_folder, blob_id, size_bytes, mime_type, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+		newID, parentID, uniqueName, blobID, sizeBytes, mimeType, now, now,
+	); err != nil {
+		return fmt.Errorf("conflict keep_both: insert copy: %w", err)
+	}
+	if blobID.Valid && blobID.String != "" {
+		if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, blobID.String); err != nil {
+			return fmt.Errorf("conflict keep_both: bump ref_count: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT OR IGNORE INTO node_props (node_id, namespace, key, value, updated_at)
+		 SELECT ?, namespace, key, value, ? FROM node_props WHERE node_id = ?`,
+		newID, now, nodeID,
+	); err != nil {
+		return fmt.Errorf("conflict keep_both: copy props: %w", err)
+	}
+	return tx.Commit()
 }
 
 func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
@@ -33,6 +105,10 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 	if body.Resolution == "keep_remote" {
 		body.Resolution = syncer.ResolutionKeepCloud
 	}
+	if err := syncer.ValidateResolution(body.Resolution); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_RESOLUTION", err.Error())
+		return
+	}
 	var targetConflict *syncer.Conflict
 	for _, c := range s.cloudSync.ListConflicts() {
 		if c.ID == id {
@@ -41,7 +117,11 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	if targetConflict != nil && targetConflict.Drive == "vault" {
+	if targetConflict == nil {
+		writeError(w, http.StatusNotFound, "CONFLICT_NOT_FOUND", "Conflict not found.")
+		return
+	}
+	if targetConflict.Drive == "vault" {
 		if body.Resolution == syncer.ResolutionKeepBoth {
 			writeError(w, http.StatusBadRequest, "UNSUPPORTED_RESOLUTION", "Keep Both is not supported for encrypted Vault snapshot conflicts. Choose Keep Local or Keep Cloud.")
 			return
@@ -51,6 +131,39 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+
+	pullCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
+	defer cancel()
+
+	if targetConflict.Drive == "vault" {
+		if body.Resolution == syncer.ResolutionKeepCloud && s.syncPullFn != nil {
+			if _, pErr := s.syncPullFn(tg.WithForcePull(pullCtx)); pErr != nil {
+				writeError(w, http.StatusBadGateway, "SYNC_PULL_FAILED", pErr.Error())
+				return
+			}
+		}
+	} else if body.Resolution == syncer.ResolutionKeepCloud {
+		if s.syncPullFn != nil {
+			if _, pErr := s.syncPullFn(tg.WithForcePull(pullCtx)); pErr != nil {
+				writeError(w, http.StatusBadGateway, "SYNC_PULL_FAILED", pErr.Error())
+				return
+			}
+		}
+	} else if body.Resolution == syncer.ResolutionKeepBoth {
+		if s.normalDB != nil && s.normalDB.DB() != nil {
+			if dErr := duplicateConflictingLocalNode(pullCtx, s.normalDB.DB(), targetConflict.RowID); dErr != nil {
+				writeError(w, http.StatusInternalServerError, "CONFLICT_COPY_FAILED", dErr.Error())
+				return
+			}
+		}
+		if s.syncPullFn != nil {
+			if _, pErr := s.syncPullFn(tg.WithForcePull(pullCtx)); pErr != nil {
+				writeError(w, http.StatusBadGateway, "SYNC_PULL_FAILED", pErr.Error())
+				return
+			}
+		}
+	}
+
 	resolved, err := s.cloudSync.Resolve(id, body.Resolution)
 	if err != nil {
 		if errors.Is(err, syncer.ErrConflictNotFound) {
@@ -63,33 +176,21 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 	if resolved.Drive == "vault" {
 		if body.Resolution == syncer.ResolutionKeepLocal {
 			if s.normalDB != nil && s.normalDB.DB() != nil {
-				_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('restore_override_vault', '1')`)
+				_, _ = s.normalDB.DB().ExecContext(pullCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('restore_override_vault', '1')`)
 			}
 			go s.cloudSync.FlushNow("vault")
-		} else if body.Resolution == syncer.ResolutionKeepCloud {
-			if s.normalDB != nil && s.normalDB.DB() != nil {
-				_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_vault', '0')`)
-			}
-			if s.syncPullFn != nil {
-				_, _ = s.syncPullFn(tg.WithForcePull(r.Context()))
-			}
+		} else if body.Resolution == syncer.ResolutionKeepCloud && s.normalDB != nil && s.normalDB.DB() != nil {
+			_, _ = s.normalDB.DB().ExecContext(pullCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_vault', '0')`)
 		}
 	} else if body.Resolution == syncer.ResolutionKeepLocal {
 		s.markDriveDirty("normal")
 		go s.cloudSync.FlushNow("normal")
 	} else if body.Resolution == syncer.ResolutionKeepCloud {
 		if s.normalDB != nil && s.normalDB.DB() != nil {
-			_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_normal', '0')`)
-		}
-		if s.syncPullFn != nil {
-			_, _ = s.syncPullFn(tg.WithForcePull(r.Context()))
+			_, _ = s.normalDB.DB().ExecContext(pullCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_normal', '0')`)
 		}
 	} else if body.Resolution == syncer.ResolutionKeepBoth {
-		// Preserve dirty_normal so pull performs an LWW merge keeping unsent local items, then push merged result.
 		s.markDriveDirty("normal")
-		if s.syncPullFn != nil {
-			_, _ = s.syncPullFn(tg.WithForcePull(r.Context()))
-		}
 		go s.cloudSync.FlushNow("normal")
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"conflict": resolved})

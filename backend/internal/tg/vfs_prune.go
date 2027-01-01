@@ -2,6 +2,7 @@ package tg
 
 import (
 	"context"
+	"sort"
 	"strings"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 
 // PruneRemoteVFSSnapshots scans #Normal-VFS-Backups or #Vault-VFS-Backups and deletes old
 // snapshots according to the Daily/Weekly/Manual Time-Machine retention policy.
-// vault_header.json and pinned/milestone snapshots are never deleted.
+// Keeps the newest 2 vault_header.json copies and never deletes pinned/milestone snapshots.
 func (b *GotdBlobStore) PruneRemoteVFSSnapshots(ctx context.Context, channelID int64, vfsTopicID int, drive string) (int, error) {
 	if channelID <= 0 || vfsTopicID <= 0 {
 		return 0, nil
@@ -35,6 +36,7 @@ func (b *GotdBlobStore) PruneRemoteVFSSnapshots(ctx context.Context, channelID i
 			return rErr
 		}
 		var entries []vfs.SnapshotEntry
+		var headerMsgIDs []int
 		for _, mc := range msgs {
 			m, ok := mc.(*tg.Message)
 			if !ok {
@@ -46,6 +48,7 @@ func (b *GotdBlobStore) PruneRemoteVFSSnapshots(ctx context.Context, channelID i
 			}
 			fname := strings.TrimSpace(extractDocFileName(doc))
 			if strings.EqualFold(fname, "vault_header.json") {
+				headerMsgIDs = append(headerMsgIDs, m.ID)
 				continue
 			}
 			drv, tier, ok := vfs.ClassifySnapshotFilename(fname)
@@ -62,6 +65,10 @@ func (b *GotdBlobStore) PruneRemoteVFSSnapshots(ctx context.Context, channelID i
 			})
 		}
 		_, toDelete := vfs.SelectSnapshotsToDelete(entries, vfs.DefaultRetentionPolicy())
+		if len(headerMsgIDs) > 2 {
+			sort.Slice(headerMsgIDs, func(i, j int) bool { return headerMsgIDs[i] > headerMsgIDs[j] })
+			toDelete = append(toDelete, headerMsgIDs[2:]...)
+		}
 		if len(toDelete) == 0 {
 			return nil
 		}

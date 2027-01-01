@@ -28,25 +28,8 @@ func startBackgroundJobs(
 		if userClient != nil {
 			userClient.Start(ctx)
 		}
-		go func() {
-			bootCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
-			defer cancel()
-			_, _ = syncPullFn(bootCtx)
-			// Finding #3/#4: If local unsent changes were pending before previous exit, push them now.
-			if readMetaInt64(bootCtx, normalDB, "dirty_normal") == 1 {
-				cloudSync.FlushNow("normal")
-			}
-			if readMetaInt64(bootCtx, normalDB, "dirty_vault") == 1 {
-				cloudSync.FlushNow("vault")
-			}
-			// Finding #7: Run 30-day trash auto-purge and drain pending Telegram message deletes with independent contexts.
-			purgeCtx, purgeCancel := context.WithTimeout(ctx, 30*time.Second)
-			srv.PurgeExpiredTrashAll(purgeCtx)
-			purgeCancel()
-			drainCtx, drainCancel := context.WithTimeout(ctx, 30*time.Second)
-			srv.DrainPendingTelegramDeletes(drainCtx)
-			drainCancel()
-		}()
+		// Initial sync pull + dirty flush + trash purge + pending delete drain
+		// are executed once via StartNetMonitor's immediate online check (singleflight).
 	}
 	// Periodic 6-hour 30-day trash auto-purge (Finding #7).
 	go func() {
