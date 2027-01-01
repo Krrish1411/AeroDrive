@@ -1,7 +1,7 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc40` — Phase 9 Complete (awaiting Phase 10)
-**Active Branch:** `main` (base `v0.9.0-rc39`, Android `versionCode 58`)
+**Current Phase:** `v0.9.0-rc40` — Released (`versionCode 59`)
+**Active Branch:** `main` (tagged `v0.9.0-rc40`)
 
 ## `v0.9.0-rc40` Phase Progress
 1. `[x]` **Phase 1 (`3e3712c`)** — Unified `MarkDirty` -> SQLite `dirty_*` + retry backoff, shutdown flush ctx, pre-upload remote check/merge + `IntegrityGate` update, `node_props` pull + full-replace Time Machine restore, thumb `updated_at` bump.
@@ -12,7 +12,8 @@
 6. `[x]` **Phase 6 (`b65e6e4`)** — Blocked Android Back on 24-word recovery screen (`VaultSetupWizard.tsx`), added API < 29 chunked download streaming fallback (`SafDownloadHelper.kt`, `SafTransferPlugin.kt`, `download.ts`), fixed `SafFolderHelper.kt` null-stream multipart framing & `readTimeout = 0`, kept `AeroDriveService` alive during `paused`/`waiting_network` (`App.tsx`), subtracted `navigationBars` from `ime` inset (`MainActivity.java`).
 7. `[x]` **Phase 7 (`7f5f096`)** — Fixed cancel+clear upload guard & browser subfolder `created.node.id` (`uploadRunner.ts`, `useTransferStore.ts`), evicted off-screen PDF canvases/text layers (`PdfPageCanvas.tsx`), extracted app-level `useVaultAutoLock` hook & paused-transfer guard (`useVaultAutoLock.ts`, `VaultTopBanner.tsx`, `useVaultStore.ts`, `App.tsx`), fixed category selection clearing, >500-item silent refresh & `fetchStats` race (`VirtualFileGrid.tsx`, `useDriveStore.ts`), diff-only Settings PATCH, `UploadDecisionModal` busy guard & `PcSyncSection` status check.
 8. `[x]` **Phase 8 (`e71666b`)** — Added `role="dialog"` + focus restore + capture-phase key isolation on `MediaPlayerModal`, guarded `MoveFolderModal` global `Enter` & card `onKeyDown`, wired `playerDrive` for Vault Trash previews + `busy`/`try/catch` on `emptyVaultTrash`, added `CommandPalette` ARIA + view switch, refreshed drive after repack in `FileActionMenu`, darkened light accents for WCAG AA, `44px` mobile touch targets on `TrashItemCard`, sync error pill & plain-English copy (`TransferDrawer`, `TopCommandBar`, `TrashAndRepackView`).
-9. `[x]` **Phase 9** — Fixed `release.yml` pre-release `grep --`, fail-fast Android keystore check, pinned `appimagetool` 1.9.0 w/ SHA-256 & checksum snippets; fail-closed updater checksum + aligned Linux `amd64` URLs (`routes_update.go`, `README.md`, `DownloadHub.tsx`); added `desktop-and-website` CI job; docs/website truth (`Go 1.26+`/`Java 21`, `6-Topic Supergroup`, accurate RAM-first notice); added `rc40_regression.test.ts` (WCAG AA + cancel/clear).
+9. `[x]` **Phase 9 (`1bc3fd3`)** — Fixed `release.yml` pre-release `grep --`, fail-fast Android keystore check, pinned `appimagetool` 1.9.0 w/ SHA-256 & checksum snippets; fail-closed updater checksum + aligned Linux `amd64` URLs (`routes_update.go`, `README.md`, `DownloadHub.tsx`); added `desktop-and-website` CI job; docs/website truth (`Go 1.26+`/`Java 21`, `6-Topic Supergroup`, accurate RAM-first notice); added `rc40_regression.test.ts` (WCAG AA + cancel/clear).
+10. `[x]` **Phase 10** — Bumped all 6 manifests + Windows NSIS to `0.9.0-rc40` (`versionCode 59`), verified parity, line caps, frontend checks, tagged `v0.9.0-rc40` (pre-release) and pushed to `origin`.
 
 ## `v0.9.0-rc39` Red-Team Cleanup (7 of 7)
 1. `[x]` **Phase 1 (`b789217`)** — Keyring fail-closed, Argon2id rate limit, durable atomic writes, Vault lock persist guard & stream-ticket epoch revocation.
@@ -33,4 +34,4 @@
 - **`v0.9.0-rc32` (`85de8c8`, `vc 51`)** — Transfer-safe Vault lock + blur-lock hotfix, 5-topic split, Time-Machine snapshot picker.
 
 ## Next Step
-- Wait for `"Continue Phase 10"` (do not push, bump versions, or tag yet).
+- Monitor GitHub Actions `release.yml` run for `v0.9.0-rc40` (pre-release).
