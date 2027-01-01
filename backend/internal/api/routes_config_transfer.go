@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/config"
@@ -72,6 +73,7 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "SECRETS_NOT_CONFIGURED", "Secrets store is not configured.")
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 	var body struct {
 		Passphrase  string `json:"passphrase"`
 		EnvelopeB64 string `json:"envelope_b64"`
@@ -79,6 +81,10 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid import payload.")
+		return
+	}
+	if strings.TrimSpace(body.Passphrase) == "" {
+		writeError(w, http.StatusBadRequest, "ERR_EMPTY_PASSPHRASE", "Passphrase is required.")
 		return
 	}
 	encoded := body.EnvelopeB64
@@ -108,13 +114,24 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "SECRETS_READ_FAILED", err.Error())
 		return
 	}
-	apiChanged := current.APIID != 0 && imported.APIID != 0 && current.APIID != imported.APIID
+	if imported.APIID <= 0 || len(strings.TrimSpace(imported.APIHash)) != 32 {
+		s.cfgMu.Unlock()
+		writeError(w, http.StatusBadRequest, "ERR_INVALID_AEROCONFIG", "Backup contains invalid Telegram API credentials.")
+		return
+	}
+	apiChanged := (current.APIID != 0 && current.APIID != imported.APIID) ||
+		(current.APIHash != "" && current.APIHash != imported.APIHash)
 	current.APIID = imported.APIID
 	current.APIHash = imported.APIHash
 	current.BotTokens = imported.BotTokens
 	if apiChanged {
 		current.UserSessionBlob = nil
 		current.AuthVerified = false
+	}
+	if err := s.secrets.Seal(current); err != nil {
+		s.cfgMu.Unlock()
+		writeError(w, http.StatusInternalServerError, "SECRETS_SAVE_FAILED", err.Error())
+		return
 	}
 	if imported.Settings != nil {
 		if v, ok := imported.Settings["theme"].(string); ok && v != "" {
@@ -174,11 +191,6 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "CONFIG_SAVE_FAILED", err.Error())
 			return
 		}
-	}
-	if err := s.secrets.Seal(current); err != nil {
-		s.cfgMu.Unlock()
-		writeError(w, http.StatusInternalServerError, "SECRETS_SAVE_FAILED", err.Error())
-		return
 	}
 	nextCfg := s.cfg
 	s.cfgMu.Unlock()

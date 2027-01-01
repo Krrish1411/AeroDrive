@@ -29,9 +29,12 @@ export function BotPoolSection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const [adding, setAdding] = useState(false);
+
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token.trim()) return;
+    if (adding || !token.trim()) return;
+    setAdding(true);
     setError(null);
     try {
       await apiRequest('/api/v1/bots', {
@@ -43,6 +46,8 @@ export function BotPoolSection() {
       await loadBots();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add bot');
+    } finally {
+      setAdding(false);
     }
   };
 

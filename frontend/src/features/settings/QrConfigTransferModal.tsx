@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import QRCode from 'qrcode';
 import { Download, QrCode, Upload, X } from 'lucide-react';
+import { isAeroConfigFileName, saveAeroConfigBytes } from './configExportHelper';
 import { apiRequest } from '../../lib/api';
-import { isAndroidNative } from '../../lib/platform';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -94,22 +94,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
         setError('Export returned an empty file.');
         return;
       }
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const blob = new Blob([bytes], { type: 'application/octet-stream' });
-      const url = URL.createObjectURL(blob);
-      const fileName = 'aerodrive-backup.aeroconfig';
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
-      const msg = isAndroidNative()
-        ? `Saved config to Downloads/${fileName}`
-        : `Downloaded ${fileName} to your Downloads folder`;
+      const msg = await saveAeroConfigBytes(b64, 'aerodrive-backup.aeroconfig');
       setStatus(msg);
       useUiStore.getState().showToast(msg);
       setPassphrase('');
@@ -124,18 +109,31 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
     markFilePickerClosed();
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.aeroconfig')) {
-      setError('Please select a valid .aeroconfig file.');
-      return;
-    }
     try {
+      if (!passphrase.trim()) {
+        setError('Enter the export passphrase before selecting the .aeroconfig file.');
+        return;
+      }
+      if (!isAeroConfigFileName(file.name)) {
+        setError('Please select a valid .aeroconfig file.');
+        return;
+      }
+      if (file.size > 2 * 1024 * 1024) {
+        setError('Backup file exceeds 2 MB limit.');
+        return;
+      }
       const buf = new Uint8Array(await file.arrayBuffer());
       let bin = '';
       for (const byte of buf) bin += String.fromCharCode(byte);
-      await apiRequest<{ imported: boolean; settings?: Record<string, unknown> }>('/api/v1/config/import', {
+      const importRes = await apiRequest<{ imported: boolean; session_reset?: boolean; settings?: Record<string, unknown> }>('/api/v1/config/import', {
         method: 'POST',
         body: JSON.stringify({ passphrase, payload_b64: btoa(bin) }),
       });
+      if (importRes.session_reset) {
+        useUiStore.getState().showToast('API credentials changed — please sign in to Telegram again.');
+        window.location.reload();
+        return;
+      }
       const cfg = await apiRequest<AppConfigDTO>('/api/v1/config').catch(() => null);
       if (cfg) {
         if (cfg.theme) useUiStore.getState().setTheme(cfg.theme);
@@ -152,6 +150,8 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
       setPassphrase('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Import failed');
+    } finally {
+      e.target.value = '';
     }
   };
 

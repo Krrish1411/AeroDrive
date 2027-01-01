@@ -32,7 +32,7 @@ type StorageChannelsResponse struct {
 	Channels           []StorageChannelSummary `json:"channels"`
 }
 
-// ChannelManager handles live Telegram channel discovery, creation, selection, and 4-topic provisioning.
+// ChannelManager handles live Telegram channel discovery, creation, selection, and 6-topic provisioning.
 type ChannelManager struct {
 	store      *secrets.Store
 	storeMu    *sync.Mutex
@@ -180,7 +180,7 @@ func (m *ChannelManager) ListChannels(ctx context.Context) (StorageChannelsRespo
 	return out, nil
 }
 
-// CreateAndProvisionChannel creates a private forum supergroup and ensures all 4 AeroDrive topics exist.
+// CreateAndProvisionChannel creates a private forum supergroup and ensures all 6 AeroDrive topics exist.
 func (m *ChannelManager) CreateAndProvisionChannel(ctx context.Context, title string) (StorageTopology, string, error) {
 	cleanTitle := strings.TrimSpace(title)
 	if cleanTitle == "" {

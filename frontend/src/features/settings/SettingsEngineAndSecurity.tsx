@@ -3,7 +3,7 @@ import { ChevronDown, Fingerprint, ImageOff, KeyRound, LogOut } from 'lucide-rea
 import { Badge } from '../../components/ui/badge';
 import { AeroSlider } from '../../components/ui/AeroSlider';
 import { AeroToggle } from '../../components/ui/AeroToggle';
-import { apiRequest, formatBytes } from '../../lib/api';
+import { ApiError, apiRequest, formatBytes } from '../../lib/api';
 import { isAndroidNative } from '../../lib/platform';
 import { getVaultBiometricStatus, wipeVaultBiometric } from '../../lib/vaultBiometric';
 import { useUiStore } from '../../stores/useUiStore';
@@ -54,9 +54,17 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
   }, []);
 
   const handleLogout = async () => {
-    await wipeVaultBiometric();
-    await apiRequest('/api/v1/auth/logout', { method: 'POST' }).catch(() => undefined);
-    window.location.reload();
+    try {
+      await apiRequest('/api/v1/auth/logout', { method: 'POST' });
+      await wipeVaultBiometric();
+      window.location.reload();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && err.code === 'SYNC_FLUSH_FAILED') {
+        useUiStore.getState().showToast('Pending cloud sync could not finish. Retry logout once online, or force logout.');
+        return;
+      }
+      useUiStore.getState().showToast(err instanceof Error ? err.message : 'Logout failed.');
+    }
   };
 
   const handleDisableBiometric = async () => {
