@@ -27,13 +27,14 @@ func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, 
 		return
 	}
 
-	t.mu.Lock()
-	defer t.mu.Unlock()
-
 	if drive == "vault" {
+		t.vaultMu.Lock()
+		defer t.vaultMu.Unlock()
 		t.pruneVaultThumbnailsLocked(ctx, delSet)
 		return
 	}
+	t.normalMu.Lock()
+	defer t.normalMu.Unlock()
 	if t.packMgr == nil || t.normalDB == nil {
 		return
 	}
@@ -76,10 +77,15 @@ func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, 
 
 	if empty {
 		if prevMsgID > 0 {
-			_ = t.blobStore.DeleteMessages(upCtx, chID, []int{int(prevMsgID)})
+			if delErr := t.blobStore.DeleteMessages(upCtx, chID, []int{int(prevMsgID)}); delErr != nil {
+				t.recordDeleteFailure(chID, []int{int(prevMsgID)})
+			}
 		}
 		if prevBlobID != "" {
 			_, _ = db.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)
+			if t.onPackInvalidated != nil {
+				t.onPackInvalidated(prevBlobID)
+			}
 		}
 		t.packMgr.Reset(drive)
 		if t.cloudSync != nil {
@@ -135,8 +141,13 @@ UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at
 	}
 	_ = t.packMgr.CommitUploaded(drive, newBlobID, newMsgID, packData, entries, false)
 	if prevMsgID > 0 {
-		_ = t.blobStore.DeleteMessages(upCtx, newChID, []int{int(prevMsgID)})
+		if delErr := t.blobStore.DeleteMessages(upCtx, newChID, []int{int(prevMsgID)}); delErr != nil {
+			t.recordDeleteFailure(newChID, []int{int(prevMsgID)})
+		}
 		if prevBlobID != "" && prevBlobID != newBlobID {
+			if t.onPackInvalidated != nil {
+				t.onPackInvalidated(prevBlobID)
+			}
 			var left int
 			if db.QueryRowContext(upCtx, `SELECT COUNT(1) FROM nodes WHERE thumb_blob_id = ?`, prevBlobID).Scan(&left) == nil && left == 0 {
 				_, _ = db.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)

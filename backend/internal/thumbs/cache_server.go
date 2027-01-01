@@ -87,6 +87,16 @@ func (c *ThumbCache) Get(drive, nodeID string) ([]byte, bool) {
 	path := filepath.Join(c.diskDir, key+".thumb")
 	data, err := os.ReadFile(path)
 	if err != nil {
+		if os.IsNotExist(err) {
+			if el, ok := c.diskIndex[key]; ok {
+				c.diskUsed -= el.Value.(*diskEntry).size
+				if c.diskUsed < 0 {
+					c.diskUsed = 0
+				}
+				c.diskOrder.Remove(el)
+				delete(c.diskIndex, key)
+			}
+		}
 		return nil, false
 	}
 	now := time.Now()

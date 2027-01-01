@@ -107,7 +107,7 @@ async function renderPdfPage1(drive: DriveType, nodeId: string, signal: AbortSig
 export function usePdfThumbFallback(enabled: boolean, drive: DriveType, node: NodeDTO, cacheKey: string): string | null {
   const fullKey = `${drive}:${node.id}:${cacheKey}`;
   const isPdf = node.mime_type === 'application/pdf' || /\.pdf$/i.test(node.name);
-  const canRun = enabled && isPdf && node.size_bytes > 0 && node.size_bytes <= MAX_PDF_FALLBACK_BYTES;
+  const canRun = enabled && drive !== 'vault' && isPdf && node.size_bytes > 0 && node.size_bytes <= MAX_PDF_FALLBACK_BYTES;
   const [src, setSrc] = useState<string | null>(() => (canRun ? (lruCache.get(fullKey) ?? null) : null));
 
   useEffect(() => {

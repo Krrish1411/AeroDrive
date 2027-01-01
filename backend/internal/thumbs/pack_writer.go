@@ -146,11 +146,12 @@ func BuildPack(items []ThumbItem, masterKey []byte) (BuiltPack, error) {
 }
 
 // ExtractFromPack validates the ATPK_V1\x00 header and returns the slice at [offset, offset+size).
+// Headerless rolling packs use StripPackFooter / direct range validation via validRange.
 func ExtractFromPack(packBytes []byte, offset, size int64) ([]byte, error) {
 	if len(packBytes) < ATPHeaderSize || !bytes.Equal(packBytes[0:8], atpMagic) {
 		return nil, fmt.Errorf("thumbs.extract: %w", ErrCorruptPack)
 	}
-	if offset < ATPHeaderSize || size < 0 || offset+size > int64(len(packBytes)) {
+	if offset < ATPHeaderSize || !validRange(offset, size, int64(len(packBytes))) {
 		return nil, fmt.Errorf("thumbs.extract: bounds out of range: %w", ErrCorruptPack)
 	}
 	out := make([]byte, size)

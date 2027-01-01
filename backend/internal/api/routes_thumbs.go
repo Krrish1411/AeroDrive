@@ -101,12 +101,17 @@ WHERE blob_id = ? AND node_type != 'zip_entry' AND thumb_blob_id IS NOT NULL AND
 				return s.blobFetcher.FetchBlobRange(cCtx, blobID.String, cOff, cLen)
 			}, masterKey, offset, size)
 		} else {
-			packData, pErr := fetchNormalPackCached(r.Context(), s.blobFetcher, blobID.String, offset+size)
-			if pErr == nil && int64(len(packData)) >= offset+size {
-				data = make([]byte, size)
-				copy(data, packData[offset:offset+size])
+			if offset < 0 || size < 0 || size > maxAllowedPackRead || offset > maxAllowedPackRead-size {
+				err = sql.ErrNoRows
 			} else {
-				err = pErr
+				packData, pErr := fetchNormalPackCached(r.Context(), s.blobFetcher, blobID.String, offset+size)
+				total := int64(len(packData))
+				if pErr == nil && offset <= total && size <= total-offset {
+					data = make([]byte, size)
+					copy(data, packData[offset:offset+size])
+				} else {
+					err = pErr
+				}
 			}
 		}
 		if err == nil && len(data) > 0 {

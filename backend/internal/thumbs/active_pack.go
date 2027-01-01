@@ -48,6 +48,21 @@ func (m *ActivePackManager) packPath(drive string) string {
 	return filepath.Join(m.dir, "active_pack_"+drive+".atp")
 }
 
+func (m *ActivePackManager) loadValidatedStateLocked(drive string) (ActivePackState, []byte) {
+	var st ActivePackState
+	if raw, rErr := os.ReadFile(m.statePath(drive)); rErr == nil {
+		_ = json.Unmarshal(raw, &st)
+	}
+	existing, _ := os.ReadFile(m.packPath(drive))
+	existingLen := int64(len(existing))
+	for _, e := range st.Entries {
+		if !validRange(e.Offset, e.Size, existingLen) {
+			return ActivePackState{}, nil
+		}
+	}
+	return st, existing
+}
+
 func (m *ActivePackManager) statePath(drive string) string {
 	return filepath.Join(m.dir, "active_pack_"+drive+".json")
 }
@@ -65,11 +80,7 @@ func (m *ActivePackManager) Append(drive, nodeID string, thumb []byte) (packData
 		return nil, 0, false, ActivePackEntry{}, fmt.Errorf("thumbs.activePack: mkdir: %w", err)
 	}
 
-	var st ActivePackState
-	if raw, rErr := os.ReadFile(m.statePath(drive)); rErr == nil {
-		_ = json.Unmarshal(raw, &st)
-	}
-	existing, _ := os.ReadFile(m.packPath(drive))
+	st, existing := m.loadValidatedStateLocked(drive)
 	prevMsgID = st.MsgID
 
 	entry = ActivePackEntry{
@@ -163,11 +174,7 @@ func (m *ActivePackManager) StageAppend(drive, nodeID string, thumb []byte) (pac
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	var st ActivePackState
-	if raw, rErr := os.ReadFile(m.statePath(drive)); rErr == nil {
-		_ = json.Unmarshal(raw, &st)
-	}
-	existing, _ := os.ReadFile(m.packPath(drive))
+	st, existing := m.loadValidatedStateLocked(drive)
 	prevMsgID = st.MsgID
 
 	entry := ActivePackEntry{
@@ -197,11 +204,7 @@ func (m *ActivePackManager) StageAppendBatch(drive string, items []ActivePackIte
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	var st ActivePackState
-	if raw, rErr := os.ReadFile(m.statePath(drive)); rErr == nil {
-		_ = json.Unmarshal(raw, &st)
-	}
-	existing, _ := os.ReadFile(m.packPath(drive))
+	st, existing := m.loadValidatedStateLocked(drive)
 	prevMsgID = st.MsgID
 
 	var buf bytes.Buffer

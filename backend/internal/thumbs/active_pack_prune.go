@@ -36,7 +36,7 @@ func (m *ActivePackManager) RemoveNodes(
 			changed = true
 			continue
 		}
-		if e.Offset < 0 || e.Size <= 0 || e.Offset+e.Size > int64(len(existing)) {
+		if e.Size <= 0 || !validRange(e.Offset, e.Size, int64(len(existing))) {
 			changed = true
 			continue
 		}

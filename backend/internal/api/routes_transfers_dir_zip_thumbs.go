@@ -26,6 +26,7 @@ func (s *Server) generateAndStoreZipThumbs(drive string, entries []zipEntryMeta,
 	if s.thumbCache == nil {
 		return
 	}
+	startEpoch := s.VaultEpoch()
 	count := 0
 	for _, e := range entries {
 		if count >= maxZipThumbEntries {
@@ -51,9 +52,21 @@ func (s *Server) generateAndStoreZipThumbs(drive string, entries []zipEntryMeta,
 		if gErr != nil || len(thumbBytes) == 0 {
 			continue
 		}
+		if drive == "vault" && (s.VaultEpoch() != startEpoch || s.vaultHolder == nil || !s.vaultHolder.IsUnlocked()) {
+			clear(thumbBytes)
+			return
+		}
 		s.thumbCache.Put(drive, e.nodeID, append([]byte(nil), thumbBytes...))
 		if s.thumbSync != nil {
-			go s.thumbSync(s.baseCtx, drive, e.nodeID, append([]byte(nil), thumbBytes...))
+			cp := append([]byte(nil), thumbBytes...)
+			nodeID := e.nodeID
+			go func(ep uint64) {
+				if drive == "vault" && (s.VaultEpoch() != ep || s.vaultHolder == nil || !s.vaultHolder.IsUnlocked()) {
+					clear(cp)
+					return
+				}
+				s.thumbSync(s.baseCtx, drive, nodeID, cp)
+			}(startEpoch)
 		}
 		count++
 	}

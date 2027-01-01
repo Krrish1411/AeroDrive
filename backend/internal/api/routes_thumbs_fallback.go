@@ -235,7 +235,14 @@ func (s *Server) serveThumbFallback(
 					}
 				}
 				if s.thumbSync != nil && (!blobID.Valid || blobID.String == "") {
-					go s.thumbSync(s.baseCtx, drive, nodeID, append([]byte(nil), call.data...))
+					cp := append([]byte(nil), call.data...)
+					go func(ep uint64) {
+						if drive == "vault" && (s.VaultEpoch() != ep || s.vaultHolder == nil || !s.vaultHolder.IsUnlocked()) {
+							clear(cp)
+							return
+						}
+						s.thumbSync(s.baseCtx, drive, nodeID, cp)
+					}(startEpoch)
 				}
 			}
 		}
@@ -281,20 +288,4 @@ func (s *Server) serveThumbFallback(
 		return
 	}
 	writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
-}
-
-func isValidImageMagic(b []byte) bool {
-	if len(b) >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF {
-		return true
-	}
-	if len(b) >= 4 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 {
-		return true
-	}
-	if len(b) >= 12 && string(b[:4]) == "RIFF" && string(b[8:12]) == "WEBP" {
-		return true
-	}
-	if len(b) >= 6 && (string(b[:6]) == "GIF87a" || string(b[:6]) == "GIF89a") {
-		return true
-	}
-	return false
 }

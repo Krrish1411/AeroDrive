@@ -66,9 +66,6 @@ func GenerateThumbnailRAM(r io.Reader) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("thumbs.generate: decode: %w", err)
 	}
-	if orient > 1 {
-		src = applyExifOrientation(src, orient)
-	}
 
 	bounds := src.Bounds()
 	w, h := bounds.Dx(), bounds.Dy()
@@ -76,13 +73,19 @@ func GenerateThumbnailRAM(r io.Reader) ([]byte, error) {
 		return nil, fmt.Errorf("thumbs.generate: empty image dimensions")
 	}
 
+	// Downscale BEFORE EXIF rotation so 64 MP rotated photos never allocate a second full-res RGBA buffer.
 	dstW, dstH := fitWithinMaxEdge(w, h, MaxThumbEdge)
 	dst := image.NewRGBA(image.Rect(0, 0, dstW, dstH))
 	draw.BiLinear.Scale(dst, dst.Bounds(), src, bounds, draw.Over, nil)
 	src = nil
 
+	var finalImg image.Image = dst
+	if orient > 1 {
+		finalImg = applyExifOrientation(dst, orient)
+	}
+
 	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: TargetJPEGQuality}); err != nil {
+	if err := jpeg.Encode(&buf, finalImg, &jpeg.Options{Quality: TargetJPEGQuality}); err != nil {
 		return nil, fmt.Errorf("thumbs.generate: encode jpeg: %w", err)
 	}
 	return buf.Bytes(), nil

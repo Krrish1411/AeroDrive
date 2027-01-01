@@ -152,15 +152,20 @@ export async function extractPdfThumbWebP(file: File): Promise<Blob | null> {
   if (!isPdf || file.size <= 0 || file.size > 25 * 1024 * 1024) return null;
   const canvas = document.createElement('canvas');
   let doc: { destroy: () => Promise<void> } | null = null;
+  let loadingTask: { destroy: () => Promise<void> } | null = null;
+  let pdfBytes: Uint8Array | null = null;
   let timer: number | undefined;
   try {
     const task = (async () => {
       const pdfjs = await import('pdfjs-dist');
       pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-      const loaded = await pdfjs.getDocument({
-        data: new Uint8Array(await file.arrayBuffer()),
+      pdfBytes = new Uint8Array(await file.arrayBuffer());
+      const lt = pdfjs.getDocument({
+        data: pdfBytes,
         useSystemFonts: true,
-      }).promise;
+      });
+      loadingTask = lt;
+      const loaded = await lt.promise;
       doc = loaded;
       const page = await loaded.getPage(1);
       const baseVp = page.getViewport({ scale: 1 });
@@ -191,6 +196,11 @@ export async function extractPdfThumbWebP(file: File): Promise<Blob | null> {
     if (timer !== undefined) window.clearTimeout(timer);
     canvas.width = 0;
     canvas.height = 0;
-    if (doc) void (doc as { destroy: () => Promise<void> }).destroy();
+    if (pdfBytes) {
+      (pdfBytes as Uint8Array).fill(0);
+      pdfBytes = null;
+    }
+    if (loadingTask) void (loadingTask as { destroy: () => Promise<void> }).destroy().catch(() => undefined);
+    if (doc) void (doc as { destroy: () => Promise<void> }).destroy().catch(() => undefined);
   }
 }

@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"fmt"
-	"io"
 	"log"
 	"time"
 
@@ -25,9 +23,9 @@ func (t *ThumbSyncer) SetVaultKeyFn(fn func() ([]byte, error)) {
 	if t == nil {
 		return
 	}
-	t.mu.Lock()
+	t.vaultMu.Lock()
 	t.vaultKeyFn = fn
-	t.mu.Unlock()
+	t.vaultMu.Unlock()
 }
 
 // WipeVaultMemory zeroes all in-RAM Vault thumbnail buffers, pending queues, and pack state.
@@ -35,8 +33,8 @@ func (t *ThumbSyncer) WipeVaultMemory() {
 	if t == nil {
 		return
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.vaultMu.Lock()
+	defer t.vaultMu.Unlock()
 	if t.vaultFlushTimer != nil {
 		t.vaultFlushTimer.Stop()
 		t.vaultFlushTimer = nil
@@ -50,11 +48,33 @@ func (t *ThumbSyncer) WipeVaultMemory() {
 	t.vaultPack = vaultActivePack{}
 }
 
-func (t *ThumbSyncer) syncVaultThumbnail(ctx context.Context, nodeID string, thumb []byte) {
+// SyncVaultThumbnailWithEpoch drops the thumbnail immediately if the Vault locked or rotated epochs.
+func (t *ThumbSyncer) SyncVaultThumbnailWithEpoch(ctx context.Context, startEpoch uint64, nodeID string, thumb []byte) {
 	if t == nil || len(thumb) == 0 || nodeID == "" || t.blobStore == nil || t.vaultDB == nil {
+		clear(thumb)
 		return
 	}
-	t.mu.Lock()
+	t.vaultMu.Lock()
+	if t.stopped.Load() || (t.vaultEpochFn != nil && t.vaultEpochFn() != startEpoch) {
+		t.vaultMu.Unlock()
+		clear(thumb)
+		return
+	}
+	t.vaultMu.Unlock()
+	t.syncVaultThumbnail(ctx, nodeID, thumb)
+}
+
+func (t *ThumbSyncer) syncVaultThumbnail(ctx context.Context, nodeID string, thumb []byte) {
+	if t == nil || t.stopped.Load() || len(thumb) == 0 || nodeID == "" || t.blobStore == nil || t.vaultDB == nil {
+		clear(thumb)
+		return
+	}
+	t.vaultMu.Lock()
+	if t.stopped.Load() {
+		t.vaultMu.Unlock()
+		clear(thumb)
+		return
+	}
 	cp := make([]byte, len(thumb))
 	copy(cp, thumb)
 	t.vaultPending = append(t.vaultPending, thumbs.ActivePackItem{NodeID: nodeID, Thumb: cp})
@@ -65,67 +85,96 @@ func (t *ThumbSyncer) syncVaultThumbnail(ctx context.Context, nodeID string, thu
 			t.vaultFlushTimer.Stop()
 			t.vaultFlushTimer = nil
 		}
-		t.flushVaultLocked(ctx)
-		t.mu.Unlock()
+		t.vaultMu.Unlock()
+		_ = t.FlushVaultNow(ctx)
 		return
 	}
 	if t.vaultFlushTimer != nil {
 		t.vaultFlushTimer.Stop()
 	}
 	t.vaultFlushTimer = time.AfterFunc(thumbBatchFlushDelay, func() {
+		if t.stopped.Load() {
+			return
+		}
 		fCtx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
 		_ = t.FlushVaultNow(fCtx)
 	})
-	t.mu.Unlock()
+	t.vaultMu.Unlock()
 }
 
 // FlushVaultNow encrypts and uploads any pending RAM-only Vault thumbnails to #Vault-Thumbnails.
+// Performs Telegram network I/O outside vaultMu so WipeVaultMemory never blocks.
 func (t *ThumbSyncer) FlushVaultNow(ctx context.Context) error {
-	if t == nil || t.blobStore == nil || t.vaultDB == nil {
+	if t == nil || t.stopped.Load() || t.blobStore == nil || t.vaultDB == nil {
 		return nil
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.vaultMu.Lock()
 	if t.vaultFlushTimer != nil {
 		t.vaultFlushTimer.Stop()
 		t.vaultFlushTimer = nil
 	}
-	if len(t.vaultPending) == 0 {
+	if len(t.vaultPending) == 0 || t.vaultKeyFn == nil {
+		t.vaultMu.Unlock()
 		return nil
 	}
-	t.flushVaultLocked(ctx)
-	return nil
-}
+	var startEpoch uint64
+	if t.vaultEpochFn != nil {
+		startEpoch = t.vaultEpochFn()
+	}
+	keyFn := t.vaultKeyFn
+	batch := t.vaultPending
+	t.vaultPending = nil
+	t.vaultPendingBytes = 0
+	prevPack := t.vaultPack
+	prevPlainCopy := append([]byte(nil), prevPack.plainBytes...)
+	prevEntriesCopy := append([]thumbs.ActivePackEntry(nil), prevPack.entries...)
+	t.vaultMu.Unlock()
 
-func (t *ThumbSyncer) flushVaultLocked(ctx context.Context) {
-	if t.vaultKeyFn == nil || t.vaultDB == nil || len(t.vaultPending) == 0 {
-		return
+	defer func() {
+		for i := range batch {
+			clear(batch[i].Thumb)
+		}
+		clear(prevPlainCopy)
+	}()
+
+	isEpochStale := func() bool {
+		if t.stopped.Load() {
+			return true
+		}
+		return t.vaultEpochFn != nil && t.vaultEpochFn() != startEpoch
 	}
+
 	db, err := t.vaultDB.DB()
-	if err != nil || db == nil {
-		return
+	if err != nil || db == nil || isEpochStale() {
+		return nil
 	}
-	mk, err := t.vaultKeyFn()
+	mk, err := keyFn()
 	if err != nil || len(mk) != crypto.VaultKeySize {
-		return
+		return nil
 	}
 	defer clear(mk)
 
 	chID := t.blobStore.metaInt(ctx, MetaStorageChannelID)
 	topicID := t.blobStore.metaInt(ctx, MetaTopicVaultThumbsID)
 	if chID <= 0 {
-		return
+		return nil
 	}
-	if t.vaultPack.blobID == "" {
-		t.tryHydrateVaultPackLocked(ctx, db, mk)
+	if prevPack.blobID == "" {
+		if hp, ok := t.fetchHydratedVaultPack(ctx, db, mk); ok {
+			prevPack = hp
+			prevPlainCopy = hp.plainBytes
+			prevEntriesCopy = append([]thumbs.ActivePackEntry(nil), hp.entries...)
+		}
 	}
-	prevBlobID, prevMsgID := t.vaultPack.blobID, t.vaultPack.msgID
+	if isEpochStale() {
+		return nil
+	}
 
 	var plainBuf bytes.Buffer
-	plainBuf.Write(t.vaultPack.plainBytes)
-	entries := append([]thumbs.ActivePackEntry(nil), t.vaultPack.entries...)
-	for _, item := range t.vaultPending {
+	plainBuf.Write(prevPlainCopy)
+	entries := append([]thumbs.ActivePackEntry(nil), prevEntriesCopy...)
+	for _, item := range batch {
 		if len(item.Thumb) == 0 || item.NodeID == "" {
 			continue
 		}
@@ -145,39 +194,41 @@ func (t *ThumbSyncer) flushVaultLocked(ctx context.Context) {
 	}
 	plainPack := plainBuf.Bytes()
 	if len(plainPack) == 0 || len(entries) == 0 {
-		t.clearVaultPendingLocked()
-		return
+		clear(plainPack)
+		return nil
 	}
-	if err := t.uploadAndCommitVaultPackLocked(ctx, db, mk, chID, topicID, prevBlobID, prevMsgID, plainPack, entries); err != nil {
+	newPack, err := t.uploadAndCommitVaultPack(ctx, db, mk, chID, topicID, prevPack.blobID, prevPack.msgID, plainPack, entries, isEpochStale)
+	if err != nil {
 		clear(plainPack)
 		log.Printf("aerodrive: vault thumbs flush: %v", err)
-		return
+		return err
 	}
-	t.clearVaultPendingLocked()
+	t.vaultMu.Lock()
+	if isEpochStale() {
+		clear(newPack.plainBytes)
+		t.vaultMu.Unlock()
+		return nil
+	}
+	clear(t.vaultPack.plainBytes)
+	t.vaultPack = newPack
+	t.vaultMu.Unlock()
+	return nil
 }
 
-func (t *ThumbSyncer) clearVaultPendingLocked() {
-	for i := range t.vaultPending {
-		clear(t.vaultPending[i].Thumb)
-	}
-	t.vaultPending = nil
-	t.vaultPendingBytes = 0
-}
-
-func (t *ThumbSyncer) tryHydrateVaultPackLocked(ctx context.Context, db *sql.DB, mk []byte) {
+func (t *ThumbSyncer) fetchHydratedVaultPack(ctx context.Context, db *sql.DB, mk []byte) (vaultActivePack, bool) {
 	var blobID string
 	var chID, msgID, sizeBytes int64
 	if err := db.QueryRowContext(ctx, `
 SELECT id, channel_id, message_id, size_bytes FROM blobs
 WHERE kind = 'vault_thumb_pack' AND size_bytes > 0 AND size_bytes < ? AND ref_count < ?
 ORDER BY created_at DESC LIMIT 1`, thumbs.ActivePackMaxBytes, thumbs.ActivePackMaxItems).Scan(&blobID, &chID, &msgID, &sizeBytes); err != nil || blobID == "" || msgID <= 0 {
-		return
+		return vaultActivePack{}, false
 	}
 	rows, qErr := db.QueryContext(ctx, `
 SELECT id, thumb_offset, thumb_size FROM nodes
 WHERE thumb_blob_id = ? AND thumb_size > 0 ORDER BY thumb_offset ASC`, blobID)
 	if qErr != nil {
-		return
+		return vaultActivePack{}, false
 	}
 	defer func() { _ = rows.Close() }()
 	var entries []thumbs.ActivePackEntry
@@ -192,94 +243,13 @@ WHERE thumb_blob_id = ? AND thumb_size > 0 ORDER BY thumb_offset ASC`, blobID)
 		}
 	}
 	if plainTotal <= 0 || len(entries) >= thumbs.ActivePackMaxItems {
-		return
+		return vaultActivePack{}, false
 	}
 	plain, dErr := crypto.DecryptRange(ctx, func(cCtx context.Context, cOff, cLen int64) ([]byte, error) {
 		return t.blobStore.FetchBlobRange(cCtx, blobID, cOff, cLen)
 	}, mk, 0, plainTotal)
 	if dErr != nil || len(plain) == 0 {
-		return
+		return vaultActivePack{}, false
 	}
-	t.vaultPack = vaultActivePack{blobID: blobID, msgID: msgID, plainBytes: plain, entries: entries}
-}
-
-func (t *ThumbSyncer) uploadAndCommitVaultPackLocked(
-	ctx context.Context, db *sql.DB, mk []byte,
-	chID, fallbackTopicID int64, prevBlobID string, prevMsgID int64,
-	plainPack []byte, entries []thumbs.ActivePackEntry,
-) error {
-	framedPlain := thumbs.AppendPackFooter(plainPack, entries)
-	defer clear(framedPlain)
-	encReader, err := crypto.NewADVCEncryptReader(bytes.NewReader(framedPlain), mk)
-	if err != nil {
-		return err
-	}
-	encBytes, err := io.ReadAll(encReader)
-	if err != nil {
-		return err
-	}
-	defer clear(encBytes)
-
-	upCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
-	upCtx = WithUploadMeta(upCtx, "thumb_pack_vault.atp.vault", "application/octet-stream")
-	_, newChID, topicID, newMsgID, err := t.blobStore.CommitVolume(upCtx, "vault_thumb_pack", bytes.NewReader(encBytes))
-	if err != nil {
-		return err
-	}
-	if topicID == 0 {
-		topicID = fallbackTopicID
-	}
-	newBlobID := fmt.Sprintf("%d:%d", newChID, newMsgID)
-	tx, err := db.BeginTx(upCtx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	now := time.Now().Unix()
-	if _, err := tx.ExecContext(upCtx, `
-INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
-VALUES (?, 'vault_thumb_pack', ?, ?, ?, ?, NULL, ?, 0, 1, ?)`,
-		newBlobID, newChID, topicID, newMsgID, int64(len(encBytes)), int64(len(entries)), now); err != nil {
-		return err
-	}
-	for _, e := range entries {
-		if _, err := tx.ExecContext(upCtx, `UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`, newBlobID, e.Offset, e.Size, now, e.NodeID); err != nil {
-			return err
-		}
-	}
-	if prevBlobID != "" && prevBlobID != newBlobID {
-		if _, err := tx.ExecContext(upCtx, `UPDATE nodes SET thumb_blob_id = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE thumb_blob_id = ?`, newBlobID, now, prevBlobID); err != nil {
-			return err
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	frozen := len(entries) >= thumbs.ActivePackMaxItems || len(plainPack) >= thumbs.ActivePackMaxBytes
-	if frozen {
-		clear(t.vaultPack.plainBytes)
-		clear(plainPack)
-		t.vaultPack = vaultActivePack{}
-	} else {
-		clear(t.vaultPack.plainBytes)
-		t.vaultPack = vaultActivePack{blobID: newBlobID, msgID: newMsgID, plainBytes: plainPack, entries: entries}
-	}
-	if prevMsgID > 0 {
-		delCh := newChID
-		if delCh == 0 {
-			delCh = chID
-		}
-		if delErr := t.blobStore.DeleteMessages(upCtx, delCh, []int{int(prevMsgID)}); delErr != nil && t.enqueueDelete != nil {
-			t.enqueueDelete(delCh, prevMsgID)
-		}
-		if prevBlobID != "" && prevBlobID != newBlobID {
-			_, _ = db.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)
-		}
-	}
-	t.cleanupOrphanThumbPacks(upCtx, db, "vault_thumb_pack", newChID)
-	if t.cloudSync != nil {
-		t.cloudSync.MarkDirty("vault")
-	}
-	return nil
+	return vaultActivePack{blobID: blobID, msgID: msgID, plainBytes: plain, entries: entries}, true
 }

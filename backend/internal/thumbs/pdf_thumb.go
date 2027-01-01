@@ -3,6 +3,7 @@ package thumbs
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,16 +57,19 @@ func ExtractPdfThumbPdftoppmRAM(ctx context.Context, pdfBytes []byte) ([]byte, e
 	tCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	var stdout bytes.Buffer
 	cmd := exec.CommandContext(tCtx, bin, "-f", "1", "-l", "1", "-scale-to", "560", "-png", "-singlefile")
 	cmd.Stdin = bytes.NewReader(pdfBytes)
-	cmd.Stdout = &stdout
-	if err := cmd.Run(); err != nil {
-		clear(stdout.Bytes())
+	stdout, pErr := cmd.StdoutPipe()
+	if pErr != nil {
 		return nil, nil
 	}
-	raw := stdout.Bytes()
-	if len(raw) == 0 {
+	if sErr := cmd.Start(); sErr != nil {
+		return nil, nil
+	}
+	raw, rErr := io.ReadAll(io.LimitReader(stdout, maxThumbSubprocessOutput))
+	wErr := cmd.Wait()
+	if rErr != nil || wErr != nil || len(raw) == 0 {
+		clear(raw)
 		return nil, nil
 	}
 	defer clear(raw)

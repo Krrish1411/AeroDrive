@@ -41,7 +41,9 @@ func (t *ThumbSyncer) pruneVaultThumbnailsLocked(ctx context.Context, delSet map
 	}
 	t.cleanupOrphanThumbPacks(ctx, db, "vault_thumb_pack", chID)
 	if t.vaultPack.blobID == "" {
-		t.tryHydrateVaultPackLocked(ctx, db, mk)
+		if hp, ok := t.fetchHydratedVaultPack(ctx, db, mk); ok {
+			t.vaultPack = hp
+		}
 	}
 	if t.vaultPack.blobID == "" {
 		return
@@ -49,15 +51,16 @@ func (t *ThumbSyncer) pruneVaultThumbnailsLocked(ctx context.Context, delSet map
 	var newPlain bytes.Buffer
 	var newEntries []thumbs.ActivePackEntry
 	removed := false
+	totalLen := int64(len(t.vaultPack.plainBytes))
 	for _, e := range t.vaultPack.entries {
 		if delSet[e.NodeID] {
 			removed = true
 			continue
 		}
-		end := e.Offset + e.Size
-		if e.Offset < 0 || end > int64(len(t.vaultPack.plainBytes)) {
+		if e.Offset < 0 || e.Size < 0 || e.Offset > totalLen || e.Size > totalLen-e.Offset {
 			continue
 		}
+		end := e.Offset + e.Size
 		newEntries = append(newEntries, thumbs.ActivePackEntry{NodeID: e.NodeID, Offset: int64(newPlain.Len()), Size: e.Size})
 		newPlain.Write(t.vaultPack.plainBytes[e.Offset:end])
 	}
@@ -67,7 +70,9 @@ func (t *ThumbSyncer) pruneVaultThumbnailsLocked(ctx context.Context, delSet map
 	prevBlobID, prevMsgID := t.vaultPack.blobID, t.vaultPack.msgID
 	if len(newEntries) == 0 {
 		if prevMsgID > 0 {
-			_ = t.blobStore.DeleteMessages(ctx, chID, []int{int(prevMsgID)})
+			if delErr := t.blobStore.DeleteMessages(ctx, chID, []int{int(prevMsgID)}); delErr != nil {
+				t.recordDeleteFailure(chID, []int{int(prevMsgID)})
+			}
 		}
 		_, _ = db.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)
 		clear(t.vaultPack.plainBytes)
@@ -77,5 +82,8 @@ func (t *ThumbSyncer) pruneVaultThumbnailsLocked(ctx context.Context, delSet map
 		}
 		return
 	}
-	_ = t.uploadAndCommitVaultPackLocked(ctx, db, mk, chID, topicID, prevBlobID, prevMsgID, newPlain.Bytes(), newEntries)
+	if np, err := t.uploadAndCommitVaultPack(ctx, db, mk, chID, topicID, prevBlobID, prevMsgID, newPlain.Bytes(), newEntries, nil); err == nil {
+		clear(t.vaultPack.plainBytes)
+		t.vaultPack = np
+	}
 }

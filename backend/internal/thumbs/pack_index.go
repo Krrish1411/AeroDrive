@@ -36,6 +36,11 @@ func AppendPackFooter(payload []byte, entries []ActivePackEntry) []byte {
 	return out
 }
 
+// validRange reports whether [offset, offset+size) fits inside [0, total] without integer overflow.
+func validRange(offset, size, total int64) bool {
+	return offset >= 0 && size >= 0 && total >= 0 && offset <= total && size <= total-offset
+}
+
 // StripPackFooter inspects packBytes for a trailing "ATP1" footer.
 // If valid, it returns (rawPayload, validatedEntries, true).
 // For legacy packs without a footer or malformed trailers, it returns (packBytes, nil, false).
@@ -57,7 +62,7 @@ func StripPackFooter(packBytes []byte) (payload []byte, entries []ActivePackEntr
 	}
 	valid := make([]ActivePackEntry, 0, len(parsed))
 	for _, e := range parsed {
-		if e.NodeID == "" || e.Offset < 0 || e.Size <= 0 || e.Offset+e.Size > int64(payloadEnd) {
+		if e.NodeID == "" || e.Size <= 0 || !validRange(e.Offset, e.Size, int64(payloadEnd)) {
 			continue
 		}
 		valid = append(valid, e)
