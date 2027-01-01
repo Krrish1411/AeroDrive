@@ -56,6 +56,9 @@ func (s *Server) handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "CREDENTIALS_SAVE_FAILED", err.Error())
 		return
 	}
+	if s.resetTGClient != nil {
+		s.resetTGClient()
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"saved_encrypted": true})
 }
 

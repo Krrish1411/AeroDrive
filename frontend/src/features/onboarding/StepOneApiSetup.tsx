@@ -73,6 +73,11 @@ export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) 
         />
         <input
           type="text"
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="done"
           value={apiHash}
           onChange={(e) => setApiHash(e.target.value)}
           placeholder="API Hash (32 characters)"

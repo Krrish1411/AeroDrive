@@ -83,7 +83,7 @@ export function PhoneOtpForm({
           value={otp}
           onChange={(e) => onOtpChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
           onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-          placeholder="Enter 6-digit Telegram code"
+          placeholder="Enter Telegram verification code"
           className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono tracking-widest text-center aero-otp-pop focus:outline-none focus:border-drive"
         />
       )}

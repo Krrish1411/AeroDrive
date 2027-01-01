@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/config"
@@ -85,6 +86,10 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.TrimSpace(body.Passphrase) == "" {
 		writeError(w, http.StatusBadRequest, "ERR_EMPTY_PASSPHRASE", "Passphrase is required.")
+		return
+	}
+	if !allowConfigImportAttempt() {
+		writeError(w, http.StatusTooManyRequests, "TOO_MANY_REQUESTS", "Too many config import attempts. Please wait 30 seconds.")
 		return
 	}
 	encoded := body.EnvelopeB64
@@ -217,4 +222,27 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"imported": true, "session_reset": apiChanged, "settings": imported.Settings})
+}
+
+var (
+	configImportMu    sync.Mutex
+	configImportTimes []time.Time
+)
+
+func allowConfigImportAttempt() bool {
+	configImportMu.Lock()
+	defer configImportMu.Unlock()
+	cutoff := time.Now().Add(-30 * time.Second)
+	kept := configImportTimes[:0]
+	for _, t := range configImportTimes {
+		if t.After(cutoff) {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) >= 5 {
+		configImportTimes = kept
+		return false
+	}
+	configImportTimes = append(kept, time.Now())
+	return true
 }
