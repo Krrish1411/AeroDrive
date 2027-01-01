@@ -1,4 +1,4 @@
-package com.getcapacitor.myapp;
+package com.krrish1411.aerodrive;
 
 import static org.junit.Assert.*;
 

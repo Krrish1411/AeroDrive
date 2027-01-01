@@ -43,6 +43,21 @@ if [ -f android/app/build.gradle ]; then
   check_eq "android/app/build.gradle" "$AG_VER"
 fi
 
+if [ -f packaging/windows/aerodrive.nsi ]; then
+  NSI_VER="$(grep -oE '!define VERSION "[^"]+' packaging/windows/aerodrive.nsi | sed -E 's/.*"//' | head -n1 || true)"
+  check_eq "packaging/windows/aerodrive.nsi" "$NSI_VER"
+fi
+
+if [ -f SECURITY.md ]; then
+  SEC_VER="$(grep -oE '^\| `[0-9]+\.[0-9]+\.[0-9]+[^`*]*`' SECURITY.md | sed -E 's/.*`([^`]+)`.*/\1/' | head -n1 || true)"
+  check_eq "SECURITY.md" "$SEC_VER"
+fi
+
+if [ -f website/src/hooks/useGitHubRelease.ts ]; then
+  WEB_VER="$(grep -oE "const ver = '[^']+'" website/src/hooks/useGitHubRelease.ts | sed -E "s/.*'([^']+)'/\1/" | head -n1 || true)"
+  check_eq "website/src/hooks/useGitHubRelease.ts" "$WEB_VER"
+fi
+
 if [ "$FAIL" -ne 0 ]; then
   echo "Version parity check FAILED."
   exit 1

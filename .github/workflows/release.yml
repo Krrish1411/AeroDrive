@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release version (e.g. v0.9.0-rc41)
+        description: Release version (e.g. v0.9.0-rc42)
         required: true
-        default: v0.9.0-rc41
+        default: v0.9.0-rc42
 
 permissions:
   contents: read
@@ -41,6 +41,12 @@ jobs:
         run: npm ci && npx tsc -b --noEmit && npm run lint && npm test
       - name: Version parity, topic guardrail & 300-line cap
         run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && github.event.inputs.version || github.ref_name }}"
+          PKG_VER="$(node -p "require('./frontend/package.json').version")"
+          if [ "$TAG" != "v${PKG_VER}" ]; then
+            echo "::error::Release tag '${TAG}' does not match frontend/package.json 'v${PKG_VER}'"
+            exit 1
+          fi
           bash scripts/check-version-parity.sh
           if grep -rn "VFS-Index-Backups" backend/; then
             echo "::error::Forbidden legacy topic name VFS-Index-Backups found in backend/."

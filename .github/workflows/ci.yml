@@ -53,7 +53,7 @@ jobs:
               echo "::error file=$file::$file has $LINES lines (limit: 300)"
               OVER=1
             fi
-          done < <(git ls-files '*.go' '*.ts' '*.tsx' '*.kt')
+          done < <(git ls-files '*.go' '*.ts' '*.tsx' '*.kt' '*.java' '*.css')
           exit "$OVER"
 
       - name: Static security & invariant grep checks
@@ -156,6 +156,9 @@ jobs:
 
       - name: Vet desktop shell
         run: cd desktop && go vet ./...
+
+      - name: Cross-vet desktop shell (Windows)
+        run: cd desktop && GOOS=windows GOARCH=amd64 go vet ./...
 
       - uses: actions/setup-node@v4
         with:
