@@ -3,6 +3,7 @@ package com.krrish1411.aerodrive
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -12,22 +13,15 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
-import java.security.KeyStore
-import java.security.SecureRandom
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 data class EngineEndpoint(val port: Int, val token: String) {
     val url: String get() = "http://127.0.0.1:$port"
@@ -39,10 +33,6 @@ class AeroDriveService : Service() {
         const val CHANNEL_TRANSFERS = "aerodrive_transfers"
         const val NOTIF_ID = 4101
         private const val IDLE_DEMOTE_DELAY_MS = 15_000L
-        private const val KEYSTORE_ALIAS = "aerodrive_engine_storage_key_v1"
-        private const val PREFS_NAME = "aerodrive_engine_prefs"
-        private const val PREF_WRAPPED_KEY = "wrapped_storage_key_b64"
-        private const val PREF_WRAPPED_IV = "wrapped_storage_iv_b64"
 
         const val ACTION_START = "com.krrish1411.aerodrive.ACTION_START"
         const val ACTION_STOP = "com.krrish1411.aerodrive.ACTION_STOP"
@@ -75,6 +65,7 @@ class AeroDriveService : Service() {
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val starting = AtomicBoolean(false)
     private var process: Process? = null
     private var isForegroundActive = false
 
@@ -90,7 +81,11 @@ class AeroDriveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        if (intent == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        when (intent.action) {
             ACTION_STOP -> {
                 stopEngine()
                 stopSelf()
@@ -99,13 +94,21 @@ class AeroDriveService : Service() {
             ACTION_SET_ACTIVE -> {
                 val active = intent.getBooleanExtra(EXTRA_ACTIVE, false)
                 updateForegroundState(active)
-                return START_STICKY
+                return START_NOT_STICKY
             }
             else -> {
                 ensureEngineStarted()
-                return START_STICKY
+                return START_NOT_STICKY
             }
         }
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        if (isForegroundActive) {
+            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+            isForegroundActive = false
+        }
+        stopSelf(startId)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -118,9 +121,12 @@ class AeroDriveService : Service() {
     }
 
     private fun ensureEngineStarted() {
-        if (process?.isAlive == true && endpointRef.get() != null) return
+        if (isEngineAlive() || !starting.compareAndSet(false, true)) return
         executor.execute {
-            if (process?.isAlive == true && endpointRef.get() != null) return@execute
+            if (isEngineAlive()) {
+                starting.set(false)
+                return@execute
+            }
             try {
                 lastErrorRef.set(null)
                 val binary = File(applicationInfo.nativeLibraryDir, "libaerodrive.so")
@@ -128,7 +134,7 @@ class AeroDriveService : Service() {
                     lastErrorRef.set("libaerodrive.so missing at ${binary.absolutePath}")
                     return@execute
                 }
-                val storageKeyB64 = loadOrCreateStorageKeyB64()
+                val storageKeyB64 = AeroDriveStorageKey.loadOrCreateStorageKeyB64(this)
                 val pb = ProcessBuilder(
                     binary.absolutePath,
                     "--data-dir=${filesDir.absolutePath}",
@@ -180,6 +186,8 @@ class AeroDriveService : Service() {
                 }
             } catch (e: Exception) {
                 lastErrorRef.set("Engine start failed: ${e.message}")
+            } finally {
+                starting.set(false)
             }
         }
     }
@@ -187,10 +195,20 @@ class AeroDriveService : Service() {
     private fun stopEngine() {
         endpointRef.set(null)
         processRef.set(null)
-        process?.destroy()
+        val p = process
         process = null
+        if (p != null) {
+            p.destroy()
+            try {
+                if (!p.waitFor(2, TimeUnit.SECONDS)) {
+                    p.destroyForcibly()
+                }
+            } catch (_: InterruptedException) {
+                p.destroyForcibly()
+            }
+        }
         if (isForegroundActive) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
             isForegroundActive = false
         }
     }
@@ -200,16 +218,21 @@ class AeroDriveService : Service() {
             mainHandler.removeCallbacks(demoteRunnable)
             if (!isForegroundActive) {
                 val notification = buildTransferNotification()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(
-                        NOTIF_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                    )
-                } else {
-                    startForeground(NOTIF_ID, notification)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        startForeground(
+                            NOTIF_ID,
+                            notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                        )
+                    } else {
+                        startForeground(NOTIF_ID, notification)
+                    }
+                    isForegroundActive = true
+                } catch (e: Exception) {
+                    lastErrorRef.set("fgs_start_blocked: ${e.message}")
+                    isForegroundActive = false
                 }
-                isForegroundActive = true
             }
         } else {
             mainHandler.removeCallbacks(demoteRunnable)
@@ -232,54 +255,23 @@ class AeroDriveService : Service() {
     }
 
     private fun buildTransferNotification(): Notification {
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            this,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, CHANNEL_TRANSFERS)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setContentTitle("AeroDrive syncing")
             .setContentText("Active transfer in progress")
+            .setContentIntent(pi)
+            .setProgress(0, 0, true)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
-    }
-
-    private fun loadOrCreateStorageKeyB64(): String {
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val wrappedB64 = prefs.getString(PREF_WRAPPED_KEY, null)
-        val ivB64 = prefs.getString(PREF_WRAPPED_IV, null)
-        val masterKey = getOrCreateKeyStoreKey()
-
-        if (wrappedB64 != null && ivB64 != null) {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            val spec = GCMParameterSpec(128, Base64.decode(ivB64, Base64.NO_WRAP))
-            cipher.init(Cipher.DECRYPT_MODE, masterKey, spec)
-            val raw = cipher.doFinal(Base64.decode(wrappedB64, Base64.NO_WRAP))
-            return Base64.encodeToString(raw, Base64.NO_WRAP)
-        }
-
-        val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, masterKey)
-        val encrypted = cipher.doFinal(raw)
-        prefs.edit()
-            .putString(PREF_WRAPPED_KEY, Base64.encodeToString(encrypted, Base64.NO_WRAP))
-            .putString(PREF_WRAPPED_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .apply()
-        return Base64.encodeToString(raw, Base64.NO_WRAP)
-    }
-
-    private fun getOrCreateKeyStoreKey(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val existing = ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey
-        if (existing != null) return existing
-        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        val spec = KeyGenParameterSpec.Builder(
-            KEYSTORE_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .build()
-        gen.init(spec)
-        return gen.generateKey()
     }
 }

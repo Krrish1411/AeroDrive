@@ -1,8 +1,13 @@
 package com.krrish1411.aerodrive
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.view.WindowManager
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -12,16 +17,20 @@ import com.getcapacitor.annotation.CapacitorPlugin
 @CapacitorPlugin(name = "EngineBridge")
 class EngineBridgePlugin : Plugin() {
 
+    private fun safeStartService(intent: Intent): Boolean = try {
+        context.startService(intent)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
     @PluginMethod
     fun startEngine(call: PluginCall) {
         val intent = Intent(context, AeroDriveService::class.java).apply {
             action = AeroDriveService.ACTION_START
         }
-        context.startService(intent)
-        val ret = JSObject().apply {
-            put("started", true)
-        }
-        call.resolve(ret)
+        val started = safeStartService(intent)
+        call.resolve(JSObject().apply { put("started", started) })
     }
 
     @PluginMethod
@@ -29,21 +38,14 @@ class EngineBridgePlugin : Plugin() {
         val intent = Intent(context, AeroDriveService::class.java).apply {
             action = AeroDriveService.ACTION_STOP
         }
-        context.startService(intent)
-        val ret = JSObject().apply {
-            put("stopped", true)
-        }
-        call.resolve(ret)
+        val stopped = safeStartService(intent)
+        call.resolve(JSObject().apply { put("stopped", stopped) })
     }
 
     @PluginMethod
     fun getEngineEndpoint(call: PluginCall) {
         if (!AeroDriveService.isEngineAlive()) {
-            val intent = Intent(context, AeroDriveService::class.java).apply {
-                action = AeroDriveService.ACTION_START
-            }
-            context.startService(intent)
-            call.reject(AeroDriveService.lastError() ?: "engine_restarting")
+            call.reject(AeroDriveService.lastError() ?: "engine_not_ready")
             return
         }
         val endpoint = AeroDriveService.currentEndpoint()
@@ -67,8 +69,26 @@ class EngineBridgePlugin : Plugin() {
             action = AeroDriveService.ACTION_SET_ACTIVE
             putExtra(AeroDriveService.EXTRA_ACTIVE, active)
         }
-        context.startService(intent)
+        safeStartService(intent)
         call.resolve(JSObject().apply { put("active", active) })
+    }
+
+    @PluginMethod
+    fun requestNotificationPermission(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            call.resolve(JSObject().apply { put("granted", true) })
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            activity?.let { act ->
+                ActivityCompat.requestPermissions(act, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 9001)
+            }
+        }
+        call.resolve(JSObject().apply { put("granted", granted) })
     }
 
     @PluginMethod

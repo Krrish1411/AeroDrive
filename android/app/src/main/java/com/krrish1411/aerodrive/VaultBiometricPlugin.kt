@@ -26,6 +26,7 @@ class VaultBiometricPlugin : Plugin() {
 
     companion object {
         private const val KEYSTORE_ALIAS = "aerodrive_vault_bio_key_v1"
+        private const val PREF_ACTIVE_ALIAS = "vault_bio_active_alias"
         private const val PREFS_NAME = "aerodrive_vault_bio_prefs"
         private const val PREF_BLOB_B64 = "encrypted_master_key_b64"
         private const val PREF_IV_B64 = "encrypted_master_key_iv_b64"
@@ -75,12 +76,14 @@ class VaultBiometricPlugin : Plugin() {
             call.reject("invalid_base64_secret")
             return
         }
+        val pendingAlias = "${KEYSTORE_ALIAS}_${System.currentTimeMillis()}"
         val cipher = try {
-            val freshKey = recreateKeyStoreKey()
+            val freshKey = createKeyStoreKey(pendingAlias)
             Cipher.getInstance("AES/GCM/NoPadding").apply {
                 init(Cipher.ENCRYPT_MODE, freshKey)
             }
         } catch (e: Exception) {
+            deleteKeyStoreAlias(pendingAlias)
             secretBytes.fill(0)
             call.reject("keystore_init_failed: ${e.message}", e)
             return
@@ -91,6 +94,7 @@ class VaultBiometricPlugin : Plugin() {
             val prompt = buildPrompt(act, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     val active = pendingCall.getAndSet(null) ?: run {
+                        deleteKeyStoreAlias(pendingAlias)
                         secretBytes.fill(0)
                         return
                     }
@@ -98,13 +102,19 @@ class VaultBiometricPlugin : Plugin() {
                         val encCipher = result.cryptoObject?.cipher ?: throw IllegalStateException("cipher_missing")
                         val encrypted = encCipher.doFinal(secretBytes)
                         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        val oldAlias = prefs.getString(PREF_ACTIVE_ALIAS, KEYSTORE_ALIAS) ?: KEYSTORE_ALIAS
                         val saved = prefs.edit()
                             .putString(PREF_BLOB_B64, Base64.encodeToString(encrypted, Base64.NO_WRAP))
                             .putString(PREF_IV_B64, Base64.encodeToString(encCipher.iv, Base64.NO_WRAP))
+                            .putString(PREF_ACTIVE_ALIAS, pendingAlias)
                             .commit()
                         if (!saved) throw IllegalStateException("persist_failed")
+                        if (oldAlias != pendingAlias) {
+                            deleteKeyStoreAlias(oldAlias)
+                        }
                         active.resolve(JSObject().apply { put("enrolled", true) })
                     } catch (e: Exception) {
+                        deleteKeyStoreAlias(pendingAlias)
                         active.reject("enroll_failed: ${e.message}", e)
                     } finally {
                         secretBytes.fill(0)
@@ -113,6 +123,7 @@ class VaultBiometricPlugin : Plugin() {
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    deleteKeyStoreAlias(pendingAlias)
                     secretBytes.fill(0)
                     activePrompt = null
                     pendingCall.getAndSet(null)?.reject(errString.toString(), errorCode.toString())
@@ -210,19 +221,23 @@ class VaultBiometricPlugin : Plugin() {
             .build()
     }
 
+    private fun activeAlias(): String =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(PREF_ACTIVE_ALIAS, KEYSTORE_ALIAS) ?: KEYSTORE_ALIAS
+
     private fun getKeyStoreKey(): SecretKey? {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        return ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey
+        return ks.getKey(activeAlias(), null) as? SecretKey
     }
 
-    private fun recreateKeyStoreKey(): SecretKey {
+    private fun createKeyStoreKey(alias: String): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        if (ks.containsAlias(KEYSTORE_ALIAS)) {
-            ks.deleteEntry(KEYSTORE_ALIAS)
+        if (ks.containsAlias(alias)) {
+            ks.deleteEntry(alias)
         }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         val spec = KeyGenParameterSpec.Builder(
-            KEYSTORE_ALIAS,
+            alias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
         )
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -235,13 +250,19 @@ class VaultBiometricPlugin : Plugin() {
         return gen.generateKey()
     }
 
-    private fun clearStoredSecret() {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+    private fun deleteKeyStoreAlias(alias: String) {
         try {
             val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            if (ks.containsAlias(KEYSTORE_ALIAS)) ks.deleteEntry(KEYSTORE_ALIAS)
+            if (ks.containsAlias(alias)) ks.deleteEntry(alias)
         } catch (_: Exception) {
             // KeyStore entry already absent or unavailable.
         }
+    }
+
+    private fun clearStoredSecret() {
+        val alias = activeAlias()
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+        deleteKeyStoreAlias(alias)
+        if (alias != KEYSTORE_ALIAS) deleteKeyStoreAlias(KEYSTORE_ALIAS)
     }
 }

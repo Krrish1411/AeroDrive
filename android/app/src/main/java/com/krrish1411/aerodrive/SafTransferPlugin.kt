@@ -33,8 +33,14 @@ class SafTransferPlugin : Plugin() {
         @Volatile var cancelled: Boolean = false
     )
 
-    private val ioPool = Executors.newCachedThreadPool()
+    private data class ActiveUpload(
+        @Volatile var conn: HttpURLConnection? = null,
+        @Volatile var cancelled: Boolean = false
+    )
+
+    private val ioPool = Executors.newFixedThreadPool(4)
     private val activeDownloads = ConcurrentHashMap<String, ActiveDownload>()
+    private val activeUploads = ConcurrentHashMap<String, ActiveUpload>()
 
     override fun handleOnDestroy() {
         activeDownloads.values.forEach { entry ->
@@ -42,6 +48,11 @@ class SafTransferPlugin : Plugin() {
             try { entry.conn?.disconnect() } catch (_: Exception) {}
         }
         activeDownloads.clear()
+        activeUploads.values.forEach { entry ->
+            entry.cancelled = true
+            try { entry.conn?.disconnect() } catch (_: Exception) {}
+        }
+        activeUploads.clear()
         ioPool.shutdownNow()
         super.handleOnDestroy()
     }
@@ -90,10 +101,13 @@ class SafTransferPlugin : Plugin() {
         val jobId = call.getString("jobId") ?: "saf-dir-${UUID.randomUUID()}"
 
         ioPool.execute {
+            val uploadEntry = ActiveUpload()
+            activeUploads[jobId] = uploadEntry
             try {
                 SafFolderHelper.uploadFolderTree(
                     context = context, endpointUrl = endpoint.url, token = endpoint.token,
-                    treeUri = Uri.parse(treeUriStr), drive = drive, parentId = parentId, mode = mode, jobId = jobId
+                    treeUri = Uri.parse(treeUriStr), drive = drive, parentId = parentId, mode = mode, jobId = jobId,
+                    isCancelled = { uploadEntry.cancelled }, onConn = { uploadEntry.conn = it }
                 ) { bytesDone, bytesTotal, partsDone, partsTotal, activeName ->
                     notifyListeners("safUploadProgress", JSObject().apply {
                         put("job_id", jobId); put("bytes_done", bytesDone); put("bytes_total", bytesTotal)
@@ -103,29 +117,25 @@ class SafTransferPlugin : Plugin() {
                 call.resolve(JSObject().apply { put("ok", true) })
             } catch (e: Exception) {
                 call.reject("folder_upload_error: ${e.message}", e)
+            } finally {
+                activeUploads.remove(jobId)
+                try { uploadEntry.conn?.disconnect() } catch (_: Exception) {}
             }
         }
     }
 
     @PluginMethod
+    fun cancelUpload(call: PluginCall) {
+        val entry = call.getString("jobId")?.takeIf { it.isNotBlank() }?.let { activeUploads[it] }
+        if (entry != null) { entry.cancelled = true; try { entry.conn?.disconnect() } catch (_: Exception) {} }
+        call.resolve(JSObject().apply { put("cancelled", entry != null) })
+    }
+
+    @PluginMethod
     fun cancelDownload(call: PluginCall) {
-        val jobId = call.getString("jobId")
-        if (jobId.isNullOrBlank()) {
-            call.resolve(JSObject().apply { put("cancelled", false) })
-            return
-        }
-        val entry = activeDownloads[jobId]
-        if (entry != null) {
-            entry.cancelled = true
-            try { entry.conn?.disconnect() } catch (_: Exception) {}
-            val uri = entry.itemUri
-            if (uri != null) {
-                try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
-            }
-            call.resolve(JSObject().apply { put("cancelled", true) })
-            return
-        }
-        call.resolve(JSObject().apply { put("cancelled", false) })
+        val entry = call.getString("jobId")?.takeIf { it.isNotBlank() }?.let { activeDownloads[it] }
+        if (entry != null) { entry.cancelled = true; try { entry.conn?.disconnect() } catch (_: Exception) {} }
+        call.resolve(JSObject().apply { put("cancelled", entry != null) })
     }
 
     @ActivityCallback
@@ -137,41 +147,30 @@ class SafTransferPlugin : Plugin() {
         val drive = call.getString("drive") ?: "normal"
         val parentId = call.getString("parentId") ?: ""
         val uploadPath = call.getString("uploadPath") ?: DEFAULT_UPLOAD_PATH
-
         val jobId = call.getString("jobId") ?: "saf-file-${UUID.randomUUID()}"
         ioPool.execute {
+            val uploadEntry = ActiveUpload(); activeUploads[jobId] = uploadEntry
             try {
                 val (fileName, fileSize) = SafFolderHelper.queryMeta(context, uri)
                 val qs = buildString {
                     append("?drive=").append(Uri.encode(drive))
                     if (parentId.isNotEmpty()) append("&parent_id=").append(Uri.encode(parentId))
-                    append("&name=").append(Uri.encode(fileName))
-                    append("&size_bytes=").append(fileSize)
-                    append("&client_job_id=").append(Uri.encode(jobId))
+                    append("&name=").append(Uri.encode(fileName)).append("&size_bytes=").append(fileSize).append("&client_job_id=").append(Uri.encode(jobId))
                 }
                 val status = SafFolderHelper.streamSingleMultipart(
-                    context = context,
-                    urlStr = "${endpoint.url}$uploadPath$qs",
-                    token = endpoint.token,
-                    uri = uri,
-                    fileName = fileName,
-                    drive = drive,
-                    parentId = parentId,
-                    chunkSize = CHUNK_SIZE,
-                    totalBytes = fileSize,
+                    context = context, urlStr = "${endpoint.url}$uploadPath$qs", token = endpoint.token, uri = uri,
+                    fileName = fileName, drive = drive, parentId = parentId, chunkSize = CHUNK_SIZE, totalBytes = fileSize,
+                    isCancelled = { uploadEntry.cancelled }, onConn = { uploadEntry.conn = it },
                     onProgress = { done, total ->
-                        notifyListeners("safUploadProgress", JSObject().apply {
-                            put("job_id", jobId); put("bytes_done", done); put("bytes_total", total)
-                            put("name", fileName); put("status", "running")
-                        })
+                        notifyListeners("safUploadProgress", JSObject().apply { put("job_id", jobId); put("bytes_done", done); put("bytes_total", total); put("name", fileName); put("status", "running") })
                     }
                 )
                 if (status !in 200..299) { call.reject("upload_failed_http_$status"); return@execute }
-                call.resolve(JSObject().apply {
-                    put("name", fileName); put("sizeBytes", fileSize); put("status", status)
-                })
+                call.resolve(JSObject().apply { put("name", fileName); put("sizeBytes", fileSize); put("status", status) })
             } catch (e: Exception) {
                 call.reject("upload_error: ${e.message}", e)
+            } finally {
+                activeUploads.remove(jobId); try { uploadEntry.conn?.disconnect() } catch (_: Exception) {}
             }
         }
     }

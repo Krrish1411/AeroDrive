@@ -2,62 +2,18 @@ package com.krrish1411.aerodrive
 
 import android.content.Context
 import android.net.Uri
-import android.provider.DocumentsContract
 import org.json.JSONObject
 import java.io.DataOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
-
-data class FolderFileEntry(val uri: Uri, val relativePath: String, val sizeBytes: Long, val mimeType: String)
-data class FolderScanResult(val rootName: String, val entries: List<FolderFileEntry>, val dirs: List<String>, val totalBytes: Long)
-typealias UploadProgressFn = (bytesDone: Long, bytesTotal: Long, partsDone: Int, partsTotal: Int, activeName: String) -> Unit
 
 object SafFolderHelper {
     private const val STREAM_CHUNK = 64 * 1024
     private const val PROGRESS_INTERVAL_MS = 200L
 
-    fun scanTree(context: Context, treeUri: Uri): FolderScanResult {
-        val resolver = context.contentResolver
-        val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
-        val rootDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocId)
-        var rootName = "Folder"
-        resolver.query(rootDocUri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst() && !c.isNull(0)) rootName = c.getString(0)
-        }
-        val entries = mutableListOf<FolderFileEntry>()
-        val dirs = mutableListOf<String>()
-        var totalBytes = 0L
-
-        fun walk(docId: String, prefix: String) {
-            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
-            val cols = arrayOf(
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_SIZE
-            )
-            resolver.query(childrenUri, cols, null, null, null)?.use { c ->
-                while (c.moveToNext()) {
-                    val childId = c.getString(0) ?: continue
-                    val name = c.getString(1) ?: continue
-                    val mime = c.getString(2) ?: "application/octet-stream"
-                    val size = if (c.isNull(3)) 0L else c.getLong(3)
-                    if (name == ".DS_Store" || name == "Thumbs.db") continue
-                    val rel = if (prefix.isEmpty()) name else "$prefix/$name"
-                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        dirs.add(rel)
-                        walk(childId, rel)
-                    } else {
-                        entries.add(FolderFileEntry(DocumentsContract.buildDocumentUriUsingTree(treeUri, childId), rel, size, mime))
-                        totalBytes += size
-                    }
-                }
-            }
-        }
-        walk(rootDocId, "")
-        return FolderScanResult(rootName, entries, dirs, totalBytes)
-    }
+    fun scanTree(context: Context, treeUri: Uri): FolderScanResult = SafTreeScanner.scanTree(context, treeUri)
 
     fun uploadFolderTree(
         context: Context,
@@ -68,6 +24,8 @@ object SafFolderHelper {
         parentId: String,
         mode: String,
         jobId: String,
+        isCancelled: () -> Boolean = { false },
+        onConn: (HttpURLConnection?) -> Unit = {},
         onProgress: UploadProgressFn? = null
     ) {
         val scan = scanTree(context, treeUri)
@@ -75,9 +33,9 @@ object SafFolderHelper {
         if (scan.entries.isEmpty() && emptyDirs.isEmpty()) throw IllegalStateException("folder_empty")
         val effMode = if (mode == "zip" || mode == "zip_folder" || scan.entries.size > 20) "zip_folder" else "individual"
         if (effMode == "zip_folder" && (scan.entries.isNotEmpty() || emptyDirs.isNotEmpty())) {
-            uploadAsZipBundle(context, endpointUrl, token, scan, emptyDirs, drive, parentId, jobId, onProgress)
+            uploadAsZipBundle(context, endpointUrl, token, scan, emptyDirs, drive, parentId, jobId, isCancelled, onConn, onProgress)
         } else {
-            uploadIndividually(context, endpointUrl, token, scan, drive, parentId, jobId, onProgress)
+            uploadIndividually(context, endpointUrl, token, scan, drive, parentId, jobId, isCancelled, onConn, onProgress)
         }
     }
 
@@ -90,6 +48,8 @@ object SafFolderHelper {
         drive: String,
         parentId: String,
         jobId: String,
+        isCancelled: () -> Boolean,
+        onConn: (HttpURLConnection?) -> Unit,
         onProgress: UploadProgressFn?
     ) {
         val qs = buildString {
@@ -105,13 +65,16 @@ object SafFolderHelper {
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
             connectTimeout = 10_000; readTimeout = 0
         }
+        onConn(conn)
         try {
             val buf = ByteArray(STREAM_CHUNK)
             var totalSent = 0L
             var lastEmit = 0L
             DataOutputStream(conn.outputStream).use { out ->
                 for ((idx, entry) in scan.entries.withIndex()) {
-                    val input = context.contentResolver.openInputStream(entry.uri) ?: continue
+                    if (isCancelled()) throw IOException("cancelled")
+                    val input = context.contentResolver.openInputStream(entry.uri)
+                        ?: throw IOException("unreadable_file:${entry.relativePath}")
                     writeFormField(out, boundary, "rel_path", entry.relativePath)
                     val baseName = entry.relativePath.substringAfterLast('/')
                     out.writeBytes("--$boundary\r\n")
@@ -119,6 +82,7 @@ object SafFolderHelper {
                     out.writeBytes("Content-Type: ${entry.mimeType}\r\n\r\n")
                     input.use { stream ->
                         while (true) {
+                            if (isCancelled()) throw IOException("cancelled")
                             val n = stream.read(buf)
                             if (n <= 0) break
                             out.write(buf, 0, n)
@@ -141,6 +105,7 @@ object SafFolderHelper {
             onProgress?.invoke(scan.totalBytes, scan.totalBytes, scan.entries.size, scan.entries.size, scan.rootName)
             if (conn.responseCode !in 200..299) throw IllegalStateException("zip_upload_http_${conn.responseCode}")
         } finally {
+            onConn(null)
             conn.disconnect()
         }
     }
@@ -153,26 +118,32 @@ object SafFolderHelper {
         drive: String,
         rootParentId: String,
         baseJobId: String,
+        isCancelled: () -> Boolean,
+        onConn: (HttpURLConnection?) -> Unit,
         onProgress: UploadProgressFn?
     ) {
         val folderCache = mutableMapOf<String, String>()
-        val topId = ensureFolder(endpointUrl, token, drive, rootParentId, scan.rootName) ?: rootParentId
+        val topId = ensureFolder(endpointUrl, token, drive, rootParentId, scan.rootName)
+            ?: throw IOException("create_folder_failed:${scan.rootName}")
         folderCache[""] = topId
 
         // Create every directory (including empty nested subfolders) before uploading files.
         for (dirRel in scan.dirs.sortedBy { it.count { ch -> ch == '/' } }) {
+            if (isCancelled()) throw IOException("cancelled")
             val segs = dirRel.split('/').filter { it.isNotEmpty() }
             var curParent = topId
             var acc = ""
             for (seg in segs) {
                 acc = if (acc.isEmpty()) seg else "$acc/$seg"
-                curParent = folderCache[acc] ?: (ensureFolder(endpointUrl, token, drive, curParent, seg) ?: curParent).also { folderCache[acc] = it }
+                curParent = folderCache[acc] ?: (ensureFolder(endpointUrl, token, drive, curParent, seg)
+                    ?: throw IOException("create_folder_failed:$seg")).also { folderCache[acc] = it }
             }
         }
 
         var totalSent = 0L
         var lastEmit = 0L
         for ((idx, entry) in scan.entries.withIndex()) {
+            if (isCancelled()) throw IOException("cancelled")
             val dirPart = entry.relativePath.substringBeforeLast('/', "")
             val curParent = if (dirPart.isEmpty()) topId else (folderCache[dirPart] ?: topId)
             val fileName = entry.relativePath.substringAfterLast('/')
@@ -185,8 +156,7 @@ object SafFolderHelper {
                 append("&job_id=").append(Uri.encode(jobId))
                 append("&client_job_id=").append(Uri.encode(jobId))
             }
-            val status = streamSingleMultipart(context, "$endpointUrl/api/v1/transfers/upload$qs", token, entry.uri, fileName, drive, curParent, STREAM_CHUNK) { n ->
-                totalSent += n
+            val status = streamSingleMultipart(context, "$endpointUrl/api/v1/transfers/upload$qs", token, entry.uri, fileName, drive, curParent, STREAM_CHUNK, isCancelled = isCancelled, onConn = onConn) { _, _ ->
                 val now = System.currentTimeMillis()
                 if (onProgress != null && now - lastEmit >= PROGRESS_INTERVAL_MS) {
                     lastEmit = now
@@ -194,6 +164,7 @@ object SafFolderHelper {
                 }
             }
             if (status !in 200..299) throw IllegalStateException("file_upload_http_$status")
+            totalSent += entry.sizeBytes
         }
         onProgress?.invoke(scan.totalBytes, scan.totalBytes, scan.entries.size, scan.entries.size, scan.rootName)
     }
@@ -227,6 +198,8 @@ object SafFolderHelper {
         parentId: String,
         chunkSize: Int,
         totalBytes: Long = 0L,
+        isCancelled: () -> Boolean = { false },
+        onConn: (HttpURLConnection?) -> Unit = {},
         onProgress: ((bytesDone: Long, bytesTotal: Long) -> Unit)? = null,
         onChunk: ((Int) -> Unit)? = null
     ): Int {
@@ -237,6 +210,7 @@ object SafFolderHelper {
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
             connectTimeout = 10_000; readTimeout = 0
         }
+        onConn(conn)
         try {
             var sent = 0L
             var lastEmit = 0L
@@ -249,6 +223,7 @@ object SafFolderHelper {
                 val buf = ByteArray(chunkSize)
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     while (true) {
+                        if (isCancelled()) throw IOException("cancelled")
                         val n = input.read(buf)
                         if (n <= 0) break
                         out.write(buf, 0, n)
@@ -267,6 +242,7 @@ object SafFolderHelper {
             onProgress?.invoke(sent, if (totalBytes > 0L) totalBytes else sent)
             return conn.responseCode
         } finally {
+            onConn(null)
             conn.disconnect()
         }
     }

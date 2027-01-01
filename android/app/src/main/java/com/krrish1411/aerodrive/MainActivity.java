@@ -7,6 +7,8 @@ import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private int lastImeCssPx = -1;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(EngineBridgePlugin.class);
@@ -23,7 +25,8 @@ public class MainActivity extends BridgeActivity {
                 int navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
                 float density = getResources().getDisplayMetrics().density;
                 int imeCssPx = Math.round(Math.max(0, imeBottom - navBottom) / Math.max(1f, density));
-                if (getBridge() != null && getBridge().getWebView() != null) {
+                if (imeCssPx != lastImeCssPx && getBridge() != null && getBridge().getWebView() != null) {
+                    lastImeCssPx = imeCssPx;
                     String js = "window.__aeroNativeKbInset=true;document.documentElement.style.setProperty('--aero-kb-inset','" + imeCssPx + "px')";
                     getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
                 }

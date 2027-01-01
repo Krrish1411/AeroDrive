@@ -96,12 +96,15 @@ object SafDownloadHelper {
                         setRequestProperty("Range", "bytes=$totalWritten-$rangeEnd")
                     }
                     connectTimeout = 15_000
-                    readTimeout = 0
+                    readTimeout = 60_000
                 }
                 onConn(conn)
                 if (isCancelled()) throw IOException("cancelled")
 
                 val code = conn.responseCode
+                if (totalWritten > 0L && code == 200) {
+                    throw IOException("range_not_supported_http_200")
+                }
                 val okCode = if (totalWritten == 0L) code == 200 else (code == 206)
                 if (!okCode) {
                     throw IOException("download_failed_http_$code")
@@ -135,6 +138,9 @@ object SafDownloadHelper {
                     retries = 0
                     continue
                 }
+                if (chunkExpected > 0L && bytesReadThisRequest < chunkExpected) {
+                    throw IOException("unexpected end of stream ($bytesReadThisRequest/$chunkExpected)")
+                }
                 if (expectedTotal > 0L && totalWritten < expectedTotal) {
                     throw IOException("unexpected end of stream ($totalWritten/$expectedTotal)")
                 }
@@ -143,7 +149,7 @@ object SafDownloadHelper {
             } catch (e: IOException) {
                 if (isCancelled()) throw e
                 val msg = e.message ?: ""
-                if (msg.startsWith("download_failed_http_4") || retries >= MAX_RETRIES) {
+                if (msg.startsWith("download_failed_http_4") || msg == "range_not_supported_http_200" || retries >= MAX_RETRIES) {
                     throw e
                 }
                 retries++

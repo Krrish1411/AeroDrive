@@ -12,10 +12,24 @@ interface EngineBridgePlugin {
   startEngine(): Promise<{ started: boolean }>;
   getEngineEndpoint(): Promise<EngineEndpoint>;
   setTransferActive(opts: { active: boolean }): Promise<{ active: boolean }>;
+  openNotificationChannelSettings?(opts?: { channelId?: string }): Promise<void>;
+  requestNotificationPermission?(): Promise<{ granted: boolean }>;
 }
 
 const EngineBridge = registerPlugin<EngineBridgePlugin>('EngineBridge');
 let reconnectInFlight: Promise<boolean> | null = null;
+let notifRequested = false;
+
+export async function openAndroidNotificationSettings(channelId?: string): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  await EngineBridge.openNotificationChannelSettings?.({ channelId });
+}
+
+export async function requestAndroidNotificationPermission(): Promise<boolean> {
+  if (!Capacitor.isNativePlatform() || !EngineBridge.requestNotificationPermission) return false;
+  const res = await EngineBridge.requestNotificationPermission();
+  return Boolean(res?.granted);
+}
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -40,6 +54,10 @@ export async function connectAndroidEngine(): Promise<boolean> {
       const endpoint = await EngineBridge.getEngineEndpoint();
       if (endpoint?.url && endpoint?.token) {
         configureApi(endpoint.url, endpoint.token);
+        if (!notifRequested) {
+          notifRequested = true;
+          void requestAndroidNotificationPermission().catch(() => undefined);
+        }
         return true;
       }
     } catch {
