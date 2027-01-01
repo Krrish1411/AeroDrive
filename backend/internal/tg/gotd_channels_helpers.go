@@ -2,11 +2,15 @@ package tg
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
 	"github.com/gotd/td/tg"
 )
+
+// ErrDialogScanTruncated is returned when dialog pagination stops before locating a channel.
+var ErrDialogScanTruncated = errors.New("dialog scan truncated before finding channel")
 
 func (m *ChannelManager) provisionTopicsOnChannel(
 	ctx context.Context,
@@ -58,22 +62,60 @@ func (m *ChannelManager) provisionTopicsOnChannel(
 			if cErr != nil {
 				return StorageTopology{}, fmt.Errorf("tg.provisionTopics: create topic %q: %w", req.name, cErr)
 			}
-			*req.dest = int(extractSentMsgID(upd))
+			msgID := int(extractSentMsgID(upd))
+			if msgID <= 0 {
+				return StorageTopology{}, fmt.Errorf("tg.provisionTopics: create topic %q: missing message id in response", req.name)
+			}
+			*req.dest = msgID
 		}
-		_ = m.meta.SetMeta(ctx, req.key, strconv.Itoa(*req.dest))
+		if sErr := m.meta.SetMeta(ctx, req.key, strconv.Itoa(*req.dest)); sErr != nil {
+			return StorageTopology{}, fmt.Errorf("tg.provisionTopics: set meta %q: %w", req.key, sErr)
+		}
 	}
 
-	_ = m.meta.SetMeta(ctx, MetaStorageChannelID, strconv.FormatInt(inputCh.ChannelID, 10))
-	_ = m.meta.SetMeta(ctx, "storage_channel_access_hash", strconv.FormatInt(inputCh.AccessHash, 10))
+	if sErr := m.meta.SetMeta(ctx, MetaStorageChannelID, strconv.FormatInt(inputCh.ChannelID, 10)); sErr != nil {
+		return StorageTopology{}, fmt.Errorf("tg.provisionTopics: set channel id: %w", sErr)
+	}
+	if sErr := m.meta.SetMeta(ctx, "storage_channel_access_hash", strconv.FormatInt(inputCh.AccessHash, 10)); sErr != nil {
+		return StorageTopology{}, fmt.Errorf("tg.provisionTopics: set channel access_hash: %w", sErr)
+	}
 	CacheChannelAccessHash(inputCh.ChannelID, inputCh.AccessHash)
-	_ = m.meta.SetMeta(ctx, MetaStorageChannelTitle, title)
+	if sErr := m.meta.SetMeta(ctx, MetaStorageChannelTitle, title); sErr != nil {
+		return StorageTopology{}, fmt.Errorf("tg.provisionTopics: set channel title: %w", sErr)
+	}
 	return topo, nil
+}
+
+func resolveChannelDirect(ctx context.Context, api *tg.Client, channelID, accessHash int64) (*tg.Channel, error) {
+	if channelID <= 0 || accessHash == 0 {
+		return nil, fmt.Errorf("tg.resolveChannelDirect: invalid channel ref %d", channelID)
+	}
+	chats, err := api.ChannelsGetChannels(ctx, []tg.InputChannelClass{
+		&tg.InputChannel{ChannelID: channelID, AccessHash: accessHash},
+	})
+	if err != nil {
+		return nil, err
+	}
+	var list []tg.ChatClass
+	switch v := chats.(type) {
+	case *tg.MessagesChats:
+		list = v.Chats
+	case *tg.MessagesChatsSlice:
+		list = v.Chats
+	}
+	for _, c := range list {
+		if ch, ok := c.(*tg.Channel); ok && ch.ID == channelID {
+			return ch, nil
+		}
+	}
+	return nil, fmt.Errorf("CHANNEL_MISSING: channel %d absent from getChannels response", channelID)
 }
 
 func findChannelByID(ctx context.Context, api *tg.Client, channelID int64) (*tg.Channel, error) {
 	var offsetDate, offsetID int
 	var offsetPeer tg.InputPeerClass = &tg.InputPeerEmpty{}
-	for page := 0; page < 5; page++ {
+	const maxPages = 20
+	for page := 0; page < maxPages; page++ {
 		dialogs, err := api.MessagesGetDialogs(ctx, &tg.MessagesGetDialogsRequest{
 			OffsetDate: offsetDate,
 			OffsetID:   offsetID,
@@ -99,17 +141,17 @@ func findChannelByID(ctx context.Context, api *tg.Client, channelID int64) (*tg.
 			}
 		}
 		if len(ds) < 100 || len(msgs) == 0 {
-			break
+			return nil, fmt.Errorf("CHANNEL_MISSING: channel %d absent from dialogs", channelID)
 		}
 		if lastMsg, ok := msgs[len(msgs)-1].(*tg.Message); ok {
 			offsetDate = lastMsg.Date
 			offsetID = lastMsg.ID
 			offsetPeer = resolveDialogOffsetPeer(lastMsg.PeerID, chats, users)
 		} else {
-			break
+			return nil, fmt.Errorf("%w: channel %d", ErrDialogScanTruncated, channelID)
 		}
 	}
-	return nil, fmt.Errorf("channel %d not found in your Telegram dialogs", channelID)
+	return nil, fmt.Errorf("%w: channel %d", ErrDialogScanTruncated, channelID)
 }
 
 func resolveDialogOffsetPeer(peer tg.PeerClass, chats []tg.ChatClass, users []tg.UserClass) tg.InputPeerClass {

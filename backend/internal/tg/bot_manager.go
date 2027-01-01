@@ -148,10 +148,15 @@ func (m *BotManager) AddBot(ctx context.Context, label, rawToken string) (BotInf
 	if m.provisioner == nil {
 		return BotInfo{}, fmt.Errorf("tg.bots.add: bot provisioner not configured")
 	}
-
+	if err := m.checkBotCapAndDup(token, ""); err != nil {
+		return BotInfo{}, err
+	}
 	botUserID, username, err := m.provisioner.ValidateBotToken(ctx, token)
 	if err != nil {
 		return BotInfo{}, fmt.Errorf("tg.bots.add: validate token: %w", err)
+	}
+	if err := m.checkBotCapAndDup(token, username); err != nil {
+		return BotInfo{}, err
 	}
 	if err := m.provisioner.PromoteBotAdmin(ctx, botUserID, MinimalBotAdminRights()); err != nil {
 		return BotInfo{}, fmt.Errorf("tg.bots.add: promote admin: %w", err)
@@ -162,14 +167,7 @@ func (m *BotManager) AddBot(ctx context.Context, label, rawToken string) (BotInf
 	if lbl == "" {
 		lbl = username
 	}
-
-	cred := secrets.BotCredential{
-		ID:       id,
-		Label:    lbl,
-		Token:    token,
-		Username: username,
-		Enabled:  true,
-	}
+	cred := secrets.BotCredential{ID: id, Label: lbl, Token: token, Username: username, Enabled: true}
 
 	m.storeMu.Lock()
 	payload, err := m.store.Unseal()
@@ -177,18 +175,9 @@ func (m *BotManager) AddBot(ctx context.Context, label, rawToken string) (BotInf
 		m.storeMu.Unlock()
 		return BotInfo{}, fmt.Errorf("tg.bots.add: unseal: %w", err)
 	}
-	if len(payload.BotTokens) >= MaxBotWorkers {
+	if err := validateBotPayload(payload.BotTokens, token, username); err != nil {
 		m.storeMu.Unlock()
-		return BotInfo{}, fmt.Errorf("tg.bots.add: %w", ErrMaxBotsReached)
-	}
-	botPrefix := strings.SplitN(token, ":", 2)[0]
-	for _, existing := range payload.BotTokens {
-		if strings.TrimSpace(existing.Token) == token ||
-			(username != "" && strings.EqualFold(existing.Username, username)) ||
-			(botPrefix != "" && strings.SplitN(strings.TrimSpace(existing.Token), ":", 2)[0] == botPrefix) {
-			m.storeMu.Unlock()
-			return BotInfo{}, fmt.Errorf("tg.bots.add: %w", ErrDuplicateBot)
-		}
+		return BotInfo{}, err
 	}
 	apiID, apiHash := payload.APIID, strings.TrimSpace(payload.APIHash)
 	payload.BotTokens = append(payload.BotTokens, cred)
@@ -215,6 +204,7 @@ func (m *BotManager) RemoveBot(ctx context.Context, id string) error {
 	if m.pool != nil {
 		_ = m.pool.RemoveWorker(ctx, id)
 	}
+	PurgeRefCaches()
 
 	m.storeMu.Lock()
 	defer m.storeMu.Unlock()

@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
+	"github.com/krrish1411/aerodrive/backend/internal/tg"
 )
 
 func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
@@ -127,54 +127,13 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 	apiChanged := (current.APIID != 0 && current.APIID != imported.APIID) ||
 		(current.APIHash != "" && current.APIHash != imported.APIHash)
 
-	// Persist & lock Vault BEFORE wiping the Telegram session on API change.
+	// Persist & lock Vault and cancel all active transfers BEFORE wiping Telegram session on API change.
 	if apiChanged {
-		if s.activeDriveTransferCount("vault") > 0 {
-			s.cancelDriveTransfers("vault")
-			deadline := time.Now().Add(800 * time.Millisecond)
-			for time.Now().Before(deadline) && s.activeDriveTransferCount("vault") > 0 {
-				time.Sleep(25 * time.Millisecond)
-			}
-		}
-		if s.vaultThumbFlush != nil {
-			fCtx, fCancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
-			_ = s.vaultThumbFlush(fCtx)
-			fCancel()
-		}
-		pCtx, pCancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
-		_ = s.persistVaultIfUnlocked(pCtx)
-		pCancel()
-		if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
-			s.vaultHolder.Lock("config_import")
-		} else {
-			s.WipeVaultRuntimeState("config_import")
-		}
+		s.flushAndLockVault(r.Context(), "config_import")
 	}
 
 	s.cfgMu.Lock()
-	current.APIID = imported.APIID
-	current.APIHash = imported.APIHash
-	current.BotTokens = imported.BotTokens
-	if apiChanged {
-		current.UserSessionBlob = nil
-		current.AuthVerified = false
-		current.BotSessions = nil
-	} else if len(current.BotSessions) > 0 {
-		allowed := make(map[string]bool, len(imported.BotTokens))
-		for _, bt := range imported.BotTokens {
-			allowed[bt.ID] = true
-		}
-		for k := range current.BotSessions {
-			if !allowed[k] {
-				delete(current.BotSessions, k)
-			}
-		}
-	}
-	if err := s.secrets.Seal(current); err != nil {
-		s.cfgMu.Unlock()
-		writeError(w, http.StatusInternalServerError, "SECRETS_SAVE_FAILED", err.Error())
-		return
-	}
+	prevCfg := s.cfg
 	if imported.Settings != nil {
 		if v, ok := imported.Settings["theme"].(string); ok && v != "" {
 			s.cfg.Theme = v
@@ -226,10 +185,38 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		}
 		s.cfg.Sanitize()
 		if err := config.Save(s.paths, s.cfg); err != nil {
+			s.cfg = prevCfg
 			s.cfgMu.Unlock()
 			writeError(w, http.StatusInternalServerError, "CONFIG_SAVE_FAILED", err.Error())
 			return
 		}
+	}
+	current.APIID = imported.APIID
+	current.APIHash = imported.APIHash
+	current.BotTokens = imported.BotTokens
+	if apiChanged {
+		current.UserSessionBlob = nil
+		current.AuthVerified = false
+		current.BotSessions = nil
+	} else if len(current.BotSessions) > 0 {
+		allowed := make(map[string]bool, len(imported.BotTokens))
+		for _, bt := range imported.BotTokens {
+			allowed[bt.ID] = true
+		}
+		for k := range current.BotSessions {
+			if !allowed[k] {
+				delete(current.BotSessions, k)
+			}
+		}
+	}
+	if err := s.secrets.Seal(current); err != nil {
+		s.cfg = prevCfg
+		if imported.Settings != nil {
+			_ = config.Save(s.paths, prevCfg)
+		}
+		s.cfgMu.Unlock()
+		writeError(w, http.StatusInternalServerError, "SECRETS_SAVE_FAILED", err.Error())
+		return
 	}
 	nextCfg := s.cfg
 	s.cfgMu.Unlock()
@@ -250,7 +237,11 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 	if s.setMountPolicy != nil {
 		s.setMountPolicy(nextCfg.MountInPlaceCapMB, nextCfg.ShowMountEditWarning)
 	}
+	if s.mountMgr != nil {
+		s.mountMgr.SetCacheLimitMB(nextCfg.MountLRUCacheMB)
+	}
 	if apiChanged {
+		tg.PurgeRefCaches()
 		if s.authMgr != nil {
 			_ = s.authMgr.LogoutLocal()
 		}
@@ -258,7 +249,9 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 			s.resetTGClient()
 		}
 		s.BumpAuthEpoch()
+		s.hub.Broadcast("auth.session_reset", map[string]any{"reason": "config_import"})
 	}
+	s.hub.Broadcast("ram.stats", map[string]any{"ram_cap_mb": nextCfg.RAMCapMB})
 	writeJSON(w, http.StatusOK, map[string]any{"imported": true, "session_reset": apiChanged, "settings": imported.Settings})
 }
 

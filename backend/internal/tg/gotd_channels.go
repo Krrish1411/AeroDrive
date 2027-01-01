@@ -65,7 +65,7 @@ func resetLocalVFSForNewChannel(ctx context.Context, db *sql.DB) error {
 		`DELETE FROM nodes WHERE id != 'root'`,
 		`DELETE FROM blobs`,
 		`DELETE FROM sync_deltas`,
-		`DELETE FROM meta WHERE key IN ('last_vfs_msg_id_normal', 'last_vfs_msg_id_vault', 'last_weekly_snapshot_normal', 'last_weekly_snapshot_vault', 'last_pulled_vault_header_msg_id', 'last_pulled_vault_msg_id', 'has_ever_synced_non_empty')`,
+		`DELETE FROM meta WHERE key IN ('last_vfs_msg_id_normal', 'last_vfs_msg_id_vault', 'last_weekly_snapshot_normal', 'last_weekly_snapshot_vault', 'last_pulled_vault_header_msg_id', 'last_pulled_normal_msg_id', 'last_pulled_vault_msg_id', 'rollback_epoch', 'dirty_normal', 'dirty_vault', 'dirty_vault_header', 'last_synced_node_count', 'has_ever_synced_non_empty')`,
 	}
 	for _, q := range stmts {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
@@ -224,7 +224,9 @@ func (m *ChannelManager) CreateAndProvisionChannel(ctx context.Context, title st
 		}
 		inputCh := &tg.InputChannel{ChannelID: ch.ID, AccessHash: ch.AccessHash}
 		if !ch.Forum {
-			_, _ = client.API().ChannelsToggleForum(runCtx, &tg.ChannelsToggleForumRequest{Channel: inputCh, Enabled: true})
+			if _, fErr := client.API().ChannelsToggleForum(runCtx, &tg.ChannelsToggleForumRequest{Channel: inputCh, Enabled: true}); fErr != nil && !strings.Contains(strings.ToUpper(fErr.Error()), "CHAT_NOT_MODIFIED") {
+				return fmt.Errorf("tg.channels.create: toggle forum: %w", fErr)
+			}
 		}
 		var pErr error
 		topo, pErr = m.provisionTopicsOnChannel(runCtx, client.API(), inputCh, ch.Title)
@@ -246,14 +248,25 @@ func (m *ChannelManager) SelectAndProvisionChannel(ctx context.Context, channelI
 	var topo StorageTopology
 	var title string
 	runErr := m.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
-		ch, cErr := findChannelByID(runCtx, client.API(), channelID)
+		var ch *tg.Channel
+		var cErr error
+		if prevID == channelID {
+			if ah := m.storedChannelAccessHash(runCtx, channelID); ah != 0 {
+				ch, cErr = resolveChannelDirect(runCtx, client.API(), channelID, ah)
+			}
+		}
+		if ch == nil {
+			ch, cErr = findChannelByID(runCtx, client.API(), channelID)
+		}
 		if cErr != nil {
 			return cErr
 		}
 		title = ch.Title
 		inputCh := &tg.InputChannel{ChannelID: ch.ID, AccessHash: ch.AccessHash}
 		if !ch.Forum {
-			_, _ = client.API().ChannelsToggleForum(runCtx, &tg.ChannelsToggleForumRequest{Channel: inputCh, Enabled: true})
+			if _, fErr := client.API().ChannelsToggleForum(runCtx, &tg.ChannelsToggleForumRequest{Channel: inputCh, Enabled: true}); fErr != nil && !strings.Contains(strings.ToUpper(fErr.Error()), "CHAT_NOT_MODIFIED") {
+				return fmt.Errorf("tg.channels.select: toggle forum: %w", fErr)
+			}
 		}
 		var pErr error
 		topo, pErr = m.provisionTopicsOnChannel(runCtx, client.API(), inputCh, ch.Title)
@@ -263,7 +276,9 @@ func (m *ChannelManager) SelectAndProvisionChannel(ctx context.Context, channelI
 		return StorageTopology{}, "", runErr
 	}
 	if prevID != channelID {
-		_ = resetLocalVFSForNewChannel(ctx, m.db)
+		if rErr := resetLocalVFSForNewChannel(ctx, m.db); rErr != nil {
+			return StorageTopology{}, "", fmt.Errorf("tg.channels.select: reset local vfs: %w", rErr)
+		}
 	}
 	return topo, title, nil
 }

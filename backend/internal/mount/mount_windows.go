@@ -33,6 +33,13 @@ func (m *Manager) SetBlobFetcher(_ engine.BlobRangeFetcher) {}
 // SetWriteHooks is a no-op on Windows until WinFsp write callbacks are mounted.
 func (m *Manager) SetWriteHooks(_ WriteHooks) {}
 
+// SetCacheLimitMB updates the idle-freeing LRU cache budget on Windows.
+func (m *Manager) SetCacheLimitMB(mb int) {
+	if m.cache != nil {
+		m.cache.SetMaxMB(mb)
+	}
+}
+
 // Status reports that native Windows WinFsp mounting is not yet implemented.
 func (m *Manager) Status() Status {
 	return Status{

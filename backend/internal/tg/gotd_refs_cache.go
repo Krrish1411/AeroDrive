@@ -121,3 +121,10 @@ func (c *boundedDocCache) Delete(key string) {
 		delete(c.entries, key)
 	}
 }
+
+func (c *boundedDocCache) Clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ll.Init()
+	clear(c.entries)
+}

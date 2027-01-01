@@ -49,6 +49,13 @@ func unescapeMountField(s string) string {
 	return r.Replace(s)
 }
 
+// SetCacheLimitMB dynamically updates the mount LRU cache limit in MB.
+func (m *Manager) SetCacheLimitMB(mb int) {
+	if m != nil && m.cache != nil {
+		m.cache.SetMaxMB(mb)
+	}
+}
+
 func isPathMountedInProcMounts(mountPoint string) bool {
 	raw, err := os.ReadFile("/proc/mounts")
 	if err != nil {

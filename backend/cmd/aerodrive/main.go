@@ -109,24 +109,21 @@ func run() error {
 		resolvedUIDir = detectUIDir()
 	}
 
+	broadcast := func(eventType string, payload any) {
+		if srv != nil {
+			srv.Hub().Broadcast(eventType, payload)
+		}
+	}
 	secretStore := secrets.NewStore(paths.DataDir)
 	storeMu := &sync.Mutex{}
 	gotdBackend := tg.NewGotdAuthBackend(secretStore, storeMu)
 	authMgr := tg.NewAuthManager(secretStore, storeMu, gotdBackend)
-	limiter := tg.NewWorkerLimiter(nil)
+	limiter := tg.NewWorkerLimiter(broadcast)
 	tg.SetFloodWaitObserver(func(d time.Duration) { limiter.RecordFloodWait(d) })
 	pool := tg.NewWorkerPool(cfg.TransferMode, limiter)
-	qrMgr := tg.NewQRLoginManager(authMgr, func(eventType string, payload any) {
-		if srv != nil {
-			srv.Hub().Broadcast(eventType, payload)
-		}
-	})
+	qrMgr := tg.NewQRLoginManager(authMgr, broadcast)
 
-	mountAdapter := mount.NewAdapter(cfg.MountInPlaceCapMB, cfg.ShowMountEditWarning, func(eventType string, payload any) {
-		if srv != nil {
-			srv.Hub().Broadcast(eventType, payload)
-		}
-	})
+	mountAdapter := mount.NewAdapter(cfg.MountInPlaceCapMB, cfg.ShowMountEditWarning, broadcast)
 	mountCache := mount.NewIdleFreeingLRUCache(cfg.MountLRUCacheMB, 0, 0)
 	mountMgr := mount.NewManager(normalDB, vaultDB, vaultHolder, mountAdapter, mountCache)
 	blobStore := tg.NewGotdBlobStore(secretStore, storeMu, pool, normalDB.DB())

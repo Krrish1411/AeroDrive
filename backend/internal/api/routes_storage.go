@@ -50,6 +50,10 @@ func (s *Server) handleSelectStorageChannel(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	prevID, _ := s.channelMgr.ActiveChannel(r.Context())
+	if prevID != 0 && prevID != body.ChannelID {
+		s.flushAndLockVault(r.Context(), "channel_switch")
+		tg.PurgeRefCaches()
+	}
 	topo, title, err := s.channelMgr.SelectAndProvisionChannel(r.Context(), body.ChannelID)
 	if err != nil {
 		if errors.Is(err, tg.ErrSessionExpired) {

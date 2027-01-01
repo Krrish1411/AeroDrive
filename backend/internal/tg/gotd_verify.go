@@ -3,13 +3,15 @@ package tg
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/gotd/td/telegram"
+	"github.com/gotd/td/tg"
 )
 
 func isChannelGoneErr(err error) bool {
-	if err == nil {
+	if err == nil || errors.Is(err, ErrDialogScanTruncated) {
 		return false
 	}
 	u := strings.ToUpper(err.Error())
@@ -25,7 +27,23 @@ func isChannelGoneErr(err error) bool {
 			return true
 		}
 	}
-	return strings.Contains(strings.ToLower(err.Error()), "not found")
+	return false
+}
+
+func (m *ChannelManager) storedChannelAccessHash(ctx context.Context, channelID int64) int64 {
+	if v, ok := channelHashCache.Load(channelHashCacheKey("user", channelID)); ok {
+		if h, ok2 := v.(int64); ok2 && h != 0 {
+			return h
+		}
+	}
+	if m.meta != nil {
+		if raw, ok, err := m.meta.GetMeta(ctx, "storage_channel_access_hash"); err == nil && ok {
+			if h, pErr := strconv.ParseInt(strings.TrimSpace(raw), 10, 64); pErr == nil && h != 0 {
+				return h
+			}
+		}
+	}
+	return 0
 }
 
 // VerifyActiveChannel checks whether the linked Telegram storage channel still exists
@@ -36,11 +54,18 @@ func (m *ChannelManager) VerifyActiveChannel(ctx context.Context) (exists bool, 
 	if activeID <= 0 {
 		return false, 0, "", "not_configured"
 	}
+	accessHash := m.storedChannelAccessHash(ctx, activeID)
 	found := false
 	left := false
 	resolvedTitle := activeTitle
 	runErr := m.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
-		ch, cErr := findChannelByID(runCtx, client.API(), activeID)
+		var ch *tg.Channel
+		var cErr error
+		if accessHash != 0 {
+			ch, cErr = resolveChannelDirect(runCtx, client.API(), activeID, accessHash)
+		} else {
+			ch, cErr = findChannelByID(runCtx, client.API(), activeID)
+		}
 		if cErr != nil {
 			return cErr
 		}
@@ -54,6 +79,9 @@ func (m *ChannelManager) VerifyActiveChannel(ctx context.Context) (exists bool, 
 	if runErr != nil {
 		if errors.Is(runErr, ErrSessionExpired) || IsSessionRevokedErr(runErr) {
 			return false, activeID, resolvedTitle, "session_expired"
+		}
+		if errors.Is(runErr, ErrDialogScanTruncated) {
+			return true, activeID, resolvedTitle, "scan_truncated"
 		}
 		if isChannelGoneErr(runErr) {
 			return false, activeID, resolvedTitle, "channel_missing"

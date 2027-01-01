@@ -21,6 +21,8 @@ func (m *AuthManager) Logout(ctx context.Context) error {
 
 // LogoutLocal clears local auth state and stored session blobs without calling remote auth.logOut.
 func (m *AuthManager) LogoutLocal() error {
+	m.bumpAuthGen()
+	PurgeRefCaches()
 	m.mu.Lock()
 	qr := m.qrMgr
 	m.status, m.phone, m.phoneCodeHash, m.hint, m.user = AuthStateIdle, "", "", "", nil
@@ -45,6 +47,8 @@ func (m *AuthManager) LogoutLocal() error {
 }
 
 func (m *AuthManager) resetInMemoryAuth() {
+	m.bumpAuthGen()
+	PurgeRefCaches()
 	m.mu.Lock()
 	qr := m.qrMgr
 	m.status, m.phone, m.phoneCodeHash, m.hint, m.user = AuthStateIdle, "", "", "", nil

@@ -24,6 +24,15 @@ var (
 	docCache         = newBoundedDocCache(maxDocCacheEntries)
 )
 
+// PurgeRefCaches clears all session-scoped channel access_hash and document caches in RAM.
+func PurgeRefCaches() {
+	channelHashCache.Range(func(k, _ any) bool {
+		channelHashCache.Delete(k)
+		return true
+	})
+	docCache.Clear()
+}
+
 // CacheChannelAccessHash stores a user-session channel's access_hash in RAM for 0-RPC peer resolution.
 func CacheChannelAccessHash(channelID, accessHash int64) {
 	CacheChannelAccessHashForWorker("user", channelID, accessHash)
@@ -107,7 +116,23 @@ func resolveInputChannelWithMeta(ctx context.Context, api *tg.Client, metaDB *sq
 			return &tg.InputChannel{ChannelID: channelID, AccessHash: storedHash}, nil
 		}
 	}
-	ch, err := findChannelByID(ctx, api, channelID)
+	var knownHash int64
+	if scope == "user" && metaDB != nil {
+		var idRaw, hashRaw string
+		_ = metaDB.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, MetaStorageChannelID).Scan(&idRaw)
+		_ = metaDB.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'storage_channel_access_hash'`).Scan(&hashRaw)
+		if sid, _ := strconv.ParseInt(strings.TrimSpace(idRaw), 10, 64); sid == channelID {
+			knownHash, _ = strconv.ParseInt(strings.TrimSpace(hashRaw), 10, 64)
+		}
+	}
+	var ch *tg.Channel
+	var err error
+	if knownHash != 0 {
+		ch, err = resolveChannelDirect(ctx, api, channelID, knownHash)
+	}
+	if ch == nil {
+		ch, err = findChannelByID(ctx, api, channelID)
+	}
 	if err != nil {
 		return nil, err
 	}

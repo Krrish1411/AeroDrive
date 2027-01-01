@@ -160,7 +160,7 @@ func (p *WorkerPool) MarkDegraded(id string, degraded bool) {
 	}
 }
 
-// RemoveWorker disables the worker, drains in-flight chunks until ctx expires, then removes it.
+// RemoveWorker disables the worker, drains in-flight chunks until ctx expires, and always removes it.
 func (p *WorkerPool) RemoveWorker(ctx context.Context, id string) error {
 	p.mu.RLock()
 	w, ok := p.workers[id]
@@ -173,14 +173,17 @@ func (p *WorkerPool) RemoveWorker(ctx context.Context, id string) error {
 	w.Enabled = false
 	w.mu.Unlock()
 
+	var drainErr error
 	for w.inFlight.Load() > 0 {
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("tg.pool.remove: drain timeout: %w", ctx.Err())
+			drainErr = fmt.Errorf("tg.pool.remove: drain timeout: %w", ctx.Err())
+			goto removeNow
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
 
+removeNow:
 	p.mu.Lock()
 	delete(p.workers, id)
 	nextOrder := make([]string, 0, len(p.order))
@@ -194,7 +197,7 @@ func (p *WorkerPool) RemoveWorker(ctx context.Context, id string) error {
 	if w.Client != nil {
 		w.Client.Close()
 	}
-	return nil
+	return drainErr
 }
 
 // PickWorker selects the least-in-flight healthy worker (bot in hybrid mode, user fallback).

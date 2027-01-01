@@ -39,6 +39,9 @@ func (m *Manager) SetBlobFetcher(_ engine.BlobRangeFetcher) {}
 // SetWriteHooks is a no-op on Android (native mount is Desktop-only).
 func (m *Manager) SetWriteHooks(_ WriteHooks) {}
 
+// SetCacheLimitMB is a no-op on platforms without native FUSE mount.
+func (m *Manager) SetCacheLimitMB(_ int) {}
+
 func (m *Manager) Mount(_ string) error { return ErrUnsupportedPlatform }
 func (m *Manager) Unmount() error       { return nil }
 

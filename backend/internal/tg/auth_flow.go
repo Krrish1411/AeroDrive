@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 )
@@ -22,6 +23,7 @@ var (
 	ErrInvalidAPICredentials = errors.New("ERR_INVALID_API_CREDENTIALS")
 	ErrPasswordNeeded        = errors.New("SESSION_PASSWORD_NEEDED")
 	ErrAuthStateInvalid      = errors.New("ERR_AUTH_STATE_INVALID")
+	ErrAuthCancelled         = errors.New("ERR_AUTH_CANCELLED")
 	ErrQRAuthorized          = errors.New("QR_LOGIN_AUTHORIZED")
 )
 
@@ -63,7 +65,13 @@ type AuthManager struct {
 	hint          string
 	user          *AuthUser
 	qrMgr         *QRLoginManager
+	authGen       atomic.Uint64
 }
+
+// AuthGen returns the current monotonic auth generation counter.
+func (m *AuthManager) AuthGen() uint64 { return m.authGen.Load() }
+
+func (m *AuthManager) bumpAuthGen() uint64 { return m.authGen.Add(1) }
 
 // NewAuthManager creates an AuthManager backed by secrets.Store.
 func NewAuthManager(store *secrets.Store, storeMu *sync.Mutex, backend PhoneAuthBackend) *AuthManager {
@@ -102,6 +110,7 @@ func (m *AuthManager) SaveCredentials(apiID int, apiHash string) error {
 	if changed {
 		payload.AuthVerified = false
 		payload.UserSessionBlob = nil
+		payload.BotSessions = nil
 	}
 	payload.APIID = apiID
 	payload.APIHash = hash
@@ -111,6 +120,7 @@ func (m *AuthManager) SaveCredentials(apiID int, apiHash string) error {
 		return fmt.Errorf("tg.auth.saveCreds: seal: %w", sealErr)
 	}
 	if changed {
+		PurgeRefCaches()
 		m.resetInMemoryAuth()
 	}
 	return nil
@@ -201,12 +211,20 @@ func (m *AuthManager) SubmitOTP(ctx context.Context, code string) (AuthSnapshot,
 	m.status = AuthStateAwaitingOTP
 	phone := m.phone
 	hash := m.phoneCodeHash
+	gen := m.AuthGen()
 	m.mu.Unlock()
 
 	user, hint, err := m.backend.SignIn(ctx, phone, hash, strings.TrimSpace(code))
+	if m.AuthGen() != gen {
+		return AuthSnapshot{}, fmt.Errorf("tg.auth.submitOTP: %w", ErrAuthCancelled)
+	}
 	if err != nil {
 		if errors.Is(err, ErrPasswordNeeded) {
 			m.mu.Lock()
+			if m.AuthGen() != gen {
+				m.mu.Unlock()
+				return AuthSnapshot{}, fmt.Errorf("tg.auth.submitOTP: %w", ErrAuthCancelled)
+			}
 			m.status = AuthStateAwaiting2FA
 			m.hint = hint
 			m.mu.Unlock()
@@ -216,13 +234,17 @@ func (m *AuthManager) SubmitOTP(ctx context.Context, code string) (AuthSnapshot,
 	}
 
 	user.Phone = maskPhone(phone)
-	m.setAuthVerified(true)
 	m.mu.Lock()
+	if m.AuthGen() != gen {
+		m.mu.Unlock()
+		return AuthSnapshot{}, fmt.Errorf("tg.auth.submitOTP: %w", ErrAuthCancelled)
+	}
 	m.user = &user
 	m.hint = ""
 	m.phoneCodeHash = ""
 	m.status = AuthStateAuthenticated
 	m.mu.Unlock()
+	m.setAuthVerified(true)
 	return m.Status(), nil
 }
 
@@ -234,22 +256,30 @@ func (m *AuthManager) Submit2FA(ctx context.Context, password string) (AuthSnaps
 		return AuthSnapshot{}, fmt.Errorf("tg.auth.submit2FA: %w", ErrAuthStateInvalid)
 	}
 	phone := m.phone
+	gen := m.AuthGen()
 	m.mu.Unlock()
 
 	user, err := m.backend.CheckPassword(ctx, password)
+	if m.AuthGen() != gen {
+		return AuthSnapshot{}, fmt.Errorf("tg.auth.submit2FA: %w", ErrAuthCancelled)
+	}
 	if err != nil {
 		return AuthSnapshot{}, fmt.Errorf("tg.auth.submit2FA: checkPassword: %w", err)
 	}
 	if phone != "" {
 		user.Phone = maskPhone(phone)
 	}
-	m.setAuthVerified(true)
 	m.mu.Lock()
+	if m.AuthGen() != gen {
+		m.mu.Unlock()
+		return AuthSnapshot{}, fmt.Errorf("tg.auth.submit2FA: %w", ErrAuthCancelled)
+	}
 	m.user = &user
 	m.hint = ""
 	m.phoneCodeHash = ""
 	m.status = AuthStateAuthenticated
 	m.mu.Unlock()
+	m.setAuthVerified(true)
 	return m.Status(), nil
 }
 

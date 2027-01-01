@@ -120,6 +120,19 @@ func (c *IdleFreeingLRUCache) InvalidatePrefix(prefix string) int {
 	return evicted
 }
 
+// SetMaxMB dynamically updates the cache byte budget and evicts oldest entries if over the new limit.
+func (c *IdleFreeingLRUCache) SetMaxMB(maxMB int) {
+	if maxMB <= 0 {
+		maxMB = DefaultLRUCacheMB
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.maxBytes = int64(maxMB) * 1024 * 1024
+	for c.usedBytes > c.maxBytes && c.order.Len() > 0 {
+		c.evictElementLocked(c.order.Back())
+	}
+}
+
 // UsedBytes returns the exact RAM bytes currently occupied by cached chunks.
 func (c *IdleFreeingLRUCache) UsedBytes() int64 {
 	c.mu.Lock()

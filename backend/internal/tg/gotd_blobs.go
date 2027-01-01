@@ -118,17 +118,27 @@ func (b *GotdBlobStore) newClient(apiID int, apiHash string) *telegram.Client {
 
 func (b *GotdBlobStore) runWithClient(ctx context.Context, fn func(context.Context, *telegram.Client) error) error {
 	if b.pool != nil {
-		if w, rel, err := b.pool.PickWorker(); err == nil {
-			defer rel()
-			if w.IsBot && w.Client != nil {
-				bErr := w.Client.Run(WithWorkerScope(ctx, w.ID), fn)
-				if bErr == nil {
-					return nil
+		for attempt := 0; attempt < MaxBotWorkers; attempt++ {
+			w, rel, err := b.pool.PickWorker()
+			if err != nil || !w.IsBot || w.Client == nil {
+				if err == nil {
+					rel()
 				}
-				if b.pool.limiter != nil {
-					b.pool.limiter.ReportFloodWait(w.ID, bErr)
-				}
+				break
 			}
+			bErr := w.Client.Run(WithWorkerScope(ctx, w.ID), fn)
+			rel()
+			if bErr == nil {
+				return nil
+			}
+			if isPermanentBotErr(bErr) {
+				b.pool.MarkDegraded(w.ID, true)
+				continue
+			}
+			if b.pool.limiter != nil {
+				b.pool.limiter.ReportFloodWait(w.ID, bErr)
+			}
+			break
 		}
 	}
 	return b.runWithUserClient(ctx, fn)

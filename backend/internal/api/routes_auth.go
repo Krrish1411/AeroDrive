@@ -52,6 +52,7 @@ func (s *Server) handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	prevSnap := s.authMgr.Status()
 	if err := s.authMgr.SaveCredentials(body.APIID, body.APIHash); err != nil {
 		if errors.Is(err, tg.ErrInvalidAPICredentials) {
 			writeError(w, http.StatusBadRequest, "ERR_INVALID_API_CREDENTIALS", "Invalid api_id or api_hash.")
@@ -60,7 +61,17 @@ func (s *Server) handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "CREDENTIALS_SAVE_FAILED", err.Error())
 		return
 	}
-	if s.resetTGClient != nil {
+	nextSnap := s.authMgr.Status()
+	if prevSnap.HasCredentials && (prevSnap.APIID != nextSnap.APIID || prevSnap.APIHashHint != nextSnap.APIHashHint || (prevSnap.LoggedIn && !nextSnap.LoggedIn)) {
+		s.flushAndLockVault(r.Context(), "api_credentials_changed")
+		if s.resetTGClient != nil {
+			s.resetTGClient()
+		}
+		if s.botMgr != nil {
+			_ = s.botMgr.HydratePool()
+		}
+		s.BumpAuthEpoch()
+	} else if s.resetTGClient != nil {
 		s.resetTGClient()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"saved_encrypted": true})
@@ -225,6 +236,7 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	if s.resetTGClient != nil {
 		s.resetTGClient()
 	}
+	tg.PurgeRefCaches()
 	s.BumpAuthEpoch()
 	if s.normalDB != nil {
 		_ = vfs.ResetNormalDriveData(r.Context(), s.normalDB.DB())

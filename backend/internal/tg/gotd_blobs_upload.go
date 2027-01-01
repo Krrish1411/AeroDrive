@@ -4,11 +4,30 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"strings"
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/telegram/uploader"
 	"github.com/gotd/td/tg"
 )
+
+func isPermanentBotErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	u := strings.ToUpper(err.Error())
+	for _, tok := range []string{
+		"AUTH_KEY_UNREGISTERED",
+		"BOT_METHOD_INVALID",
+		"CHAT_ADMIN_REQUIRED",
+		"CHANNEL_PRIVATE",
+	} {
+		if strings.Contains(u, tok) {
+			return true
+		}
+	}
+	return false
+}
 
 const maxSpoolRetryBytes = 8 << 20 // 8 MiB RAM spool for non-seekable FLOOD_WAIT retries
 
@@ -81,20 +100,30 @@ func (b *GotdBlobStore) runWithUploadReader(ctx context.Context, r io.Reader, fn
 		return b.runWithUserClient(ctx, fn)
 	}
 	if b.pool != nil {
-		if w, rel, pErr := b.pool.PickWorker(); pErr == nil {
-			defer rel()
-			if w.IsBot && w.Client != nil {
-				bErr := w.Client.Run(WithWorkerScope(ctx, w.ID), fn)
-				if bErr == nil {
-					return nil
+		for attempt := 0; attempt < MaxBotWorkers; attempt++ {
+			w, rel, pErr := b.pool.PickWorker()
+			if pErr != nil || !w.IsBot || w.Client == nil {
+				if pErr == nil {
+					rel()
 				}
-				if b.pool.limiter != nil {
-					b.pool.limiter.ReportFloodWait(w.ID, bErr)
-				}
-				if _, sErr := rs.Seek(startPos, io.SeekStart); sErr != nil {
-					return sErr
-				}
+				break
 			}
+			bErr := w.Client.Run(WithWorkerScope(ctx, w.ID), fn)
+			rel()
+			if bErr == nil {
+				return nil
+			}
+			if _, sErr := rs.Seek(startPos, io.SeekStart); sErr != nil {
+				return sErr
+			}
+			if isPermanentBotErr(bErr) {
+				b.pool.MarkDegraded(w.ID, true)
+				continue
+			}
+			if b.pool.limiter != nil {
+				b.pool.limiter.ReportFloodWait(w.ID, bErr)
+			}
+			break
 		}
 	}
 	return b.runWithUserClient(ctx, fn)

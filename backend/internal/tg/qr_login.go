@@ -56,7 +56,11 @@ func (q *QRLoginManager) Start(parentCtx context.Context) (QRState, error) {
 		return QRState{}, fmt.Errorf("tg.qr.start: auth backend not configured")
 	}
 
+	gen := q.authMgr.AuthGen()
 	token, expiresAt, err := q.authMgr.backend.ExportQRToken(parentCtx, apiID, apiHash)
+	if q.authMgr.AuthGen() != gen {
+		return QRState{}, fmt.Errorf("tg.qr.start: %w", ErrAuthCancelled)
+	}
 	if err != nil {
 		if errors.Is(err, ErrQRAuthorized) {
 			q.authMgr.CompleteQRAuth()
@@ -83,7 +87,7 @@ func (q *QRLoginManager) Start(parentCtx context.Context) (QRState, error) {
 
 	q.emitEvent(state)
 
-	go q.refreshLoop(ctx, apiID, apiHash)
+	go q.refreshLoop(ctx, apiID, apiHash, gen)
 	return state, nil
 }
 
@@ -107,7 +111,7 @@ func (q *QRLoginManager) Current() QRState {
 	return q.state
 }
 
-func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash string) {
+func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash string, gen uint64) {
 	delay := qrRefreshInterval
 	consecErrors := 0
 	timer := time.NewTimer(delay)
@@ -119,6 +123,9 @@ func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash str
 			return
 		case <-timer.C:
 			token, expiresAt, err := q.authMgr.backend.ExportQRToken(ctx, apiID, apiHash)
+			if q.authMgr.AuthGen() != gen {
+				return
+			}
 			if err != nil {
 				if errors.Is(err, ErrQRAuthorized) {
 					q.authMgr.CompleteQRAuth()

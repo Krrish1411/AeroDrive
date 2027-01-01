@@ -274,18 +274,22 @@ func is2FANeeded(err error) bool {
 
 // RemoteLogout invokes MTProto auth.logOut best-effort with a 5-second timeout (#21).
 func (b *GotdAuthBackend) RemoteLogout(ctx context.Context) error {
+	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	if b.userClient != nil {
 		if !b.userClient.revoking.CompareAndSwap(false, true) {
 			return nil
 		}
 		defer b.userClient.revoking.Store(false)
+		return b.userClient.Run(callCtx, func(runCtx context.Context, client *telegram.Client) error {
+			_, err := client.API().AuthLogOut(runCtx)
+			return err
+		})
 	}
 	apiID, apiHash, err := b.creds()
 	if err != nil {
 		return err
 	}
-	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
 	client := b.newClient(apiID, apiHash)
 	return client.Run(callCtx, func(runCtx context.Context) error {
 		_, err := client.API().AuthLogOut(runCtx)
