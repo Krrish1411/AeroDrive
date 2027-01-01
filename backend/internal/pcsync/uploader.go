@@ -25,9 +25,10 @@ type SyncUploader struct {
 	db     *sql.DB
 	upload FileUploadFunc
 	notify func(eventType string, payload any)
-	mu     sync.Mutex
-	active map[string]bool
-	sem    chan struct{}
+	mu            sync.Mutex
+	active        map[string]bool
+	folderCancels map[string]context.CancelFunc
+	sem           chan struct{}
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
@@ -40,8 +41,9 @@ func NewSyncUploader(db *sql.DB, upload FileUploadFunc, notify func(eventType st
 		db:     db,
 		upload: upload,
 		notify: notify,
-		active: make(map[string]bool),
-		sem:    make(chan struct{}, 3),
+		active:        make(map[string]bool),
+		folderCancels: make(map[string]context.CancelFunc),
+		sem:           make(chan struct{}, 3),
 		ctx:    ctx,
 		cancel: cancel,
 	}
@@ -56,6 +58,44 @@ func (u *SyncUploader) Close() {
 	}
 	u.cancel()
 	u.wg.Wait()
+}
+
+// CancelFolder cancels any in-flight uploads for folderID.
+func (u *SyncUploader) CancelFolder(folderID string) {
+	if u == nil || folderID == "" {
+		return
+	}
+	u.mu.Lock()
+	if fn, ok := u.folderCancels[folderID]; ok {
+		fn()
+		delete(u.folderCancels, folderID)
+	}
+	u.mu.Unlock()
+}
+
+// WaitIdle waits until all active upload workers finish or ctx is done.
+func (u *SyncUploader) WaitIdle(ctx context.Context) {
+	if u == nil {
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		u.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+}
+
+// ClearFolderState deletes tracked file and mode rows for folderID.
+func (u *SyncUploader) ClearFolderState(ctx context.Context, folderID string) {
+	if u == nil || u.db == nil || folderID == "" {
+		return
+	}
+	_, _ = u.db.ExecContext(ctx, `DELETE FROM sync_folder_files WHERE folder_id = ?`, folderID)
+	_, _ = u.db.ExecContext(ctx, `DELETE FROM sync_folder_modes WHERE folder_id = ?`, folderID)
 }
 
 func (u *SyncUploader) ensureTables(ctx context.Context) {

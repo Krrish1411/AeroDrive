@@ -3,7 +3,9 @@ package pcsync
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/google/uuid"
 )
@@ -46,6 +48,26 @@ func (fw *FolderWatcher) AddFolder(ctx context.Context, localPath, remoteFolderI
 	absPath, err := filepath.Abs(localPath)
 	if err != nil {
 		return SyncFolder{}, fmt.Errorf("pcsync.addFolder: abs: %w", err)
+	}
+	if li, lErr := os.Lstat(absPath); lErr != nil {
+		return SyncFolder{}, fmt.Errorf("pcsync.addFolder: lstat: %w", lErr)
+	} else if li.Mode()&os.ModeSymlink != 0 || !li.IsDir() {
+		return SyncFolder{}, fmt.Errorf("pcsync.addFolder: path must be a real directory")
+	}
+	realPath, rErr := filepath.EvalSymlinks(absPath)
+	if rErr != nil {
+		return SyncFolder{}, fmt.Errorf("pcsync.addFolder: eval symlinks: %w", rErr)
+	}
+	if existing, lErr := fw.ListFolders(ctx); lErr == nil {
+		for _, ex := range existing {
+			exReal, eErr := filepath.EvalSymlinks(ex.LocalPath)
+			if eErr != nil {
+				exReal = ex.LocalPath
+			}
+			if realPath == exReal || strings.HasPrefix(realPath, exReal+string(filepath.Separator)) || strings.HasPrefix(exReal, realPath+string(filepath.Separator)) {
+				return SyncFolder{}, fmt.Errorf("ERR_OVERLAPPING_SYNC_FOLDER: overlaps with %s", ex.LocalPath)
+			}
+		}
 	}
 	if drive != "vault" {
 		drive = "normal"

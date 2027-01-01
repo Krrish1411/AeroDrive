@@ -33,6 +33,7 @@ type FolderWatcher struct {
 	onReady        func(folder SyncFolder, filePath string)
 	onDirReady     func(folder SyncFolder, dirPath string)
 	onRemove       func(folder SyncFolder, removedPath string)
+	onRootMissing  func(folder SyncFolder)
 
 	mu           sync.Mutex
 	timers       map[string]*time.Timer
@@ -90,6 +91,9 @@ func (fw *FolderWatcher) ScanNow(ctx context.Context) (int, error) {
 		}
 		_ = filepath.WalkDir(f.LocalPath, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
+				return nil
+			}
+			if d.Type()&fs.ModeSymlink != 0 {
 				return nil
 			}
 			if ShouldIgnorePath(p) {
