@@ -130,9 +130,8 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
 		s.vaultHolder.Lock("manual")
-	} else {
-		s.WipeVaultRuntimeState("manual")
 	}
+	s.WipeVaultRuntimeState("manual")
 	// Finding #4: If the Vault had unsent changes persisted right before locking,
 	// trigger an immediate background flush of the encrypted vault.vdb so changes are never lost.
 	if s.normalDB != nil && s.normalDB.DB() != nil && s.cloudSync != nil {

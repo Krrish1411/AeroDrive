@@ -111,7 +111,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     }
     const keepLimit = opts?.silent ? Math.max(PAGE_SIZE, prevItems.length) : PAGE_SIZE;
     try {
-      let items: NodeDTO[] = [];
+      const items: NodeDTO[] = [];
       let totalCount = 0;
       const seen = new Set<string>();
       for (let offset = 0; offset < keepLimit; offset += PAGE_SIZE) {

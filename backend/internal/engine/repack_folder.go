@@ -61,9 +61,21 @@ FROM blobs WHERE id = ?`, oldBlobID).Scan(&oldRef.BlobID, &oldRef.Kind, &oldRef.
 	if isEncrypted == 1 && len(masterKey) != crypto.VaultKeySize {
 		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: %w", crypto.ErrVaultLocked)
 	}
-	if !opt.PurgeTrashed && oldBlobID != "" {
+	if !opt.PurgeTrashed {
 		var trashedCount int
-		if err := db.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND is_trashed = 1`, oldBlobID).Scan(&trashedCount); err == nil && trashedCount > 0 {
+		if oldBlobID != "" {
+			_ = db.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND is_trashed = 1`, oldBlobID).Scan(&trashedCount)
+		}
+		if trashedCount == 0 {
+			_ = db.QueryRowContext(ctx, `
+WITH RECURSIVE sub(id) AS (
+  SELECT id FROM nodes WHERE id = ?
+  UNION ALL
+  SELECT n.id FROM nodes n JOIN sub s ON n.parent_id = s.id
+)
+SELECT COUNT(1) FROM nodes WHERE id IN (SELECT id FROM sub) AND is_trashed = 1`, folderID).Scan(&trashedCount)
+		}
+		if trashedCount > 0 {
 			return RepackFolderResult{}, ErrRepackHasTrashedEntries
 		}
 	}

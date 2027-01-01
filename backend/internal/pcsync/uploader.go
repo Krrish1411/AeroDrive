@@ -28,6 +28,7 @@ type SyncUploader struct {
 	mu            sync.Mutex
 	active        map[string]bool
 	folderCancels map[string]context.CancelFunc
+	folderCtxs    map[string]context.Context
 	sem           chan struct{}
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -43,6 +44,7 @@ func NewSyncUploader(db *sql.DB, upload FileUploadFunc, notify func(eventType st
 		notify: notify,
 		active:        make(map[string]bool),
 		folderCancels: make(map[string]context.CancelFunc),
+		folderCtxs:    make(map[string]context.Context),
 		sem:           make(chan struct{}, 3),
 		ctx:    ctx,
 		cancel: cancel,
@@ -70,25 +72,21 @@ func (u *SyncUploader) CancelFolder(folderID string) {
 		fn()
 		delete(u.folderCancels, folderID)
 	}
+	delete(u.folderCtxs, folderID)
 	u.mu.Unlock()
 }
 
 func (u *SyncUploader) folderContext(folderID string) (context.Context, context.CancelFunc) {
 	u.mu.Lock()
-	defer u.mu.Unlock()
-	if existing, ok := u.folderCancels[folderID]; ok {
-		// Reuse parent cancellation chain while tracking latest cancelable scope.
-		ctx, cancel := context.WithTimeout(u.ctx, 20*time.Minute)
-		prev := existing
-		u.folderCancels[folderID] = func() {
-			prev()
-			cancel()
-		}
-		return ctx, cancel
+	parentCtx, ok := u.folderCtxs[folderID]
+	if !ok || parentCtx.Err() != nil {
+		var cancel context.CancelFunc
+		parentCtx, cancel = context.WithCancel(u.ctx)
+		u.folderCancels[folderID] = cancel
+		u.folderCtxs[folderID] = parentCtx
 	}
-	ctx, cancel := context.WithTimeout(u.ctx, 20*time.Minute)
-	u.folderCancels[folderID] = cancel
-	return ctx, cancel
+	u.mu.Unlock()
+	return context.WithTimeout(parentCtx, 20*time.Minute)
 }
 
 // WaitIdle waits until all active upload workers finish or ctx is done.

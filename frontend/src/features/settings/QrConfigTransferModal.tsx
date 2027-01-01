@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Download, QrCode, Upload, X } from 'lucide-react';
 import { isAeroConfigFileName, saveAeroConfigBytes } from './configExportHelper';
@@ -33,16 +33,16 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
     setQrDataUrl(null);
   };
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     setPassphrase('');
     onClose();
-  };
+  }, [onClose]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') handleClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, [handleClose]);
 
   const requestExport = async (format: 'qr' | 'file') => {
     return apiRequest<{ envelope_b64?: string; qr_chunks?: string[] }>('/api/v1/config/export', {

@@ -38,24 +38,24 @@ func TestCompareSemver(t *testing.T) {
 }
 
 func TestBuildTailoredCommand(t *testing.T) {
-	url := "https://example.com/AeroDrive-1.0.0-linux-amd64.pkg.tar.zst"
-	archCmd := buildTailoredCommand("arch", "AeroDrive-1.0.0-linux-amd64.pkg.tar.zst", url)
+	base := "https://github.com/krrish1411/AeroDrive/releases/download/v1.0.0/"
+	archCmd := buildTailoredCommand("arch", "AeroDrive-1.0.0-linux-amd64.pkg.tar.zst", base+"AeroDrive-1.0.0-linux-amd64.pkg.tar.zst")
 	if !strings.Contains(archCmd, "sudo pacman -U") {
 		t.Fatalf("arch cmd missing pacman: %q", archCmd)
 	}
 	if strings.Contains(archCmd, "trap ") || !strings.HasPrefix(archCmd, "sh -c '") {
 		t.Fatalf("arch cmd must use fish-safe sh -c wrapper without trap: %q", archCmd)
 	}
-	if got := buildTailoredCommand("deb", "AeroDrive.deb", "https://example.com/AeroDrive.deb"); !strings.Contains(got, "sudo apt install") {
+	if got := buildTailoredCommand("deb", "AeroDrive.deb", base+"AeroDrive.deb"); !strings.Contains(got, "sudo apt install") {
 		t.Fatalf("deb cmd missing apt: %q", got)
 	}
-	if got := buildTailoredCommand("rpm", "AeroDrive.rpm", "https://example.com/AeroDrive.rpm"); !strings.Contains(got, "sudo dnf install") {
+	if got := buildTailoredCommand("rpm", "AeroDrive.rpm", base+"AeroDrive.rpm"); !strings.Contains(got, "sudo dnf install") {
 		t.Fatalf("rpm cmd missing dnf: %q", got)
 	}
-	if got := buildTailoredCommand("appimage", "AeroDrive.AppImage", "https://example.com/AeroDrive.AppImage"); !strings.Contains(got, "chmod +x") {
+	if got := buildTailoredCommand("appimage", "AeroDrive.AppImage", base+"AeroDrive.AppImage"); !strings.Contains(got, "chmod +x") {
 		t.Fatalf("appimage cmd missing chmod +x: %q", got)
 	}
-	if got := buildTailoredCommand("android", "AeroDrive.apk", "https://example.com/AeroDrive.apk"); got != "" {
+	if got := buildTailoredCommand("android", "AeroDrive.apk", base+"AeroDrive.apk"); got != "" {
 		t.Fatalf("android expected empty cmd, got %q", got)
 	}
 }
@@ -72,11 +72,9 @@ func TestBuildTailoredCommandFishSafe(t *testing.T) {
 	if strings.HasPrefix(cmd, "( TMPD=") {
 		t.Fatalf("command must not start with subshell syntax incompatible with fish: %q", cmd)
 	}
-	stopDesktop := "pkill -TERM -x aerodrive-desktop 2>/dev/null || true"
-	stopEngine := "pkill -TERM -x aerodrive 2>/dev/null || true"
-	stopIdx := strings.Index(cmd, stopDesktop)
+	stopIdx := strings.Index(cmd, "pkill -TERM -f")
 	installIdx := strings.Index(cmd, "sudo pacman -U")
-	if stopIdx < 0 || !strings.Contains(cmd, stopEngine) || installIdx < 0 || stopIdx > installIdx {
+	if stopIdx < 0 || !strings.Contains(cmd, "aerodrive-(desktop|server)") || installIdx < 0 || stopIdx > installIdx {
 		t.Fatalf("command must stop running aerodrive processes before install: %q", cmd)
 	}
 }
@@ -91,10 +89,10 @@ func TestHandleUpdateCheckWithMockGitHub(t *testing.T) {
 				HTMLURL:    "https://github.com/krrish1411/AeroDrive/releases/tag/v1.0.0",
 				Body:       "Release notes line 1",
 				Assets: []ghReleaseAsset{
-					{Name: "AeroDrive-1.0.0-linux-amd64.pkg.tar.zst", BrowserDownloadURL: "https://example.com/a.pkg.tar.zst"},
-					{Name: "AeroDrive-1.0.0-linux-amd64.deb", BrowserDownloadURL: "https://example.com/a.deb"},
-					{Name: "AeroDrive-1.0.0-linux-amd64.rpm", BrowserDownloadURL: "https://example.com/a.rpm"},
-					{Name: "AeroDrive-1.0.0-linux-amd64.AppImage", BrowserDownloadURL: "https://example.com/a.AppImage"},
+					{Name: "AeroDrive-1.0.0-linux-amd64.pkg.tar.zst", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/v1.0.0/AeroDrive-1.0.0-linux-amd64.pkg.tar.zst"},
+					{Name: "AeroDrive-1.0.0-linux-amd64.deb", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/v1.0.0/AeroDrive-1.0.0-linux-amd64.deb"},
+					{Name: "AeroDrive-1.0.0-linux-amd64.rpm", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/v1.0.0/AeroDrive-1.0.0-linux-amd64.rpm"},
+					{Name: "AeroDrive-1.0.0-linux-amd64.AppImage", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/v1.0.0/AeroDrive-1.0.0-linux-amd64.AppImage"},
 				},
 			},
 		})

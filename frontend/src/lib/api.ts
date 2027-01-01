@@ -85,7 +85,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   let res: Response;
   try {
     res = await fetch(`${apiBaseUrl}${path}`, { ...init, headers });
-  } catch (err) {
+  } catch {
     if (engineReconnectFn && (await engineReconnectFn())) {
       const retryHeaders = new Headers(init.headers);
       if (launchToken) {

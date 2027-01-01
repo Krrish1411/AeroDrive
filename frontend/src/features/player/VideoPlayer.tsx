@@ -235,6 +235,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
         }}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
+          ticketRefreshedRef.current = false;
           setDuration(Number.isFinite(v.duration) ? v.duration : 0);
           const target = resumeTimeRef.current > 5 ? resumeTimeRef.current : node.playback_pos_sec;
           if (target > 5 && v.currentTime < 1) { v.currentTime = target; setCurrentTime(target); }

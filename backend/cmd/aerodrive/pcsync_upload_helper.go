@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"sync"
@@ -12,6 +14,10 @@ import (
 )
 
 const pcSyncPartSize = engine.DefaultZipVolumeMaxBytes
+
+// ErrFileExceedsSingleVolumeLimit prevents PC-Sync from uploading orphaned partial chunks
+// for files larger than a single Telegram volume until multipart DB commit is wired.
+var ErrFileExceedsSingleVolumeLimit = errors.New("ERR_FILE_EXCEEDS_SINGLE_VOLUME_LIMIT")
 
 type pcSyncProgressReader struct {
 	r        io.Reader
@@ -40,7 +46,7 @@ func (p *pcSyncProgressReader) Read(b []byte) (int, error) {
 }
 
 // uploadPCSyncFileWithProgress uploads f via blobStore with 250ms throttled progress events.
-// Files exceeding pcSyncPartSize are split into bounded sections to avoid Telegram single-file limits.
+// Files exceeding pcSyncPartSize fail closed before uploading so no partial chunks are orphaned.
 func uploadPCSyncFileWithProgress(
 	ctx context.Context,
 	blobStore *tg.GotdBlobStore,
@@ -49,26 +55,10 @@ func uploadPCSyncFileWithProgress(
 	size int64,
 	onTick func(done int64),
 ) (blobID string, chatID, topicID, msgID int64, err error) {
+	if size > pcSyncPartSize {
+		return "", 0, 0, 0, fmt.Errorf("%w: %s (%d bytes > %d max single volume)", ErrFileExceedsSingleVolumeLimit, fileName, size, pcSyncPartSize)
+	}
 	upCtx := tg.WithUploadMeta(ctx, fileName, mimeType)
-	if size <= pcSyncPartSize {
-		pr := &pcSyncProgressReader{r: f, onTick: onTick}
-		return blobStore.CommitVolume(upCtx, "individual", pr)
-	}
-	var offset int64
-	for offset < size {
-		ln := min(pcSyncPartSize, size-offset)
-		sr := io.NewSectionReader(f, offset, ln)
-		base := offset
-		pr := &pcSyncProgressReader{r: sr, onTick: func(d int64) {
-			if onTick != nil {
-				onTick(base + d)
-			}
-		}}
-		blobID, chatID, topicID, msgID, err = blobStore.CommitVolume(upCtx, "individual", pr)
-		if err != nil {
-			return "", 0, 0, 0, err
-		}
-		offset += ln
-	}
-	return blobID, chatID, topicID, msgID, nil
+	pr := &pcSyncProgressReader{r: f, onTick: onTick}
+	return blobStore.CommitVolume(upCtx, "individual", pr)
 }

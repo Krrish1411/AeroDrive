@@ -59,22 +59,28 @@ func loadOrCreateHeadlessKey(dataDir string) ([]byte, error) {
 func trySecretServiceKey(dataDir string) ([]byte, bool, error) {
 	secretsPath := filepath.Join(dataDir, secretsFileName)
 	saltPath := filepath.Join(dataDir, linuxSaltFileName)
+	headlessPath := filepath.Join(dataDir, linuxHeadlessKeyName)
 	_, secErr := os.Stat(secretsPath)
 	_, saltErr := os.Stat(saltPath)
+	if _, hErr := os.Stat(headlessPath); hErr == nil {
+		k, err := loadOrCreateHeadlessKey(dataDir)
+		return k, err == nil, err
+	}
 	existingKeyringStore := secErr == nil && errors.Is(saltErr, os.ErrNotExist)
 
 	if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
 		if existingKeyringStore {
-			k, err := loadOrCreateHeadlessKey(dataDir)
-			return k, err == nil, err
+			return nil, false, errors.New("secrets: desktop keyring session bus unavailable; refusing to downgrade to headless key")
 		}
-		return nil, false, nil
+		k, err := loadOrCreateHeadlessKey(dataDir)
+		return k, err == nil, err
 	}
 	if _, err := exec.LookPath("secret-tool"); err != nil {
 		if existingKeyringStore {
 			return nil, false, errors.New("secrets: secret-tool not found for existing keyring-backed store; refusing to downgrade")
 		}
-		return nil, false, nil
+		k, err := loadOrCreateHeadlessKey(dataDir)
+		return k, err == nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()

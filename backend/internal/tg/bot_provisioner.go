@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gotd/td/telegram"
@@ -20,6 +21,20 @@ type HTTPBotProvisioner struct {
 	UserClient       *UserClient
 	MetaDB           *sql.DB
 	StorageChannelID func(context.Context) int64
+	mu               sync.Mutex
+	botUsernames     map[int64]string
+}
+
+func (p *HTTPBotProvisioner) recordUsername(id int64, username string) {
+	if p == nil || id <= 0 || strings.TrimSpace(username) == "" {
+		return
+	}
+	p.mu.Lock()
+	if p.botUsernames == nil {
+		p.botUsernames = make(map[int64]string)
+	}
+	p.botUsernames[id] = strings.TrimPrefix(strings.TrimSpace(username), "@")
+	p.mu.Unlock()
 }
 
 type getMeResp struct {
@@ -77,6 +92,7 @@ func (p *HTTPBotProvisioner) ValidateBotToken(ctx context.Context, rawToken stri
 		}
 		return 0, "", fmt.Errorf("%s", msg)
 	}
+	p.recordUsername(out.Result.ID, out.Result.Username)
 	return out.Result.ID, out.Result.Username, nil
 }
 
@@ -137,14 +153,36 @@ func (p *HTTPBotProvisioner) PromoteBotAdmin(ctx context.Context, botUserID int6
 	if botUserID <= 0 {
 		return fmt.Errorf("tg.botProvisioner: invalid bot user id")
 	}
+	p.mu.Lock()
+	username := p.botUsernames[botUserID]
+	p.mu.Unlock()
+	if username == "" {
+		return fmt.Errorf("tg.botProvisioner: bot username unavailable for AccessHash resolution")
+	}
 	return p.UserClient.Run(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		ch, err := resolveInputChannelWithMeta(runCtx, client.API(), p.MetaDB, chID)
 		if err != nil {
 			return fmt.Errorf("tg.botProvisioner: resolve channel: %w", err)
 		}
+		resolved, rErr := client.API().ContactsResolveUsername(runCtx, &tg.ContactsResolveUsernameRequest{Username: username})
+		if rErr != nil {
+			return fmt.Errorf("tg.botProvisioner: resolve bot @%s: %w", username, rErr)
+		}
+		var botAccessHash int64
+		found := false
+		for _, uc := range resolved.Users {
+			if u, ok := uc.(*tg.User); ok && u.ID == botUserID {
+				botAccessHash = u.AccessHash
+				found = true
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("tg.botProvisioner: bot @%s (%d) not found in resolved users", username, botUserID)
+		}
 		_, err = client.API().ChannelsEditAdmin(runCtx, &tg.ChannelsEditAdminRequest{
 			Channel: ch,
-			UserID:  &tg.InputUser{UserID: botUserID},
+			UserID:  &tg.InputUser{UserID: botUserID, AccessHash: botAccessHash},
 			AdminRights: tg.ChatAdminRights{
 				PostMessages:   rights.PostMessages,
 				EditMessages:   rights.EditMessages,
