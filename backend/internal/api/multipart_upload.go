@@ -150,29 +150,29 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 			partSrc = encReader
 		}
 
-		partCtx, stopWD := startPartStallWatchdog(ctx, &lastActivity, &isPaused, partStallTimeout)
 		partFileName := fmt.Sprintf("%s.part%03d", req.fileName, partIdx+1)
 		if partIdx == 0 {
 			partFileName = req.fileName
 		}
-		upCtx := tg.WithUploadMeta(partCtx, partFileName, req.mimeType)
-		upCtx = attachNodeUploadCaption(upCtx, req.db, req.drive, req.vaultMK, tg.CaptionMeta{
-			NodeID: partNodeID, ParentID: req.parentID, Name: req.fileName,
-			NodeType: nodeType, MimeType: req.mimeType, Size: partExpected,
-			PartIdx: partIdx + 1, PartTot: partsTotal, PartGrp: partGrpID,
-		})
 
 		var bID string
 		var cID, tID, mID int64
 		var cErr error
 		for attempt := 0; attempt < 3; attempt++ {
+			partCtx, stopWD := startPartStallWatchdog(ctx, &lastActivity, &isPaused, partStallTimeout)
+			upCtx := tg.WithUploadMeta(partCtx, partFileName, req.mimeType)
+			upCtx = attachNodeUploadCaption(upCtx, req.db, req.drive, req.vaultMK, tg.CaptionMeta{
+				NodeID: partNodeID, ParentID: req.parentID, Name: req.fileName,
+				NodeType: nodeType, MimeType: req.mimeType, Size: partExpected,
+				PartIdx: partIdx + 1, PartTot: partsTotal, PartGrp: partGrpID,
+			})
 			bID, cID, tID, mID, cErr = s.commitVol(upCtx, blobKind, partSrc)
+			stopWD()
 			if cErr == nil || ctx.Err() != nil || counter.n > 0 || attempt == 2 {
 				break
 			}
 			time.Sleep(time.Duration(attempt+1) * 2 * time.Second)
 		}
-		stopWD()
 		if cErr != nil || ctx.Err() != nil {
 			if cID != 0 && mID > 0 {
 				s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: cID, MessageID: mID}})

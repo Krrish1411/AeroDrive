@@ -247,8 +247,9 @@ class SafTransferPlugin : Plugin() {
             val resolver = context.contentResolver
             val entry = ActiveDownload()
             activeDownloads[jobId] = entry
+            val safeName = SafFolderHelper.sanitizeName(fileName)
             val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
                 put(MediaStore.Downloads.MIME_TYPE, mimeType)
                 put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/AeroDrive")
                 put(MediaStore.Downloads.IS_PENDING, 1)

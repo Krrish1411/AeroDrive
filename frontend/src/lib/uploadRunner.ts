@@ -2,14 +2,20 @@ import { blake3 } from '@noble/hashes/blake3.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { apiRequest, formatBytes } from './api';
 import { extractImageThumbWebP, extractPdfThumbWebP, extractVideoThumbWebP } from './clientThumb';
-import { isAndroidNative } from './platform';
 import { useTransferStore } from '../stores/useTransferStore';
 
 const activeUploadJobIds = new Set<string>();
 const cancelledUploadJobIds = new Set<string>();
+const activeUploadControllers = new Map<string, AbortController>();
 
 export function markUploadJobCancelled(id: string): void {
-  if (id) cancelledUploadJobIds.add(id);
+  if (!id) return;
+  cancelledUploadJobIds.add(id);
+  const ctrl = activeUploadControllers.get(id);
+  if (ctrl) {
+    ctrl.abort();
+    activeUploadControllers.delete(id);
+  }
 }
 
 async function computeFileBlake3Hex(file: File): Promise<string> {
@@ -115,22 +121,8 @@ export async function runUploadBatch({
     return curParent;
   };
 
-  // On Android WebView, snapshot small multi-file selections upfront so content:// handles do not expire mid-batch.
-  const preparedFiles: File[] = isAndroidNative() && files.length > 1
-    ? await Promise.all(files.map(async (f) => {
-        if (f.size > 0 && f.size <= 25 * 1024 * 1024) {
-          try {
-            return new File([await f.arrayBuffer()], f.name, { type: f.type, lastModified: f.lastModified });
-          } catch {
-            return f;
-          }
-        }
-        return f;
-      }))
-    : files;
-
-  // Enqueue ALL selected files upfront so the full queue is visible immediately.
-  const queueEntries = preparedFiles.map((file, idx) => {
+  // Enqueue ALL selected files upfront without buffering raw bytes into WebView RAM.
+  const queueEntries = files.map((file, idx) => {
     const jobId = `up-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`;
     useTransferStore.getState().addJob({
       id: jobId,
@@ -168,6 +160,8 @@ export async function runUploadBatch({
     const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? '';
     const targetParentId = rel.includes('/') ? await ensureSubfolders(rel) : parentId;
     activeUploadJobIds.add(jobId);
+    const abortCtrl = new AbortController();
+    activeUploadControllers.set(jobId, abortCtrl);
     useTransferStore.getState().updateJobStatus(jobId, 'running');
     try {
       // 2-step zero-bandwidth pre-upload dedup (Normal Drive only, <= 50 MB).
@@ -238,10 +232,9 @@ export async function runUploadBatch({
       });
       const res = await apiRequest<{ deduped?: boolean }>(
         `/api/v1/transfers/upload?${qs.toString()}`,
-        { method: 'POST', body: form }
+        { method: 'POST', body: form, signal: abortCtrl.signal }
       );
       useTransferStore.getState().updateJobStatus(jobId, res.deduped ? 'deduped' : 'completed');
-      await refreshAfter();
     } catch (err) {
       const cur = useTransferStore.getState().jobs.find((j) => j.id === jobId);
       if (cur && cur.status !== 'cancelled' && !cancelledUploadJobIds.has(jobId)) {
@@ -251,6 +244,8 @@ export async function runUploadBatch({
       }
       cancelledUploadJobIds.delete(jobId);
     } finally {
+      activeUploadControllers.delete(jobId);
+      cancelledUploadJobIds.delete(jobId);
       activeUploadJobIds.delete(jobId);
     }
   }

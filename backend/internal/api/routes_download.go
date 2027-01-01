@@ -151,6 +151,7 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 		}
 		if errMsg != "" {
 			payload["error"] = errMsg
+			payload["error_msg"] = errMsg
 		}
 		s.hub.Broadcast("transfer.progress", payload)
 	}
@@ -224,6 +225,12 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 				emitProgress(offset, speed, "running", "")
 				lastEmit = now
 			}
+		}
+		if sErr := f.Sync(); sErr != nil {
+			_ = f.Close()
+			_ = os.Remove(tmpPath)
+			emitProgress(offset, 0, "failed", sErr.Error())
+			return
 		}
 		if cErr := f.Close(); cErr != nil {
 			_ = os.Remove(tmpPath)

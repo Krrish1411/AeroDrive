@@ -82,7 +82,7 @@ export async function runAndroidSafFolderUpload(
     useTransferStore.getState().updateJobStatus(jobId, 'completed');
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Folder upload failed';
-    useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
+    useTransferStore.getState().updateJobStatus(jobId, /cancel/i.test(msg) ? 'cancelled' : 'failed', /cancel/i.test(msg) ? undefined : msg);
     throw err;
   } finally {
     if (listener) await listener.remove().catch(() => undefined);

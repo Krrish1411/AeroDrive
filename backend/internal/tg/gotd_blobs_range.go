@@ -3,6 +3,7 @@ package tg
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/gotd/td/telegram"
@@ -71,6 +72,9 @@ func (b *GotdBlobStore) FetchBlobRange(ctx context.Context, blobID string, offse
 	}
 	if runErr != nil {
 		return nil, fmt.Errorf("tg.gotd.fetchBlobRange: %w", runErr)
+	}
+	if int64(len(out)) != length {
+		return nil, fmt.Errorf("tg.gotd.fetchBlobRange: short read (got %d, want %d): %w", len(out), length, io.ErrUnexpectedEOF)
 	}
 	return out, nil
 }

@@ -124,6 +124,15 @@ func RunResumableDownload(
 					errOnce.Do(func() { fetchErr = err; ring.Abort(err); cancel() })
 					return
 				}
+				if len(data) != wantLen {
+					if job.Sensitive {
+						clear(data)
+					}
+					pool.Release(buf)
+					shortErr := fmt.Errorf("engine.download: short read at offset %d (got %d, want %d): %w", off, len(data), wantLen, io.ErrUnexpectedEOF)
+					errOnce.Do(func() { fetchErr = shortErr; ring.Abort(shortErr); cancel() })
+					return
+				}
 				buf.N = copy(buf.Data[:wantLen], data)
 				if job.Sensitive {
 					clear(data)

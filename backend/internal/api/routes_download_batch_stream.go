@@ -193,6 +193,9 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 	if hadErr {
 		return
 	}
-	_ = zw.Close()
+	if cErr := zw.Close(); cErr != nil {
+		emitProgress(len(items), "failed", "failed")
+		return
+	}
 	emitProgress(len(items), "completed", "completed")
 }

@@ -220,11 +220,19 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if cErr := zw.Close(); cErr != nil {
-			_ = f.Close(); _ = os.Remove(tmpPath)
+			if cErr := f.Close(); cErr != nil {
+			_ = os.Remove(tmpPath)
+			emit(filepath.Base(target), len(items), "failed", cErr.Error())
+			return
+		}; _ = os.Remove(tmpPath)
 			emit(filepath.Base(target), len(items), "failed", cErr.Error())
 			return
 		}
-		_ = f.Close()
+		if cErr := f.Close(); cErr != nil {
+			_ = os.Remove(tmpPath)
+			emit(filepath.Base(target), len(items), "failed", cErr.Error())
+			return
+		}
 		if rErr := os.Rename(tmpPath, target); rErr != nil {
 			_ = os.Remove(tmpPath)
 			emit(filepath.Base(target), len(items), "failed", rErr.Error())

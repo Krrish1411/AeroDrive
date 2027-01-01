@@ -95,19 +95,11 @@ func ListNodes(ctx context.Context, db *sql.DB, opts ListOptions) ([]Node, int, 
 	}
 
 	var total int
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM nodes"+where, args...).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("vfs.listNodes: count: %w", err)
-	}
-
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM nodes"+where, args...).Scan(&total); err != nil { return nil, 0, fmt.Errorf("vfs.listNodes: count: %w", err) }
 	orderCol := safeSortColumn(opts.SortBy)
 	orderDir := "ASC"
-	if strings.EqualFold(opts.SortDir, "desc") {
-		orderDir = "DESC"
-	}
-
-	query := "SELECT " + nodeSelectCols + " FROM nodes" + where +
-		" ORDER BY (node_type IN ('folder','zip_folder')) DESC, " + orderCol + " " + orderDir +
-		" LIMIT ? OFFSET ?"
+	if strings.EqualFold(opts.SortDir, "desc") { orderDir = "DESC" }
+	query := "SELECT " + nodeSelectCols + " FROM nodes" + where + " ORDER BY (node_type IN ('folder','zip_folder')) DESC, " + orderCol + " " + orderDir + " LIMIT ? OFFSET ?"
 	pageArgs := append(append([]any{}, args...), limit, offset)
 
 	rows, err := db.QueryContext(ctx, query, pageArgs...)
@@ -145,7 +137,11 @@ func GetNode(ctx context.Context, db *sql.DB, id string) (Node, error) {
 
 // CreateFolder inserts a new folder node under parentID with auto-rename on collision.
 func CreateFolder(ctx context.Context, db *sql.DB, id, parentID, name string) (Node, error) {
-	trimmed := truncateUTF8Name(strings.TrimSpace(name), MaxFilenameBytes, true)
+	clean, err := SanitizeNodeName(name)
+	if err != nil {
+		return Node{}, fmt.Errorf("vfs.createFolder: %w", err)
+	}
+	trimmed := truncateUTF8Name(clean, MaxFilenameBytes, true)
 	if trimmed == "" {
 		return Node{}, fmt.Errorf("vfs.createFolder: empty folder name")
 	}
@@ -179,7 +175,11 @@ func RenameOrMoveNode(ctx context.Context, db *sql.DB, id string, newName, newPa
 	name := current.Name
 	isFolder := current.NodeType == "folder" || current.NodeType == "zip_folder"
 	if newName != nil {
-		trimmed := truncateUTF8Name(strings.TrimSpace(*newName), MaxFilenameBytes, isFolder)
+		clean, sErr := SanitizeNodeName(*newName)
+		if sErr != nil {
+			return Node{}, fmt.Errorf("vfs.renameOrMove: %w", sErr)
+		}
+		trimmed := truncateUTF8Name(clean, MaxFilenameBytes, isFolder)
 		if trimmed == "" {
 			return Node{}, fmt.Errorf("vfs.renameOrMove: empty name")
 		}

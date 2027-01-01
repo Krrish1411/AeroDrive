@@ -254,7 +254,11 @@ object SafFolderHelper {
         out.writeBytes("\r\n")
     }
 
-    fun sanitizeName(raw: String): String = raw.replace("\"", "_").replace("\r", "").replace("\n", "")
+    fun sanitizeName(raw: String): String {
+        val cleaned = raw.replace("\u0000", "").replace("/", "_").replace("\\", "_")
+            .replace("\"", "_").replace("\r", "").replace("\n", "").trim()
+        return if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") "file" else cleaned
+    }
 
     fun queryMeta(context: Context, uri: Uri): Pair<String, Long> {
         var name = "upload.bin"

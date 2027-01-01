@@ -14,6 +14,7 @@ import (
 const emptyUploadBlake3Hex = "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
 
 type uploadCommitParams struct {
+	ctx       context.Context
 	drive     string
 	db        *sql.DB
 	parentID  string
@@ -36,17 +37,35 @@ func (s *Server) commitUploadedNode(w http.ResponseWriter, r *http.Request, p up
 	mimeType, cat, jobID, blobID := p.mimeType, p.cat, p.jobID, p.blobID
 	chatID, topicID, msgID, hashHex := p.chatID, p.topicID, p.msgID, p.hashHex
 	sizeBytes, thumbWebP := p.sizeBytes, p.thumbWebP
+	commitCtx := p.ctx
+	if commitCtx == nil {
+		commitCtx = r.Context()
+	}
 	if blobID != "" && (chatID == 0 || msgID <= 0) {
 		writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_INCOMPLETE", "Telegram did not confirm uploaded message.")
 		return
 	}
+	if commitCtx.Err() != nil {
+		if chatID != 0 && msgID > 0 {
+			s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: chatID, MessageID: msgID}})
+		}
+		writeError(w, 499, "UPLOAD_CANCELLED", "Upload cancelled.")
+		return
+	}
+	committed := false
+	reused := false
+	defer func() {
+		if !committed && !reused && blobID != "" && chatID != 0 && msgID > 0 {
+			s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: chatID, MessageID: msgID}})
+		}
+	}()
 	nodeID := p.nodeID
 	if nodeID == "" {
 		nodeID = uuid.NewString()
 	}
 	now := time.Now().Unix()
 
-	tx, err := db.BeginTx(r.Context(), nil)
+	tx, err := db.BeginTx(commitCtx, nil)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "DB_TX_FAILED", err.Error())
 		return
@@ -65,12 +84,11 @@ func (s *Server) commitUploadedNode(w http.ResponseWriter, r *http.Request, p up
 			hashVal = nil
 		}
 
-		reused := false
 		dupMsgID := msgID
 		dupChatID := chatID
 		if blobKind == "individual" && hashHex != "" && hashHex != emptyUploadBlake3Hex {
 			var existingID string
-			if qErr := tx.QueryRowContext(r.Context(), `
+			if qErr := tx.QueryRowContext(commitCtx, `
 SELECT id FROM blobs
 WHERE kind = 'individual' AND blake3_hash = ?
   AND channel_id != 0 AND message_id > 0 AND size_bytes > 0 AND ref_count > 0
@@ -131,6 +149,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 		writeError(w, http.StatusInternalServerError, "DB_COMMIT_FAILED", err.Error())
 		return
 	}
+	committed = true
 	if len(thumbWebP) > 0 {
 		if s.thumbCache != nil {
 			s.thumbCache.Put(drive, nodeID, thumbWebP)

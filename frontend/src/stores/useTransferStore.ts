@@ -48,7 +48,12 @@ export const useTransferStore = create<TransferState>((set) => ({
       const speedBps = Number(payload.speed_bps ?? 0);
       const incomingStatus = (payload.status as TransferJobDTO['status']) ?? 'running';
       const incomingPhase = typeof payload.phase === 'string' ? payload.phase : undefined;
-      const errorMsg = typeof payload.error_msg === 'string' ? payload.error_msg : undefined;
+      const errorMsg =
+        typeof payload.error_msg === 'string'
+          ? payload.error_msg
+          : typeof payload.error === 'string'
+            ? payload.error
+            : undefined;
 
       const existingIdx = state.jobs.findIndex((j) => j.id === id);
       const partsDone = typeof payload.parts_done === 'number' ? payload.parts_done : undefined;
@@ -72,8 +77,7 @@ export const useTransferStore = create<TransferState>((set) => ({
       if (targetIdx >= 0) {
         nextJobs = state.jobs.map((j, idx) => {
           if (idx !== targetIdx) return j;
-          const nextStatus =
-            j.status === 'cancelled' && incomingStatus !== 'running' ? 'cancelled' : incomingStatus;
+          const nextStatus = j.status === 'cancelled' ? 'cancelled' : incomingStatus;
           const nextBytesDone =
             nextStatus === 'cancelled'
               ? Math.max(j.bytes_done, hasBytesDone ? bytesDone : 0)
@@ -141,8 +145,8 @@ export const useTransferStore = create<TransferState>((set) => ({
 
   updateJobStatus: (id, status, errorMsg) => {
     if (status === 'cancelled') markUploadJobCancelled(id);
-    set((state) => ({
-      jobs: state.jobs.map((j) =>
+    set((state) => {
+      const jobs = state.jobs.map((j) =>
         j.id === id
           ? {
               ...j,
@@ -159,8 +163,10 @@ export const useTransferStore = create<TransferState>((set) => ({
               updated_at: Date.now(),
             }
           : j
-      ),
-    }));
+      );
+      const totalSpeedBps = jobs.filter((j) => j.status === 'running').reduce((acc, j) => acc + j.speed_bps, 0);
+      return { jobs, totalSpeedBps };
+    });
   },
 
   clearCompleted: () =>
