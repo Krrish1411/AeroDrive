@@ -8,11 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
-	"github.com/krrish1411/aerodrive/backend/internal/engine"
 )
 
 const vaultHeaderFileName = "vault_header.json"
@@ -64,8 +64,11 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	// Finding #2: Check Telegram cloud before creating a brand-new Vault so a second device
 	// never overwrites or orphans an existing Vault in the same Telegram group.
-	if s.syncPullFn != nil {
-		_, _ = s.syncPullFn(r.Context())
+	if !s.IsOffline() && s.syncPullFn != nil {
+		if _, pErr := s.syncPullFn(r.Context()); pErr != nil {
+			writeError(w, http.StatusServiceUnavailable, "VAULT_SYNC_CHECK_FAILED", "Could not verify whether a Vault already exists on Telegram. Check your connection and retry.")
+			return
+		}
 	}
 	if _, err := os.Stat(s.vaultHeaderPath()); err == nil {
 		writeError(w, http.StatusConflict, "VAULT_ALREADY_INITIALIZED", "A Vault already exists in this Telegram group. Unlock it with your password or 24 recovery words.")
@@ -77,7 +80,8 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Password string `json:"password"`
+		Password  string `json:"password"`
+		StageOnly bool   `json:"stage_only"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid vault setup payload.")
@@ -91,6 +95,16 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "VAULT_SETUP_FAILED", err.Error())
+		return
+	}
+	if body.StageOnly {
+		s.stagedVaultMu.Lock()
+		if s.stagedVault != nil {
+			clear(s.stagedVault.mk)
+		}
+		s.stagedVault = &stagedVaultSetup{hdr: hdr, mk: mk, expiresAt: time.Now().Add(10 * time.Minute)}
+		s.stagedVaultMu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{"mnemonic_24": mnemonic, "staged": true})
 		return
 	}
 	defer clear(mk)
@@ -128,12 +142,19 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "VAULT_NOT_CONFIGURED", "Vault key holder is not configured.")
 		return
 	}
-	setVaultLockoutDataDir(s.paths.DataDir)
-	if retrySec, blocked := checkVaultRateLimit(); blocked {
-		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
-		writeError(w, http.StatusTooManyRequests, "VAULT_RATE_LIMITED", "Too many failed attempts. Please wait and retry.")
+	var body struct {
+		Password   string `json:"password"`
+		Mnemonic24 string `json:"mnemonic_24"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid unlock payload.")
 		return
 	}
+	if strings.TrimSpace(body.Password) == "" && strings.TrimSpace(body.Mnemonic24) == "" {
+		writeError(w, http.StatusBadRequest, "MISSING_CREDENTIALS", "Enter your Vault password or 24-word recovery phrase.")
+		return
+	}
+
 	raw, err := os.ReadFile(s.vaultHeaderPath())
 	if err != nil && errors.Is(err, os.ErrNotExist) && !s.IsOffline() && s.syncPullFn != nil {
 		pCtx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
@@ -156,30 +177,29 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var body struct {
-		Password   string `json:"password"`
-		Mnemonic24 string `json:"mnemonic_24"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid unlock payload.")
-		return
-	}
-
+	setVaultLockoutDataDir(s.paths.DataDir)
 	var mk []byte
 	vaultKdfMu.Lock()
+	if retrySec, blocked := checkVaultRateLimit(); blocked {
+		vaultKdfMu.Unlock()
+		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
+		writeError(w, http.StatusTooManyRequests, "VAULT_RATE_LIMITED", "Too many failed attempts. Please wait and retry.")
+		return
+	}
 	if body.Mnemonic24 != "" {
 		mk, err = crypto.UnlockWithMnemonic(hdr, body.Mnemonic24)
 	} else {
 		mk, err = crypto.UnlockWithPassword(hdr, body.Password)
 	}
-	vaultKdfMu.Unlock()
 	if err != nil {
 		recordVaultFailure()
+		vaultKdfMu.Unlock()
 		writeError(w, http.StatusUnauthorized, "ERR_VAULT_INVALID_PASSWORD", "Invalid password or recovery phrase.")
 		return
 	}
-	defer clear(mk)
 	resetVaultRateLimit()
+	vaultKdfMu.Unlock()
+	defer clear(mk)
 
 	if err := s.vaultDB.Unlock(r.Context(), mk); err != nil {
 		writeError(w, http.StatusUnauthorized, "ERR_VAULT_CORRUPTED", err.Error())
@@ -221,69 +241,6 @@ func (s *Server) handleVaultTouch(w http.ResponseWriter, _ *http.Request) {
 		s.vaultHolder.Touch()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
-}
-
-func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		ForceCancel  bool `json:"force_cancel"`
-		ForceDiscard bool `json:"force_discard"`
-	}
-	if r.Body != nil {
-		_ = json.NewDecoder(r.Body).Decode(&body)
-	}
-	if active := s.activeDriveTransferCount("vault"); active > 0 {
-		if !body.ForceCancel {
-			writeJSON(w, http.StatusConflict, map[string]any{
-				"error":        "VAULT_TRANSFER_ACTIVE",
-				"message":      "Vault transfers are currently in progress.",
-				"active_count": active,
-			})
-			return
-		}
-		s.cancelDriveTransfers("vault")
-		deadline := time.Now().Add(800 * time.Millisecond)
-		for time.Now().Before(deadline) && s.activeDriveTransferCount("vault") > 0 {
-			time.Sleep(25 * time.Millisecond)
-		}
-	}
-	if s.vaultThumbFlush != nil {
-		fCtx, fCancel := context.WithTimeout(r.Context(), 5*time.Second)
-		_ = s.vaultThumbFlush(fCtx)
-		fCancel()
-	}
-	persistCtx, persistCancel := context.WithTimeout(context.Background(), 15*time.Second)
-	persistErr := s.persistVaultIfUnlocked(persistCtx)
-	persistCancel()
-	if persistErr != nil && !body.ForceDiscard {
-		writeError(w, http.StatusInternalServerError, "VAULT_PERSIST_FAILED", "Failed to save encrypted Vault index before locking: "+persistErr.Error())
-		return
-	}
-	if s.vaultHolder != nil {
-		s.vaultHolder.Lock("manual")
-	}
-	_ = s.vaultDB.Lock()
-	s.BumpVaultEpoch()
-	if s.thumbCache != nil {
-		s.thumbCache.WipeVaultCache()
-	}
-	if s.streamCache != nil {
-		s.streamCache.WipeVault()
-	}
-	engine.ClearVaultHeaderCache()
-	engine.ClearMultiPartCache()
-	if s.vaultThumbWipe != nil {
-		s.vaultThumbWipe()
-	}
-	// Finding #4: If the Vault had unsent changes persisted right before locking,
-	// trigger an immediate background flush of the encrypted vault.vdb so changes are never lost.
-	if s.normalDB != nil && s.normalDB.DB() != nil && s.cloudSync != nil {
-		var dirty string
-		if s.normalDB.DB().QueryRow(`SELECT value FROM meta WHERE key = 'dirty_vault'`).Scan(&dirty) == nil && dirty == "1" {
-			go s.cloudSync.FlushNow("vault")
-		}
-	}
-	s.hub.Broadcast("vault.locked", map[string]any{"reason": "manual"})
-	writeJSON(w, http.StatusOK, map[string]any{"locked": true})
 }
 
 func writeVaultHeaderAtomic(target string, hdr crypto.VaultHeader) error {

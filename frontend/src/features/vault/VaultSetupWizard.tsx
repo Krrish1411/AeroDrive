@@ -19,8 +19,19 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   const [words, setWords] = useState<string[]>([]);
   const [quizInput, setQuizInput] = useState<Record<number, string>>({});
   const [copiedWords, setCopiedWords] = useState(false);
+  const clipClearTimerRef = useRef<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (clipClearTimerRef.current !== null) {
+        window.clearTimeout(clipClearTimerRef.current);
+        clipClearTimerRef.current = null;
+        void navigator.clipboard?.writeText('').catch(() => undefined);
+      }
+    };
+  }, []);
 
   const markUnlocked = useVaultStore((s) => s.markUnlocked);
   const autoLockSec = useVaultStore((s) => s.autoLockSec);
@@ -68,7 +79,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
     try {
       const res = await apiRequest<{ mnemonic_24: string }>('/api/v1/vault/setup', {
         method: 'POST',
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password, stage_only: true }),
       });
       setWords(res.mnemonic_24.trim().split(/\s+/));
       setStep('mnemonic');
@@ -79,16 +90,25 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
     }
   };
 
-  const handleVerify = () => {
+  const handleVerify = async () => {
     for (const idx of quizIndices) {
       if ((quizInput[idx] ?? '').trim().toLowerCase() !== (words[idx] ?? '').toLowerCase()) {
         setError(`Word #${idx + 1} does not match. Check your backup carefully.`);
         return;
       }
     }
-    markUnlocked(autoLockSec);
-    void Promise.all([useDriveStore.getState().fetchNodes(), useDriveStore.getState().fetchStats()]);
-    onClose();
+    setBusy(true);
+    setError(null);
+    try {
+      await apiRequest('/api/v1/vault/setup/commit', { method: 'POST' });
+      markUnlocked(autoLockSec);
+      void Promise.all([useDriveStore.getState().fetchNodes(), useDriveStore.getState().fetchStats()]);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Vault setup commit failed');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -184,6 +204,11 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
                     void navigator.clipboard?.writeText(words.join(' ')).then(() => {
                       setCopiedWords(true);
                       window.setTimeout(() => setCopiedWords(false), 2000);
+                      if (clipClearTimerRef.current !== null) window.clearTimeout(clipClearTimerRef.current);
+                      clipClearTimerRef.current = window.setTimeout(() => {
+                        clipClearTimerRef.current = null;
+                        void navigator.clipboard?.writeText('').catch(() => undefined);
+                      }, 60_000);
                     });
                   }}
                   className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5"

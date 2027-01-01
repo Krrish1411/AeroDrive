@@ -92,7 +92,7 @@ func (v *VaultDB) Unlock(ctx context.Context, masterKey []byte) error {
 		return fmt.Errorf("vfs.vaultUnlock: read vdb: %w", err)
 	}
 
-	memDB, err := sql.Open("sqlite", "file::memory:?cache=private&_pragma=foreign_keys(1)")
+	memDB, err := sql.Open("sqlite", "file::memory:?cache=private&_pragma=foreign_keys(1)&_pragma=secure_delete(1)")
 	if err != nil {
 		return fmt.Errorf("vfs.vaultUnlock: open memory db: %w", err)
 	}

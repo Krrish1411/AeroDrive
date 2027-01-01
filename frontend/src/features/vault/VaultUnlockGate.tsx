@@ -47,10 +47,10 @@ export function VaultUnlockGate() {
       void Promise.all([useDriveStore.getState().fetchNodes(), useDriveStore.getState().fetchStats()]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
-      if (msg.includes('biometric_invalidated')) {
+      if (msg.includes('biometric_invalidated') || /ERR_VAULT_INVALID_PASSWORD|Invalid password/i.test(msg)) {
         await wipeVaultBiometric();
         setBioEnrolled(false);
-        setError('Biometrics changed on device — unlock once with your password to re-enable.');
+        setError('Saved biometrics no longer match your Vault password — unlock once with your password to re-enable.');
       } else if (/cancel|password|dismiss|paused/i.test(msg)) {
         // User canceled or switched to password input; stay silent.
       } else if (msg) {
@@ -91,6 +91,11 @@ export function VaultUnlockGate() {
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmed = mode === 'password' ? password : mnemonic.trim();
+    if (!trimmed) {
+      setError(mode === 'password' ? 'Enter your Vault password.' : 'Enter your 24-word recovery phrase.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {

@@ -80,6 +80,7 @@ export default function App() {
   }, []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const pickerFallbackTimerRef = useRef<number | null>(null);
   const [authState, setAuthState] = useState<'checking' | 'unauthenticated' | 'authenticated'>('checking');
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   newFolderOpenRef.current = newFolderOpen;
@@ -161,11 +162,18 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const closePickerSafely = useCallback(() => {
+    if (pickerFallbackTimerRef.current !== null) { window.clearTimeout(pickerFallbackTimerRef.current); pickerFallbackTimerRef.current = null; }
+    markFilePickerClosed();
+  }, [markFilePickerClosed]);
+
   const triggerUploadPicker = useCallback(() => {
     markFilePickerOpened();
-    window.addEventListener('focus', () => markFilePickerClosed(), { once: true });
+    if (pickerFallbackTimerRef.current !== null) window.clearTimeout(pickerFallbackTimerRef.current);
+    pickerFallbackTimerRef.current = window.setTimeout(closePickerSafely, 45_000);
+    window.addEventListener('focus', closePickerSafely, { once: true });
     fileInputRef.current?.click();
-  }, [markFilePickerOpened, markFilePickerClosed]);
+  }, [markFilePickerOpened, closePickerSafely]);
 
   const activeTransferCount = useTransferStore((s) =>
     Object.values(s.jobs).filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length
@@ -180,16 +188,11 @@ export default function App() {
 
   useEffect(() => {
     const cap = (window as unknown as { Capacitor?: { Plugins?: { EngineBridge?: { setTransferActive?: (opts: { active: boolean }) => Promise<void> } } } }).Capacitor?.Plugins?.EngineBridge;
-    if (cap?.setTransferActive) {
-      void cap.setTransferActive({ active: activeTransferCount > 0 }).catch(() => undefined);
-    }
+    if (cap?.setTransferActive) void cap.setTransferActive({ active: activeTransferCount > 0 }).catch(() => undefined);
   }, [activeTransferCount]);
-
   useEffect(() => {
     const cap = (window as unknown as { Capacitor?: { Plugins?: { EngineBridge?: { setSecureScreen?: (opts: { enabled: boolean }) => Promise<void> } } } }).Capacitor?.Plugins?.EngineBridge;
-    if (cap?.setSecureScreen) {
-      void cap.setSecureScreen({ enabled: drive === 'vault' || activeView === 'vault' }).catch(() => undefined);
-    }
+    if (cap?.setSecureScreen) void cap.setSecureScreen({ enabled: drive === 'vault' || activeView === 'vault' }).catch(() => undefined);
   }, [drive, activeView]);
 
   const triggerFolderPicker = useCallback(() => {
@@ -198,7 +201,7 @@ export default function App() {
       void SafTransfer.pickFolderWithSummary()
         .then((res) => { if (res?.treeUri) openLocalDirUploadModal({ path: res.treeUri, name: res.name, fileCount: res.fileCount, totalBytes: res.totalBytes }); })
         .catch((err) => { const m = err instanceof Error ? err.message : ''; if (!/cancel/i.test(m)) showToast(m || 'Folder pick failed'); })
-        .finally(() => markFilePickerClosed());
+        .finally(() => closePickerSafely());
       return;
     }
     const wailsPick = (window as unknown as { go?: { main?: { DesktopBridge?: { PickFolder?: () => Promise<string> } } } }).go?.main?.DesktopBridge?.PickFolder;
@@ -206,18 +209,17 @@ export default function App() {
       markFilePickerOpened();
       void wailsPick().then((dirPath) => {
         if (!dirPath) return;
-        return apiRequest<{ name: string; file_count: number; total_bytes: number }>('/api/v1/transfers/inspect-local-dir', {
-          method: 'POST',
-          body: JSON.stringify({ dir_path: dirPath }),
-        }).then((res) => openLocalDirUploadModal({ path: dirPath, name: res.name, fileCount: res.file_count, totalBytes: res.total_bytes }));
-      }).catch((err) => showToast(err instanceof Error ? err.message : 'Folder inspect failed'))
-        .finally(() => markFilePickerClosed());
+        return apiRequest<{ name: string; file_count: number; total_bytes: number }>('/api/v1/transfers/inspect-local-dir', { method: 'POST', body: JSON.stringify({ dir_path: dirPath }) })
+          .then((res) => openLocalDirUploadModal({ path: dirPath, name: res.name, fileCount: res.file_count, totalBytes: res.total_bytes }));
+      }).catch((err) => showToast(err instanceof Error ? err.message : 'Folder inspect failed')).finally(() => closePickerSafely());
       return;
     }
     markFilePickerOpened();
-    window.addEventListener('focus', () => markFilePickerClosed(), { once: true });
+    if (pickerFallbackTimerRef.current !== null) window.clearTimeout(pickerFallbackTimerRef.current);
+    pickerFallbackTimerRef.current = window.setTimeout(closePickerSafely, 45_000);
+    window.addEventListener('focus', closePickerSafely, { once: true });
     folderInputRef.current?.click();
-  }, [openLocalDirUploadModal, showToast, markFilePickerOpened, markFilePickerClosed]);
+  }, [openLocalDirUploadModal, showToast, markFilePickerOpened, closePickerSafely]);
 
   useDesktopShortcuts({ onUpload: triggerUploadPicker, onNewFolder: () => setNewFolderOpen(true) });
 

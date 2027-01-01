@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
@@ -129,6 +130,7 @@ func (s *Server) serveThumbFallback(
 
 	fetchCtx, cancel := context.WithTimeout(r.Context(), thumbFetchTimeout)
 	defer cancel()
+	startEpoch := s.VaultEpoch()
 
 	var largeSrc bool
 	if call.err == nil {
@@ -220,16 +222,21 @@ func (s *Server) serveThumbFallback(
 			}
 		}
 		if call.err == nil && gErr == nil && len(thumbBytes) > 0 {
-			call.data = thumbBytes
-			if s.thumbCache != nil {
-				if drive == "normal" && contentKey != "" {
-					s.thumbCache.PutByKey(contentKey, call.data, sniffThumbMIME(call.data))
-				} else {
-					s.thumbCache.Put(drive, nodeID, call.data)
+			if drive == "vault" && (s.VaultEpoch() != startEpoch || (s.vaultHolder != nil && !s.vaultHolder.IsUnlocked())) {
+				clear(thumbBytes)
+				call.err = crypto.ErrVaultLocked
+			} else {
+				call.data = thumbBytes
+				if s.thumbCache != nil {
+					if drive == "normal" && contentKey != "" {
+						s.thumbCache.PutByKey(contentKey, call.data, sniffThumbMIME(call.data))
+					} else {
+						s.thumbCache.Put(drive, nodeID, call.data)
+					}
 				}
-			}
-			if s.thumbSync != nil && (!blobID.Valid || blobID.String == "") {
-				go s.thumbSync(s.baseCtx, drive, nodeID, append([]byte(nil), call.data...))
+				if s.thumbSync != nil && (!blobID.Valid || blobID.String == "") {
+					go s.thumbSync(s.baseCtx, drive, nodeID, append([]byte(nil), call.data...))
+				}
 			}
 		}
 	}

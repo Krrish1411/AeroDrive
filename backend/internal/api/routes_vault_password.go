@@ -1,11 +1,13 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 )
@@ -13,12 +15,6 @@ import (
 func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
 		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
-		return
-	}
-	setVaultLockoutDataDir(s.paths.DataDir)
-	if retrySec, blocked := checkVaultRateLimit(); blocked {
-		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
-		writeError(w, http.StatusTooManyRequests, "VAULT_RATE_LIMITED", "Too many failed attempts. Please wait and retry.")
 		return
 	}
 	var body struct {
@@ -39,6 +35,12 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if !s.IsOffline() && s.syncPullFn != nil {
+		pCtx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+		_, _ = s.syncPullFn(pCtx)
+		cancel()
+	}
+
 	raw, err := os.ReadFile(s.vaultHeaderPath())
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -55,27 +57,38 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	setVaultLockoutDataDir(s.paths.DataDir)
 	vaultKdfMu.Lock()
+	if retrySec, blocked := checkVaultRateLimit(); blocked {
+		vaultKdfMu.Unlock()
+		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
+		writeError(w, http.StatusTooManyRequests, "VAULT_RATE_LIMITED", "Too many failed attempts. Please wait and retry.")
+		return
+	}
 	updatedHdr, err := crypto.ChangePassword(hdr, body.CurrentPassword, body.Mnemonic, body.NewPassword)
-	vaultKdfMu.Unlock()
 	if err != nil {
 		switch {
 		case errors.Is(err, crypto.ErrWeakPassword):
+			vaultKdfMu.Unlock()
 			writeError(w, http.StatusBadRequest, "WEAK_PASSWORD", err.Error())
 		case errors.Is(err, crypto.ErrInvalidPassword), errors.Is(err, crypto.ErrInvalidMnemonic):
 			recordVaultFailure()
+			vaultKdfMu.Unlock()
 			writeError(w, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Current password or recovery phrase is incorrect.")
 		default:
+			vaultKdfMu.Unlock()
 			writeError(w, http.StatusInternalServerError, "VAULT_CHANGE_PASSWORD_FAILED", err.Error())
 		}
 		return
 	}
 	resetVaultRateLimit()
+	vaultKdfMu.Unlock()
 
 	if err := writeVaultHeaderAtomic(s.vaultHeaderPath(), updatedHdr); err != nil {
 		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_WRITE_FAILED", err.Error())
 		return
 	}
+	s.BumpVaultEpoch()
 	if s.normalDB != nil && s.normalDB.DB() != nil {
 		_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_vault_header', '1')`)
 	}

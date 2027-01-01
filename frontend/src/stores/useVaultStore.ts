@@ -27,7 +27,7 @@ interface VaultState {
 function hasActiveVaultTransfers(): boolean {
   return useTransferStore
     .getState()
-    .jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused'));
+    .jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued'));
 }
 
 export const useVaultStore = create<VaultState>((set, get) => ({
@@ -66,28 +66,25 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   markFilePickerClosed: () => set({ isFilePickerOpen: false }),
 
   lockNow: async (forceCancel = false) => {
-    if (forceCancel) {
-      const ts = useTransferStore.getState();
-      for (const j of ts.jobs) {
-        if (j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused')) {
-          ts.updateJobStatus(j.id, 'cancelled');
-        }
-      }
-      clearVaultPdfThumbFallbacks();
-      clearVaultAuthedMediaCache();
-      set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
-    }
     try {
       await apiRequest('/api/v1/vault/lock', {
         method: 'POST',
         body: JSON.stringify({ force_cancel: Boolean(forceCancel) }),
       });
+      if (forceCancel) {
+        const ts = useTransferStore.getState();
+        for (const j of ts.jobs) {
+          if (j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused')) {
+            ts.updateJobStatus(j.id, 'cancelled');
+          }
+        }
+      }
       clearVaultPdfThumbFallbacks();
       clearVaultAuthedMediaCache();
       set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
-      if (!forceCancel && /transfer|in progress|VAULT_TRANSFER_ACTIVE/i.test(msg)) {
+      if (/VAULT_PERSIST_FAILED|VAULT_TRANSFER_ACTIVE|transfer|in progress/i.test(msg)) {
         return; // Keep UI unlocked to stay in sync with backend.
       }
       clearVaultPdfThumbFallbacks();

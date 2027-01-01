@@ -105,6 +105,8 @@ type Server struct {
 	baseCancel  context.CancelFunc
 	netOffline      atomic.Bool
 	vaultEpoch      atomic.Uint64
+	stagedVaultMu   sync.Mutex
+	stagedVault     *stagedVaultSetup
 	pauseGate       *transferPauseGate
 	ramPurger       *ramPurger
 	transfersMu     sync.Mutex
@@ -233,6 +235,9 @@ func NewServer(deps Deps) (*Server, error) {
 	}
 	return s, nil
 }
+
+// VaultEpoch returns the current Vault stream-ticket epoch.
+func (s *Server) VaultEpoch() uint64 { return s.vaultEpoch.Load() }
 
 // BumpVaultEpoch rotates the Vault stream-ticket epoch, revoking existing external Vault tickets.
 func (s *Server) BumpVaultEpoch() { s.vaultEpoch.Add(1) }

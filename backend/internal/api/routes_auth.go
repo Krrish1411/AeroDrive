@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
@@ -149,13 +150,13 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	if s.vaultHolder != nil {
 		s.vaultHolder.Lock("logout")
 	}
-	if s.vaultDB != nil {
-		_ = s.vaultDB.Lock()
+	s.WipeVaultRuntimeState("logout")
+	if p := s.paths.VaultDBPath(); p != "" {
+		_ = os.Remove(p)
 	}
-	if s.thumbCache != nil {
-		s.thumbCache.WipeVaultCache()
+	if p := s.vaultHeaderPath(); p != "" {
+		_ = os.Remove(p)
 	}
-	s.hub.Broadcast("vault.locked", map[string]any{"reason": "logout"})
 	if err := s.authMgr.Logout(r.Context()); err != nil {
 		writeError(w, http.StatusInternalServerError, "LOGOUT_FAILED", err.Error())
 		return

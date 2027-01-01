@@ -87,7 +87,9 @@ func makeFuseThumbHook(
 		}
 
 		var thumb []byte
-		if isPdf {
+		if isPdf && drive == "vault" {
+			thumb, _ = thumbs.ExtractPdfThumbPdftoppmRAM(tCtx, buf.Bytes())
+		} else if isPdf {
 			tf, fErr := os.CreateTemp("", "aerodrive-fuse-thumb-*.pdf")
 			if fErr != nil {
 				return

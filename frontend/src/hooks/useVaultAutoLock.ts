@@ -17,13 +17,21 @@ export function useVaultAutoLock(): void {
   const tickCountdown = useVaultStore((s) => s.tickCountdown);
   const setAutoLockSec = useVaultStore((s) => s.setAutoLockSec);
   const hasActiveVaultTransfer = useTransferStore((s) =>
-    s.jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused'))
+    s.jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued'))
   );
 
   useEffect(() => {
     if (!unlocked || autoLockSec <= 0 || hasActiveVaultTransfer) return;
+    let lastMediaTouch = 0;
     const id = window.setInterval(() => {
-      if (isMediaActivelyPlaying()) return;
+      if (isMediaActivelyPlaying()) {
+        const now = Date.now();
+        if (now - lastMediaTouch >= 30_000) {
+          lastMediaTouch = now;
+          void apiRequest('/api/v1/vault/touch', { method: 'POST' }).catch(() => undefined);
+        }
+        return;
+      }
       tickCountdown();
     }, 1000);
     return () => window.clearInterval(id);

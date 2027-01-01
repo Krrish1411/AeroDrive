@@ -42,3 +42,36 @@ func ExtractPdfThumbPdftoppm(ctx context.Context, inputPath string) ([]byte, err
 	}
 	return raw, nil
 }
+
+// ExtractPdfThumbPdftoppmRAM renders page 1 of a PDF strictly in RAM via stdin/stdout pipes.
+// Zero temporary files are created on disk, preserving Zero-Knowledge Vault guarantees.
+func ExtractPdfThumbPdftoppmRAM(ctx context.Context, pdfBytes []byte) ([]byte, error) {
+	if len(pdfBytes) == 0 {
+		return nil, nil
+	}
+	bin, err := exec.LookPath("pdftoppm")
+	if err != nil {
+		return nil, nil
+	}
+	tCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	var stdout bytes.Buffer
+	cmd := exec.CommandContext(tCtx, bin, "-f", "1", "-l", "1", "-scale-to", "560", "-png", "-singlefile")
+	cmd.Stdin = bytes.NewReader(pdfBytes)
+	cmd.Stdout = &stdout
+	if err := cmd.Run(); err != nil {
+		clear(stdout.Bytes())
+		return nil, nil
+	}
+	raw := stdout.Bytes()
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	defer clear(raw)
+	if enc, gErr := GenerateThumbnailRAM(bytes.NewReader(raw)); gErr == nil && len(enc) > 0 {
+		return enc, nil
+	}
+	out := append([]byte(nil), raw...)
+	return out, nil
+}

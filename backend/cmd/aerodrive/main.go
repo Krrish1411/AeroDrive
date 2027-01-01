@@ -94,12 +94,12 @@ func run() error {
 	thumbCache := thumbs.NewThumbCache(paths.ThumbCacheDir(), int64(cfg.LocalCacheCapMB)<<20, thumbs.DefaultVaultRAMBytes)
 	var srv *api.Server
 	vaultHolder := crypto.NewVaultKeyHolder(time.Duration(cfg.VaultAutoLockMinutes)*time.Minute, func(reason string) {
+		if srv != nil {
+			srv.WipeVaultRuntimeState(reason)
+			return
+		}
 		_ = vaultDB.Lock()
 		thumbCache.WipeVaultCache()
-		if srv != nil {
-			srv.BumpVaultEpoch()
-			srv.Hub().Broadcast("vault.locked", map[string]any{"reason": reason})
-		}
 	})
 
 	resolvedUIDir := *uiDir

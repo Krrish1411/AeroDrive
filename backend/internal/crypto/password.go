@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -27,7 +28,7 @@ var (
 
 // ValidatePassword enforces >= 10 chars with at least 1 upper, 1 lower, 1 digit, and 1 symbol.
 func ValidatePassword(password string) error {
-	if len(password) < MinPasswordLength {
+	if utf8.RuneCountInString(password) < MinPasswordLength {
 		return fmt.Errorf("crypto.validatePassword: must be at least %d characters: %w", MinPasswordLength, ErrWeakPassword)
 	}
 	var hasUpper, hasLower, hasDigit, hasSymbol bool

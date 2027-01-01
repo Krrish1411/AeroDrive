@@ -22,6 +22,7 @@ func (s *Server) registerStorageAndVFSRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/vfs/snapshots/restore", s.handleRestoreVFSSnapshot)
 	mux.HandleFunc("GET /api/v1/vault/status", s.handleVaultStatus)
 	mux.HandleFunc("POST /api/v1/vault/setup", s.handleVaultSetup)
+	mux.HandleFunc("POST /api/v1/vault/setup/commit", s.handleVaultSetupCommit)
 	mux.HandleFunc("POST /api/v1/vault/unlock", s.handleVaultUnlock)
 	mux.HandleFunc("POST /api/v1/vault/lock", s.handleVaultLock)
 	mux.HandleFunc("POST /api/v1/vault/touch", s.handleVaultTouch)

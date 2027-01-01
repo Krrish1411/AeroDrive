@@ -8,7 +8,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -197,22 +196,14 @@ func (s *Server) handleResetStorageCache(w http.ResponseWriter, r *http.Request)
 	if s.vaultHolder != nil {
 		s.vaultHolder.Lock("cache_reset")
 	}
-	if s.vaultDB != nil {
-		_ = s.vaultDB.Lock()
-	}
-	if s.vaultThumbWipe != nil {
-		s.vaultThumbWipe()
-	}
+	s.WipeVaultRuntimeState("cache_reset")
 	if s.thumbCache != nil {
-		s.thumbCache.WipeVaultCache()
 		s.thumbCache.ClearDisk()
 	}
 	ClearThumbNegCache()
 	if s.streamCache != nil {
 		s.streamCache.ClearAll()
 	}
-	engine.ClearVaultHeaderCache()
-	engine.ClearMultiPartCache()
 	if p := s.paths.VaultDBPath(); p != "" {
 		_ = os.Remove(p)
 	}

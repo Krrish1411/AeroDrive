@@ -77,14 +77,14 @@ func newCloudSyncWire(
 		snapName := vfs.FormatSnapshotFilename(drive, tier, nowUTC)
 
 		if drive == "vault" {
+			lastVaultMsgID := readMetaInt64Ctx(syncCtx, ndb, "last_pulled_vault_msg_id")
+			maybeUploadVaultHeader(syncCtx, paths.DataDir, ndb, blobStore, lastVaultMsgID)
 			if cErr := preUploadCheckVault(syncCtx, ndb, blobStore); cErr != nil {
 				if srv != nil {
 					srv.Hub().Broadcast("sync.status", map[string]any{"state": "error", "drive": drive, "error": cErr.Error()})
 				}
 				return cErr
 			}
-			lastVaultMsgID := readMetaInt64Ctx(syncCtx, ndb, "last_pulled_vault_msg_id")
-			maybeUploadVaultHeader(syncCtx, paths.DataDir, ndb, blobStore, lastVaultMsgID)
 			raw, rErr := os.ReadFile(paths.VaultDBPath())
 			if rErr != nil {
 				err = rErr
