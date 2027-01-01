@@ -31,7 +31,7 @@ Socho tumhare paas apna khud ka **Google Drive + Super-Secret Digital Locker (Va
 
 ## 3. Telegram Ke Andar Data Kaise Organized Rahega?
 
-Pehli baar login hote hi AeroDrive tumhare Telegram mein khud ek **Private Supergroup** banayega (`AeroDrive Storage`, jismein sirf tum — aur agar tum add karo toh tumhare 5–10 bots — admin honge). Uske andar **4 clean Topics (kamre)** honge:
+Pehli baar login hote hi AeroDrive tumhare Telegram mein khud ek **Private Supergroup** banayega (`AeroDrive Storage`, jismein sirf tum — aur agar tum add karo toh tumhare 5–10 bots — admin honge). Uske andar **6 clean Topics (kamre)** honge:
 
 1. **`#Normal-Drive`** — Tumhari normal files, 1.9 GB split parts, aur standalone `.zip` folders.
 2. **`#Encrypted-Vault`** — Tumhara secret locker! Har upload sirf ek random naam wali `.vault` file (jaise `v_0194a8f...vault`) ke roop mein jayegi — Telegram ko file ka asli naam tak pata nahi chalega.
