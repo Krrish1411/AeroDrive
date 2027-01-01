@@ -47,6 +47,7 @@ func GenerateThumbnailRAM(r io.Reader) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("thumbs.generate: read: %w", err)
 	}
+	defer func() { clear(raw) }()
 	if len(raw) > MaxThumbSourceBytes {
 		return nil, fmt.Errorf("thumbs.generate: source exceeds 32 MB limit: %w", ErrThumbTooLarge)
 	}

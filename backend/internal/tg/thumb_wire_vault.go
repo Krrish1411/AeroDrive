@@ -169,8 +169,8 @@ func (t *ThumbSyncer) tryHydrateVaultPackLocked(ctx context.Context, db *sql.DB,
 	var chID, msgID, sizeBytes int64
 	if err := db.QueryRowContext(ctx, `
 SELECT id, channel_id, message_id, size_bytes FROM blobs
-WHERE kind = 'vault_thumb_pack' AND size_bytes > 0 AND size_bytes < ?
-ORDER BY created_at DESC LIMIT 1`, thumbs.ActivePackMaxBytes).Scan(&blobID, &chID, &msgID, &sizeBytes); err != nil || blobID == "" || msgID <= 0 {
+WHERE kind = 'vault_thumb_pack' AND size_bytes > 0 AND size_bytes < ? AND ref_count < ?
+ORDER BY created_at DESC LIMIT 1`, thumbs.ActivePackMaxBytes, thumbs.ActivePackMaxItems).Scan(&blobID, &chID, &msgID, &sizeBytes); err != nil || blobID == "" || msgID <= 0 {
 		return
 	}
 	rows, qErr := db.QueryContext(ctx, `
@@ -191,7 +191,7 @@ WHERE thumb_blob_id = ? AND thumb_size > 0 ORDER BY thumb_offset ASC`, blobID)
 			}
 		}
 	}
-	if plainTotal <= 0 {
+	if plainTotal <= 0 || len(entries) >= thumbs.ActivePackMaxItems {
 		return
 	}
 	plain, dErr := crypto.DecryptRange(ctx, func(cCtx context.Context, cOff, cLen int64) ([]byte, error) {
@@ -248,6 +248,11 @@ VALUES (?, 'vault_thumb_pack', ?, ?, ?, ?, NULL, ?, 0, 1, ?)`,
 			return err
 		}
 	}
+	if prevBlobID != "" && prevBlobID != newBlobID {
+		if _, err := tx.ExecContext(upCtx, `UPDATE nodes SET thumb_blob_id = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE thumb_blob_id = ?`, newBlobID, now, prevBlobID); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
@@ -261,8 +266,12 @@ VALUES (?, 'vault_thumb_pack', ?, ?, ?, ?, NULL, ?, 0, 1, ?)`,
 		t.vaultPack = vaultActivePack{blobID: newBlobID, msgID: newMsgID, plainBytes: plainPack, entries: entries}
 	}
 	if prevMsgID > 0 {
-		if delErr := t.blobStore.DeleteMessages(upCtx, chID, []int{int(prevMsgID)}); delErr != nil && t.enqueueDelete != nil {
-			t.enqueueDelete(chID, prevMsgID)
+		delCh := newChID
+		if delCh == 0 {
+			delCh = chID
+		}
+		if delErr := t.blobStore.DeleteMessages(upCtx, delCh, []int{int(prevMsgID)}); delErr != nil && t.enqueueDelete != nil {
+			t.enqueueDelete(delCh, prevMsgID)
 		}
 		if prevBlobID != "" && prevBlobID != newBlobID {
 			_, _ = db.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)

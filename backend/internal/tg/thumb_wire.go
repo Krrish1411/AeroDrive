@@ -194,6 +194,14 @@ UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at
 			return
 		}
 	}
+	if prevBlobID != "" && prevBlobID != newBlobID {
+		if _, err := tx.ExecContext(ctx, `
+UPDATE nodes SET thumb_blob_id = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?)
+WHERE thumb_blob_id = ?`, newBlobID, now, prevBlobID); err != nil {
+			log.Printf("aerodrive: thumbs migrate copied refs: %v", err)
+			return
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		log.Printf("aerodrive: thumbs commit tx: %v", err)
 		return
@@ -221,8 +229,8 @@ func (t *ThumbSyncer) tryHydrateActivePack(ctx context.Context, db *sql.DB, driv
 	var chID, msgID, sizeBytes int64
 	err := db.QueryRowContext(ctx, `
 SELECT id, channel_id, message_id, size_bytes FROM blobs
-WHERE kind = ? AND size_bytes > 0 AND size_bytes < ?
-ORDER BY created_at DESC LIMIT 1`, kind, thumbs.ActivePackMaxBytes).Scan(&blobID, &chID, &msgID, &sizeBytes)
+WHERE kind = ? AND size_bytes > 0 AND size_bytes < ? AND ref_count < ?
+ORDER BY created_at DESC LIMIT 1`, kind, thumbs.ActivePackMaxBytes, thumbs.ActivePackMaxItems).Scan(&blobID, &chID, &msgID, &sizeBytes)
 	if err != nil || blobID == "" || chID <= 0 || msgID <= 0 {
 		return
 	}
@@ -244,6 +252,9 @@ ORDER BY thumb_offset ASC`, blobID)
 		if rows.Scan(&e.NodeID, &e.Offset, &e.Size) == nil {
 			entries = append(entries, e)
 		}
+	}
+	if len(entries) >= thumbs.ActivePackMaxItems {
+		return
 	}
 	rawPayload, _, _ := thumbs.StripPackFooter(packBytes)
 	_ = t.packMgr.Hydrate(drive, blobID, msgID, rawPayload, entries)

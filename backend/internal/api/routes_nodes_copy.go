@@ -64,7 +64,7 @@ func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.deleteTelegramBlobs(r.Context(), refs)
-	if body.Drive != "vault" && res.DeletedNodes > 0 && s.thumbPrune != nil {
+	if res.DeletedNodes > 0 && s.thumbPrune != nil {
 		idsCopy := append([]string(nil), body.NodeIDs...)
 		go s.thumbPrune(s.baseCtx, body.Drive, idsCopy)
 	}

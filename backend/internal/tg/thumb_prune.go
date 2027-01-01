@@ -88,8 +88,9 @@ func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, 
 		return
 	}
 
+	uploadBytes := thumbs.AppendPackFooter(packData, entries)
 	upCtx = WithUploadMeta(upCtx, "thumb_pack_normal.atp", "application/octet-stream")
-	_, newChID, topicID, newMsgID, err := t.blobStore.CommitVolume(upCtx, "thumb_pack", bytes.NewReader(packData))
+	_, newChID, topicID, newMsgID, err := t.blobStore.CommitVolume(upCtx, "thumb_pack", bytes.NewReader(uploadBytes))
 	if err != nil {
 		log.Printf("aerodrive: thumbs prune re-upload (%s): %v", drive, err)
 		return
@@ -108,7 +109,7 @@ func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, 
 	if _, err := tx.ExecContext(upCtx, `
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, 'thumb_pack', ?, ?, ?, ?, NULL, ?, 0, 0, ?)`,
-		newBlobID, newChID, topicID, newMsgID, int64(len(packData)), int64(len(entries)), now); err != nil {
+		newBlobID, newChID, topicID, newMsgID, int64(len(uploadBytes)), int64(len(entries)), now); err != nil {
 		return
 	}
 	for _, e := range entries {

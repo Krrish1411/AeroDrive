@@ -58,8 +58,12 @@ async function renderPdfPage1(drive: DriveType, nodeId: string, signal: AbortSig
     signal,
   });
   if (!res.ok) return null;
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  if (signal.aborted || bytes.byteLength === 0) return null;
+  let bytes: Uint8Array | null = null;
+  bytes = new Uint8Array(await res.arrayBuffer());
+  if (signal.aborted || bytes.byteLength === 0) {
+    bytes.fill(0);
+    return null;
+  }
 
   const pdfjs = await import('pdfjs-dist');
   pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -88,6 +92,10 @@ async function renderPdfPage1(drive: DriveType, nodeId: string, signal: AbortSig
   } finally {
     canvas.width = 0;
     canvas.height = 0;
+    if (bytes) {
+      bytes.fill(0);
+      bytes = null;
+    }
     if (doc) void doc.destroy().catch(() => undefined);
     void loadingTask.destroy().catch(() => undefined);
   }

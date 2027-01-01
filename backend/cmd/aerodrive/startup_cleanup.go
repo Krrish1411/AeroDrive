@@ -15,7 +15,7 @@ func sweepOrphanTempFiles() {
 	}
 	for _, e := range entries {
 		name := e.Name()
-		if strings.HasPrefix(name, "aerodrive-fuse-") || strings.HasPrefix(name, "aerodrive-pcsync-repack-") {
+		if strings.HasPrefix(name, "aerodrive-fuse-") || strings.HasPrefix(name, "aerodrive-pcsync-repack-") || strings.HasPrefix(name, "aerodrive-thumb-") {
 			_ = os.RemoveAll(filepath.Join(tmpDir, name))
 		}
 	}
