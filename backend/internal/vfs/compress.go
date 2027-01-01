@@ -210,6 +210,10 @@ func readSnapshot(ctx context.Context, db *sql.DB) (snapshotPayload, error) {
 		}
 		snap.Meta = append(snap.Meta, m)
 	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return snap, err
+	}
 	_ = rows.Close()
 
 	bRows, err := db.QueryContext(ctx, `SELECT id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at FROM blobs`)
@@ -223,6 +227,10 @@ func readSnapshot(ctx context.Context, db *sql.DB) (snapshotPayload, error) {
 			return snap, err
 		}
 		snap.Blobs = append(snap.Blobs, b)
+	}
+	if err := bRows.Err(); err != nil {
+		_ = bRows.Close()
+		return snap, err
 	}
 	_ = bRows.Close()
 

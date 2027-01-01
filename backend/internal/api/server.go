@@ -284,11 +284,7 @@ func (s *Server) Start(port int) (net.Addr, error) {
 		return nil, fmt.Errorf("api.server.start: listen %s: %w", addr, err)
 	}
 	if s.baseCtx != nil {
-		capMB := 256
-		if s.cfg.RAMCapMB > 0 {
-			capMB = s.cfg.RAMCapMB
-		}
-		s.startRAMTelemetryTicker(s.baseCtx, capMB)
+		s.startRAMTelemetryTicker(s.baseCtx)
 		go s.ramPurger.StartIdleLoop(s.baseCtx.Done())
 	}
 	go func() {

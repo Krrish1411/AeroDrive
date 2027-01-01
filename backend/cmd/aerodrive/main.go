@@ -164,6 +164,7 @@ func run() error {
 		}
 		res, pErr := blobStore.PullLatestVFSSnapshots(pCtx, normalDB.DB(), paths.VaultDBPath(), vaultDB.IsUnlocked())
 		if res.ChannelMissing {
+			_, _ = normalDB.DB().ExecContext(pCtx, "PRAGMA wal_checkpoint(TRUNCATE);")
 			if rawDB, bErr := os.ReadFile(paths.NormalDBPath()); bErr == nil && len(rawDB) > 0 {
 				bakPath := fmt.Sprintf("%s.bak.%d", paths.NormalDBPath(), time.Now().Unix())
 				_ = os.WriteFile(bakPath, rawDB, 0o600)

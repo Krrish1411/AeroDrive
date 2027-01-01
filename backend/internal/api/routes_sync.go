@@ -30,12 +30,25 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid resolution payload.")
 		return
 	}
-	if body.Resolution == "keep_remote" && s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
-		for _, c := range s.cloudSync.ListConflicts() {
-			if c.ID == id && c.Drive == "vault" {
-				writeError(w, http.StatusConflict, "VAULT_LOCK_REQUIRED", "Lock Vault before applying remote Vault snapshot.")
-				return
-			}
+	if body.Resolution == "keep_remote" {
+		body.Resolution = syncer.ResolutionKeepCloud
+	}
+	var targetConflict *syncer.Conflict
+	for _, c := range s.cloudSync.ListConflicts() {
+		if c.ID == id {
+			cc := c
+			targetConflict = &cc
+			break
+		}
+	}
+	if targetConflict != nil && targetConflict.Drive == "vault" {
+		if body.Resolution == syncer.ResolutionKeepBoth {
+			writeError(w, http.StatusBadRequest, "UNSUPPORTED_RESOLUTION", "Keep Both is not supported for encrypted Vault snapshot conflicts. Choose Keep Local or Keep Cloud.")
+			return
+		}
+		if body.Resolution == syncer.ResolutionKeepCloud && s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
+			writeError(w, http.StatusConflict, "VAULT_LOCK_REQUIRED", "Lock Vault before applying remote Vault snapshot.")
+			return
 		}
 	}
 	resolved, err := s.cloudSync.Resolve(id, body.Resolution)
@@ -48,16 +61,12 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if resolved.Drive == "vault" {
-		if body.Resolution == "keep_local" {
+		if body.Resolution == syncer.ResolutionKeepLocal {
 			if s.normalDB != nil && s.normalDB.DB() != nil {
 				_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('restore_override_vault', '1')`)
 			}
 			go s.cloudSync.FlushNow("vault")
-		} else if body.Resolution == "keep_remote" {
-			if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
-				writeError(w, http.StatusConflict, "VAULT_LOCK_REQUIRED", "Lock Vault before applying remote Vault snapshot.")
-				return
-			}
+		} else if body.Resolution == syncer.ResolutionKeepCloud {
 			if s.normalDB != nil && s.normalDB.DB() != nil {
 				_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_vault', '0')`)
 			}
@@ -65,16 +74,23 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 				_, _ = s.syncPullFn(tg.WithForcePull(r.Context()))
 			}
 		}
-	} else if body.Resolution == "keep_local" {
+	} else if body.Resolution == syncer.ResolutionKeepLocal {
 		s.markDriveDirty("normal")
 		go s.cloudSync.FlushNow("normal")
-	} else if body.Resolution == "keep_remote" {
+	} else if body.Resolution == syncer.ResolutionKeepCloud {
 		if s.normalDB != nil && s.normalDB.DB() != nil {
 			_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_normal', '0')`)
 		}
 		if s.syncPullFn != nil {
 			_, _ = s.syncPullFn(tg.WithForcePull(r.Context()))
 		}
+	} else if body.Resolution == syncer.ResolutionKeepBoth {
+		// Preserve dirty_normal so pull performs an LWW merge keeping unsent local items, then push merged result.
+		s.markDriveDirty("normal")
+		if s.syncPullFn != nil {
+			_, _ = s.syncPullFn(tg.WithForcePull(r.Context()))
+		}
+		go s.cloudSync.FlushNow("normal")
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"conflict": resolved})
 }

@@ -41,30 +41,6 @@ func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
 	threshold := s.cfg.RepackDeadThresholdPct
 	s.cfgMu.RUnlock()
 
-	allDeletedIDs := append([]string(nil), body.NodeIDs...)
-	if len(body.NodeIDs) > 0 {
-		ph := make([]string, len(body.NodeIDs))
-		args := make([]any, len(body.NodeIDs))
-		for i, id := range body.NodeIDs {
-			ph[i] = "?"
-			args[i] = id
-		}
-		q := `WITH RECURSIVE tree(id) AS (SELECT id FROM nodes WHERE id IN (` + strings.Join(ph, ",") + `) UNION SELECT n.id FROM nodes n JOIN tree t ON n.parent_id = t.id) SELECT id FROM tree`
-		if rows, qErr := db.QueryContext(r.Context(), q, args...); qErr == nil {
-			var gathered []string
-			for rows.Next() {
-				var did string
-				if rows.Scan(&did) == nil {
-					gathered = append(gathered, did)
-				}
-			}
-			_ = rows.Close()
-			if len(gathered) > 0 {
-				allDeletedIDs = gathered
-			}
-		}
-	}
-
 	res, err := vfs.PermanentDelete(r.Context(), db, body.NodeIDs, threshold)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "DELETE_FAILED", err.Error())
@@ -73,6 +49,7 @@ func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
 	if body.Drive == "vault" {
 		s.persistVaultIfUnlocked(r.Context())
 	}
+	allDeletedIDs := res.DeletedNodeIDs
 	refs := append([]vfs.TelegramBlobRef(nil), res.TelegramBlobsToDelete...)
 	if s.normalDB != nil && s.normalDB.DB() != nil {
 		chID := s.loadStorageChannelID(r.Context())
@@ -160,6 +137,10 @@ func (s *Server) handleCopyNodes(w http.ResponseWriter, r *http.Request) {
 		s.persistVaultIfUnlocked(r.Context())
 	}
 	s.markDriveDirty(body.Drive)
+	for _, id := range body.NodeIDs {
+		s.emitOpsEventAsync(body.Drive, "copy", id, "", parentID)
+	}
+	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusOK, map[string]any{"copied_count": copied})
 }
 

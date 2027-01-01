@@ -142,6 +142,55 @@ func DecodeOpsEvent(text string, vaultKey []byte) (OpsEvent, bool, error) {
 	return ev, true, nil
 }
 
+// EncodeOpsEventChunked serializes an OpsEvent into one or more self-contained,
+// independently decodable messages each <= maxLen bytes (defaults to 3800).
+// Oversized mkdir_tree events are split across ev.Tree batches rather than slicing base64url strings.
+func EncodeOpsEventChunked(ev OpsEvent, vaultKey []byte, maxLen int) ([]string, error) {
+	if maxLen <= 0 {
+		maxLen = 3800
+	}
+	single, err := EncodeOpsEvent(ev, vaultKey)
+	if err != nil {
+		return nil, err
+	}
+	if len(single) <= maxLen || len(ev.Tree) <= 1 {
+		return []string{single}, nil
+	}
+	var out []string
+	var batch []OpsFolderNode
+	for _, node := range ev.Tree {
+		candidate := append(batch, node)
+		part := ev
+		part.Tree = candidate
+		enc, eErr := EncodeOpsEvent(part, vaultKey)
+		if eErr != nil {
+			return nil, eErr
+		}
+		if len(enc) > maxLen && len(batch) > 0 {
+			prev := ev
+			prev.Tree = batch
+			prevEnc, pErr := EncodeOpsEvent(prev, vaultKey)
+			if pErr != nil {
+				return nil, pErr
+			}
+			out = append(out, prevEnc)
+			batch = []OpsFolderNode{node}
+		} else {
+			batch = candidate
+		}
+	}
+	if len(batch) > 0 {
+		last := ev
+		last.Tree = batch
+		lastEnc, lErr := EncodeOpsEvent(last, vaultKey)
+		if lErr != nil {
+			return nil, lErr
+		}
+		out = append(out, lastEnc)
+	}
+	return out, nil
+}
+
 // PostOpsEvent posts a lightweight append-only OpsEvent text message into #Normal-VFS-Backups or #Vault-VFS-Backups.
 func (b *GotdBlobStore) PostOpsEvent(ctx context.Context, drive string, text string) (int64, error) {
 	chID := b.metaInt(ctx, MetaStorageChannelID)
@@ -154,7 +203,18 @@ func (b *GotdBlobStore) PostOpsEvent(ctx context.Context, drive string, text str
 		return 0, nil
 	}
 	const maxOpsChunk = 3800
-	chunks := chunkOpsMessage(text, maxOpsChunk)
+	chunks := []string{text}
+	if len(text) > maxOpsChunk {
+		if ev, ok, dErr := DecodeOpsEvent(text, nil); ok && dErr == nil && len(ev.Tree) > 1 {
+			split, sErr := EncodeOpsEventChunked(ev, nil, maxOpsChunk)
+			if sErr != nil {
+				return 0, fmt.Errorf("tg.postOpsEvent: chunk tree: %w", sErr)
+			}
+			chunks = split
+		} else {
+			return 0, fmt.Errorf("tg.postOpsEvent: payload exceeds %d bytes (%d); split with EncodeOpsEventChunked", maxOpsChunk, len(text))
+		}
+	}
 	var msgID int64
 	err := b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, chID)
@@ -185,23 +245,4 @@ func (b *GotdBlobStore) PostOpsEvent(ctx context.Context, drive string, text str
 		return 0, fmt.Errorf("tg.postOpsEvent: %w", err)
 	}
 	return msgID, nil
-}
-
-func chunkOpsMessage(text string, limit int) []string {
-	if limit <= 0 || len(text) <= limit {
-		return []string{text}
-	}
-	var out []string
-	for len(text) > limit {
-		cut := limit
-		if idx := strings.LastIndexByte(text[:limit], '\n'); idx > 0 {
-			cut = idx + 1
-		}
-		out = append(out, text[:cut])
-		text = text[cut:]
-	}
-	if text != "" {
-		out = append(out, text)
-	}
-	return out
 }

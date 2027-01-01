@@ -57,6 +57,50 @@ func fetchTopicMessagesPaginated(ctx context.Context, api *tg.Client, peer *tg.I
 	return all, nil
 }
 
+func fetchTopicDocumentsPaginated(ctx context.Context, api *tg.Client, peer *tg.InputPeerChannel, topicID int64, maxPages int) ([]tg.MessageClass, error) {
+	if topicID <= 0 {
+		return nil, nil
+	}
+	if maxPages <= 0 {
+		maxPages = 50 // up to 5,000 document messages
+	}
+	var all []tg.MessageClass
+	offsetID := 0
+	for page := 0; page < maxPages; page++ {
+		res, err := api.MessagesSearch(ctx, &tg.MessagesSearchRequest{
+			Peer:     peer,
+			Q:        "",
+			Filter:   &tg.InputMessagesFilterDocument{},
+			TopMsgID: int(topicID),
+			OffsetID: offsetID,
+			Limit:    100,
+		})
+		if err != nil {
+			if page == 0 {
+				return nil, err
+			}
+			log.Printf("tg.fetchTopicDocumentsPaginated: topic %d page %d failed: %v", topicID, page, err)
+			break
+		}
+		msgs := extractTGMessageClasses(res)
+		if len(msgs) == 0 {
+			break
+		}
+		all = append(all, msgs...)
+		minID := 0
+		for _, mc := range msgs {
+			if m, ok := mc.(*tg.Message); ok && (minID == 0 || m.ID < minID) {
+				minID = m.ID
+			}
+		}
+		if len(msgs) < 100 || minID <= 0 {
+			break
+		}
+		offsetID = minID
+	}
+	return all, nil
+}
+
 func pullValidVaultSnapshot(
 	ctx context.Context,
 	api *tg.Client,

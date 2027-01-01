@@ -71,7 +71,7 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className={`grid gap-2 ${conflict.drive === 'vault' ? 'grid-cols-2' : 'grid-cols-3'}`}>
           <button
             type="button"
             onClick={() => void resolve('keep_local')}
@@ -86,13 +86,15 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
           >
             Keep Cloud
           </button>
-          <button
-            type="button"
-            onClick={() => void resolve('keep_both')}
-            className="min-h-[42px] rounded-xl bg-elevated text-ink text-xs font-semibold"
-          >
-            Keep Both
-          </button>
+          {conflict.drive !== 'vault' && (
+            <button
+              type="button"
+              onClick={() => void resolve('keep_both')}
+              className="min-h-[42px] rounded-xl bg-elevated text-ink text-xs font-semibold"
+            >
+              Keep Both
+            </button>
+          )}
         </div>
       </div>
     </div>

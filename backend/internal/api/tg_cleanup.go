@@ -31,9 +31,7 @@ func (s *Server) deleteTelegramBlobs(ctx context.Context, refs []vfs.TelegramBlo
 		return
 	}
 
-	s.cfgMu.RLock()
-	offline := s.cfg.OfflineMode
-	s.cfgMu.RUnlock()
+	offline := s.IsOffline()
 
 	for chID, msgIDs := range byChannel {
 		if offline || s.deleteMsgs == nil {
@@ -72,10 +70,7 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 	if db == nil || s.deleteMsgs == nil {
 		return 0
 	}
-	s.cfgMu.RLock()
-	offline := s.cfg.OfflineMode
-	s.cfgMu.RUnlock()
-	if offline {
+	if s.IsOffline() {
 		return 0
 	}
 	totalDrained := 0

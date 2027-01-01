@@ -38,7 +38,6 @@ func TestSanitizeClampsBounds(t *testing.T) {
 	cfg := AppConfig{
 		RAMCapMB:               8,
 		TransferMode:           TransferMode("unknown"),
-		MaxWorkers:             99,
 		SplitSizeBytes:         2_500_000_000,
 		RepackDeadThresholdPct: 99,
 		VaultAutoLockMinutes:   -5,
@@ -51,8 +50,8 @@ func TestSanitizeClampsBounds(t *testing.T) {
 	if cfg.RAMCapMB != MinRAMCapMB {
 		t.Fatalf("expected RAMCapMB %d, got %d", MinRAMCapMB, cfg.RAMCapMB)
 	}
-	if cfg.TransferMode != ModeSingleUser || cfg.MaxWorkers != DefaultSingleWorkers {
-		t.Fatalf("unexpected mode/workers: %s/%d", cfg.TransferMode, cfg.MaxWorkers)
+	if cfg.TransferMode != ModeSingleUser {
+		t.Fatalf("unexpected mode: %s", cfg.TransferMode)
 	}
 	if cfg.SplitSizeBytes != MaxSplitSizeBytes {
 		t.Fatalf("expected SplitSizeBytes %d, got %d", MaxSplitSizeBytes, cfg.SplitSizeBytes)
@@ -76,7 +75,6 @@ func TestSanitizeClampsBounds(t *testing.T) {
 	high := AppConfig{
 		RAMCapMB:          8192,
 		TransferMode:      ModeHybridBot,
-		MaxWorkers:        50,
 		MountInPlaceCapMB: 3,
 		SplitSizeBytes:    -1,
 		Theme:             ThemeHighContrast,
@@ -85,9 +83,6 @@ func TestSanitizeClampsBounds(t *testing.T) {
 
 	if high.RAMCapMB != MaxRAMCapMB {
 		t.Fatalf("expected RAMCapMB %d, got %d", MaxRAMCapMB, high.RAMCapMB)
-	}
-	if high.MaxWorkers != MaxHybridWorkers {
-		t.Fatalf("expected MaxWorkers %d, got %d", MaxHybridWorkers, high.MaxWorkers)
 	}
 	if high.MountInPlaceCapMB != MinMountInPlaceCapMB {
 		t.Fatalf("expected MountInPlaceCapMB %d, got %d", MinMountInPlaceCapMB, high.MountInPlaceCapMB)
@@ -125,7 +120,6 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 	want := DefaultConfig(paths.DataDir)
 	want.RAMCapMB = 128
 	want.TransferMode = ModeHybridBot
-	want.MaxWorkers = 12
 	want.MountInPlaceCapMB = 30
 	want.Theme = ThemeLight
 	want.OfflineMode = true

@@ -25,7 +25,7 @@ func (b *GotdBlobStore) CheckLatestRemoteVFSMsgIDs(ctx context.Context) (latestN
 		if topicID <= 0 {
 			return 0
 		}
-		msgs, rErr := fetchTopicMessagesPaginated(runCtx, client.API(), peer, topicID, 5)
+		msgs, rErr := fetchTopicDocumentsPaginated(runCtx, client.API(), peer, topicID, 2)
 		if rErr != nil {
 			return 0
 		}

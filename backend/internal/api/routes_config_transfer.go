@@ -49,7 +49,6 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 		"vault_auto_lock_minutes":   s.cfg.VaultAutoLockMinutes,
 		"repack_dead_threshold_pct": s.cfg.RepackDeadThresholdPct,
 		"transfer_mode":             s.cfg.TransferMode,
-		"max_workers":               s.cfg.MaxWorkers,
 		"mount_in_place_cap_mb":     s.cfg.MountInPlaceCapMB,
 		"show_mount_edit_warning":   s.cfg.ShowMountEditWarning,
 		"mount_lru_cache_mb":        s.cfg.MountLRUCacheMB,
@@ -190,9 +189,6 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		}
 		if v, ok := imported.Settings["transfer_mode"].(string); ok && v != "" {
 			s.cfg.TransferMode = config.TransferMode(v)
-		}
-		if v, ok := imported.Settings["max_workers"].(float64); ok && v > 0 {
-			s.cfg.MaxWorkers = int(v)
 		}
 		s.cfg.Sanitize()
 		if err := config.Save(s.paths, s.cfg); err != nil {

@@ -178,6 +178,7 @@ func expandDeleteTargets(ctx context.Context, tx *sql.Tx, roots []string) ([]str
 		return all, nil
 	}
 
+	protectedGroups := make(map[string]bool)
 	filtered := make([]string, 0, len(all))
 	for _, id := range all {
 		if rootSet[id] {
@@ -185,12 +186,20 @@ func expandDeleteTargets(ctx context.Context, tx *sql.Tx, roots []string) ([]str
 			continue
 		}
 		var tr int
-		if err := tx.QueryRowContext(ctx, `SELECT is_trashed FROM nodes WHERE id = ?`, id).Scan(&tr); err != nil {
+		var grp sql.NullString
+		if err := tx.QueryRowContext(ctx, `SELECT is_trashed, part_group_id FROM nodes WHERE id = ?`, id).Scan(&tr, &grp); err != nil {
 			continue
 		}
 		if tr == 0 {
-			// Protect restored active child from being deleted with its trashed ancestor.
+			// Protect restored active child (and its file_part siblings) from trashed ancestor deletion.
 			_, _ = tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE id = ?`, rootID, now, id)
+			if grp.Valid && grp.String != "" {
+				protectedGroups[grp.String] = true
+				_, _ = tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, rootID, now, grp.String)
+			}
+			continue
+		}
+		if grp.Valid && grp.String != "" && protectedGroups[grp.String] {
 			continue
 		}
 		filtered = append(filtered, id)

@@ -50,7 +50,7 @@ func (b *GotdBlobStore) ListRemoteSnapshots(ctx context.Context, drive string) (
 		if pErr != nil {
 			return pErr
 		}
-		msgs, rErr := fetchTopicMessagesPaginated(runCtx, client.API(), peer, topicID, 5)
+		msgs, rErr := fetchTopicDocumentsPaginated(runCtx, client.API(), peer, topicID, 0)
 		if rErr != nil {
 			return rErr
 		}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"fmt"
 	"log"
 	"os"
 	"strconv"
@@ -231,7 +232,7 @@ func maybeUploadWeeklySnapshot(ctx context.Context, db *sql.DB, blobStore *tg.Go
 		return
 	}
 	yr, wk := now.UTC().ISOWeek()
-	weekKey := strconv.Itoa(yr) + "-W" + strconv.Itoa(wk)
+	weekKey := fmt.Sprintf("%04d-W%02d", yr, wk)
 	metaKey := "last_weekly_snapshot_" + drive
 	var lastWeek string
 	_ = db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, metaKey).Scan(&lastWeek)

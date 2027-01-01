@@ -30,7 +30,7 @@ func (b *GotdBlobStore) PruneRemoteVFSSnapshots(ctx context.Context, channelID i
 		if pErr != nil {
 			return pErr
 		}
-		msgs, rErr := fetchTopicMessagesPaginated(runCtx, client.API(), peer, int64(vfsTopicID), 5)
+		msgs, rErr := fetchTopicDocumentsPaginated(runCtx, client.API(), peer, int64(vfsTopicID), 0)
 		if rErr != nil {
 			return rErr
 		}
@@ -65,14 +65,20 @@ func (b *GotdBlobStore) PruneRemoteVFSSnapshots(ctx context.Context, channelID i
 		if len(toDelete) == 0 {
 			return nil
 		}
-		_, dErr := client.API().ChannelsDeleteMessages(runCtx, &tg.ChannelsDeleteMessagesRequest{
-			Channel: &tg.InputChannel{ChannelID: peer.ChannelID, AccessHash: peer.AccessHash},
-			ID:      toDelete,
-		})
-		if dErr == nil {
-			deleted = len(toDelete)
+		const maxDeleteBatch = 100
+		for start := 0; start < len(toDelete); start += maxDeleteBatch {
+			end := min(start+maxDeleteBatch, len(toDelete))
+			batch := toDelete[start:end]
+			_, dErr := client.API().ChannelsDeleteMessages(runCtx, &tg.ChannelsDeleteMessagesRequest{
+				Channel: &tg.InputChannel{ChannelID: peer.ChannelID, AccessHash: peer.AccessHash},
+				ID:      batch,
+			})
+			if dErr != nil {
+				return dErr
+			}
+			deleted += len(batch)
 		}
-		return dErr
+		return nil
 	}
 	if b.userClient != nil {
 		return deleted, b.userClient.Run(ctx, runFn)

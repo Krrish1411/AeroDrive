@@ -117,7 +117,11 @@ func checkForwardCompat(ctx context.Context, db *sql.DB) (int, error) {
 		var minReaderStr string
 		err := db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'min_reader_version'`).Scan(&minReaderStr)
 		if err == nil {
-			if minVer, pErr := strconv.Atoi(strings.TrimSpace(minReaderStr)); pErr == nil && minVer > CurrentSchemaVersion {
+			minVer, pErr := strconv.Atoi(strings.TrimSpace(minReaderStr))
+			if pErr != nil {
+				return userVer, fmt.Errorf("%w: malformed min_reader_version=%q", ErrVFSVersionTooNew, minReaderStr)
+			}
+			if minVer > CurrentSchemaVersion {
 				return userVer, fmt.Errorf("%w: db min_reader_version=%d supported=%d", ErrVFSVersionTooNew, minVer, CurrentSchemaVersion)
 			}
 		}
@@ -160,7 +164,10 @@ func ensureNodeColumnsTx(ctx context.Context, db *sql.Tx) error {
 }
 
 func backupDBBeforeMigration(ctx context.Context, db *sql.DB, fromVer int) error {
-	_, _ = db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE);")
+	if _, err := db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE);"); err != nil {
+		log.Printf("vfs.migration: wal_checkpoint before backup failed: %v", err)
+		return err
+	}
 	rows, err := db.QueryContext(ctx, `PRAGMA database_list;`)
 	if err != nil {
 		return err
@@ -174,6 +181,9 @@ func backupDBBeforeMigration(ctx context.Context, db *sql.DB, fromVer int) error
 			mainPath = file
 			break
 		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
 	}
 	if mainPath == "" || mainPath == ":memory:" {
 		return nil

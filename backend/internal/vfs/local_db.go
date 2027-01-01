@@ -122,11 +122,12 @@ func (l *LocalDB) Path() string {
 	return l.path
 }
 
-// Close closes local_state.db.
+// Close checkpoints WAL and closes local_state.db.
 func (l *LocalDB) Close() error {
 	if l == nil || l.db == nil {
 		return nil
 	}
+	_, _ = l.db.Exec("PRAGMA wal_checkpoint(TRUNCATE);")
 	if err := l.db.Close(); err != nil {
 		return fmt.Errorf("vfs.localDB.close: %w", err)
 	}

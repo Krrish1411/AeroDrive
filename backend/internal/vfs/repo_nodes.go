@@ -205,11 +205,8 @@ func RenameOrMoveNode(ctx context.Context, db *sql.DB, id string, newName, newPa
 		}
 	}
 	if targetStr, ok := parent.(string); ok && targetStr != "" && (newName != nil || newParentID != nil) {
-		if u, uErr := UniqueChildNameTx(ctx, tx, targetStr, name, isFolder); uErr == nil {
-			var selfID string
-			if tx.QueryRowContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, targetStr, name).Scan(&selfID) != nil || selfID != id {
-				name = u
-			}
+		if u, uErr := UniqueChildNameExcludingTx(ctx, tx, targetStr, name, isFolder, id); uErr == nil {
+			name = u
 		}
 	}
 	now := time.Now().Unix()
@@ -217,7 +214,9 @@ func RenameOrMoveNode(ctx context.Context, db *sql.DB, id string, newName, newPa
 		return Node{}, fmt.Errorf("vfs.renameOrMove: update: %w", err)
 	}
 	if newParentID != nil && current.PartGroupID != nil && *current.PartGroupID != "" && current.NodeType != "file_part" {
-		_, _ = tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, parent, now, *current.PartGroupID)
+		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, parent, now, *current.PartGroupID); err != nil {
+			return Node{}, fmt.Errorf("vfs.renameOrMove: move file_part siblings: %w", err)
+		}
 	}
 	updated, err := scanNode(tx.QueryRowContext(ctx, "SELECT "+nodeSelectCols+" FROM nodes WHERE id = ?", id))
 	if err != nil {

@@ -34,6 +34,7 @@ type CloudSync struct {
 	idleTimers       map[string]*time.Timer
 	retryAttempts    map[string]int
 	conflicts        map[string]Conflict
+	stopped          bool
 	onMarkDirty      func(drive string)
 	onFlush          func(drive string) error
 	onManualFlush    func(drive string) error
@@ -76,6 +77,9 @@ func (c *CloudSync) MarkDirty(drive string) {
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.stopped {
+		return
+	}
 
 	now := time.Now()
 	since, already := c.dirtySince[drive]
@@ -129,6 +133,9 @@ func (c *CloudSync) runFlushWithRetry(drive string) {
 func (c *CloudSync) scheduleRetry(drive string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.stopped {
+		return
+	}
 	if _, pending := c.idleTimers[drive]; pending {
 		return
 	}
@@ -211,6 +218,7 @@ func (c *CloudSync) FlushNow(drive string) error {
 // Stop flushes any pending dirty drives synchronously and cancels timers on shutdown.
 func (c *CloudSync) Stop() {
 	c.mu.Lock()
+	c.stopped = true
 	pending := make([]string, 0, len(c.dirtySince))
 	for drive, t := range c.idleTimers {
 		t.Stop()
@@ -228,48 +236,6 @@ func (c *CloudSync) Stop() {
 			_ = fn(drive)
 		}
 	}
-}
-
-// AddConflicts stores newly detected conflicts and emits sync.conflict WS events.
-func (c *CloudSync) AddConflicts(list []Conflict) {
-	c.mu.Lock()
-	for _, cf := range list {
-		c.conflicts[cf.ID] = cf
-	}
-	c.mu.Unlock()
-
-	if c.emit != nil {
-		for _, cf := range list {
-			c.emit("sync.conflict", cf)
-		}
-	}
-}
-
-// ListConflicts returns all unresolved conflicts.
-func (c *CloudSync) ListConflicts() []Conflict {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	out := make([]Conflict, 0, len(c.conflicts))
-	for _, cf := range c.conflicts {
-		out = append(out, cf)
-	}
-	return out
-}
-
-// Resolve marks and removes a conflict after validating choice.
-func (c *CloudSync) Resolve(id, choice string) (Conflict, error) {
-	if err := ValidateResolution(choice); err != nil {
-		return Conflict{}, err
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	cf, ok := c.conflicts[id]
-	if !ok {
-		return Conflict{}, ErrConflictNotFound
-	}
-	cf.Resolution = choice
-	delete(c.conflicts, id)
-	return cf, nil
 }
 
 // EncodeDeltasZstd serializes and Zstd-compresses a delta batch purely in RAM.

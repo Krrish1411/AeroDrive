@@ -210,6 +210,10 @@ WHERE id NOT IN ('root', 'vault_root')
 	}
 	var lastPulledTs int64
 	_ = tx.QueryRowContext(ctx, `SELECT CAST(value AS INTEGER) FROM main.meta WHERE key = 'last_pulled_normal_ts' LIMIT 1`).Scan(&lastPulledTs)
+	// Normalize legacy 13-digit millisecond values written by rc41 and earlier.
+	if lastPulledTs > 1e11 {
+		lastPulledTs /= 1000
+	}
 	if lastPulledTs > 0 {
 		if _, err := tx.ExecContext(ctx, `
 DELETE FROM nodes

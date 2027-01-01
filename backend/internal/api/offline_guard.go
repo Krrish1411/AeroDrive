@@ -28,6 +28,12 @@ func isCloudDependentRequest(method, path string) bool {
 		return true
 	}
 	if method == http.MethodPost && strings.HasPrefix(path, "/api/v1/transfers/") {
+		if strings.HasSuffix(path, "/cancel") ||
+			strings.HasSuffix(path, "/pause") ||
+			strings.HasSuffix(path, "/pause-all") ||
+			strings.HasSuffix(path, "/resume") {
+			return false
+		}
 		return true
 	}
 	if method == http.MethodPost && (strings.HasPrefix(path, "/api/v1/sync/") ||

@@ -3,56 +3,74 @@ package tg
 import (
 	"context"
 	"path/filepath"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
-func TestPruneRemotelyDeletedNodesUsesLastPushTs(t *testing.T) {
+func TestPruneRemotelyDeletedNodesPreservesUnsentLocalWithLegacyMillis(t *testing.T) {
 	ctx := context.Background()
 	tmp := t.TempDir()
-
 	localDB, err := vfs.OpenNormalDB(ctx, filepath.Join(tmp, "local.db"))
 	if err != nil {
-		t.Fatalf("open local db: %v", err)
+		t.Fatalf("open local: %v", err)
 	}
 	defer func() { _ = localDB.Close() }()
 
-	remotePath := filepath.Join(tmp, "remote.db")
-	remoteDB, err := vfs.OpenNormalDB(ctx, remotePath)
+	remoteDB, err := vfs.OpenNormalDB(ctx, filepath.Join(tmp, "remote.db"))
 	if err != nil {
-		t.Fatalf("open remote db: %v", err)
+		t.Fatalf("open remote: %v", err)
 	}
-	_, err = remoteDB.DB().ExecContext(ctx, `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, is_trashed, created_at, updated_at)
-VALUES ('keep-1', 'root', 'keep.txt', 'file', 'text/plain', 'doc', 10, 0, 100, 1000)`)
-	if err != nil {
-		t.Fatalf("seed remote node: %v", err)
-	}
-	_, err = remoteDB.DB().ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_push_ts', '2500')`)
-	if err != nil {
-		t.Fatalf("seed remote last_push_ts: %v", err)
-	}
-	_ = remoteDB.Close()
+	defer func() { _ = remoteDB.Close() }()
 
-	_, err = localDB.DB().ExecContext(ctx, `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, is_trashed, trashed_at, created_at, updated_at)
-VALUES
-  ('keep-1', 'root', 'keep.txt', 'file', 'text/plain', 'doc', 10, 0, NULL, 100, 1000),
-  ('newest-trashed', 'root', 'deleted-on-phone.txt', 'file', 'text/plain', 'doc', 10, 1, 2000, 100, 2000)`)
-	if err != nil {
-		t.Fatalf("seed local nodes: %v", err)
-	}
-	_, _ = localDB.DB().ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_normal', '1')`)
-
-	if _, err := restoreNormalSnapshot(ctx, localDB.DB(), remotePath); err != nil {
-		t.Fatalf("restoreNormalSnapshot: %v", err)
+	now := time.Now().Unix()
+	cases := []struct {
+		name         string
+		lastPulledTs int64
+	}{
+		{name: "seconds", lastPulledTs: now - 10},
+		{name: "legacy_millis", lastPulledTs: (now - 10) * 1000},
 	}
 
-	var deletedCount, keepCount int
-	_ = localDB.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE id = 'newest-trashed'`).Scan(&deletedCount)
-	_ = localDB.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE id = 'keep-1'`).Scan(&keepCount)
-	if deletedCount != 0 || keepCount != 1 {
-		t.Fatalf("expected newest-trashed pruned (got %d) and keep-1 retained (got %d)", deletedCount, keepCount)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := localDB.DB().ExecContext(ctx, `DELETE FROM nodes WHERE id != 'root'`); err != nil {
+				t.Fatalf("clear nodes: %v", err)
+			}
+			if _, err := localDB.DB().ExecContext(ctx, `
+				INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, is_trashed, created_at, updated_at)
+				VALUES ('local-unsent', 'root', 'new.txt', 'file', 'text/plain', 'doc', 12, 0, ?, ?)`, now, now); err != nil {
+				t.Fatalf("insert local node: %v", err)
+			}
+			if _, err := localDB.DB().ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_normal_ts', ?)`, strconv.FormatInt(tc.lastPulledTs, 10)); err != nil {
+				t.Fatalf("set meta: %v", err)
+			}
+			if _, err := localDB.DB().ExecContext(ctx, `ATTACH DATABASE ? AS src`, filepath.Join(tmp, "remote.db")); err != nil {
+				t.Fatalf("attach: %v", err)
+			}
+			defer func() { _, _ = localDB.DB().ExecContext(ctx, `DETACH DATABASE src`) }()
+
+			tx, err := localDB.DB().BeginTx(ctx, nil)
+			if err != nil {
+				t.Fatalf("begin tx: %v", err)
+			}
+			if err := pruneRemotelyDeletedNodes(ctx, tx, true); err != nil {
+				_ = tx.Rollback()
+				t.Fatalf("prune failed: %v", err)
+			}
+			if err := tx.Commit(); err != nil {
+				t.Fatalf("commit: %v", err)
+			}
+
+			var count int
+			if err := localDB.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE id = 'local-unsent'`).Scan(&count); err != nil {
+				t.Fatalf("count: %v", err)
+			}
+			if count != 1 {
+				t.Fatalf("expected unsent local node to survive dirty merge (%s), got count=%d", tc.name, count)
+			}
+		})
 	}
 }

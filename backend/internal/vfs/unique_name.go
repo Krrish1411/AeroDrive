@@ -68,6 +68,11 @@ func UniqueChildNameTx(ctx context.Context, tx *sql.Tx, parentID, desiredName st
 	return uniqueChildNameQ(ctx, tx, parentID, desiredName, isFolder, "")
 }
 
+// UniqueChildNameExcludingTx behaves like UniqueChildNameTx while ignoring excludeNodeID.
+func UniqueChildNameExcludingTx(ctx context.Context, tx *sql.Tx, parentID, desiredName string, isFolder bool, excludeNodeID string) (string, error) {
+	return uniqueChildNameQ(ctx, tx, parentID, desiredName, isFolder, excludeNodeID)
+}
+
 func uniqueChildNameQ(ctx context.Context, q queryRower, parentID, desiredName string, isFolder bool, excludeID string) (string, error) {
 	trimmed := truncateUTF8Name(strings.TrimSpace(desiredName), MaxFilenameBytes, isFolder)
 	if trimmed == "" {

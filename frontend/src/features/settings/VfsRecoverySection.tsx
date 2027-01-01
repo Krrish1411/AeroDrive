@@ -112,7 +112,7 @@ export function VfsRecoverySection() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={offline || busyDrive !== null}
+            disabled={offline || busyDrive !== null || Boolean(status?.read_only_locked)}
             onClick={() => setConfirmDrive('normal')}
             className="min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink inline-flex items-center gap-2 disabled:opacity-40"
           >
@@ -121,7 +121,7 @@ export function VfsRecoverySection() {
           </button>
           <button
             type="button"
-            disabled={offline || busyDrive !== null || !vaultUnlocked}
+            disabled={offline || busyDrive !== null || !vaultUnlocked || Boolean(status?.read_only_locked)}
             onClick={() => setConfirmDrive('vault')}
             className="min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink inline-flex items-center gap-2 disabled:opacity-40"
           >
@@ -130,7 +130,7 @@ export function VfsRecoverySection() {
           </button>
           <button
             type="button"
-            disabled={offline || backingUp || busyDrive !== null}
+            disabled={offline || backingUp || busyDrive !== null || Boolean(status?.read_only_locked)}
             onClick={() => void handleBackupNow()}
             className="min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink inline-flex items-center gap-2 disabled:opacity-40"
           >
@@ -147,7 +147,7 @@ export function VfsRecoverySection() {
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <button
             type="button"
-            disabled={offline || busyDrive !== null}
+            disabled={offline || busyDrive !== null || Boolean(status?.read_only_locked)}
             onClick={() => void handleRebuild(confirmDrive)}
             className="min-h-[40px] px-3.5 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >

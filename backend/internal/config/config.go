@@ -59,7 +59,6 @@ type AppConfig struct {
 	DataDir                string       `json:"data_dir"`
 	RAMCapMB               int          `json:"ram_cap_mb"`                // 256 desktop, 64 android
 	TransferMode           TransferMode `json:"transfer_mode"`             // single_user | hybrid_bot
-	MaxWorkers             int          `json:"max_workers"`               // 4-6 single, 8-12 hybrid
 	SplitSizeBytes         int64        `json:"split_size_bytes"`          // default 1_900_000_000
 	RepackDeadThresholdPct int          `json:"repack_dead_threshold_pct"` // default 30
 	VaultAutoLockMinutes   int          `json:"vault_auto_lock_minutes"`   // 0=instant, default 2
@@ -89,7 +88,6 @@ func DefaultConfig(dataDir string) AppConfig {
 		DataDir:                dataDir,
 		RAMCapMB:               ramCap,
 		TransferMode:           ModeSingleUser,
-		MaxWorkers:             DefaultSingleWorkers,
 		SplitSizeBytes:         DefaultSplitSizeBytes,
 		RepackDeadThresholdPct: DefaultRepackDeadPct,
 		VaultAutoLockMinutes:   DefaultVaultAutoLockMinutes,
@@ -118,21 +116,9 @@ func (c *AppConfig) Sanitize() {
 	}
 
 	switch c.TransferMode {
-	case ModeSingleUser:
-		if c.MaxWorkers <= 0 {
-			c.MaxWorkers = DefaultSingleWorkers
-		} else if c.MaxWorkers > MaxSingleWorkers {
-			c.MaxWorkers = MaxSingleWorkers
-		}
-	case ModeHybridBot:
-		if c.MaxWorkers <= 0 {
-			c.MaxWorkers = DefaultHybridWorkers
-		} else if c.MaxWorkers > MaxHybridWorkers {
-			c.MaxWorkers = MaxHybridWorkers
-		}
+	case ModeSingleUser, ModeHybridBot:
 	default:
 		c.TransferMode = ModeSingleUser
-		c.MaxWorkers = DefaultSingleWorkers
 	}
 
 	if c.SplitSizeBytes <= 0 {

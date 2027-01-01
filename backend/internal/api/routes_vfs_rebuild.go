@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -34,9 +35,24 @@ func (s *Server) registerStorageAndVFSRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/mount/disable", s.handleMountDisable)
 }
 
-func (s *Server) handleVFSBackupNow(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) isVFSReadOnlyLocked(ctx context.Context) bool {
+	if s.normalDB == nil || s.normalDB.DB() == nil {
+		return false
+	}
+	userVer, minVer, err := vfs.ReadSchemaInfo(ctx, s.normalDB.DB())
+	if err != nil {
+		return false
+	}
+	return userVer > vfs.CurrentSchemaVersion || minVer > vfs.CurrentSchemaVersion
+}
+
+func (s *Server) handleVFSBackupNow(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
 		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled.")
+		return
+	}
+	if s.isVFSReadOnlyLocked(r.Context()) {
+		writeError(w, http.StatusLocked, "VFS_READ_ONLY_LOCKED", "Newer storage format detected — update AeroDrive before backing up.")
 		return
 	}
 	if s.cloudSync != nil {
@@ -72,6 +88,10 @@ func (s *Server) handleListVFSSnapshots(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleRestoreVFSSnapshot(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
 		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled.")
+		return
+	}
+	if s.isVFSReadOnlyLocked(r.Context()) {
+		writeError(w, http.StatusLocked, "VFS_READ_ONLY_LOCKED", "Newer storage format detected — update AeroDrive before restoring.")
 		return
 	}
 	if s.restoreSnapshot == nil {
@@ -126,6 +146,10 @@ func (s *Server) handleVFSStatus(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleRebuildFromTelegram(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
 		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Disable offline mode to rebuild from Telegram.")
+		return
+	}
+	if s.isVFSReadOnlyLocked(r.Context()) {
+		writeError(w, http.StatusLocked, "VFS_READ_ONLY_LOCKED", "Newer storage format detected — update AeroDrive before rebuilding.")
 		return
 	}
 	if s.rebuildFromTG == nil {

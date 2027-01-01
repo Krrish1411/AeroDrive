@@ -29,6 +29,7 @@ type RepackCandidate struct {
 // DeleteResult reports nodes removed, Telegram messages eligible for deletion, and repack alerts.
 type DeleteResult struct {
 	DeletedNodes          int               `json:"deleted_nodes"`
+	DeletedNodeIDs        []string          `json:"-"`
 	TelegramBlobsToDelete []TelegramBlobRef `json:"telegram_blobs_to_delete"`
 	RepackCandidates      []RepackCandidate `json:"repack_candidates"`
 }
@@ -223,6 +224,7 @@ func PermanentDelete(ctx context.Context, db *sql.DB, nodeIDs []string, repackTh
 			deletedInfos = append(deletedInfos, deletedNodeInfo{nodeType: nodeType, blobID: blobID.String, sizeBytes: sizeBytes, zipCompSize: zipCompSize, zipOffset: zipOffset})
 		}
 		result.DeletedNodes++
+		result.DeletedNodeIDs = append(result.DeletedNodeIDs, id)
 	}
 	for _, info := range deletedInfos {
 		if err := reconcileDeletedBlob(ctx, tx, info.nodeType, info.blobID, info.sizeBytes, info.zipCompSize, info.zipOffset, touchedVolumes, blobsToDelete); err != nil {

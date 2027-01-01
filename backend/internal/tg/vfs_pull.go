@@ -82,7 +82,7 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 			return pErr
 		}
 		peer := &tg.InputPeerChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash}
-		normalMsgs, nErr := fetchTopicMessagesPaginated(runCtx, client.API(), peer, normalTopicVFSID, 5)
+		normalMsgs, nErr := fetchTopicDocumentsPaginated(runCtx, client.API(), peer, normalTopicVFSID, 0)
 		if nErr != nil && isChannelDeletedErr(nErr) {
 			res.ChannelMissing = true
 			res.SkippedReason = "channel_missing"
@@ -105,46 +105,25 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 			}
 		}
 		if vaultTopicVFSID > 0 {
-			offsetID := 0
-			for page := 0; page < 5; page++ {
-				replies, vErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
-					Peer:     peer,
-					MsgID:    int(vaultTopicVFSID),
-					OffsetID: offsetID,
-					Limit:    100,
-				})
-				if vErr != nil {
-					log.Printf("tg.pullVFSSnapshots: fetch vault topic page %d failed: %v", page, vErr)
-					break
+			vaultMsgs, vErr := fetchTopicDocumentsPaginated(runCtx, client.API(), peer, vaultTopicVFSID, 0)
+			if vErr != nil {
+				log.Printf("tg.pullVFSSnapshots: fetch vault topic documents failed: %v", vErr)
+			}
+			for _, mc := range vaultMsgs {
+				m, ok := mc.(*tg.Message)
+				if !ok {
+					continue
 				}
-				msgs := extractTGMessageClasses(replies)
-				if len(msgs) == 0 {
-					break
+				doc := extractTGDocument(m)
+				if doc == nil {
+					continue
 				}
-				minID := 0
-				for _, mc := range msgs {
-					m, ok := mc.(*tg.Message)
-					if !ok {
-						continue
-					}
-					if minID == 0 || m.ID < minID {
-						minID = m.ID
-					}
-					doc := extractTGDocument(m)
-					if doc == nil {
-						continue
-					}
-					fname := strings.TrimSpace(extractDocFileName(doc))
-					if strings.EqualFold(fname, "vault_header.json") {
-						headerCands = append(headerCands, snapCandidate{msgID: int64(m.ID), doc: doc})
-					} else if drv, _, ok := vfs.ClassifySnapshotFilename(fname); ok && drv == "vault" {
-						vaultCands = append(vaultCands, snapCandidate{msgID: int64(m.ID), doc: doc})
-					}
+				fname := strings.TrimSpace(extractDocFileName(doc))
+				if strings.EqualFold(fname, "vault_header.json") {
+					headerCands = append(headerCands, snapCandidate{msgID: int64(m.ID), doc: doc})
+				} else if drv, _, ok := vfs.ClassifySnapshotFilename(fname); ok && drv == "vault" {
+					vaultCands = append(vaultCands, snapCandidate{msgID: int64(m.ID), doc: doc})
 				}
-				if (len(headerCands) > 0 && len(vaultCands) > 0) || len(msgs) < 100 || minID <= 0 {
-					break
-				}
-				offsetID = minID
 			}
 		}
 
