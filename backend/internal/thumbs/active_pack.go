@@ -210,9 +210,20 @@ func (m *ActivePackManager) StageAppendBatch(drive string, items []ActivePackIte
 	var buf bytes.Buffer
 	buf.Write(existing)
 	entries = append([]ActivePackEntry(nil), st.Entries...)
+	existingSet := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		existingSet[e.NodeID] = true
+	}
+	// Deduplicate within the batch keeping the latest item per NodeID.
+	latestIdx := make(map[string]int, len(items))
+	for i, item := range items {
+		if len(item.Thumb) > 0 && item.NodeID != "" {
+			latestIdx[item.NodeID] = i
+		}
+	}
 	added := 0
-	for _, item := range items {
-		if len(item.Thumb) == 0 || item.NodeID == "" {
+	for i, item := range items {
+		if len(item.Thumb) == 0 || item.NodeID == "" || latestIdx[item.NodeID] != i || existingSet[item.NodeID] {
 			continue
 		}
 		entry := ActivePackEntry{
@@ -221,17 +232,8 @@ func (m *ActivePackManager) StageAppendBatch(drive string, items []ActivePackIte
 			Size:   int64(len(item.Thumb)),
 		}
 		buf.Write(item.Thumb)
-		replaced := false
-		for i := range entries {
-			if entries[i].NodeID == item.NodeID {
-				entries[i] = entry
-				replaced = true
-				break
-			}
-		}
-		if !replaced {
-			entries = append(entries, entry)
-		}
+		entries = append(entries, entry)
+		existingSet[item.NodeID] = true
 		added++
 	}
 	if added == 0 {

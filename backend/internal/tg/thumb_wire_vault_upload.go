@@ -37,6 +37,13 @@ func (t *ThumbSyncer) uploadAndCommitVaultPack(
 		return vaultActivePack{}, err
 	}
 	if isEpochStale != nil && isEpochStale() {
+		if newMsgID > 0 {
+			delCh := newChID
+			if delCh == 0 {
+				delCh = chID
+			}
+			t.recordDeleteFailure(delCh, []int{int(newMsgID)})
+		}
 		clear(plainPack)
 		return vaultActivePack{}, crypto.ErrVaultLocked
 	}

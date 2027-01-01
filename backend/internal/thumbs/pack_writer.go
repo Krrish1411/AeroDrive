@@ -118,6 +118,10 @@ func BuildPack(items []ThumbItem, masterKey []byte) (BuiltPack, error) {
 	}
 
 	rawBytes := raw.Bytes()
+	if len(masterKey) > 0 && len(masterKey) != crypto.VaultKeySize {
+		clear(rawBytes)
+		return BuiltPack{}, fmt.Errorf("thumbs.buildPack: invalid vault masterKey length %d", len(masterKey))
+	}
 	if len(masterKey) == crypto.VaultKeySize {
 		encR, err := crypto.NewADVCEncryptReader(bytes.NewReader(rawBytes), masterKey)
 		if err != nil {

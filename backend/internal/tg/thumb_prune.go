@@ -12,7 +12,7 @@ import (
 
 // PruneDeletedThumbnails removes permanently deleted nodes' thumbnails from pending
 // queues and compacts/deletes the active Normal Drive .atp pack in #Thumbnails.
-// Never touches Vault (Vault thumbnails live strictly in volatile RAM).
+// Performs Telegram network I/O outside both vaultMu and normalMu.
 func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, deletedNodeIDs []string) {
 	if t == nil || len(deletedNodeIDs) == 0 || t.blobStore == nil {
 		return
@@ -28,17 +28,15 @@ func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, 
 	}
 
 	if drive == "vault" {
-		t.vaultMu.Lock()
-		defer t.vaultMu.Unlock()
-		t.pruneVaultThumbnailsLocked(ctx, delSet)
-		return
-	}
-	t.normalMu.Lock()
-	defer t.normalMu.Unlock()
-	if t.packMgr == nil || t.normalDB == nil {
+		t.pruneVaultThumbnails(ctx, delSet)
 		return
 	}
 
+	t.normalMu.Lock()
+	if t.packMgr == nil || t.normalDB == nil {
+		t.normalMu.Unlock()
+		return
+	}
 	if len(t.pending) > 0 {
 		keptPending := make([]thumbs.ActivePackItem, 0, len(t.pending))
 		bytesSum := 0
@@ -52,8 +50,12 @@ func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, 
 		t.pending = keptPending
 		t.pendingBytes = bytesSum
 	}
+	packMgr := t.packMgr
+	normalDB := t.normalDB
+	onPackInv := t.onPackInvalidated
+	t.normalMu.Unlock()
 
-	db := t.normalDB.DB()
+	db := normalDB.DB()
 	chID := t.blobStore.metaInt(ctx, MetaStorageChannelID)
 	thumbsTopicID := t.blobStore.metaInt(ctx, MetaTopicThumbsID)
 	if chID <= 0 {
@@ -62,12 +64,19 @@ func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, 
 
 	t.cleanupOrphanThumbPacks(ctx, db, "thumb_pack", chID)
 
-	prevBlobID := t.packMgr.CurrentBlobID(drive)
+	t.normalMu.Lock()
+	prevBlobID := packMgr.CurrentBlobID(drive)
+	t.normalMu.Unlock()
 	if prevBlobID == "" {
 		t.tryHydrateActivePack(ctx, db, drive, "thumb_pack")
-		prevBlobID = t.packMgr.CurrentBlobID(drive)
+		t.normalMu.Lock()
+		prevBlobID = packMgr.CurrentBlobID(drive)
+		t.normalMu.Unlock()
 	}
-	packData, prevMsgID, entries, changed, empty, err := t.packMgr.RemoveNodes(drive, delSet)
+
+	t.normalMu.Lock()
+	packData, prevMsgID, entries, changed, empty, err := packMgr.RemoveNodes(drive, delSet)
+	t.normalMu.Unlock()
 	if err != nil || !changed {
 		return
 	}
@@ -83,11 +92,13 @@ func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, 
 		}
 		if prevBlobID != "" {
 			_, _ = db.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)
-			if t.onPackInvalidated != nil {
-				t.onPackInvalidated(prevBlobID)
+			if onPackInv != nil {
+				onPackInv(prevBlobID)
 			}
 		}
-		t.packMgr.Reset(drive)
+		t.normalMu.Lock()
+		packMgr.Reset(drive)
+		t.normalMu.Unlock()
 		if t.cloudSync != nil {
 			t.cloudSync.MarkDirty(drive)
 		}
@@ -99,6 +110,12 @@ func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, 
 	_, newChID, topicID, newMsgID, err := t.blobStore.CommitVolume(upCtx, "thumb_pack", bytes.NewReader(uploadBytes))
 	if err != nil {
 		log.Printf("aerodrive: thumbs prune re-upload (%s): %v", drive, err)
+		return
+	}
+	if t.stopped.Load() {
+		if newMsgID > 0 {
+			t.recordDeleteFailure(newChID, []int{int(newMsgID)})
+		}
 		return
 	}
 	if topicID == 0 {
@@ -139,14 +156,16 @@ UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at
 	if err := tx.Commit(); err != nil {
 		return
 	}
-	_ = t.packMgr.CommitUploaded(drive, newBlobID, newMsgID, packData, entries, false)
+	t.normalMu.Lock()
+	_ = packMgr.CommitUploaded(drive, newBlobID, newMsgID, packData, entries, false)
+	t.normalMu.Unlock()
 	if prevMsgID > 0 {
 		if delErr := t.blobStore.DeleteMessages(upCtx, newChID, []int{int(prevMsgID)}); delErr != nil {
 			t.recordDeleteFailure(newChID, []int{int(prevMsgID)})
 		}
 		if prevBlobID != "" && prevBlobID != newBlobID {
-			if t.onPackInvalidated != nil {
-				t.onPackInvalidated(prevBlobID)
+			if onPackInv != nil {
+				onPackInv(prevBlobID)
 			}
 			var left int
 			if db.QueryRowContext(upCtx, `SELECT COUNT(1) FROM nodes WHERE thumb_blob_id = ?`, prevBlobID).Scan(&left) == nil && left == 0 {

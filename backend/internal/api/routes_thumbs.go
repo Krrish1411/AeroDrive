@@ -104,7 +104,7 @@ WHERE blob_id = ? AND node_type != 'zip_entry' AND thumb_blob_id IS NOT NULL AND
 			if offset < 0 || size < 0 || size > maxAllowedPackRead || offset > maxAllowedPackRead-size {
 				err = sql.ErrNoRows
 			} else {
-				packData, pErr := fetchNormalPackCached(r.Context(), s.blobFetcher, blobID.String, offset+size)
+				packData, pErr := fetchNormalPackCached(r.Context(), s.blobFetcher, blobID.String, offset+size, s.packCacheLimitBytes())
 				total := int64(len(packData))
 				if pErr == nil && offset <= total && size <= total-offset {
 					data = make([]byte, size)
@@ -140,6 +140,7 @@ func (s *Server) handleClearThumbCache(w http.ResponseWriter, _ *http.Request) {
 		freed = s.thumbCache.ClearDisk()
 	}
 	ClearThumbNegCache()
+	purgeAllPackCache()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"cleared":                true,
 		"freed_bytes":            freed,

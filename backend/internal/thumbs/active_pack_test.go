@@ -29,7 +29,7 @@ func TestStageAppendBatchCombinesAndReplacesEntries(t *testing.T) {
 	if frozen {
 		t.Fatalf("expected small batch not frozen")
 	}
-	want := []byte("OLD0AAABBBBCCCCC")
+	want := []byte("OLD0BBBBCCCCC")
 	if !bytes.Equal(packData, want) {
 		t.Fatalf("packData mismatch: got %q want %q", packData, want)
 	}

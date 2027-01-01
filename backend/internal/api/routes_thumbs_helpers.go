@@ -24,13 +24,16 @@ type cachedPack struct {
 }
 
 const (
-	packCacheTTL       = 45 * time.Second
-	maxPackCacheLen    = 4
-	maxThumbPackRead   = int64(1024 * 1024)
-	maxAllowedPackRead = int64(16 << 20)
-	thumbFetchTimeout  = 18 * time.Second
-	thumbQueueTimeout  = 25 * time.Second
-	thumbNegTTL        = 2 * time.Minute
+	packCacheTTL         = 45 * time.Second
+	maxPackCacheLen      = 4
+	maxPackCacheDesktop  = int64(24 << 20)
+	maxPackCacheLowRAM   = int64(8 << 20)
+	maxThumbNegEntries   = 2000
+	maxThumbPackRead     = int64(1024 * 1024)
+	maxAllowedPackRead   = int64(16 << 20)
+	thumbFetchTimeout    = 18 * time.Second
+	thumbQueueTimeout    = 25 * time.Second
+	thumbNegTTL          = 2 * time.Minute
 )
 
 func maxThumbFallbackSourceSize() int64 {
@@ -43,10 +46,83 @@ var (
 	thumbNegCache    = make(map[string]time.Time)
 	thumbFetchSem    = make(chan struct{}, 2)
 	mediaFallbackSem = make(chan struct{}, 1)
-	packCacheMu      sync.Mutex
-	packCache     = make(map[string]cachedPack)
-	packFlights   = make(map[string]*thumbCall)
+	packCacheMu    sync.Mutex
+	packCache      = make(map[string]cachedPack)
+	packCacheBytes int64
+	packFlights    = make(map[string]*thumbCall)
+	decodeBudgetMu sync.Mutex
+	decodeInFlight int64
 )
+
+func (s *Server) packCacheLimitBytes() int64 {
+	s.cfgMu.RLock()
+	low := s.cfg.RAMCapMB > 0 && s.cfg.RAMCapMB <= 128
+	s.cfgMu.RUnlock()
+	if low {
+		return maxPackCacheLowRAM
+	}
+	return maxPackCacheDesktop
+}
+
+func (s *Server) acquireThumbDecodeBudget(ctx context.Context, need int64) (func(), error) {
+	s.cfgMu.RLock()
+	capMB := s.cfg.RAMCapMB
+	s.cfgMu.RUnlock()
+	limit := int64(capMB) << 20
+	if limit <= 0 {
+		limit = 64 << 20
+	}
+	// Reserve half of configured RAM cap for decode buffers so multiple large decodes never OOM.
+	limit /= 2
+	for {
+		decodeBudgetMu.Lock()
+		if decodeInFlight == 0 || decodeInFlight+need <= limit {
+			decodeInFlight += need
+			decodeBudgetMu.Unlock()
+			return func() {
+				decodeBudgetMu.Lock()
+				decodeInFlight -= need
+				if decodeInFlight < 0 {
+					decodeInFlight = 0
+				}
+				decodeBudgetMu.Unlock()
+			}, nil
+		}
+		decodeBudgetMu.Unlock()
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(40 * time.Millisecond):
+		}
+	}
+}
+
+func recordThumbNeg(key string, ttl time.Duration) {
+	now := time.Now()
+	thumbFlightMu.Lock()
+	defer thumbFlightMu.Unlock()
+	if len(thumbNegCache) >= maxThumbNegEntries {
+		for k, exp := range thumbNegCache {
+			if !now.Before(exp) {
+				delete(thumbNegCache, k)
+			}
+		}
+		for len(thumbNegCache) >= maxThumbNegEntries {
+			var oldestKey string
+			var oldestExp time.Time
+			for k, exp := range thumbNegCache {
+				if oldestKey == "" || exp.Before(oldestExp) {
+					oldestKey, oldestExp = k, exp
+				}
+			}
+			if oldestKey == "" {
+				break
+			}
+			delete(thumbNegCache, oldestKey)
+		}
+	}
+	thumbNegCache[key] = now.Add(ttl)
+}
 
 func sniffThumbMIME(data []byte) string {
 	if len(data) >= 2 && data[0] == 0xFF && data[1] == 0xD8 {
@@ -70,9 +146,13 @@ func writeThumbResponse(w http.ResponseWriter, drive string, data []byte) {
 	_, _ = w.Write(data)
 }
 
-func fetchNormalPackCached(ctx context.Context, fetcher engine.BlobRangeFetcher, blobID string, minEnd int64) ([]byte, error) {
+func fetchNormalPackCached(ctx context.Context, fetcher engine.BlobRangeFetcher, blobID string, minEnd int64, maxCacheBytes ...int64) ([]byte, error) {
 	if minEnd > maxAllowedPackRead {
 		return nil, context.Canceled
+	}
+	limitBytes := maxPackCacheDesktop
+	if len(maxCacheBytes) > 0 && maxCacheBytes[0] > 0 {
+		limitBytes = maxCacheBytes[0]
 	}
 	now := time.Now()
 	packCacheMu.Lock()
@@ -99,10 +179,13 @@ func fetchNormalPackCached(ctx context.Context, fetcher engine.BlobRangeFetcher,
 	if readLen > maxAllowedPackRead {
 		readLen = maxAllowedPackRead
 	}
-	data, err := fetcher.FetchBlobRange(ctx, blobID, 0, readLen)
-	if err == nil && len(data) > 0 {
+	// Detach from leader's cancellation so waiters aren't aborted when the first caller scrolls away.
+	fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), thumbFetchTimeout)
+	data, err := fetcher.FetchBlobRange(fetchCtx, blobID, 0, readLen)
+	cancel()
+	if err == nil && len(data) > 0 && int64(len(data)) <= limitBytes {
 		packCacheMu.Lock()
-		if len(packCache) >= maxPackCacheLen {
+		for len(packCache) >= maxPackCacheLen || packCacheBytes+int64(len(data)) > limitBytes {
 			var oldestKey string
 			var oldestTime time.Time
 			for k, v := range packCache {
@@ -111,12 +194,18 @@ func fetchNormalPackCached(ctx context.Context, fetcher engine.BlobRangeFetcher,
 					oldestTime = v.lastUsed
 				}
 			}
-			if oldestKey != "" {
-				delete(packCache, oldestKey)
+			if oldestKey == "" {
+				break
 			}
+			packCacheBytes -= int64(len(packCache[oldestKey].data))
+			delete(packCache, oldestKey)
+		}
+		if prev, exists := packCache[blobID]; exists {
+			packCacheBytes -= int64(len(prev.data))
 		}
 		ts := time.Now()
 		packCache[blobID] = cachedPack{data: data, expiresAt: ts.Add(packCacheTTL), lastUsed: ts}
+		packCacheBytes += int64(len(data))
 		packCacheMu.Unlock()
 	}
 
@@ -135,14 +224,22 @@ func InvalidatePackCache(blobID string) {
 		return
 	}
 	packCacheMu.Lock()
-	delete(packCache, blobID)
+	if prev, ok := packCache[blobID]; ok {
+		packCacheBytes -= int64(len(prev.data))
+		delete(packCache, blobID)
+	}
+	packCacheMu.Unlock()
+}
+
+func purgeAllPackCache() {
+	packCacheMu.Lock()
+	clear(packCache)
+	packCacheBytes = 0
 	packCacheMu.Unlock()
 }
 
 func purgeIdlePackCache() {
-	packCacheMu.Lock()
-	clear(packCache)
-	packCacheMu.Unlock()
+	purgeAllPackCache()
 }
 
 var (
@@ -188,17 +285,8 @@ func normalThumbContentKey(drive, blake3Hash, blobID string) string {
 }
 
 func isValidImageMagic(b []byte) bool {
-	if len(b) >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF {
-		return true
-	}
-	if len(b) >= 4 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 {
-		return true
-	}
-	if len(b) >= 12 && string(b[:4]) == "RIFF" && string(b[8:12]) == "WEBP" {
-		return true
-	}
-	if len(b) >= 6 && (string(b[:6]) == "GIF87a" || string(b[:6]) == "GIF89a") {
-		return true
-	}
-	return false
+	if len(b) >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF { return true }
+	if len(b) >= 4 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 { return true }
+	if len(b) >= 12 && string(b[:4]) == "RIFF" && string(b[8:12]) == "WEBP" { return true }
+	return len(b) >= 6 && (string(b[:6]) == "GIF87a" || string(b[:6]) == "GIF89a")
 }

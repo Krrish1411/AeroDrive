@@ -40,6 +40,19 @@ func ValidateClientWebP(data []byte) error {
 	return nil
 }
 
+// EstimateImageDecodeBytes inspects image header dimensions without decoding pixels
+// and returns the estimated RGBA decode buffer size in bytes.
+func EstimateImageDecodeBytes(raw []byte) (int64, image.Config, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		return 0, image.Config{}, fmt.Errorf("thumbs.estimate: decode config: %w", err)
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 {
+		return 0, cfg, fmt.Errorf("thumbs.estimate: empty image dimensions: %w", ErrThumbTooLarge)
+	}
+	return int64(cfg.Width) * int64(cfg.Height) * 4, cfg, nil
+}
+
 // GenerateThumbnailRAM decodes JPEG/PNG/WebP purely in RAM, applies EXIF orientation,
 // resizes max edge to MaxThumbEdge, and encodes compact JPEG bytes with zero temp files.
 func GenerateThumbnailRAM(r io.Reader) ([]byte, error) {
@@ -47,22 +60,27 @@ func GenerateThumbnailRAM(r io.Reader) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("thumbs.generate: read: %w", err)
 	}
-	rawBuf := raw
-	defer func() { clear(rawBuf) }()
+	defer func() { clear(raw) }()
+	return GenerateThumbnailFromBytes(raw, MaxThumbSourcePixels)
+}
+
+// GenerateThumbnailFromBytes decodes directly from raw without re-buffering via io.ReadAll.
+func GenerateThumbnailFromBytes(raw []byte, maxPixels int64) ([]byte, error) {
 	if len(raw) > MaxThumbSourceBytes {
 		return nil, fmt.Errorf("thumbs.generate: source exceeds 32 MB limit: %w", ErrThumbTooLarge)
+	}
+	if maxPixels <= 0 {
+		maxPixels = MaxThumbSourcePixels
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil {
 		return nil, fmt.Errorf("thumbs.generate: decode config: %w", err)
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > MaxThumbSourceEdge || cfg.Height > MaxThumbSourceEdge || int64(cfg.Width)*int64(cfg.Height) > MaxThumbSourcePixels {
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > MaxThumbSourceEdge || cfg.Height > MaxThumbSourceEdge || int64(cfg.Width)*int64(cfg.Height) > maxPixels {
 		return nil, fmt.Errorf("thumbs.generate: image dimensions %dx%d exceed safety cap: %w", cfg.Width, cfg.Height, ErrThumbTooLarge)
 	}
 	orient := readJPEGExifOrientation(raw)
 	src, _, err := image.Decode(bytes.NewReader(raw))
-	clear(raw)
-	raw = nil
 	if err != nil {
 		return nil, fmt.Errorf("thumbs.generate: decode: %w", err)
 	}

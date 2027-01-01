@@ -131,9 +131,12 @@ func (t *ThumbSyncer) FlushVaultNow(ctx context.Context) error {
 	prevEntriesCopy := append([]thumbs.ActivePackEntry(nil), prevPack.entries...)
 	t.vaultMu.Unlock()
 
+	requeued := false
 	defer func() {
-		for i := range batch {
-			clear(batch[i].Thumb)
+		if !requeued {
+			for i := range batch {
+				clear(batch[i].Thumb)
+			}
 		}
 		clear(prevPlainCopy)
 	}()
@@ -200,6 +203,17 @@ func (t *ThumbSyncer) FlushVaultNow(ctx context.Context) error {
 	newPack, err := t.uploadAndCommitVaultPack(ctx, db, mk, chID, topicID, prevPack.blobID, prevPack.msgID, plainPack, entries, isEpochStale)
 	if err != nil {
 		clear(plainPack)
+		if !isEpochStale() {
+			t.vaultMu.Lock()
+			if !isEpochStale() {
+				for _, it := range batch {
+					t.vaultPendingBytes += len(it.Thumb)
+				}
+				t.vaultPending = append(batch, t.vaultPending...)
+				requeued = true
+			}
+			t.vaultMu.Unlock()
+		}
 		log.Printf("aerodrive: vault thumbs flush: %v", err)
 		return err
 	}

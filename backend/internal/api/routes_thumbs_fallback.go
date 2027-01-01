@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -52,8 +51,7 @@ func (s *Server) serveThumbFallback(
 		return
 	}
 	if (isVid && !hasFFmpegBinary()) || (isPdf && !hasPdftoppmBinary()) {
-		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found.")
-		return
+		writeError(w, http.StatusNotFound, "THUMB_NOT_FOUND", "Thumbnail not found."); return
 	}
 
 	key := drive + ":" + nodeID
@@ -109,8 +107,11 @@ func (s *Server) serveThumbFallback(
 	thumbFlights[key] = call
 	thumbFlightMu.Unlock()
 
+	s.cfgMu.RLock()
+	lowRAM := s.cfg.RAMCapMB > 0 && s.cfg.RAMCapMB <= 128
+	s.cfgMu.RUnlock()
 	queueCtx, queueCancel := context.WithTimeout(r.Context(), thumbQueueTimeout)
-	if isPdf || isVid {
+	if isPdf || isVid || (isImg && lowRAM) {
 		select {
 		case mediaFallbackSem <- struct{}{}:
 			defer func() { <-mediaFallbackSem }()
@@ -128,7 +129,8 @@ func (s *Server) serveThumbFallback(
 	}
 	queueCancel()
 
-	fetchCtx, cancel := context.WithTimeout(r.Context(), thumbFetchTimeout)
+	// Detach singleflight leader context so other waiters don't fail if the first caller disconnects.
+	fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), thumbFetchTimeout)
 	defer cancel()
 	startEpoch := s.VaultEpoch()
 
@@ -167,9 +169,7 @@ func (s *Server) serveThumbFallback(
 						break
 					}
 					_, wErr := tf.Write(chunk)
-					if drive == "vault" {
-						clear(chunk)
-					}
+					if drive == "vault" { clear(chunk) }
 					if wErr != nil {
 						call.err = wErr
 						break
@@ -179,11 +179,7 @@ func (s *Server) serveThumbFallback(
 				}
 				_ = tf.Close()
 				if call.err == nil {
-					if isPdf {
-						thumbBytes, gErr = thumbs.ExtractPdfThumbPdftoppm(fetchCtx, tmpPath)
-					} else {
-						thumbBytes, gErr = thumbs.ExtractVideoThumbFFmpeg(fetchCtx, tmpPath)
-					}
+					if isPdf { thumbBytes, gErr = thumbs.ExtractPdfThumbPdftoppm(fetchCtx, tmpPath) } else { thumbBytes, gErr = thumbs.ExtractVideoThumbFFmpeg(fetchCtx, tmpPath) }
 				}
 				largeSrc = node.SizeBytes > 3*1024*1024
 			}
@@ -203,15 +199,27 @@ func (s *Server) serveThumbFallback(
 					break
 				}
 				buf = append(buf, chunk...)
-				if drive == "vault" {
-					clear(chunk)
-				}
+				if drive == "vault" { clear(chunk) }
 				off += int64(len(chunk))
 				rem -= int64(len(chunk))
 			}
 			largeSrc = len(buf) > 3*1024*1024
 			if call.err == nil && len(buf) > 0 {
-				thumbBytes, gErr = thumbs.GenerateThumbnailRAM(bytes.NewReader(buf))
+				maxPixels := int64(thumbs.MaxThumbSourcePixels)
+				if lowRAM {
+					maxPixels = 16_000_000
+				}
+				estBytes, _, eErr := thumbs.EstimateImageDecodeBytes(buf)
+				if eErr == nil && estBytes > 0 {
+					if rel, bErr := s.acquireThumbDecodeBudget(fetchCtx, estBytes); bErr == nil {
+						thumbBytes, gErr = thumbs.GenerateThumbnailFromBytes(buf, maxPixels)
+						rel()
+					} else {
+						gErr = bErr
+					}
+				} else {
+					thumbBytes, gErr = thumbs.GenerateThumbnailFromBytes(buf, maxPixels)
+				}
 				if (gErr != nil || len(thumbBytes) == 0) && len(buf) <= 2*1024*1024 && isValidImageMagic(buf) {
 					thumbBytes = append([]byte(nil), buf...)
 					gErr = nil
@@ -255,18 +263,14 @@ func (s *Server) serveThumbFallback(
 
 	thumbFlightMu.Lock()
 	delete(thumbFlights, key)
+	thumbFlightMu.Unlock()
 	if !s.IsOffline() {
 		ttl := thumbNegTTL
-		if isPdf || isVid {
-			ttl = thumbMediaFallbackCooldown
-		}
-		if call.err == nil && len(call.data) == 0 {
-			thumbNegCache[key] = time.Now().Add(ttl)
-		} else if call.err != nil && !errors.Is(call.err, context.Canceled) && !errors.Is(call.err, context.DeadlineExceeded) {
-			thumbNegCache[key] = time.Now().Add(ttl)
+		if isPdf || isVid { ttl = thumbMediaFallbackCooldown }
+		if (call.err == nil && len(call.data) == 0) || (call.err != nil && !errors.Is(call.err, context.Canceled) && !errors.Is(call.err, context.DeadlineExceeded)) {
+			recordThumbNeg(key, ttl)
 		}
 	}
-	thumbFlightMu.Unlock()
 
 	var out []byte
 	ok := call.err == nil && len(call.data) > 0

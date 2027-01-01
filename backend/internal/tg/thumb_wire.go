@@ -184,6 +184,9 @@ func (t *ThumbSyncer) flushNormal(ctx context.Context) {
 		return
 	}
 	if t.stopped.Load() {
+		if newMsgID > 0 {
+			t.recordDeleteFailure(chID, []int{int(newMsgID)})
+		}
 		return
 	}
 	if topicID == 0 {
