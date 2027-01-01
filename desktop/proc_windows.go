@@ -3,13 +3,17 @@
 package main
 
 import (
+	"net/http"
 	"os/exec"
 	"syscall"
 	"time"
 	"unsafe"
 )
 
-const jobObjectLimitKillOnJobClose = 0x00002000
+const (
+	jobObjectLimitKillOnJobClose = 0x00002000
+	processAllAccess             = 0x001F0FFF
+)
 
 var (
 	kernel32               = syscall.NewLazyDLL("kernel32.dll")
@@ -54,36 +58,52 @@ func configureProcAttrs(cmd *exec.Cmd) {
 	}
 }
 
-func assignJobObject(cmd *exec.Cmd) {
+func assignJobObject(cmd *exec.Cmd) uintptr {
 	if cmd == nil || cmd.Process == nil {
-		return
+		return 0
 	}
 	job, _, _ := procCreateJobObjectW.Call(0, 0)
 	if job == 0 {
-		return
+		return 0
 	}
 	info := jobExtendedLimitInfo{
 		BasicLimitInfo: jobBasicLimitInfo{LimitFlags: jobObjectLimitKillOnJobClose},
 	}
 	_, _, _ = procSetInfoJobObject.Call(job, 9, uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Sizeof(info)))
-	if h, err := syscall.OpenProcess(syscall.PROCESS_ALL_ACCESS, false, uint32(cmd.Process.Pid)); err == nil {
+	if h, err := syscall.OpenProcess(processAllAccess, false, uint32(cmd.Process.Pid)); err == nil {
 		_, _, _ = procAssignProcToJobObj.Call(job, uintptr(h))
 		_ = syscall.CloseHandle(h)
 	}
+	return job
 }
 
-func stopProc(cmd *exec.Cmd) {
+func closeJobObject(h uintptr) {
+	if h != 0 {
+		_ = syscall.CloseHandle(syscall.Handle(h))
+	}
+}
+
+func stopProc(cmd *exec.Cmd, done <-chan struct{}, ready EngineReady) {
 	if cmd == nil || cmd.Process == nil {
 		return
 	}
-	done := make(chan struct{})
-	go func() {
-		_, _ = cmd.Process.Wait()
-		close(done)
-	}()
+	if ready.URL != "" {
+		client := &http.Client{Timeout: 500 * time.Millisecond}
+		if req, err := http.NewRequest(http.MethodPost, ready.URL+"/api/v1/shutdown", nil); err == nil {
+			req.Header.Set("Authorization", "Bearer "+ready.Token)
+			if resp, rErr := client.Do(req); rErr == nil {
+				_ = resp.Body.Close()
+			}
+		}
+	}
+	select {
+	case <-done:
+		return
+	case <-time.After(1500 * time.Millisecond):
+	}
 	_ = cmd.Process.Kill()
 	select {
 	case <-done:
-	case <-time.After(1500 * time.Millisecond):
+	case <-time.After(500 * time.Millisecond):
 	}
 }

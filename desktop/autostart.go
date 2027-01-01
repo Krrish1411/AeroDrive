@@ -45,9 +45,10 @@ func (b *DesktopBridge) SetAutostart(enabled bool) error {
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			return fmt.Errorf("desktop.autostart: mkdir: %w", err)
 		}
+		escapedExe := strings.ReplaceAll(exe, "%", "%%")
 		entry := fmt.Sprintf(
 			"[Desktop Entry]\nType=Application\nName=AeroDrive\nExec=%q --minimized\nX-GNOME-Autostart-enabled=true\nTerminal=false\n",
-			exe,
+			escapedExe,
 		)
 		return os.WriteFile(p, []byte(entry), 0o644)
 	case "windows":

@@ -25,11 +25,13 @@ type EngineReady struct {
 }
 
 type EngineProcess struct {
-	mu      sync.Mutex
-	cmd     *exec.Cmd
-	ready   EngineReady
-	stopped atomic.Bool
-	onCrash func()
+	mu        sync.Mutex
+	cmd       *exec.Cmd
+	ready     EngineReady
+	stopped   atomic.Bool
+	onCrash   func()
+	done      chan struct{}
+	jobHandle uintptr
 }
 
 func startEngineProcess(extraArgs []string) (*EngineProcess, error) {
@@ -46,10 +48,40 @@ func startEngineProcess(extraArgs []string) (*EngineProcess, error) {
 	if err != nil {
 		return nil, fmt.Errorf("desktop.engine: stdout pipe: %w", err)
 	}
-	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("desktop.engine: start %s: %w", serverBin, err)
+
+	ep := &EngineProcess{cmd: cmd, done: make(chan struct{})}
+	startedCh := make(chan error, 1)
+	go func() {
+		// Lock OS thread so Linux Pdeathsig tracks this goroutine's lifetime instead of a recycled M.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		defer close(ep.done)
+		if sErr := cmd.Start(); sErr != nil {
+			startedCh <- fmt.Errorf("desktop.engine: start %s: %w", serverBin, sErr)
+			return
+		}
+		jh := assignJobObject(cmd)
+		ep.mu.Lock()
+		ep.jobHandle = jh
+		ep.mu.Unlock()
+		startedCh <- nil
+		waitErr := cmd.Wait()
+		closeJobObject(jh)
+		ep.mu.Lock()
+		ep.jobHandle = 0
+		cb := ep.onCrash
+		ep.mu.Unlock()
+		if ep.stopped.Load() {
+			return
+		}
+		log.Printf("aerodrive-desktop: engine exited unexpectedly: %v", waitErr)
+		if cb != nil {
+			cb()
+		}
+	}()
+	if sErr := <-startedCh; sErr != nil {
+		return nil, sErr
 	}
-	assignJobObject(cmd)
 
 	readyCh := make(chan EngineReady, 1)
 	errCh := make(chan error, 1)
@@ -75,14 +107,17 @@ func startEngineProcess(extraArgs []string) (*EngineProcess, error) {
 
 	select {
 	case ready := <-readyCh:
-		ep := &EngineProcess{cmd: cmd, ready: ready}
-		go ep.watchProcess(cmd)
+		ep.mu.Lock()
+		ep.ready = ready
+		ep.mu.Unlock()
 		return ep, nil
 	case err := <-errCh:
-		stopProc(cmd)
+		ep.stopped.Store(true)
+		stopProc(cmd, ep.done, EngineReady{})
 		return nil, err
 	case <-time.After(15 * time.Second):
-		stopProc(cmd)
+		ep.stopped.Store(true)
+		stopProc(cmd, ep.done, EngineReady{})
 		return nil, fmt.Errorf("desktop.engine: timed out waiting for AERODRIVE_READY")
 	}
 }
@@ -91,23 +126,6 @@ func (e *EngineProcess) SetOnCrash(fn func()) {
 	e.mu.Lock()
 	e.onCrash = fn
 	e.mu.Unlock()
-}
-
-func (e *EngineProcess) watchProcess(cmd *exec.Cmd) {
-	if cmd == nil {
-		return
-	}
-	err := cmd.Wait()
-	if e.stopped.Load() {
-		return
-	}
-	log.Printf("aerodrive-desktop: engine exited unexpectedly: %v", err)
-	e.mu.Lock()
-	cb := e.onCrash
-	e.mu.Unlock()
-	if cb != nil {
-		cb()
-	}
 }
 
 func (e *EngineProcess) Ready() EngineReady {
@@ -120,9 +138,11 @@ func (e *EngineProcess) Stop() {
 	e.stopped.Store(true)
 	e.mu.Lock()
 	cmd := e.cmd
+	done := e.done
+	ready := e.ready
 	e.cmd = nil
 	e.mu.Unlock()
-	stopProc(cmd)
+	stopProc(cmd, done, ready)
 }
 
 func locateServerBinary() (string, error) {

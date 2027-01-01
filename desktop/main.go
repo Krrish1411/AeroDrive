@@ -184,26 +184,36 @@ func run() error {
 				return
 			}
 			var crashCount atomic.Int32
-			eng.SetOnCrash(func() {
-				if forceQuit.Load() || crashCount.Add(1) > 3 {
-					return
-				}
-				time.Sleep(2 * time.Second)
-				if forceQuit.Load() {
-					return
-				}
-				if next, err := startEngineProcess(engineArgs); err == nil {
-					nr := next.Ready()
-					enginePtr.Store(next)
-					readyPtr.Store(&nr)
-					wailsruntime.WindowReloadApp(ctx)
-				}
-			})
+			var attachCrashHandler func(e *EngineProcess)
+			attachCrashHandler = func(e *EngineProcess) {
+				e.SetOnCrash(func() {
+					if forceQuit.Load() || crashCount.Add(1) > 3 {
+						return
+					}
+					time.Sleep(2 * time.Second)
+					if forceQuit.Load() {
+						return
+					}
+					if next, err := startEngineProcess(engineArgs); err == nil {
+						attachCrashHandler(next)
+						nr := next.Ready()
+						enginePtr.Store(next)
+						readyPtr.Store(&nr)
+						wailsruntime.WindowReloadApp(ctx)
+					}
+				})
+			}
+			attachCrashHandler(eng)
 			r := eng.Ready()
 			enginePtr.Store(eng)
 			readyPtr.Store(&r)
 			wailsruntime.WindowReloadApp(ctx)
-			stopTray = startSystemTray(ctx, eng, func() {
+			stopTray = startSystemTray(ctx, func() (EngineReady, bool) {
+				if rp := readyPtr.Load(); rp != nil {
+					return *rp, true
+				}
+				return EngineReady{}, false
+			}, func() {
 				forceQuit.Store(true)
 				wailsruntime.Quit(ctx)
 			})
@@ -233,6 +243,7 @@ func run() error {
 		},
 		Bind: []any{bridge},
 		OnShutdown: func(_ context.Context) {
+			forceQuit.Store(true)
 			if stopTray != nil {
 				stopTray()
 			}

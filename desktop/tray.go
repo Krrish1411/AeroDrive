@@ -4,7 +4,11 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"io"
+	"log"
 	"net/http"
+	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
@@ -34,8 +38,61 @@ func trayAPIRequest(method, path string, ready EngineReady, body string) (*http.
 	return client.Do(r)
 }
 
-func startSystemTray(ctx context.Context, engine *EngineProcess, onQuit func()) func() {
-	ready := engine.Ready()
+func notifyTray(title, message string) {
+	log.Printf("aerodrive-tray: %s: %s", title, message)
+	if runtime.GOOS == "linux" {
+		if bin, err := exec.LookPath("notify-send"); err == nil {
+			_ = exec.Command(bin, "-a", "AeroDrive", title, message).Start()
+		}
+	}
+}
+
+func readTrayErrBody(r io.Reader) string {
+	b, _ := io.ReadAll(io.LimitReader(r, 256))
+	s := strings.TrimSpace(string(b))
+	if s == "" {
+		return "request failed"
+	}
+	return s
+}
+
+func syncTrayLabels(ready EngineReady, mMount, mPause *systray.MenuItem) (mounted, paused bool) {
+	if resp, err := trayAPIRequest(http.MethodGet, "/api/v1/mount/status", ready, ""); err == nil {
+		if resp.StatusCode == http.StatusOK {
+			var st struct {
+				Mounted bool `json:"mounted"`
+			}
+			if json.NewDecoder(resp.Body).Decode(&st) == nil {
+				mounted = st.Mounted
+			}
+		}
+		_ = resp.Body.Close()
+	}
+	if mounted {
+		mMount.SetTitle("Unmount Drive")
+	} else {
+		mMount.SetTitle("Mount Drive")
+	}
+	if resp, err := trayAPIRequest(http.MethodGet, "/api/v1/transfers/status", ready, ""); err == nil {
+		if resp.StatusCode == http.StatusOK {
+			var st struct {
+				Paused bool `json:"paused"`
+			}
+			if json.NewDecoder(resp.Body).Decode(&st) == nil {
+				paused = st.Paused
+			}
+		}
+		_ = resp.Body.Close()
+	}
+	if paused {
+		mPause.SetTitle("Resume Auto-Sync")
+	} else {
+		mPause.SetTitle("Pause Auto-Sync")
+	}
+	return mounted, paused
+}
+
+func startSystemTray(ctx context.Context, getReady func() (EngineReady, bool), onQuit func()) func() {
 	start, end := systray.RunWithExternalLoop(func() {
 		if len(trayIconBytes) > 0 {
 			systray.SetIcon(trayIconBytes)
@@ -44,13 +101,16 @@ func startSystemTray(ctx context.Context, engine *EngineProcess, onQuit func()) 
 		systray.SetTooltip("AeroDrive — Telegram Cloud Drive")
 
 		mOpen := systray.AddMenuItem("Open AeroDrive", "Show AeroDrive window")
-		mMount := systray.AddMenuItem("Toggle Mount Drive", "Mount or unmount ~/AeroDrive")
-		mPause := systray.AddMenuItem("Pause / Resume Auto-Sync", "Pause or resume active transfers")
+		mMount := systray.AddMenuItem("Mount Drive", "Mount or unmount ~/AeroDrive")
+		mPause := systray.AddMenuItem("Pause Auto-Sync", "Pause or resume active transfers")
 		systray.AddSeparator()
 		mQuit := systray.AddMenuItem("Quit AeroDrive", "Unmount drive and exit completely")
 
-		paused := false
+		if ready, ok := getReady(); ok && ready.URL != "" {
+			go syncTrayLabels(ready, mMount, mPause)
+		}
 		go func() {
+			paused := false
 			for {
 				select {
 				case <-ctx.Done():
@@ -59,8 +119,20 @@ func startSystemTray(ctx context.Context, engine *EngineProcess, onQuit func()) 
 					wailsruntime.WindowShow(ctx)
 					wailsruntime.WindowUnminimise(ctx)
 				case <-mMount.ClickedCh:
+					ready, ok := getReady()
+					if !ok || ready.URL == "" {
+						notifyTray("AeroDrive", "Engine not ready")
+						continue
+					}
 					resp, err := trayAPIRequest(http.MethodGet, "/api/v1/mount/status", ready, "")
 					if err != nil {
+						notifyTray("AeroDrive", "Mount status failed: "+err.Error())
+						continue
+					}
+					if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+						msg := readTrayErrBody(resp.Body)
+						_ = resp.Body.Close()
+						notifyTray("AeroDrive", "Mount status failed: "+msg)
 						continue
 					}
 					var st struct {
@@ -72,26 +144,62 @@ func startSystemTray(ctx context.Context, engine *EngineProcess, onQuit func()) 
 					if st.Mounted {
 						action = "/api/v1/mount/disable"
 					}
-					if r2, e2 := trayAPIRequest(http.MethodPost, action, ready, "{}"); e2 == nil {
+					r2, e2 := trayAPIRequest(http.MethodPost, action, ready, "{}")
+					if e2 != nil {
+						notifyTray("AeroDrive", "Mount action failed: "+e2.Error())
+						continue
+					}
+					if r2.StatusCode < 200 || r2.StatusCode >= 300 {
+						msg := readTrayErrBody(r2.Body)
 						_ = r2.Body.Close()
+						notifyTray("AeroDrive", "Mount action failed: "+msg)
+						continue
+					}
+					_ = r2.Body.Close()
+					if st.Mounted {
+						mMount.SetTitle("Mount Drive")
+					} else {
+						mMount.SetTitle("Unmount Drive")
 					}
 				case <-mPause.ClickedCh:
+					ready, ok := getReady()
+					if !ok || ready.URL == "" {
+						notifyTray("AeroDrive", "Engine not ready")
+						continue
+					}
 					if resp, err := trayAPIRequest(http.MethodGet, "/api/v1/transfers/status", ready, ""); err == nil {
-						var st struct {
-							Paused bool `json:"paused"`
-						}
-						if json.NewDecoder(resp.Body).Decode(&st) == nil {
-							paused = st.Paused
+						if resp.StatusCode == http.StatusOK {
+							var st struct {
+								Paused bool `json:"paused"`
+							}
+							if json.NewDecoder(resp.Body).Decode(&st) == nil {
+								paused = st.Paused
+							}
 						}
 						_ = resp.Body.Close()
 					}
-					paused = !paused
+					nextPaused := !paused
 					endpoint := "/api/v1/transfers/resume-all"
-					if paused {
+					if nextPaused {
 						endpoint = "/api/v1/transfers/pause-all"
 					}
-					if r2, e2 := trayAPIRequest(http.MethodPost, endpoint, ready, "{}"); e2 == nil {
+					r2, e2 := trayAPIRequest(http.MethodPost, endpoint, ready, "{}")
+					if e2 != nil {
+						notifyTray("AeroDrive", "Sync toggle failed: "+e2.Error())
+						continue
+					}
+					if r2.StatusCode < 200 || r2.StatusCode >= 300 {
+						msg := readTrayErrBody(r2.Body)
 						_ = r2.Body.Close()
+						notifyTray("AeroDrive", "Sync toggle failed: "+msg)
+						continue
+					}
+					_ = r2.Body.Close()
+					paused = nextPaused
+					if paused {
+						mPause.SetTitle("Resume Auto-Sync")
+					} else {
+						mPause.SetTitle("Pause Auto-Sync")
 					}
 				case <-mQuit.ClickedCh:
 					if onQuit != nil {

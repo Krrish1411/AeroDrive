@@ -3,10 +3,39 @@ package main
 import (
 	"fmt"
 	"net/url"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 )
+
+func findWindowsExternalPlayer() (path string, name string) {
+	for _, bin := range []string{"vlc.exe", "mpv.exe"} {
+		if p, err := exec.LookPath(bin); err == nil {
+			return p, strings.TrimSuffix(bin, ".exe")
+		}
+	}
+	candidates := []struct {
+		path string
+		name string
+	}{
+		{filepath.Join(os.Getenv("ProgramFiles"), "VideoLAN", "VLC", "vlc.exe"), "vlc"},
+		{filepath.Join(os.Getenv("ProgramFiles(x86)"), "VideoLAN", "VLC", "vlc.exe"), "vlc"},
+		{filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "mpv", "mpv.exe"), "mpv"},
+		{filepath.Join(os.Getenv("ProgramFiles"), "mpv", "mpv.exe"), "mpv"},
+		{filepath.Join(os.Getenv("LOCALAPPDATA"), "Microsoft", "WindowsApps", "mpv.exe"), "mpv"},
+	}
+	for _, c := range candidates {
+		if c.path == "" {
+			continue
+		}
+		if info, err := os.Stat(c.path); err == nil && !info.IsDir() {
+			return c.path, c.name
+		}
+	}
+	return "", ""
+}
 
 // OpenExternalPlayer launches an installed desktop media player (vlc, mpv, or OS default)
 // for a strictly validated loopback AeroDrive stream URL.
@@ -30,7 +59,7 @@ func (b *DesktopBridge) OpenExternalPlayer(streamURL string) error {
 			}
 		}
 	case "windows":
-		if path, err := exec.LookPath("vlc.exe"); err == nil {
+		if path, _ := findWindowsExternalPlayer(); path != "" {
 			cmd = exec.Command(path, safeURL)
 		} else {
 			cmd = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", safeURL)
@@ -74,6 +103,13 @@ func (b *DesktopBridge) ProbeMediaSupport() MediaSupportInfo {
 				}
 				info.Hint = "Install GStreamer H.264 plugins (gst-libav, gst-plugins-good, gst-plugins-bad) using your distro package manager, or play in " + extName
 			}
+		}
+	} else if runtime.GOOS == "windows" {
+		info.HasExternalPlayer = true
+		if _, name := findWindowsExternalPlayer(); name != "" {
+			info.ExternalPlayer = name
+		} else {
+			info.ExternalPlayer = "default"
 		}
 	} else {
 		info.HasExternalPlayer = true

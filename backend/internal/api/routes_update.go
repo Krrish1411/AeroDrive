@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"runtime"
@@ -137,18 +138,37 @@ func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, baseResp)
 }
 
+func isTrustedGitHubReleaseURL(raw string) bool {
+	if raw == "" || strings.ContainsAny(raw, " \t\r\n\"'`\\") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "github.com" {
+		return strings.HasPrefix(u.Path, "/krrish1411/AeroDrive/")
+	}
+	return host == "objects.githubusercontent.com" || host == "release-assets.githubusercontent.com"
+}
+
 func applyReleaseToResp(baseResp *UpdateCheckResponse, currentVersion, pkgFmt string, best *ghRelease) {
 	baseResp.LatestVersion = strings.TrimPrefix(best.TagName, "v")
 	baseResp.IsPrerelease = best.Prerelease
-	baseResp.ReleaseURL = best.HTMLURL
+	if isTrustedGitHubReleaseURL(best.HTMLURL) {
+		baseResp.ReleaseURL = best.HTMLURL
+	}
 	baseResp.ReleaseNotes = best.Body
 	baseResp.UpdateAvailable = compareSemver(currentVersion, best.TagName) < 0
 	suffix := assetSuffixForFormat(pkgFmt)
 	for _, a := range best.Assets {
 		if suffix != "" && strings.HasSuffix(a.Name, suffix) {
 			baseResp.AssetName = a.Name
-			baseResp.DownloadURL = a.BrowserDownloadURL
-			baseResp.UpdateCommand = buildTailoredCommand(pkgFmt, a.Name, a.BrowserDownloadURL)
+			if isTrustedGitHubReleaseURL(a.BrowserDownloadURL) {
+				baseResp.DownloadURL = a.BrowserDownloadURL
+				baseResp.UpdateCommand = buildTailoredCommand(pkgFmt, a.Name, a.BrowserDownloadURL)
+			}
 			break
 		}
 	}

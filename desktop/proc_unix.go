@@ -19,13 +19,17 @@ func init() {
 	}
 	if _, exists := os.LookupEnv("WEBKIT_DISABLE_DMABUF_RENDERER"); !exists {
 		_, driErr := os.Stat("/dev/dri/renderD128")
-		if os.Getenv("AERODRIVE_SAFE_GPU") == "1" || driErr != nil {
+		_, nvErr := os.Stat("/proc/driver/nvidia/version")
+		nvidiaWayland := os.Getenv("XDG_SESSION_TYPE") == "wayland" && nvErr == nil
+		if os.Getenv("AERODRIVE_SAFE_GPU") == "1" || driErr != nil || nvidiaWayland {
 			_ = os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 		}
 	}
 }
 
-func assignJobObject(_ *exec.Cmd) {}
+func assignJobObject(_ *exec.Cmd) uintptr { return 0 }
+
+func closeJobObject(_ uintptr) {}
 
 func configureProcAttrs(cmd *exec.Cmd) {
 	if runtime.GOOS == "linux" && cmd != nil {
@@ -33,19 +37,18 @@ func configureProcAttrs(cmd *exec.Cmd) {
 	}
 }
 
-func stopProc(cmd *exec.Cmd) {
+func stopProc(cmd *exec.Cmd, done <-chan struct{}, _ EngineReady) {
 	if cmd == nil || cmd.Process == nil {
 		return
 	}
 	_ = cmd.Process.Signal(syscall.SIGTERM)
-	done := make(chan struct{})
-	go func() {
-		_, _ = cmd.Process.Wait()
-		close(done)
-	}()
 	select {
 	case <-done:
-	case <-time.After(1500 * time.Millisecond):
+	case <-time.After(2 * time.Second):
 		_ = cmd.Process.Kill()
+		select {
+		case <-done:
+		case <-time.After(500 * time.Millisecond):
+		}
 	}
 }
