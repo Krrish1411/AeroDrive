@@ -37,8 +37,12 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 
 	if !s.IsOffline() && s.syncPullFn != nil {
 		pCtx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
-		_, _ = s.syncPullFn(pCtx)
+		_, pullErr := s.syncPullFn(pCtx)
 		cancel()
+		if pullErr != nil {
+			writeError(w, http.StatusServiceUnavailable, "VAULT_SYNC_CHECK_FAILED", "Could not verify latest cloud Vault header before password change: "+pullErr.Error())
+			return
+		}
 	}
 
 	raw, err := os.ReadFile(s.vaultHeaderPath())

@@ -23,6 +23,9 @@ const (
 	advcHKDFInfo       = "aerodrive-advc-v2"
 )
 
+// ADVC0002 wire-format invariant: AAD binds file salt, nonce prefix, and block index.
+// Binding Header.Flags and isFinal into AAD is intentionally deferred to a future
+// dual-reader ADVC0003 revision to avoid breaking existing encrypted Vault volumes.
 var advcMagic = []byte("ADVC0002")
 
 // ADVCHeader is the parsed 64-byte header at the start of every .vault file.

@@ -119,6 +119,7 @@ func deriveMachineKey(dataDir string) ([]byte, error) {
 		if ok {
 			return key, nil
 		}
+		log.Printf("aerodrive: secrets: secret-tool unavailable, falling back to machine-id HKDF")
 	}
 	machineID, err := readLinuxMachineID()
 	if err != nil {

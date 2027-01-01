@@ -70,6 +70,12 @@ func (s *Server) handleVaultSetupCommit(w http.ResponseWriter, r *http.Request) 
 // WipeVaultRuntimeState locks the in-memory Vault DB and zeroes all Vault RAM caches.
 // Safe to call from manual lock, auto-lock callback, logout, config import, and cache reset.
 func (s *Server) WipeVaultRuntimeState(reason string) {
+	s.stagedVaultMu.Lock()
+	if s.stagedVault != nil {
+		clear(s.stagedVault.mk)
+		s.stagedVault = nil
+	}
+	s.stagedVaultMu.Unlock()
 	if s.vaultDB != nil {
 		_ = s.vaultDB.Lock()
 	}
@@ -93,6 +99,27 @@ func (s *Server) WipeVaultRuntimeState(reason string) {
 	}
 }
 
+// FlushVaultBeforeLock flushes pending Vault thumbnails and persists vault_vfs.vdb while the
+// Master Key is still valid in RAM, then kicks off cloud sync if Vault has unsent changes.
+func (s *Server) FlushVaultBeforeLock(ctx context.Context) error {
+	base := context.WithoutCancel(ctx)
+	if s.vaultThumbFlush != nil {
+		fCtx, fCancel := context.WithTimeout(base, 5*time.Second)
+		_ = s.vaultThumbFlush(fCtx)
+		fCancel()
+	}
+	persistCtx, persistCancel := context.WithTimeout(base, 15*time.Second)
+	err := s.persistVaultIfUnlocked(persistCtx)
+	persistCancel()
+	if s.normalDB != nil && s.normalDB.DB() != nil && s.cloudSync != nil {
+		var dirty string
+		if s.normalDB.DB().QueryRow(`SELECT value FROM meta WHERE key = 'dirty_vault'`).Scan(&dirty) == nil && dirty == "1" {
+			go s.cloudSync.FlushNow("vault")
+		}
+	}
+	return err
+}
+
 func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ForceCancel  bool `json:"force_cancel"`
@@ -104,9 +131,11 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 	if active := s.activeDriveTransferCount("vault"); active > 0 {
 		if !body.ForceCancel {
 			writeJSON(w, http.StatusConflict, map[string]any{
-				"error":        "VAULT_TRANSFER_ACTIVE",
-				"message":      "Vault transfers are currently in progress.",
-				"active_count": active,
+				"error": map[string]any{
+					"code":         "VAULT_TRANSFER_ACTIVE",
+					"message":      "Vault transfers are currently in progress.",
+					"active_count": active,
+				},
 			})
 			return
 		}
@@ -129,9 +158,11 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
-		s.vaultHolder.Lock("manual")
+		s.vaultHolder.Lock("manual") // invokes onLock -> s.WipeVaultRuntimeState("manual") once
 	}
-	s.WipeVaultRuntimeState("manual")
+	if s.vaultDB != nil && s.vaultDB.IsUnlocked() {
+		s.WipeVaultRuntimeState("manual")
+	}
 	// Finding #4: If the Vault had unsent changes persisted right before locking,
 	// trigger an immediate background flush of the encrypted vault.vdb so changes are never lost.
 	if s.normalDB != nil && s.normalDB.DB() != nil && s.cloudSync != nil {

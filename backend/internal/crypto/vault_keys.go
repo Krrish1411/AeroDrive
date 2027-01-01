@@ -193,11 +193,12 @@ func unwrapKey(blob, kek []byte) ([]byte, error) {
 
 // VaultKeyHolder keeps the 256-bit Master Key strictly in RAM with an inactivity auto-lock timer.
 type VaultKeyHolder struct {
-	mu       sync.RWMutex
-	mk       []byte
-	autoLock time.Duration
-	timer    *time.Timer
-	onLock   func(reason string)
+	mu           sync.RWMutex
+	mk           []byte
+	autoLock     time.Duration
+	timer        *time.Timer
+	onBeforeLock func(reason string)
+	onLock       func(reason string)
 }
 
 // NewVaultKeyHolder creates a locked VaultKeyHolder.
@@ -254,43 +255,4 @@ func (h *VaultKeyHolder) CopyKey() ([]byte, error) {
 	out := make([]byte, VaultKeySize)
 	copy(out, h.mk)
 	return out, nil
-}
-
-// IsUnlocked reports whether a Master Key is currently held in RAM.
-func (h *VaultKeyHolder) IsUnlocked() bool {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	return len(h.mk) == VaultKeySize
-}
-
-// Lock zeroes the Master Key bytes in RAM, stops the timer, and fires onLock.
-func (h *VaultKeyHolder) Lock(reason string) {
-	h.mu.Lock()
-	if h.timer != nil {
-		h.timer.Stop()
-		h.timer = nil
-	}
-	wasUnlocked := len(h.mk) > 0
-	if h.mk != nil {
-		clear(h.mk)
-		h.mk = nil
-	}
-	cb := h.onLock
-	h.mu.Unlock()
-
-	if wasUnlocked && cb != nil {
-		cb(reason)
-	}
-}
-
-func (h *VaultKeyHolder) resetTimerLocked() {
-	if h.timer != nil {
-		h.timer.Stop()
-		h.timer = nil
-	}
-	if h.autoLock > 0 {
-		h.timer = time.AfterFunc(h.autoLock, func() {
-			h.Lock("timeout")
-		})
-	}
 }

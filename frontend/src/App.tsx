@@ -2,18 +2,19 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { UploadCloud } from 'lucide-react';
 import { AeroToaster } from './components/ui/AeroToaster';
 import { TooltipProvider } from './components/ui/tooltip';
-import { apiRequest, registerEngineReconnect } from './lib/api';
+import { apiRequest } from './lib/api';
+import { useAppLifecycle } from './hooks/useAppLifecycle';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { useVaultAutoLock } from './hooks/useVaultAutoLock';
 import { useDesktopShortcuts } from './hooks/useDesktopShortcuts';
 import { useNativeFileDrop, isExternalFileDrag } from './hooks/useNativeFileDrop';
-import { connectAndroidEngine, reconnectAndroidEngine } from './lib/androidBridge';
+import { connectAndroidEngine } from './lib/androidBridge';
 import { SafTransfer } from './lib/download';
 import { runLocalDirsUpload } from './lib/localDirUpload';
 import { isAndroidNative } from './lib/platform';
-import { bindAndroidBackNavigation } from './lib/androidBackNav';
 import { runUploadBatch } from './lib/uploadRunner';
 import { connectWebSocket, disconnectWebSocket } from './lib/ws';
+import { acquireSecureScreen, releaseSecureScreen } from './lib/secureScreen';
 import { bindVaultBlurAutoLock, useVaultStore } from './stores/useVaultStore';
 import { useDriveStore } from './stores/useDriveStore';
 import { useTransferStore } from './stores/useTransferStore';
@@ -41,43 +42,6 @@ export default function App() {
   useVaultAutoLock();
   const newFolderOpenRef = useRef(false);
   const authStateRef = useRef<'checking' | 'unauthenticated' | 'authenticated'>('checking');
-  const lastResumePullRef = useRef(0);
-  useEffect(() => {
-    registerEngineReconnect(reconnectAndroidEngine);
-    const unbindBack = bindAndroidBackNavigation({
-      closeLocalModals: () => (newFolderOpenRef.current ? (setNewFolderOpen(false), true) : false),
-    });
-    const triggerResumePull = () => {
-      if (authStateRef.current !== 'authenticated') return;
-      if (Date.now() - lastResumePullRef.current > 30000) {
-        lastResumePullRef.current = Date.now();
-        void apiRequest<{ restored_nodes?: number; vault_restored?: boolean; pulled?: boolean }>('/api/v1/sync/pull', { method: 'POST' })
-          .then((res) => {
-            const changed = Boolean(res?.pulled) || (res?.restored_nodes ?? 0) > 0 || Boolean(res?.vault_restored);
-            if (changed || useDriveStore.getState().items.length === 0) void useDriveStore.getState().fetchNodes();
-          })
-          .catch(() => undefined);
-      }
-    };
-    let blurPurgeTimer: number | null = null;
-    const purgeRAM = () => { void apiRequest('/api/v1/system/purge-ram', { method: 'POST' }).catch(() => undefined); };
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        if (blurPurgeTimer !== null) { window.clearTimeout(blurPurgeTimer); blurPurgeTimer = null; }
-        void reconnectAndroidEngine();
-        triggerResumePull();
-      } else { purgeRAM(); }
-    };
-    const onWindowBlur = () => {
-      if (blurPurgeTimer !== null) window.clearTimeout(blurPurgeTimer);
-      blurPurgeTimer = window.setTimeout(() => { blurPurgeTimer = null; purgeRAM(); }, 2000);
-    };
-    const onSessionExpired = () => { useUiStore.getState().setChannelModalOpen(false); setAuthState('unauthenticated'); };
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('blur', onWindowBlur);
-    window.addEventListener('aerodrive:session-expired', onSessionExpired);
-    return () => { if (blurPurgeTimer !== null) window.clearTimeout(blurPurgeTimer); unbindBack(); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('blur', onWindowBlur); window.removeEventListener('aerodrive:session-expired', onSessionExpired); };
-  }, []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const pickerFallbackTimerRef = useRef<number | null>(null);
@@ -85,6 +49,9 @@ export default function App() {
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   newFolderOpenRef.current = newFolderOpen;
   authStateRef.current = authState;
+  const closeNewFolder = useCallback(() => setNewFolderOpen(false), []);
+  const onSessionExpired = useCallback(() => setAuthState('unauthenticated'), []);
+  useAppLifecycle({ authStateRef, newFolderOpenRef, closeNewFolder, onSessionExpired });
 
   const activeView = useUiStore((s) => s.activeView);
   const playerNode = useUiStore((s) => s.playerNode);
@@ -179,7 +146,7 @@ export default function App() {
     s.jobs.reduce((acc, j) => acc + (j.status === 'running' || j.status === 'queued' || j.status === 'paused' ? 1 : 0), 0)
   );
   const activeVaultTransferCount = useTransferStore((s) =>
-    s.jobs.reduce((acc, j) => acc + (j.drive === 'vault' && (j.status === 'running' || j.status === 'queued') ? 1 : 0), 0)
+    s.jobs.reduce((acc, j) => acc + (j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused') ? 1 : 0), 0)
   );
   const pendingVaultLock = useVaultStore((s) => s.pendingLockAfterTransfers);
   useEffect(() => {
@@ -191,8 +158,12 @@ export default function App() {
     if (cap?.setTransferActive) void cap.setTransferActive({ active: activeTransferCount > 0 }).catch(() => undefined);
   }, [activeTransferCount]);
   useEffect(() => {
-    const cap = (window as unknown as { Capacitor?: { Plugins?: { EngineBridge?: { setSecureScreen?: (opts: { enabled: boolean }) => Promise<void> } } } }).Capacitor?.Plugins?.EngineBridge;
-    if (cap?.setSecureScreen) void cap.setSecureScreen({ enabled: drive === 'vault' || activeView === 'vault' }).catch(() => undefined);
+    if (drive === 'vault' || activeView === 'vault') {
+      acquireSecureScreen('vault-view');
+      return () => releaseSecureScreen('vault-view');
+    }
+    releaseSecureScreen('vault-view');
+    return undefined;
   }, [drive, activeView]);
 
   const triggerFolderPicker = useCallback(() => {

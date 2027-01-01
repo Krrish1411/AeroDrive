@@ -73,9 +73,13 @@ func dpapiProtect(data []byte) ([]byte, error) {
 	if r == 0 {
 		return nil, err
 	}
-	defer procLocalFree.Call(uintptr(unsafe.Pointer(out.pbData)))
+	slice := unsafe.Slice(out.pbData, out.cbData)
+	defer func() {
+		clear(slice)
+		_, _, _ = procLocalFree.Call(uintptr(unsafe.Pointer(out.pbData)))
+	}()
 	res := make([]byte, out.cbData)
-	copy(res, unsafe.Slice(out.pbData, out.cbData))
+	copy(res, slice)
 	return res, nil
 }
 
@@ -93,8 +97,12 @@ func dpapiUnprotect(data []byte) ([]byte, error) {
 	if r == 0 {
 		return nil, err
 	}
-	defer procLocalFree.Call(uintptr(unsafe.Pointer(out.pbData)))
+	slice := unsafe.Slice(out.pbData, out.cbData)
+	defer func() {
+		clear(slice)
+		_, _, _ = procLocalFree.Call(uintptr(unsafe.Pointer(out.pbData)))
+	}()
 	res := make([]byte, out.cbData)
-	copy(res, unsafe.Slice(out.pbData, out.cbData))
+	copy(res, slice)
 	return res, nil
 }

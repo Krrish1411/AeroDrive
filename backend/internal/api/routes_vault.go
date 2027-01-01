@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -98,12 +99,21 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.StageOnly {
+		st := &stagedVaultSetup{hdr: hdr, mk: mk, expiresAt: time.Now().Add(10 * time.Minute)}
 		s.stagedVaultMu.Lock()
 		if s.stagedVault != nil {
 			clear(s.stagedVault.mk)
 		}
-		s.stagedVault = &stagedVaultSetup{hdr: hdr, mk: mk, expiresAt: time.Now().Add(10 * time.Minute)}
+		s.stagedVault = st
 		s.stagedVaultMu.Unlock()
+		time.AfterFunc(10*time.Minute, func() {
+			s.stagedVaultMu.Lock()
+			if s.stagedVault == st {
+				clear(s.stagedVault.mk)
+				s.stagedVault = nil
+			}
+			s.stagedVaultMu.Unlock()
+		})
 		writeJSON(w, http.StatusOK, map[string]any{"mnemonic_24": mnemonic, "staged": true})
 		return
 	}
@@ -230,10 +240,17 @@ func (s *Server) persistVaultIfUnlocked(ctx context.Context) error {
 	}
 	mk, err := s.vaultHolder.CopyKey()
 	if err != nil {
+		log.Printf("aerodrive: vault persist failed (copy key): %v", err)
 		return err
 	}
 	defer clear(mk)
-	return s.vaultDB.Persist(ctx, mk)
+	pCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	if err := s.vaultDB.Persist(pCtx, mk); err != nil {
+		log.Printf("aerodrive: vault persist failed: %v", err)
+		return err
+	}
+	return nil
 }
 
 func (s *Server) handleVaultTouch(w http.ResponseWriter, _ *http.Request) {

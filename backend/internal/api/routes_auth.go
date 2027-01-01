@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -186,9 +187,15 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	if p := s.paths.VaultDBPath(); p != "" {
 		_ = os.Remove(p)
+		_ = os.Remove(p + ".bak")
 	}
 	if p := s.vaultHeaderPath(); p != "" {
 		_ = os.Remove(p)
+		_ = os.Remove(p + ".bak")
+	}
+	if s.paths.DataDir != "" {
+		_ = os.Remove(filepath.Join(s.paths.DataDir, "vault_lockout.json"))
+		_ = os.Remove(filepath.Join(s.paths.DataDir, "vault_lockout.json.bak"))
 	}
 	if err := s.authMgr.Logout(r.Context()); err != nil {
 		writeError(w, http.StatusInternalServerError, "LOGOUT_FAILED", err.Error())

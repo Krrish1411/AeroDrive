@@ -2,6 +2,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useRef, useMemo, useState, useEffect } from 'react';
 import { Check, Copy, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { acquireSecureScreen, releaseSecureScreen } from '../../lib/secureScreen';
 import { useVaultStore } from '../../stores/useVaultStore';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -24,7 +25,9 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    acquireSecureScreen('vault-setup-wizard');
     return () => {
+      releaseSecureScreen('vault-setup-wizard');
       if (clipClearTimerRef.current !== null) {
         window.clearTimeout(clipClearTimerRef.current);
         clipClearTimerRef.current = null;
@@ -91,6 +94,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   };
 
   const handleVerify = async () => {
+    if (busy) return;
     for (const idx of quizIndices) {
       if ((quizInput[idx] ?? '').trim().toLowerCase() !== (words[idx] ?? '').toLowerCase()) {
         setError(`Word #${idx + 1} does not match. Check your backup carefully.`);
@@ -245,10 +249,11 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
               </div>
               <button
                 type="button"
+                disabled={busy}
                 onClick={handleVerify}
-                className="w-full min-h-[48px] rounded-xl bg-vault text-canvas font-semibold text-sm"
+                className="w-full min-h-[48px] rounded-xl bg-vault text-canvas font-semibold text-sm disabled:opacity-50"
               >
-                Verify &amp; Open Vault
+                {busy ? 'Verifying...' : 'Verify & Open Vault'}
               </button>
             </>
           )}

@@ -102,6 +102,7 @@ func run() error {
 		_ = vaultDB.Lock()
 		thumbCache.WipeVaultCache()
 	})
+	wireVaultBeforeLock(vaultHolder, func() *api.Server { return srv })
 
 	resolvedUIDir := *uiDir
 	if resolvedUIDir == "" {
@@ -132,9 +133,7 @@ func run() error {
 	channelMgr := tg.NewChannelManager(secretStore, storeMu, normalDB.DB())
 	var userClient *tg.UserClient
 	userClient = tg.NewUserClient(secretStore, storeMu, func() {
-		if userClient != nil { userClient.Reset() }
-		_ = authMgr.LogoutLocal()
-		if srv != nil { srv.Hub().Broadcast("auth.session_expired", map[string]any{"reason": "AUTH_KEY_UNREGISTERED"}) }
+		handleSessionExpired(vaultHolder, func() *api.Server { return srv }, func() *tg.UserClient { return userClient }, authMgr)
 	})
 	defer userClient.Close()
 	blobStore.SetUserClient(userClient)

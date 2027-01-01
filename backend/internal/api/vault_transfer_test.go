@@ -57,12 +57,21 @@ func TestVaultLockConflictAndForceCancel(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("expected 409 Conflict, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	var conflict map[string]any
+	var conflict struct {
+		Error struct {
+			Code        string `json:"code"`
+			Message     string `json:"message"`
+			ActiveCount int    `json:"active_count"`
+		} `json:"error"`
+	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &conflict); err != nil {
 		t.Fatalf("decode conflict: %v", err)
 	}
-	if conflict["error"] != "VAULT_TRANSFER_ACTIVE" {
-		t.Fatalf("expected VAULT_TRANSFER_ACTIVE, got %v", conflict["error"])
+	if conflict.Error.Code != "VAULT_TRANSFER_ACTIVE" {
+		t.Fatalf("expected VAULT_TRANSFER_ACTIVE, got %+v", conflict.Error)
+	}
+	if conflict.Error.ActiveCount != 1 {
+		t.Fatalf("expected active_count=1, got %d", conflict.Error.ActiveCount)
 	}
 	if jobCtx.Err() != nil {
 		t.Fatalf("expected vault transfer to remain active without force_cancel")

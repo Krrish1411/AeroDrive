@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, KeyRound, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { acquireSecureScreen, releaseSecureScreen } from '../../lib/secureScreen';
 import { wipeVaultBiometric } from '../../lib/vaultBiometric';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useUiStore } from '../../stores/useUiStore';
@@ -13,6 +14,12 @@ interface ChangeVaultPasswordModalProps {
 export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordModalProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(containerRef, open);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    acquireSecureScreen('vault-password-modal');
+    return () => releaseSecureScreen('vault-password-modal');
+  }, [open]);
 
   const showToast = useUiStore((s) => s.showToast);
   const [useMnemonic, setUseMnemonic] = useState(false);

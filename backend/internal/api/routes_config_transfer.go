@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -220,7 +221,21 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		s.resetTGClient()
 	}
 	if apiChanged {
-		_ = s.persistVaultIfUnlocked(r.Context())
+		if s.activeDriveTransferCount("vault") > 0 {
+			s.cancelDriveTransfers("vault")
+			deadline := time.Now().Add(800 * time.Millisecond)
+			for time.Now().Before(deadline) && s.activeDriveTransferCount("vault") > 0 {
+				time.Sleep(25 * time.Millisecond)
+			}
+		}
+		if s.vaultThumbFlush != nil {
+			fCtx, fCancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+			_ = s.vaultThumbFlush(fCtx)
+			fCancel()
+		}
+		pCtx, pCancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+		_ = s.persistVaultIfUnlocked(pCtx)
+		pCancel()
 		if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
 			s.vaultHolder.Lock("config_import")
 		} else {

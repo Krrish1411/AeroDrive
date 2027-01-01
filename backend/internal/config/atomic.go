@@ -38,7 +38,7 @@ func AtomicWriteFile(target string, data []byte, perm os.FileMode) error {
 		return fmt.Errorf("atomicWrite: close tmp: %w", err)
 	}
 	if prev, rErr := os.ReadFile(target); rErr == nil && len(prev) > 0 {
-		_ = os.WriteFile(target+".bak", prev, 0o600)
+		_ = writeAtomicNoBak(target+".bak", prev, 0o600)
 	}
 	if err := os.Rename(tmp, target); err != nil {
 		_ = os.Remove(tmp)
@@ -47,6 +47,39 @@ func AtomicWriteFile(target string, data []byte, perm os.FileMode) error {
 	if df, dErr := os.Open(dir); dErr == nil {
 		_ = df.Sync()
 		_ = df.Close()
+	}
+	return nil
+}
+
+func writeAtomicNoBak(target string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(target)
+	f, err := os.CreateTemp(dir, ".aero-bak-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	if err := f.Chmod(perm); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, target); err != nil {
+		_ = os.Remove(tmp)
+		return err
 	}
 	return nil
 }

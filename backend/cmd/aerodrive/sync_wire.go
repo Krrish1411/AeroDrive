@@ -78,8 +78,6 @@ func newCloudSyncWire(
 		snapName := vfs.FormatSnapshotFilename(drive, tier, nowUTC)
 
 		if drive == "vault" {
-			lastVaultMsgID := readMetaInt64Ctx(syncCtx, ndb, "last_pulled_vault_msg_id")
-			maybeUploadVaultHeader(syncCtx, paths.DataDir, ndb, blobStore, lastVaultMsgID)
 			if cErr := preUploadCheckVault(syncCtx, ndb, blobStore); cErr != nil {
 				if cs != nil && strings.Contains(cErr.Error(), "ERR_VAULT_REMOTE_CONFLICT") {
 					nowTs := time.Now().Unix()
@@ -106,6 +104,8 @@ func newCloudSyncWire(
 				}
 				return cErr
 			}
+			lastVaultMsgID := readMetaInt64Ctx(syncCtx, ndb, "last_pulled_vault_msg_id")
+			maybeUploadVaultHeader(syncCtx, paths.DataDir, ndb, blobStore, lastVaultMsgID)
 			raw, rErr := os.ReadFile(paths.VaultDBPath())
 			if rErr != nil {
 				err = rErr

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { apiRequest } from '../lib/api';
 import { useTransferStore } from './useTransferStore';
+import { useUiStore } from './useUiStore';
 import { clearVaultPdfThumbFallbacks } from '../hooks/usePdfThumbFallback';
 import { clearVaultAuthedMediaCache } from '../hooks/useAuthedMediaUrl';
 
@@ -10,6 +11,7 @@ interface VaultState {
   autoLockSec: number;
   remainingSec: number;
   lockOnBlur: boolean;
+  suppressBlurUntil: number;
   isFilePickerOpen: boolean;
   pendingLockAfterTransfers: boolean;
   markInitialized: (initialized: boolean) => void;
@@ -17,6 +19,7 @@ interface VaultState {
   markLocked: () => void;
   setLockOnBlur: (enabled: boolean) => void;
   setAutoLockSec: (sec: number) => void;
+  suppressBlurFor: (ms: number) => void;
   setPendingLockAfterTransfers: (pending: boolean) => void;
   tickCountdown: () => void;
   markFilePickerOpened: () => void;
@@ -27,7 +30,7 @@ interface VaultState {
 function hasActiveVaultTransfers(): boolean {
   return useTransferStore
     .getState()
-    .jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued'));
+    .jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused'));
 }
 
 function clearVaultClientCaches() {
@@ -44,6 +47,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   autoLockSec: 120,
   remainingSec: 120,
   lockOnBlur: true,
+  suppressBlurUntil: 0,
   isFilePickerOpen: false,
   pendingLockAfterTransfers: false,
 
@@ -57,6 +61,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   setLockOnBlur: (lockOnBlur) => set({ lockOnBlur }),
   setAutoLockSec: (autoLockSec) =>
     set((s) => ({ autoLockSec, remainingSec: s.unlocked ? autoLockSec : s.remainingSec })),
+  suppressBlurFor: (ms) => set({ suppressBlurUntil: Date.now() + ms }),
   setPendingLockAfterTransfers: (pendingLockAfterTransfers) => set({ pendingLockAfterTransfers }),
 
   tickCountdown: () => {
@@ -90,11 +95,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
-      if (/VAULT_PERSIST_FAILED|VAULT_TRANSFER_ACTIVE|transfer|in progress/i.test(msg)) {
-        return; // Keep UI unlocked to stay in sync with backend.
-      }
-      clearVaultClientCaches();
-      set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
+      // Never fake-lock the UI when backend lock fails; stay in sync with RAM key state.
+      useUiStore.getState().showToast(msg || 'Could not lock Vault — please retry.');
     }
   },
 }));
@@ -109,7 +111,13 @@ export function bindVaultBlurAutoLock(): () => void {
 
   const maybeLock = () => {
     const st = useVaultStore.getState();
-    if (st.unlocked && st.lockOnBlur && !st.isFilePickerOpen && !hasActiveVaultTransfers()) {
+    if (
+      st.unlocked &&
+      st.lockOnBlur &&
+      !st.isFilePickerOpen &&
+      Date.now() >= st.suppressBlurUntil &&
+      !hasActiveVaultTransfers()
+    ) {
       void st.lockNow(false);
     }
   };

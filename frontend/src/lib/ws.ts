@@ -1,4 +1,5 @@
 import { apiRequest, getApiBaseUrl, getLaunchToken } from './api';
+import { wipeVaultBiometric } from './vaultBiometric';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useTransferStore } from '../stores/useTransferStore';
 import { useVaultStore } from '../stores/useVaultStore';
@@ -199,10 +200,12 @@ function dispatchFrame(frame: WSFrame): void {
       useVaultStore.getState().markLocked();
       if (p.reason === 'cache_reset') {
         useVaultStore.getState().markInitialized(false);
+        void wipeVaultBiometric();
       }
       break;
     }
     case 'auth.session_expired': {
+      void wipeVaultBiometric();
       useUiStore.getState().showToast('Telegram session expired — please sign in again.');
       window.dispatchEvent(new CustomEvent('aerodrive:session-expired'));
       break;

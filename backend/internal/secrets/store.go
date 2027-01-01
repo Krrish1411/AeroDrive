@@ -167,40 +167,7 @@ func (s *Store) Unseal() (SecretsPayload, error) {
 }
 
 func atomicWriteFile(target string, data []byte, perm os.FileMode) error {
-	dir := filepath.Dir(target)
-	f, err := os.CreateTemp(dir, ".aero-atomic-*")
-	if err != nil {
-		return fmt.Errorf("create tmp: %w", err)
-	}
-	tmp := f.Name()
-	if err := f.Chmod(perm); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmp)
-		return fmt.Errorf("chmod tmp: %w", err)
-	}
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmp)
-		return fmt.Errorf("write tmp: %w", err)
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmp)
-		return fmt.Errorf("sync tmp: %w", err)
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("close tmp: %w", err)
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("rename: %w", err)
-	}
-	if df, dErr := os.Open(dir); dErr == nil {
-		_ = df.Sync()
-		_ = df.Close()
-	}
-	return nil
+	return config.AtomicWriteFile(target, data, perm)
 }
 
 func memzero(b []byte) {

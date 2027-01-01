@@ -11,6 +11,7 @@ import { VideoPlayer } from './VideoPlayer';
 import { PdfViewer } from './PdfViewer';
 import { MediaPlayerFooter } from './MediaPlayerFooter';
 import { ImageLightbox } from './ImageLightbox';
+import { openExternalMedia } from './openExternalMedia';
 
 const VIDEO_EXT_RE = /\.(mp4|m4v|mov|webm|mkv|avi|3gp|ogv)$/i;
 const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|avif|bmp|heic)$/i;
@@ -132,26 +133,8 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
     } catch { /* ignore */ }
   }, [drive, node.id]);
 
-  const handleOpenExternal = async () => {
-    const closePicker = () => { if (drive === 'vault') useVaultStore.getState().markFilePickerClosed(); };
-    if (drive === 'vault') useVaultStore.getState().markFilePickerOpened();
-    const wailsOpen = (window as unknown as { go?: { main?: { DesktopBridge?: { OpenExternalPlayer?: (u: string) => Promise<void> } } } }).go?.main?.DesktopBridge?.OpenExternalPlayer;
-    if (typeof wailsOpen === 'function') {
-      try { await wailsOpen(externalStreamUrl); showToast('Opened in external player'); }
-      catch (err) { showToast(err instanceof Error ? err.message : 'No external player found (install VLC or mpv)'); }
-      finally { closePicker(); }
-      return;
-    }
-    const capEB = (window as unknown as { Capacitor?: { Plugins?: { EngineBridge?: { openExternalMedia?: (opts: { url: string; mime?: string }) => Promise<void> } } } }).Capacitor?.Plugins?.EngineBridge?.openExternalMedia;
-    if (typeof capEB === 'function') {
-      try { await capEB({ url: externalStreamUrl, mime: node.mime_type || 'video/*' }); }
-      catch (err) { showToast(err instanceof Error ? err.message : 'No external video player installed'); }
-      finally { closePicker(); }
-      return;
-    }
-    closePicker();
-    window.open(externalStreamUrl, '_blank', 'noopener,noreferrer');
-  };
+  const handleOpenExternal = () =>
+    openExternalMedia({ drive, url: externalStreamUrl, mime: node.mime_type, showToast });
 
   const copyLink = async () => {
     try {
