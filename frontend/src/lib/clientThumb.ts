@@ -57,8 +57,10 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         canvas.toBlob((blob) => {
+          canvas.width = 0;
+          canvas.height = 0;
           if (blob) done(blob);
-          else canvas.toBlob((jb) => done(jb), 'image/jpeg', 0.88);
+          else done(null);
         }, 'image/webp', 0.88);
       };
 
@@ -80,7 +82,7 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
       video.onseeked = captureFrame;
       video.onerror = () => done(null);
       video.src = objectUrl;
-      try { video.load(); } catch { /* ignore */ }
+    try { video.load(); } catch { /* ignore */ }
     });
   } finally {
     if (timer !== undefined) window.clearTimeout(timer);
@@ -103,12 +105,12 @@ export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
       file.size > 8 * 1024 * 1024
         ? await createImageBitmap(file, { resizeWidth: 640, resizeQuality: 'medium', imageOrientation: 'from-image' })
         : await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const canvas = document.createElement('canvas');
     try {
       const minEdge = Math.min(bmp.width, bmp.height);
       const maxEdge = Math.max(bmp.width, bmp.height);
       let scale = minEdge > 560 ? 560 / minEdge : 1;
       if (maxEdge * scale > 1200) scale = 1200 / maxEdge;
-      const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(bmp.width * scale));
       canvas.height = Math.max(1, Math.round(bmp.height * scale));
       const ctx = canvas.getContext('2d');
@@ -124,6 +126,8 @@ export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
         canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.88)
       );
     } finally {
+      canvas.width = 0;
+      canvas.height = 0;
       bmp.close();
     }
   } catch {

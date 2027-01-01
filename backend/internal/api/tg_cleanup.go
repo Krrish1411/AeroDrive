@@ -138,10 +138,21 @@ func (s *Server) PurgeExpiredTrashAll(ctx context.Context) {
 		retention = 30
 	}
 	if s.normalDB != nil && s.normalDB.DB() != nil {
+		cutoff := time.Now().Unix() - int64(retention)*86400
+		var expiredNormalIDs []string
+		if rows, qErr := s.normalDB.DB().QueryContext(ctx, `SELECT id FROM nodes WHERE is_trashed = 1 AND trashed_at IS NOT NULL AND trashed_at < ?`, cutoff); qErr == nil {
+			for rows.Next() {
+				var id string
+				if rows.Scan(&id) == nil {
+					expiredNormalIDs = append(expiredNormalIDs, id)
+				}
+			}
+			_ = rows.Close()
+		}
 		if res, err := vfs.PurgeExpiredTrash(ctx, s.normalDB.DB(), retention, threshold); err == nil && res.DeletedNodes > 0 {
 			s.deleteTelegramBlobs(ctx, res.TelegramBlobsToDelete)
-			if s.thumbPrune != nil {
-				go s.thumbPrune(s.baseCtx, "normal", nil)
+			if s.thumbPrune != nil && len(expiredNormalIDs) > 0 {
+				go s.thumbPrune(s.baseCtx, "normal", expiredNormalIDs)
 			}
 			s.markDriveDirty("normal")
 			s.hub.Broadcast("drive.refresh", map[string]any{"drive": "normal"})

@@ -34,6 +34,9 @@ export function clearVaultPdfThumbFallbacks(): void {
     if (k.startsWith('vault:')) failedKeys.delete(k);
   }
 }
+if (typeof window !== 'undefined') {
+  window.addEventListener('aerodrive:vault-locked', clearVaultPdfThumbFallbacks);
+}
 
 function enqueue(job: () => Promise<void>): void {
   queue.push(job);

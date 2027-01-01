@@ -126,7 +126,10 @@ UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at
 	if prevMsgID > 0 {
 		_ = t.blobStore.DeleteMessages(upCtx, newChID, []int{int(prevMsgID)})
 		if prevBlobID != "" && prevBlobID != newBlobID {
-			_, _ = db.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)
+			var left int
+			if db.QueryRowContext(upCtx, `SELECT COUNT(1) FROM nodes WHERE thumb_blob_id = ?`, prevBlobID).Scan(&left) == nil && left == 0 {
+				_, _ = db.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)
+			}
 		}
 	}
 	if t.cloudSync != nil {

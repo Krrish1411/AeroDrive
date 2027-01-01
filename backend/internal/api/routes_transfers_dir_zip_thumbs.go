@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	maxZipThumbEntries = 80
+	maxZipThumbEntries = 400
 	maxZipThumbSrcSize = 25 * 1024 * 1024
 )
 
@@ -51,9 +51,9 @@ func (s *Server) generateAndStoreZipThumbs(drive string, entries []zipEntryMeta,
 		if gErr != nil || len(thumbBytes) == 0 {
 			continue
 		}
-		s.thumbCache.Put(drive, e.nodeID, thumbBytes)
-		if drive != "vault" && s.thumbSync != nil {
-			go s.thumbSync(s.baseCtx, drive, e.nodeID, thumbBytes)
+		s.thumbCache.Put(drive, e.nodeID, append([]byte(nil), thumbBytes...))
+		if s.thumbSync != nil {
+			go s.thumbSync(s.baseCtx, drive, e.nodeID, append([]byte(nil), thumbBytes...))
 		}
 		count++
 	}

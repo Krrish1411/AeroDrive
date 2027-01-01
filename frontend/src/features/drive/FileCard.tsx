@@ -35,6 +35,12 @@ interface FileCardProps {
 }
 
 const loadedThumbUrls = new Set<string>();
+function markThumbLoaded(url: string): void {
+  if (loadedThumbUrls.has(url)) return;
+  if (loadedThumbUrls.size >= 300) { const o = loadedThumbUrls.values().next().value; if (o) loadedThumbUrls.delete(o); }
+  loadedThumbUrls.add(url);
+}
+if (typeof window !== 'undefined') window.addEventListener('aerodrive:vault-locked', () => { loadedThumbUrls.clear(); });
 const activeDraggedIds = new Set<string>();
 let lastThumbCacheVersion = 0;
 
@@ -254,7 +260,7 @@ export const FileCard = memo(function FileCard({
           <>
             {!isThumbReady && <div className="absolute inset-0 aero-skeleton aero-skeleton-delayed pointer-events-none" />}
             <img src={effectiveThumbSrc} alt={node.name} draggable={false} loading="lazy" decoding="async"
-              onLoad={() => { loadedThumbUrls.add(effectiveThumbSrc); setThumbLoaded(true); }} onError={() => setThumbFailed(true)}
+              onLoad={() => { markThumbLoaded(effectiveThumbSrc); setThumbLoaded(true); }} onError={() => setThumbFailed(true)}
               className={`w-full h-full object-contain pointer-events-none select-none transition-all duration-200 group-hover:scale-[1.02] ${isThumbReady ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.01]'}`} />
           </>
         ) : (
