@@ -117,24 +117,25 @@ SELECT id, COALESCE(blob_id, '') FROM nodes WHERE parent_id = ? AND name = ? AND
 		}
 
 		jobID := "pcsync-" + uuid.NewString()
-		notify("transfer.progress", map[string]any{
-			"job_id": jobID, "name": fileName, "drive": "normal",
-			"direction": "upload", "bytes_done": 0, "bytes_total": size,
-			"parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running",
-		})
+		notify("transfer.progress", map[string]any{"job_id": jobID, "name": fileName, "drive": "normal", "direction": "upload", "bytes_done": 0, "bytes_total": size, "parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running"})
 		f, err := os.Open(filePath)
 		if err != nil {
 			return "", false, err
 		}
 		defer func() { _ = f.Close() }()
 
-		blobID, chatID, topicID, msgID, upErr := uploadPCSyncFileWithProgress(ctx, blobStore, f, fileName, mimeType, size, func(done int64) {
-			notify("transfer.progress", map[string]any{
-				"job_id": jobID, "name": fileName, "drive": "normal",
-				"direction": "upload", "bytes_done": done, "bytes_total": size,
-				"parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running",
-			})
-		})
+		onProgress := func(done int64) {
+			notify("transfer.progress", map[string]any{"job_id": jobID, "name": fileName, "drive": "normal", "direction": "upload", "bytes_done": done, "bytes_total": size, "parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running"})
+		}
+	if size > pcSyncPartSize {
+		nodeID, mpErr := uploadAndCommitPCSyncMultipart(ctx, db, blobStore, f, parentID, fileName, mimeType, cat, size, onProgress)
+		if mpErr != nil { notify("transfer.progress", map[string]any{"job_id": jobID, "name": fileName, "drive": "normal", "direction": "upload", "bytes_done": 0, "bytes_total": size, "phase": "failed", "status": "failed", "error": mpErr.Error()}); return "", false, mpErr }
+		if cloudSync != nil { cloudSync.MarkDirty("normal") }
+		notify("transfer.progress", map[string]any{"job_id": jobID, "name": fileName, "drive": "normal", "direction": "upload", "bytes_done": size, "bytes_total": size, "parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed"})
+		notify("drive.refresh", map[string]any{"drive": "normal", "parent_id": parentID})
+		return nodeID, false, nil
+	}
+		blobID, chatID, topicID, msgID, upErr := uploadPCSyncFileWithProgress(ctx, blobStore, f, fileName, mimeType, size, onProgress)
 		if upErr != nil {
 			notify("transfer.progress", map[string]any{
 				"job_id": jobID, "name": fileName, "drive": "normal",

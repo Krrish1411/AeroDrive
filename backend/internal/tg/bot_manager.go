@@ -98,7 +98,13 @@ func (m *BotManager) HydratePool() error {
 		if !b.Enabled || strings.TrimSpace(b.Token) == "" {
 			continue
 		}
-		m.pool.Register(&Worker{ID: b.ID, Label: b.Label, IsBot: true, Enabled: true})
+		var botClient *BotMTProtoClient
+		connected := false
+		if payload.APIID > 0 && strings.TrimSpace(payload.APIHash) != "" {
+			botClient = NewBotMTProtoClient(payload.APIID, payload.APIHash, strings.TrimSpace(b.Token))
+			connected = true
+		}
+		m.pool.Register(&Worker{ID: b.ID, Label: b.Label, IsBot: true, Enabled: true, Connected: connected, Client: botClient})
 	}
 	return nil
 }

@@ -145,6 +145,26 @@ func TestBotManagerCapAndNilProvisionerGuard(t *testing.T) {
 		t.Fatalf("expected cap or duplicate error, got %v", err)
 	}
 
+	// Verify BotMTProtoClient attaches on pool register and ClearBots closes it cleanly.
+	bc := NewBotMTProtoClient(0, "", "")
+	p := NewWorkerPool(config.ModeHybridBot, nil)
+	p.Register(&Worker{ID: "bot-live", IsBot: true, Enabled: true, Connected: true, Client: bc})
+	p.Register(&Worker{ID: "user", IsBot: false, Enabled: true, Connected: true})
+	picked, rel, err := p.PickWorker()
+	if err != nil || picked.ID != "bot-live" {
+		t.Fatalf("expected bot-live from PickWorker, got %+v err=%v", picked, err)
+	}
+	rel()
+	p.ClearBots()
+	if err := bc.Run(ctx, nil); err == nil {
+		t.Fatalf("expected closed error after ClearBots")
+	}
+	picked2, rel2, err := p.PickWorker()
+	if err != nil || picked2.ID != "user" {
+		t.Fatalf("expected user fallback after ClearBots, got %+v err=%v", picked2, err)
+	}
+	rel2()
+
 	nilMgr := NewBotManager(store, &mu, NewWorkerPool(config.ModeHybridBot, nil), nil)
 	if _, err := nilMgr.TestBot(ctx, "any"); err == nil {
 		t.Fatalf("expected error on nil provisioner in TestBot")

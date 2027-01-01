@@ -117,6 +117,20 @@ func (b *GotdBlobStore) newClient(apiID int, apiHash string) *telegram.Client {
 }
 
 func (b *GotdBlobStore) runWithClient(ctx context.Context, fn func(context.Context, *telegram.Client) error) error {
+	if b.pool != nil {
+		if w, rel, err := b.pool.PickWorker(); err == nil {
+			defer rel()
+			if w.IsBot && w.Client != nil {
+				bErr := w.Client.Run(ctx, fn)
+				if bErr == nil {
+					return nil
+				}
+				if b.pool.limiter != nil {
+					b.pool.limiter.ReportFloodWait(w.ID, bErr)
+				}
+			}
+		}
+	}
 	if b.userClient != nil {
 		return b.userClient.Run(ctx, fn)
 	}

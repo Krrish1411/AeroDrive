@@ -24,6 +24,7 @@ type Worker struct {
 	Enabled   bool
 	Degraded  bool
 	Connected bool
+	Client    *BotMTProtoClient
 	inFlight  atomic.Int64
 	mu        sync.RWMutex
 }
@@ -88,20 +89,27 @@ func (p *WorkerPool) Register(w *Worker) {
 	p.workers[w.ID] = w
 }
 
-// ClearBots removes all bot workers from the pool while keeping non-bot workers.
+// ClearBots removes and closes all bot workers from the pool while keeping non-bot workers.
 func (p *WorkerPool) ClearBots() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	var toClose []*BotMTProtoClient
 	kept := make([]string, 0, len(p.order))
 	for _, id := range p.order {
 		w := p.workers[id]
 		if w != nil && w.IsBot {
+			if w.Client != nil {
+				toClose = append(toClose, w.Client)
+			}
 			delete(p.workers, id)
 			continue
 		}
 		kept = append(kept, id)
 	}
 	p.order = kept
+	p.mu.Unlock()
+	for _, c := range toClose {
+		c.Close()
+	}
 }
 
 // MarkDegraded toggles the degraded state on the named worker.
@@ -145,7 +153,15 @@ func (p *WorkerPool) RemoveWorker(ctx context.Context, id string) error {
 	}
 	p.order = nextOrder
 	p.mu.Unlock()
+	if w.Client != nil {
+		w.Client.Close()
+	}
 	return nil
+}
+
+// PickWorker selects the least-in-flight healthy worker (bot in hybrid mode, user fallback).
+func (p *WorkerPool) PickWorker() (*Worker, func(), error) {
+	return p.pick()
 }
 
 // PickUploadWorker selects the least-in-flight healthy worker for uploads.
