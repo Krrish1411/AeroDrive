@@ -115,7 +115,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
   return (
     <ResponsiveSheet
       open
-      onOpenChange={(v) => { if (!v) onClose(); }}
+      onOpenChange={(v) => { if (!v && !moving) onClose(); }}
       title={`Move ${nodeIds.length} ${nodeIds.length === 1 ? 'item' : 'items'}`}
       maxWidthClass="sm:max-w-md"
     >

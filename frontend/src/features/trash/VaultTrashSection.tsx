@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Lock, Shield } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -7,6 +7,7 @@ import { useVaultStore } from '../../stores/useVaultStore';
 import { HoldToConfirmButton } from '../../components/HoldToConfirmButton';
 import type { NodeDTO } from '../../lib/types';
 import { TrashItemCard } from './TrashItemCard';
+import { buildTrashTree, emptyAllTrashedNodes, fetchAllNodesPaginated } from './trashHelpers';
 
 interface VaultTrashSectionProps {
   viewMode: 'grid' | 'list';
@@ -17,24 +18,34 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
   const showToast = useUiStore((s) => s.showToast);
   const [expanded, setExpanded] = useState(true);
   const [items, setItems] = useState<NodeDTO[]>([]);
+  const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const loadVaultTrash = useCallback(async () => {
     if (!unlocked) {
       setItems([]);
+      setCurrentFolderId(null);
       return;
     }
     setLoading(true);
     try {
-      const res = await apiRequest<{ items: NodeDTO[] }>('/api/v1/nodes?drive=vault&trashed=true&limit=500');
-      setItems(res.items ?? []);
+      const list = await fetchAllNodesPaginated('/api/v1/nodes?drive=vault&trashed=true');
+      setItems(list);
+      setCurrentFolderId((cur) => (cur && list.some((n) => n.id === cur) ? cur : null));
     } catch {
       setItems([]);
+      setCurrentFolderId(null);
     } finally {
       setLoading(false);
     }
   }, [unlocked]);
+
+  const { topLevelTrashed, childrenByParent } = useMemo(
+    () => buildTrashTree(items, currentFolderId),
+    [items, currentFolderId]
+  );
+  const visibleItems = currentFolderId ? (childrenByParent.get(currentFolderId) ?? []) : topLevelTrashed;
 
   useEffect(() => {
     void loadVaultTrash();
@@ -77,10 +88,7 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
     if (items.length === 0 || busy) return;
     setBusy(true);
     try {
-      await apiRequest('/api/v1/nodes/delete', {
-        method: 'POST',
-        body: JSON.stringify({ drive: 'vault', node_ids: items.map((n) => n.id) }),
-      });
+      await emptyAllTrashedNodes('vault', items);
       showToast('Vault Trash permanently emptied.');
       await loadVaultTrash();
     } catch (err) {
@@ -158,14 +166,14 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
                 <p className="text-xs text-ink-muted py-4 text-center">Vault Trash is empty.</p>
               ) : (
                 <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3' : 'space-y-2'}>
-                  {items.map((n) => (
+                  {visibleItems.map((n) => (
                     <TrashItemCard
                       key={n.id}
                       node={n}
                       drive="vault"
                       listMode={viewMode === 'list'}
-                      childCount={0}
-                      onOpenFolder={() => undefined}
+                      childCount={childrenByParent.get(n.id)?.length ?? 0}
+                      onOpenFolder={(folder) => setCurrentFolderId(folder.id)}
                       onPreviewFile={(file) => useUiStore.getState().openPlayer(file, 'vault')}
                       onRestore={(id) => void restoreVaultNode(id)}
                       onDeletePermanent={deleteVaultNode}

@@ -6,6 +6,7 @@ import { HoldToConfirmButton } from '../../components/HoldToConfirmButton';
 import type { NodeDTO, RepackCandidateDTO } from '../../lib/types';
 import { TrashItemCard } from './TrashItemCard';
 import { VaultTrashSection } from './VaultTrashSection';
+import { buildTrashTree, emptyAllTrashedNodes, fetchAllNodesPaginated } from './trashHelpers';
 
 export default function TrashAndRepackView() {
   const [tab, setTab] = useState<'trash' | 'repack'>('trash');
@@ -21,11 +22,10 @@ export default function TrashAndRepackView() {
   const loadData = useCallback(async () => {
     setLoadError(null);
     try {
-      const [tRes, rRes] = await Promise.all([
-        apiRequest<{ items: NodeDTO[] }>('/api/v1/nodes?drive=normal&trashed=true&limit=500'),
+      const [items, rRes] = await Promise.all([
+        fetchAllNodesPaginated('/api/v1/nodes?drive=normal&trashed=true'),
         apiRequest<{ candidates: RepackCandidateDTO[] }>('/api/v1/repack/candidates?drive=normal'),
       ]);
-      const items = tRes.items ?? [];
       setTrashed(items);
       setCandidates(rRes.candidates ?? []);
       setCurrentFolderId((cur) => (cur && items.some((n) => n.id === cur) ? cur : null));
@@ -65,72 +65,58 @@ export default function TrashAndRepackView() {
   };
 
   const restore = async (id: string) => {
-    await apiRequest('/api/v1/nodes/restore', {
-      method: 'POST',
-      body: JSON.stringify({ drive: 'normal', node_ids: [id] }),
-    });
-    showToast('Restored from Trash.');
-    await loadData();
+    try {
+      await apiRequest('/api/v1/nodes/restore', {
+        method: 'POST',
+        body: JSON.stringify({ drive: 'normal', node_ids: [id] }),
+      });
+      showToast('Restored from Trash.');
+      await loadData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Restore failed');
+    }
   };
 
-  const handleRepack = async (blobId: string) => {
+  const handleRepack = async (blobId: string, purgeTrashed = false) => {
     setRepackingId(blobId);
     try {
+      const qs = purgeTrashed ? 'drive=normal&purge_trashed=true' : 'drive=normal';
       const res = await apiRequest<{ reclaimed_bytes: number }>(
-        `/api/v1/repack/${encodeURIComponent(blobId)}?drive=normal`,
+        `/api/v1/repack/${encodeURIComponent(blobId)}?${qs}`,
         { method: 'POST' }
       );
       showToast(`Cleaned ${blobId} (saved ${formatBytes(res.reclaimed_bytes ?? 0)}).`);
       await loadData();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Repack failed');
+      const msg = err instanceof Error ? err.message : 'Repack failed';
+      if (!purgeTrashed && msg.includes('REPACK_HAS_TRASHED')) {
+        if (window.confirm('This volume still contains trashed files. Permanently remove them and repack now?')) {
+          await handleRepack(blobId, true);
+        }
+        return;
+      }
+      showToast(msg);
     } finally {
       setRepackingId(null);
     }
   };
 
-  const { topLevelTrashed, childrenByParent, breadcrumbs } = useMemo(() => {
-    const byId = new Map(trashed.map((n) => [n.id, n]));
-    const map = new Map<string, NodeDTO[]>();
-    const sortNodes = (list: NodeDTO[]) =>
-      list.sort((a, b) => {
-        const aDir = a.node_type === 'folder' || a.node_type === 'zip_folder' ? 0 : 1;
-        const bDir = b.node_type === 'folder' || b.node_type === 'zip_folder' ? 0 : 1;
-        if (aDir !== bDir) return aDir - bDir;
-        return a.name.localeCompare(b.name);
-      });
-    for (const n of trashed) {
-      if (n.parent_id && byId.has(n.parent_id)) {
-        const list = map.get(n.parent_id) ?? [];
-        list.push(n);
-        map.set(n.parent_id, list);
-      }
-    }
-    for (const list of map.values()) sortNodes(list);
-    const top = sortNodes(trashed.filter((n) => !n.parent_id || !byId.has(n.parent_id)));
-    const crumbs: NodeDTO[] = [];
-    const visited = new Set<string>();
-    let curId = currentFolderId;
-    while (curId && !visited.has(curId)) {
-      visited.add(curId);
-      const node = byId.get(curId);
-      if (!node) break;
-      crumbs.unshift(node);
-      curId = node.parent_id && byId.has(node.parent_id) ? node.parent_id : null;
-    }
-    return { topLevelTrashed: top, childrenByParent: map, breadcrumbs: crumbs };
-  }, [trashed, currentFolderId]);
+  const { topLevelTrashed, childrenByParent, breadcrumbs } = useMemo(
+    () => buildTrashTree(trashed, currentFolderId),
+    [trashed, currentFolderId]
+  );
 
   const visibleItems = currentFolderId ? (childrenByParent.get(currentFolderId) ?? []) : topLevelTrashed;
 
   const emptyTrash = async () => {
     if (trashed.length === 0) return;
-    await apiRequest('/api/v1/nodes/delete', {
-      method: 'POST',
-      body: JSON.stringify({ drive: 'normal', node_ids: trashed.map((n) => n.id) }),
-    });
-    setCurrentFolderId(null);
-    showToast('Trash permanently emptied.');
+    try {
+      await emptyAllTrashedNodes('normal', trashed);
+      setCurrentFolderId(null);
+      showToast('Trash permanently emptied.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to empty Trash');
+    }
     await loadData();
   };
 

@@ -16,6 +16,7 @@ import {
 import { apiRequest } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
+import { useVaultStore } from '../../stores/useVaultStore';
 import type { NodeDTO, ThemeMode } from '../../lib/types';
 
 interface CommandPaletteProps {
@@ -30,8 +31,9 @@ const ITEM_CLS =
 
 export function CommandPalette({ open, onClose, onNewFolder }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<NodeDTO[]>([]);
+  const [results, setResults] = useState<Array<{ node: NodeDTO; drive: 'normal' | 'vault' }>>([]);
   const drive = useDriveStore((s) => s.drive);
+  const vaultUnlocked = useVaultStore((s) => s.unlocked);
   const items = useDriveStore((s) => s.items);
   const openFolder = useDriveStore((s) => s.openFolder);
   const setDrive = useDriveStore((s) => s.setDrive);
@@ -52,19 +54,24 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
     }
     const q = query.trim();
     if (!q) {
-      setResults(items.slice(0, 8));
+      setResults(items.slice(0, 8).map((node) => ({ node, drive })));
       return;
     }
     const controller = new AbortController();
     const reqId = ++searchSeqRef.current;
+    const drives: Array<'normal' | 'vault'> = vaultUnlocked ? ['normal', 'vault'] : ['normal'];
     const timer = window.setTimeout(() => {
-      void apiRequest<{ items: NodeDTO[] }>(
-        `/api/v1/nodes?drive=${drive}&q=${encodeURIComponent(q)}&limit=12`,
-        { signal: controller.signal }
+      void Promise.all(
+        drives.map((d) =>
+          apiRequest<{ items: NodeDTO[] }>(
+            `/api/v1/nodes?drive=${d}&q=${encodeURIComponent(q)}&limit=12`,
+            { signal: controller.signal }
+          ).then((res) => (res.items ?? []).map((node) => ({ node, drive: d })))
+        )
       )
-        .then((res) => {
+        .then((lists) => {
           if (controller.signal.aborted || reqId !== searchSeqRef.current) return;
-          setResults(res.items ?? []);
+          setResults(lists.flat());
         })
         .catch(() => {
           if (!controller.signal.aborted && reqId === searchSeqRef.current) setResults([]);
@@ -74,7 +81,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [open, query, drive, items]);
+  }, [open, query, drive, items, vaultUnlocked]);
 
   if (!open) return null;
 
@@ -120,29 +127,33 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
                 heading="Files & Folders"
                 className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-ink-muted"
               >
-                {results.map((node) => (
+                {results.map((entry) => (
                   <Command.Item
-                    key={node.id}
-                    value={`node-${node.id}`}
+                    key={`${entry.drive}-${entry.node.id}`}
+                    value={`node-${entry.drive}-${entry.node.id}`}
                     className={ITEM_CLS}
                     onSelect={() =>
                       run(() => {
-                        if (node.node_type === 'folder' || node.node_type === 'zip_folder') {
-                          useUiStore.getState().setActiveView(drive === 'vault' ? 'vault' : 'drive');
-                          openFolder(node.id, node.name);
+                        if (entry.drive !== drive) setDrive(entry.drive);
+                        if (entry.node.node_type === 'folder' || entry.node.node_type === 'zip_folder') {
+                          useUiStore.getState().setActiveView(entry.drive === 'vault' ? 'vault' : 'drive');
+                          openFolder(entry.node.id, entry.node.name);
                           void fetchNodes();
                         } else {
-                          openPlayer(node, drive);
+                          openPlayer(entry.node, entry.drive);
                         }
                       })
                     }
                   >
-                    {node.node_type === 'folder' || node.node_type === 'zip_folder' ? (
+                    {entry.node.node_type === 'folder' || entry.node.node_type === 'zip_folder' ? (
                       <Folder className="w-4 h-4 text-drive shrink-0" />
                     ) : (
                       <File className="w-4 h-4 text-ink-muted shrink-0" />
                     )}
-                    <span className="truncate">{node.name}</span>
+                    <span className="truncate flex-1">{entry.node.name}</span>
+                    {entry.drive === 'vault' && (
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-[var(--accent-vault-soft)] text-vault">Vault</span>
+                    )}
                   </Command.Item>
                 ))}
               </Command.Group>

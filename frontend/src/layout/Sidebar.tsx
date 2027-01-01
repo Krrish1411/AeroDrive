@@ -60,10 +60,6 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
   const isVaultActive = activeView === 'vault' || drive === 'vault';
   const actualBytes = stats?.actual_bytes ?? Math.max(0, (stats?.total_bytes ?? 0) - (stats?.dedup_saved_bytes ?? 0));
   const totalFiles = stats?.total_files ?? 0;
-  const HUNDRED_GB = 100 * 1024 * 1024 * 1024;
-  const barPct = actualBytes <= 0
-    ? 0
-    : Math.min(100, Math.max(1.5, (actualBytes / HUNDRED_GB) * 100));
   const usedLabel = actualBytes >= 1024 ** 3
     ? { val: actualBytes / 1024 ** 3, suffix: ' GB', digits: 2 }
     : { val: actualBytes / 1024 ** 2, suffix: ' MB', digits: 1 };
@@ -247,12 +243,6 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
             <div className="flex items-center justify-between text-[11px]">
               <span className="font-medium text-ink-2">Storage</span>
               <span className="font-mono text-[10px] text-vault">Unlimited</span>
-            </div>
-            <div className="h-1.5 w-full rounded-full bg-hover overflow-hidden">
-              <div
-                style={{ width: `${barPct}%` }}
-                className="h-full rounded-full bg-gradient-to-r from-drive to-vault opacity-80 transition-[width] duration-300"
-              />
             </div>
             <div className="flex items-baseline justify-between text-[11px] font-mono tabular-nums">
               <span
