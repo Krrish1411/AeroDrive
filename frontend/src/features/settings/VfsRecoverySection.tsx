@@ -32,7 +32,11 @@ export function VfsRecoverySection() {
     setBackingUp(true);
     try {
       await apiRequest('/api/v1/vfs/backup-now', { method: 'POST' });
-      showToast('Cloud index backup started.');
+      showToast(
+        vaultUnlocked
+          ? 'Cloud index backup started.'
+          : 'Normal Drive backup started (Vault is locked and was skipped).'
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to trigger index backup.');
     } finally {
@@ -117,7 +121,7 @@ export function VfsRecoverySection() {
           </button>
           <button
             type="button"
-            disabled={offline || busyDrive !== null}
+            disabled={offline || busyDrive !== null || !vaultUnlocked}
             onClick={() => setConfirmDrive('vault')}
             className="min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink inline-flex items-center gap-2 disabled:opacity-40"
           >

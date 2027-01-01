@@ -30,16 +30,12 @@ func (b *GotdBlobStore) PruneRemoteVFSSnapshots(ctx context.Context, channelID i
 		if pErr != nil {
 			return pErr
 		}
-		replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
-			Peer:  peer,
-			MsgID: vfsTopicID,
-			Limit: 100,
-		})
+		msgs, rErr := fetchTopicMessagesPaginated(runCtx, client.API(), peer, int64(vfsTopicID), 5)
 		if rErr != nil {
 			return rErr
 		}
 		var entries []vfs.SnapshotEntry
-		for _, mc := range extractTGMessageClasses(replies) {
+		for _, mc := range msgs {
 			m, ok := mc.(*tg.Message)
 			if !ok {
 				continue

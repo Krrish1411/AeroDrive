@@ -63,7 +63,7 @@ func startBackgroundJobs(
 			}
 		}
 	}()
-	startAutoSyncWatcher(ctx, cfg, normalDB, channelMgr, blobStore, userClient, syncPullFn, func(tCtx context.Context) {
+	startAutoSyncWatcher(ctx, srv.IsOffline, normalDB, channelMgr, blobStore, userClient, syncPullFn, func(tCtx context.Context) {
 		dCtx, cancel := context.WithTimeout(tCtx, 15*time.Second)
 		defer cancel()
 		srv.DrainPendingTelegramDeletes(dCtx)

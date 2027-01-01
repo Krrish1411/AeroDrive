@@ -119,7 +119,7 @@ func SelectSnapshotsToDelete(entries []SnapshotEntry, policy RetentionPolicy) (k
 		switch tier {
 		case "manual":
 			limit := policy.KeepManual
-			if limit <= 0 {
+			if limit < 0 {
 				limit = 5
 			}
 			if manualKept < limit {

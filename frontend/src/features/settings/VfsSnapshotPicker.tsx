@@ -34,6 +34,7 @@ export function VfsSnapshotPicker() {
   const [restoringId, setRestoringId] = useState<number | null>(null);
   const offline = useUiStore((s) => s.offline);
   const showToast = useUiStore((s) => s.showToast);
+  const vaultUnlocked = useVaultStore((s) => s.unlocked);
 
   const loadSnapshots = useCallback(async (drive: 'normal' | 'vault') => {
     if (offline) return;
@@ -157,14 +158,19 @@ export function VfsSnapshotPicker() {
                   </button>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  disabled={offline || restoringId !== null}
-                  onClick={() => setConfirmMsgId(snap.msg_id)}
-                  className="min-h-[28px] px-2.5 rounded-lg bg-surface border border-[var(--border-subtle)] text-[11px] font-medium text-ink hover:bg-hover shrink-0 disabled:opacity-40"
-                >
-                  Restore
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {snap.drive === 'vault' && vaultUnlocked && (
+                    <span className="text-[10px] text-ink-muted">Lock Vault to restore</span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={offline || restoringId !== null || (snap.drive === 'vault' && vaultUnlocked)}
+                    onClick={() => setConfirmMsgId(snap.msg_id)}
+                    className="min-h-[28px] px-2.5 rounded-lg bg-surface border border-[var(--border-subtle)] text-[11px] font-medium text-ink hover:bg-hover shrink-0 disabled:opacity-40"
+                  >
+                    Restore
+                  </button>
+                </div>
               )}
             </div>
           ))}

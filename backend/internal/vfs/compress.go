@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
+	"strings"
 
 	"github.com/klauspost/compress/zstd"
 )
@@ -123,6 +125,13 @@ func RestoreSnapshot(ctx context.Context, dst *sql.DB, rawJSON []byte) error {
 	var snap snapshotPayload
 	if err := json.Unmarshal(rawJSON, &snap); err != nil {
 		return fmt.Errorf("vfs.restoreSnapshot: unmarshal: %w", err)
+	}
+	for _, m := range snap.Meta {
+		if m.Key == "min_reader_version" {
+			if minVer, pErr := strconv.Atoi(strings.TrimSpace(m.Value)); pErr == nil && minVer > CurrentSchemaVersion {
+				return fmt.Errorf("%w: snapshot min_reader_version=%d supported=%d", ErrVFSVersionTooNew, minVer, CurrentSchemaVersion)
+			}
+		}
 	}
 
 	tx, err := dst.BeginTx(ctx, nil)

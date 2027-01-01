@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -113,6 +114,9 @@ func (c *CloudSync) runFlushWithRetry(drive string) {
 		return
 	}
 	if err := fn(drive); err != nil {
+		if strings.Contains(err.Error(), "ERR_VFS_SUDDEN_DROP") {
+			return
+		}
 		c.scheduleRetry(drive)
 		return
 	}

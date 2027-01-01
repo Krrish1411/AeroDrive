@@ -50,15 +50,11 @@ func (b *GotdBlobStore) ListRemoteSnapshots(ctx context.Context, drive string) (
 		if pErr != nil {
 			return pErr
 		}
-		replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
-			Peer:  peer,
-			MsgID: int(topicID),
-			Limit: 100,
-		})
+		msgs, rErr := fetchTopicMessagesPaginated(runCtx, client.API(), peer, topicID, 5)
 		if rErr != nil {
 			return rErr
 		}
-		for _, mc := range extractTGMessageClasses(replies) {
+		for _, mc := range msgs {
 			m, ok := mc.(*tg.Message)
 			if !ok {
 				continue

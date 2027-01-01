@@ -62,7 +62,9 @@ func applySchemaVersioned(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if userVer > 0 && userVer < CurrentSchemaVersion {
-		backupDBBeforeMigration(ctx, db, userVer)
+		if err := backupDBBeforeMigration(ctx, db, userVer); err != nil {
+			return fmt.Errorf("vfs.applySchema: pre-migration backup failed: %w", err)
+		}
 	}
 
 	tx, err := db.BeginTx(ctx, nil)
@@ -157,10 +159,11 @@ func ensureNodeColumnsTx(ctx context.Context, db *sql.Tx) error {
 	return nil
 }
 
-func backupDBBeforeMigration(ctx context.Context, db *sql.DB, fromVer int) {
+func backupDBBeforeMigration(ctx context.Context, db *sql.DB, fromVer int) error {
+	_, _ = db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE);")
 	rows, err := db.QueryContext(ctx, `PRAGMA database_list;`)
 	if err != nil {
-		return
+		return err
 	}
 	defer func() { _ = rows.Close() }()
 	var mainPath string
@@ -173,16 +176,19 @@ func backupDBBeforeMigration(ctx context.Context, db *sql.DB, fromVer int) {
 		}
 	}
 	if mainPath == "" || mainPath == ":memory:" {
-		return
+		return nil
 	}
 	raw, err := os.ReadFile(mainPath)
-	if err != nil || len(raw) == 0 {
-		return
+	if err != nil {
+		return err
+	}
+	if len(raw) == 0 {
+		return nil
 	}
 	bakPath := fmt.Sprintf("%s.pre-v%d.bak", mainPath, fromVer)
 	if err := config.AtomicWriteFile(bakPath, raw, 0o600); err != nil {
 		log.Printf("vfs.migration: backup %s failed: %v", bakPath, err)
-		return
+		return err
 	}
 	dir := filepath.Dir(mainPath)
 	prefix := filepath.Base(mainPath) + ".pre-v"
@@ -199,4 +205,5 @@ func backupDBBeforeMigration(ctx context.Context, db *sql.DB, fromVer int) {
 			baks = baks[1:]
 		}
 	}
+	return nil
 }

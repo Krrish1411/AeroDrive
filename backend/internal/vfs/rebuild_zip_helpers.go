@@ -106,9 +106,9 @@ VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`,
 			mime = "application/octet-stream"
 		}
 		if _, err := tx.ExecContext(ctx, `
-INSERT OR REPLACE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'zip_entry', ?, ?, ?, ?, 0, ?, ?)`,
-			entryID, parentID, base, mime, inferRebuildCategory(base, mime), e.Size, blobID, ts, ts); err != nil {
+INSERT OR REPLACE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, is_trashed, created_at, updated_at)
+VALUES (?, ?, ?, 'zip_entry', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+			entryID, parentID, base, mime, inferRebuildCategory(base, mime), e.Size, blobID, e.Offset, e.CompSize, e.Method, ts, ts); err != nil {
 			return added, fmt.Errorf("vfs.applyTelegramRebuild: zip entry %s: %w", base, err)
 		}
 		existingNodes[entryID] = true

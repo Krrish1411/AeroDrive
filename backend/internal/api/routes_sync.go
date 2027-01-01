@@ -39,6 +39,35 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_RESOLUTION", err.Error())
 		return
 	}
+	if resolved.Drive == "vault" {
+		if body.Resolution == "keep_local" {
+			if s.normalDB != nil && s.normalDB.DB() != nil {
+				_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('restore_override_vault', '1')`)
+			}
+			go s.cloudSync.FlushNow("vault")
+		} else if body.Resolution == "keep_remote" {
+			if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
+				writeError(w, http.StatusConflict, "VAULT_LOCK_REQUIRED", "Lock Vault before applying remote Vault snapshot.")
+				return
+			}
+			if s.normalDB != nil && s.normalDB.DB() != nil {
+				_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_vault', '0')`)
+			}
+			if s.syncPullFn != nil {
+				_, _ = s.syncPullFn(tg.WithForcePull(r.Context()))
+			}
+		}
+	} else if body.Resolution == "keep_local" {
+		s.markDriveDirty("normal")
+		go s.cloudSync.FlushNow("normal")
+	} else if body.Resolution == "keep_remote" {
+		if s.normalDB != nil && s.normalDB.DB() != nil {
+			_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_normal', '0')`)
+		}
+		if s.syncPullFn != nil {
+			_, _ = s.syncPullFn(tg.WithForcePull(r.Context()))
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"conflict": resolved})
 }
 

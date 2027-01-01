@@ -208,5 +208,32 @@ WHERE id NOT IN ('root', 'vault_root')
   AND COALESCE(trashed_at, updated_at, 0) < ?`, cutoffTs); err != nil {
 		return fmt.Errorf("tg.pruneRemotelyDeletedNodes(dirty trash): %w", err)
 	}
+	var lastPulledTs int64
+	_ = tx.QueryRowContext(ctx, `SELECT CAST(value AS INTEGER) FROM main.meta WHERE key = 'last_pulled_normal_ts' LIMIT 1`).Scan(&lastPulledTs)
+	if lastPulledTs > 0 {
+		if _, err := tx.ExecContext(ctx, `
+DELETE FROM nodes
+WHERE id NOT IN ('root', 'vault_root')
+  AND is_trashed = 0
+  AND id NOT IN (SELECT id FROM src.nodes)
+  AND COALESCE(created_at, 0) > 0
+  AND COALESCE(created_at, 0) < ?
+  AND COALESCE(updated_at, created_at, 0) < ?`, lastPulledTs, lastPulledTs); err != nil {
+			return fmt.Errorf("tg.pruneRemotelyDeletedNodes(dirty live): %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `
+UPDATE blobs
+SET ref_count = (SELECT COUNT(*) FROM nodes WHERE nodes.blob_id = blobs.id)
+WHERE kind IN ('individual', 'vault_volume')`); err != nil {
+		return fmt.Errorf("tg.pruneRemotelyDeletedNodes(ref_count): %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+DELETE FROM blobs
+WHERE id NOT IN (SELECT id FROM src.blobs)
+  AND id NOT IN (SELECT blob_id FROM nodes WHERE blob_id IS NOT NULL)
+  AND id NOT IN (SELECT thumb_blob_id FROM nodes WHERE thumb_blob_id IS NOT NULL)`); err != nil {
+		return fmt.Errorf("tg.pruneRemotelyDeletedNodes(orphans): %w", err)
+	}
 	return nil
 }

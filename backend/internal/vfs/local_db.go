@@ -56,7 +56,6 @@ CREATE TABLE IF NOT EXISTS sync_folder_modes (
     folder_id TEXT PRIMARY KEY,
     sync_mode TEXT NOT NULL DEFAULT 'individual'
 );
-PRAGMA user_version = 1;
 `
 
 // LocalDB manages the device-local WAL SQLite database (never uploaded to Telegram).
@@ -95,6 +94,13 @@ func OpenLocalDB(ctx context.Context, dbPath string) (*LocalDB, error) {
 	if _, err := db.ExecContext(ctx, localSchemaDDL); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("vfs.openLocalDB: schema: %w", err)
+	}
+	var userVer int
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&userVer); err == nil && userVer < 1 {
+		if _, err := db.ExecContext(ctx, `PRAGMA user_version = 1`); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("vfs.openLocalDB: set user_version: %w", err)
+		}
 	}
 
 	return &LocalDB{path: dbPath, db: db}, nil

@@ -82,21 +82,7 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 			return pErr
 		}
 		peer := &tg.InputPeerChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash}
-		fetchTopicMsgs := func(topicID int64) ([]tg.MessageClass, error) {
-			if topicID <= 0 {
-				return nil, nil
-			}
-			replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
-				Peer:  peer,
-				MsgID: int(topicID),
-				Limit: 40,
-			})
-			if rErr != nil {
-				return nil, rErr
-			}
-			return extractTGMessageClasses(replies), nil
-		}
-		normalMsgs, nErr := fetchTopicMsgs(normalTopicVFSID)
+		normalMsgs, nErr := fetchTopicMessagesPaginated(runCtx, client.API(), peer, normalTopicVFSID, 5)
 		if nErr != nil && isChannelDeletedErr(nErr) {
 			res.ChannelMissing = true
 			res.SkippedReason = "channel_missing"
@@ -253,31 +239,9 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 		_, statErr := os.Stat(vaultDBPath)
 		vaultMissing := os.IsNotExist(statErr)
 		if !vaultUnlocked && !dirtyVault && len(vaultCands) > 0 && vaultDBPath != "" {
-			vc := vaultCands[0]
-			if (vaultMissing || vc.msgID > lastPulledVault) && vc.doc.Size <= maxVFSSnapshotBytes {
-				var vbuf bytes.Buffer
-				loc := &tg.InputDocumentFileLocation{ID: vc.doc.ID, AccessHash: vc.doc.AccessHash, FileReference: vc.doc.FileReference}
-				if _, dErr := dl.Download(client.API(), loc).Stream(runCtx, &vbuf); dErr != nil {
-					log.Printf("tg.pullVFSSnapshots: download vault.vdb (msg %d) failed: %v", vc.msgID, dErr)
-				} else if vbuf.Len() > 0 {
-					if !vaultMissing {
-						if prev, rErr := os.ReadFile(vaultDBPath); rErr == nil && len(prev) > 0 {
-							if bErr := config.AtomicWriteFile(vaultDBPath+".bak", prev, 0o600); bErr != nil {
-								log.Printf("tg.pullVFSSnapshots: backup vault.vdb failed: %v", bErr)
-							}
-						}
-					}
-					if wErr := config.AtomicWriteFile(vaultDBPath, vbuf.Bytes(), 0o600); wErr != nil {
-						log.Printf("tg.pullVFSSnapshots: write vault.vdb failed: %v", wErr)
-					} else {
-						res.VaultRestored = true
-						res.VaultMsgID = vc.msgID
-						if _, mErr := normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_vault_msg_id', ?)`, strconv.FormatInt(vc.msgID, 10)); mErr != nil {
-							log.Printf("tg.pullVFSSnapshots: meta last_pulled_vault_msg_id failed: %v", mErr)
-						}
-					}
-				}
-			}
+			res.VaultRestored, res.VaultMsgID = pullValidVaultSnapshot(
+				runCtx, client.API(), dl, normalDB, vaultDBPath, vaultMissing, lastPulledVault, vaultCands,
+			)
 		}
 
 		seedKeep3Meta(runCtx, normalDB, "vfs_normal_snapshot_msg_ids", normalCands)

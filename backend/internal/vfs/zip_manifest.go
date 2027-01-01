@@ -27,6 +27,9 @@ type ZipManifestEntry struct {
 	RelPath  string `json:"rel_path"`
 	Size     int64  `json:"size"`
 	MimeType string `json:"mime,omitempty"`
+	Offset   int64  `json:"offset,omitempty"`
+	CompSize int64  `json:"comp_size,omitempty"`
+	Method   uint16 `json:"method,omitempty"`
 }
 
 // WriteZipManifestEntry appends ZipManifestEntryName to zw.

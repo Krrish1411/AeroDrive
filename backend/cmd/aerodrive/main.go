@@ -284,7 +284,7 @@ func run() error {
 	<-ctx.Done()
 	log.Printf("AeroDrive shutting down gracefully...")
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("main.run: shutdown: %w", err)

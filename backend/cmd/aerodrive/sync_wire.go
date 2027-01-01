@@ -94,6 +94,7 @@ func newCloudSyncWire(
 				_, _, _, newVaultMsgID, err = blobStore.CommitVolume(upCtx, "vfs_vault_snapshot", bytes.NewReader(raw))
 				lastMsgID = newVaultMsgID
 				if err == nil && newVaultMsgID > 0 && ndb != nil {
+					clearRestoreOverride(syncCtx, ndb, "vault")
 					execMetaSet(syncCtx, ndb, "last_pulled_vault_msg_id", strconv.FormatInt(newVaultMsgID, 10))
 					maybeUploadVaultHeader(syncCtx, paths.DataDir, ndb, blobStore, newVaultMsgID)
 					maybeUploadWeeklySnapshot(syncCtx, ndb, blobStore, drive, nowUTC, raw)
@@ -131,7 +132,7 @@ func newCloudSyncWire(
 						})
 						srv.Hub().Broadcast("sync.status", map[string]any{"state": "error", "drive": drive, "error": gateErr.Error()})
 					}
-					return nil
+					return gateErr
 				}
 				if nodeCount > 0 {
 					execMetaSet(syncCtx, ndb, "has_ever_synced_non_empty", "1")
@@ -159,6 +160,7 @@ func newCloudSyncWire(
 				_, _, _, newMsgID, err = blobStore.CommitVolume(upCtx, "vfs_snapshot", bytes.NewReader(compressed))
 				lastMsgID = newMsgID
 				if err == nil && newMsgID > 0 && ndb != nil {
+					clearRestoreOverride(syncCtx, ndb, "normal")
 					if rErr := vfs.RecordLastSyncedNodeCount(syncCtx, ndb, gateReport.CurrentNodes); rErr != nil {
 						log.Printf("aerodrive: sync: recordLastSyncedNodeCount failed: %v", rErr)
 					}

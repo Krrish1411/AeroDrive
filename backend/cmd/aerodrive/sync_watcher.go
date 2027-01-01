@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -27,7 +26,7 @@ func readMetaInt64(ctx context.Context, db *sql.DB, key string) int64 {
 // and falls back to polling #Normal-VFS-Backups / #Vault-VFS-Backups message headers every 15s (0 file bytes).
 func startAutoSyncWatcher(
 	ctx context.Context,
-	cfg *config.AppConfig,
+	isOffline func() bool,
 	db *sql.DB,
 	channelMgr *tg.ChannelManager,
 	blobStore *tg.GotdBlobStore,
@@ -39,7 +38,7 @@ func startAutoSyncWatcher(
 		var debounceMu sync.Mutex
 		var debounceTimer *time.Timer
 		userClient.SetVFSUpdateHandler(func(channelID, msgID int64, fileName string) {
-			if cfg.OfflineMode || channelMgr == nil || db == nil || pullFn == nil {
+			if (isOffline != nil && isOffline()) || channelMgr == nil || db == nil || pullFn == nil {
 				return
 			}
 			activeCh, _ := channelMgr.ActiveChannel(ctx)
@@ -87,7 +86,7 @@ func startAutoSyncWatcher(
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if cfg.OfflineMode || blobStore == nil || channelMgr == nil || db == nil {
+				if (isOffline != nil && isOffline()) || blobStore == nil || channelMgr == nil || db == nil {
 					continue
 				}
 				if chID, _ := channelMgr.ActiveChannel(ctx); chID <= 0 {

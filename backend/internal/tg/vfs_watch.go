@@ -25,16 +25,12 @@ func (b *GotdBlobStore) CheckLatestRemoteVFSMsgIDs(ctx context.Context) (latestN
 		if topicID <= 0 {
 			return 0
 		}
-		replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
-			Peer:  peer,
-			MsgID: int(topicID),
-			Limit: 10,
-		})
+		msgs, rErr := fetchTopicMessagesPaginated(runCtx, client.API(), peer, topicID, 5)
 		if rErr != nil {
 			return 0
 		}
 		var newest int64
-		for _, mc := range extractTGMessageClasses(replies) {
+		for _, mc := range msgs {
 			m, ok := mc.(*tg.Message)
 			if !ok {
 				continue

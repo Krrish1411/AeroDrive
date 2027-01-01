@@ -37,6 +37,9 @@ func AtomicWriteFile(target string, data []byte, perm os.FileMode) error {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("atomicWrite: close tmp: %w", err)
 	}
+	if prev, rErr := os.ReadFile(target); rErr == nil && len(prev) > 0 {
+		_ = os.WriteFile(target+".bak", prev, 0o600)
+	}
 	if err := os.Rename(tmp, target); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("atomicWrite: rename: %w", err)
@@ -46,4 +49,16 @@ func AtomicWriteFile(target string, data []byte, perm os.FileMode) error {
 		_ = df.Close()
 	}
 	return nil
+}
+
+// ReadFileWithBackupFallback reads path and falls back to path+".bak" if the primary file is missing or empty.
+func ReadFileWithBackupFallback(path string) ([]byte, error) {
+	raw, err := os.ReadFile(path)
+	if err == nil && len(raw) > 0 {
+		return raw, nil
+	}
+	if bak, bErr := os.ReadFile(path + ".bak"); bErr == nil && len(bak) > 0 {
+		return bak, nil
+	}
+	return raw, err
 }

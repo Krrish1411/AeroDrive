@@ -63,24 +63,27 @@ func readMetaInt64Ctx(ctx context.Context, db *sql.DB, key string) int64 {
 	return v
 }
 
-func consumeRestoreOverride(ctx context.Context, ndb *sql.DB, drive string) bool {
+func hasRestoreOverride(ctx context.Context, ndb *sql.DB, drive string) bool {
 	if ndb == nil {
 		return false
 	}
 	key := "restore_override_" + drive
 	var val string
-	if err := ndb.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&val); err != nil || val != "1" {
-		return false
+	return ndb.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, key).Scan(&val) == nil && val == "1"
+}
+
+func clearRestoreOverride(ctx context.Context, ndb *sql.DB, drive string) {
+	if ndb == nil {
+		return
 	}
-	execMetaSet(ctx, ndb, key, "0")
-	return true
+	execMetaSet(ctx, ndb, "restore_override_"+drive, "0")
 }
 
 func preUploadCheckNormal(ctx context.Context, ndb *sql.DB, blobStore *tg.GotdBlobStore, vaultDBPath string, vaultUnlocked bool) error {
 	if ndb == nil || blobStore == nil {
 		return nil
 	}
-	if consumeRestoreOverride(ctx, ndb, "normal") {
+	if hasRestoreOverride(ctx, ndb, "normal") {
 		log.Printf("aerodrive: sync: Time Machine restore override active for normal drive; pushing restored snapshot")
 		return nil
 	}
@@ -103,7 +106,7 @@ func preUploadCheckVault(ctx context.Context, ndb *sql.DB, blobStore *tg.GotdBlo
 	if ndb == nil || blobStore == nil {
 		return nil
 	}
-	if consumeRestoreOverride(ctx, ndb, "vault") {
+	if hasRestoreOverride(ctx, ndb, "vault") {
 		log.Printf("aerodrive: sync: Time Machine restore override active for vault drive; pushing restored snapshot")
 		return nil
 	}
