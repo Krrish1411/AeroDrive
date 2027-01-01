@@ -106,6 +106,7 @@ type Server struct {
 	baseCtx     context.Context
 	baseCancel  context.CancelFunc
 	vaultEpoch      atomic.Uint64
+	authEpoch       atomic.Uint64
 	stagedVaultMu   sync.Mutex
 	stagedVault     *stagedVaultSetup
 	pauseGate       *transferPauseGate
@@ -230,7 +231,7 @@ func NewServer(deps Deps) (*Server, error) {
 
 	mux.HandleFunc("GET /ws", s.hub.ServeWS)
 
-	apiHandler := LoopbackCORSMiddleware(AuthMiddlewareWithEpoch(s.token, s.vaultEpoch.Load, OfflineGuardMiddleware(s.IsOffline, mux)))
+	apiHandler := LoopbackCORSMiddleware(AuthMiddlewareWithEpochs(s.token, s.vaultEpoch.Load, s.authEpoch.Load, OfflineGuardMiddleware(s.IsOffline, mux)))
 	handler := wrapStaticHandler(deps.UIDir, apiHandler)
 	s.httpSrv = &http.Server{
 		Handler:           handler,
@@ -243,6 +244,8 @@ func NewServer(deps Deps) (*Server, error) {
 func (s *Server) VaultEpoch() uint64 { return s.vaultEpoch.Load() }
 // BumpVaultEpoch rotates the Vault stream-ticket epoch, revoking existing external Vault tickets.
 func (s *Server) BumpVaultEpoch() { s.vaultEpoch.Add(1) }
+// BumpAuthEpoch rotates the Normal-drive stream-ticket epoch on logout/session expiry/API change.
+func (s *Server) BumpAuthEpoch() { s.authEpoch.Add(1) }
 // SetMountPolicyFunc wires live mount policy updates from config PATCH/import.
 func (s *Server) SetMountPolicyFunc(fn func(capMB int, showWarning bool)) { s.setMountPolicy = fn }
 // SetPCSyncUploader wires the live PC-Sync uploader so routes share the same lifecycle/DB.

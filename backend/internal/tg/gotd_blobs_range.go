@@ -24,6 +24,7 @@ func (b *GotdBlobStore) FetchBlobRange(ctx context.Context, blobID string, offse
 	}
 
 	out := make([]byte, 0, length)
+	wantLen := length
 	runFetch := func(runCtx context.Context, client *telegram.Client) error {
 		doc, dErr := resolveMessageDocumentWithMeta(runCtx, client.API(), b.metaDB, chatID, int(msgID))
 		if dErr != nil {
@@ -35,6 +36,13 @@ func (b *GotdBlobStore) FetchBlobRange(ctx context.Context, blobID string, offse
 			FileReference: doc.FileReference,
 		}
 		end := offset + length
+		if doc.Size > 0 && end > doc.Size {
+			end = doc.Size
+		}
+		wantLen = max(int64(0), end-offset)
+		if wantLen == 0 {
+			return nil
+		}
 		aligned := (offset / gotdChunkAlign) * gotdChunkAlign
 		for cur := aligned; cur < end; cur += gotdChunkAlign {
 			res, fErr := uploadGetFileWithMigrate(runCtx, client, loc, cur, int(gotdChunkAlign))
@@ -73,8 +81,8 @@ func (b *GotdBlobStore) FetchBlobRange(ctx context.Context, blobID string, offse
 	if runErr != nil {
 		return nil, fmt.Errorf("tg.gotd.fetchBlobRange: %w", runErr)
 	}
-	if int64(len(out)) != length {
-		return nil, fmt.Errorf("tg.gotd.fetchBlobRange: short read (got %d, want %d): %w", len(out), length, io.ErrUnexpectedEOF)
+	if int64(len(out)) != wantLen {
+		return nil, fmt.Errorf("tg.gotd.fetchBlobRange: short read (got %d, want %d): %w", len(out), wantLen, io.ErrUnexpectedEOF)
 	}
 	return out, nil
 }

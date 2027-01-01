@@ -110,8 +110,11 @@ func TestPhase2StreamTicketScopedAndExpiring(t *testing.T) {
 		if extOut.ExpiresAt < wantMin || extOut.ExpiresAt > wantMax {
 			t.Fatalf("expected expires_at around +4h, got %d (want %d..%d)", extOut.ExpiresAt, wantMin, wantMax)
 		}
-		if !VerifyStreamTicket(token, extOut.Ticket, "normal", "n1", now) {
-			t.Fatalf("expected external ticket to pass VerifyStreamTicket")
+		if !VerifyStreamTicketBound(token, extOut.Ticket, "normal", "n1", 0, now) {
+			t.Fatalf("expected external ticket to pass VerifyStreamTicketBound at epoch 0")
+		}
+		if VerifyStreamTicketBound(token, extOut.Ticket, "normal", "n1", 1, now) {
+			t.Fatalf("expected external ticket to fail after authEpoch bump")
 		}
 	})
 }

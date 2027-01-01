@@ -38,6 +38,7 @@ func handleSessionExpired(
 	}
 	_ = authMgr.LogoutLocal()
 	if srv := getSrv(); srv != nil {
+		srv.BumpAuthEpoch()
 		srv.Hub().Broadcast("auth.session_expired", map[string]any{"reason": "AUTH_KEY_UNREGISTERED"})
 	}
 }

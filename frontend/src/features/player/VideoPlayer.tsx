@@ -6,6 +6,8 @@ import { useVaultStore } from '../../stores/useVaultStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { VideoControlsBar } from './VideoControlsBar';
 import { VideoExternalFallback } from './VideoExternalFallback';
+import { VideoStreamErrorView, VideoUnsupportedView } from './VideoPlayerStates';
+import { probeStreamError } from './probeStreamError';
 import {
   AUTO_EXT_KEY, EXT_PREF_KEY, SPEEDS, getCachedMediaSupport, hasDesktopBridge, probeMediaSupportOnce, type MediaSupportInfo,
 } from './videoSupport';
@@ -16,6 +18,7 @@ interface VideoPlayerProps {
 }
 export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStreamUrl, onOpenExternal, onRefreshTicket, onToggleHud }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const probeCtrlRef = useRef<AbortController | null>(null);
   const resumeTimeRef = useRef(0);
   const ticketRefreshedRef = useRef(false);
   const [streamErrorMsg, setStreamErrorMsg] = useState<string | null>(null);
@@ -52,6 +55,14 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
   useEffect(() => () => {
     if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current);
     if (skipBadgeTimerRef.current !== null) window.clearTimeout(skipBadgeTimerRef.current);
+    probeCtrlRef.current?.abort();
+  }, []);
+  useEffect(() => {
+    const v = videoRef.current;
+    return () => {
+      probeCtrlRef.current?.abort();
+      if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
+    };
   }, []);
 
   useEffect(() => {
@@ -181,24 +192,10 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
     );
   }
   if (streamErrorMsg) {
-    return (
-      <div className="p-8 text-center space-y-4">
-        <p className="text-sm font-medium text-ink">{streamErrorMsg}</p>
-        <button type="button" onClick={() => { setStreamErrorMsg(null); setBuffering(true); setRetryNonce((n) => n + 1); }} className="inline-flex items-center gap-2 min-h-[42px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm">Retry</button>
-      </div>
-    );
+    return <VideoStreamErrorView message={streamErrorMsg} onRetry={() => { setStreamErrorMsg(null); setBuffering(true); setRetryNonce((n) => n + 1); }} />;
   }
   if (unsupported) {
-    return (
-      <div className="p-8 text-center space-y-4">
-        <p className="text-sm font-medium text-ink">This codec (e.g. MKV / HEVC / AC3) is not supported by the built-in web player.</p>
-        {onOpenExternal ? (
-          <button type="button" onClick={onOpenExternal} className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm"><ExternalLink className="w-4 h-4" /> Open in VLC / External Player</button>
-        ) : (
-          <a href={`vlc://${extUrl}`} className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm"><ExternalLink className="w-4 h-4" /> Open in VLC / External Player</a>
-        )}
-      </div>
-    );
+    return <VideoUnsupportedView extUrl={extUrl} onOpenExternal={onOpenExternal} />;
   }
 
   return (
@@ -246,14 +243,18 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
         onPause={(e) => { setPlaying(false); setHudOpen(true); scheduleHideHud(false); if (e.currentTarget.readyState >= 2) setBuffering(false); }}
         onError={() => {
           setBuffering(false);
-          void fetch(effectiveStreamUrl, { method: 'HEAD' }).then((res) => {
-            if (res.status === 401 && onRefreshTicket && !ticketRefreshedRef.current) {
+          probeCtrlRef.current?.abort();
+          const ctrl = new AbortController();
+          probeCtrlRef.current = ctrl;
+          void probeStreamError(effectiveStreamUrl, ctrl.signal, Boolean(onRefreshTicket && !ticketRefreshedRef.current)).then((kind) => {
+            if (ctrl.signal.aborted) return;
+            if (kind === 'refresh_ticket' && onRefreshTicket) {
               ticketRefreshedRef.current = true;
               void Promise.resolve(onRefreshTicket()).then(() => { setBuffering(true); setRetryNonce((n) => n + 1); });
-            } else if (res.status === 423) { setStreamErrorMsg('Vault locked'); }
-            else if (res.status === 502 || res.status === 503) { setStreamErrorMsg('Stream temporarily unavailable — Retry'); }
-            else { setUnsupported(true); }
-          }).catch(() => setUnsupported(true));
+            } else if (kind === 'vault_locked') setStreamErrorMsg('Vault locked');
+            else if (kind === 'unavailable') setStreamErrorMsg('Stream temporarily unavailable — Retry');
+            else setUnsupported(true);
+          });
         }}
         className="w-full h-full object-contain"
       >

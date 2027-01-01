@@ -13,7 +13,7 @@ import (
 
 const (
 	streamTicketTTL         = 5 * time.Minute
-	inlineStreamTicketTTL   = 2 * time.Hour
+	inlineStreamTicketTTL   = 6 * time.Hour
 	externalStreamTicketTTL = 4 * time.Hour
 )
 
@@ -26,6 +26,14 @@ func IssueStreamTicketWithEpoch(secret, drive, nodeID string, ttl time.Duration,
 		epoch = vaultEpoch
 	}
 	mac := computeStreamTicketMAC(secret, drive, nodeID, expHex, epoch)
+	return expHex + "." + mac, exp
+}
+
+// IssueStreamTicketBound signs a ticket bound strictly to epoch for both normal (authEpoch) and vault (vaultEpoch).
+func IssueStreamTicketBound(secret, drive, nodeID string, ttl time.Duration, epoch uint64, now time.Time) (string, int64) {
+	exp := now.Add(ttl).Unix()
+	expHex := strconv.FormatInt(exp, 16)
+	mac := computeStreamTicketMACBound(secret, drive, nodeID, expHex, epoch)
 	return expHex + "." + mac, exp
 }
 
@@ -63,6 +71,36 @@ func VerifyStreamTicketWithEpoch(secret, ticket, drive, nodeID string, vaultEpoc
 // VerifyStreamTicket validates signature, expiry, drive, and nodeID in constant time.
 func VerifyStreamTicket(secret, ticket, drive, nodeID string, now time.Time) bool {
 	return VerifyStreamTicketWithEpoch(secret, ticket, drive, nodeID, 0, now)
+}
+
+// VerifyStreamTicketBound validates a ticket bound strictly to epoch for both normal and vault drives.
+func VerifyStreamTicketBound(secret, ticket, drive, nodeID string, epoch uint64, now time.Time) bool {
+	if secret == "" || ticket == "" || drive == "" || nodeID == "" {
+		return false
+	}
+	parts := strings.SplitN(ticket, ".", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return false
+	}
+	exp, err := strconv.ParseInt(parts[0], 16, 64)
+	if err != nil || now.Unix() > exp {
+		return false
+	}
+	expected := computeStreamTicketMACBound(secret, drive, nodeID, parts[0], epoch)
+	return hmac.Equal([]byte(parts[1]), []byte(expected))
+}
+
+func computeStreamTicketMACBound(secret, drive, nodeID, expHex string, epoch uint64) string {
+	h := hmac.New(sha256.New, []byte(secret))
+	h.Write([]byte("aerodrive-stream-ticket|"))
+	h.Write([]byte(drive))
+	h.Write([]byte("|"))
+	h.Write([]byte(nodeID))
+	h.Write([]byte("|"))
+	h.Write([]byte(expHex))
+	h.Write([]byte("|"))
+	h.Write([]byte(strconv.FormatUint(epoch, 16)))
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 func computeStreamTicketMAC(secret, drive, nodeID, expHex string, vaultEpoch uint64) string {
@@ -118,7 +156,11 @@ func (s *Server) handleIssueStreamTicket(w http.ResponseWriter, r *http.Request)
 	case "external":
 		ttl = externalStreamTicketTTL
 	}
-	ticket, expiresAt := IssueStreamTicketWithEpoch(s.token, body.Drive, body.NodeID, ttl, s.vaultEpoch.Load(), time.Now())
+	ep := s.authEpoch.Load()
+	if body.Drive == "vault" {
+		ep = s.vaultEpoch.Load()
+	}
+	ticket, expiresAt := IssueStreamTicketBound(s.token, body.Drive, body.NodeID, ttl, ep, time.Now())
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ticket":     ticket,
 		"expires_at": expiresAt,

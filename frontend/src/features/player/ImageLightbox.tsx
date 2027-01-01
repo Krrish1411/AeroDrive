@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
-import { buildStreamUrl, buildThumbUrl } from '../../lib/api';
+import { buildThumbUrl } from '../../lib/api';
+import { buildTicketedStreamUrl, fetchStreamTicket } from '../../lib/streamTickets';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
 import { usePhotoGestures } from '../../hooks/usePhotoGestures';
 import type { DriveType, NodeDTO } from '../../lib/types';
@@ -33,9 +34,9 @@ export function ImageLightbox({
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
   const [retryKey, setRetryKey] = useState(0);
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const baseUrl = streamUrl || buildStreamUrl(drive, node.id);
+  const baseUrl = streamUrl || null;
   const { src: thumbSrc } = useAuthedMediaUrl(buildThumbUrl(drive, node.id), 0);
-  const { src: imgSrc, failed: fetchFailed } = useAuthedMediaUrl(isTicketReady ? baseUrl : null, retryKey, { ephemeral: drive === 'vault' });
+  const { src: imgSrc, failed: fetchFailed } = useAuthedMediaUrl(isTicketReady && baseUrl ? baseUrl : null, retryKey, { ephemeral: drive === 'vault' });
   const g = usePhotoGestures({ rotation, onPrev, onNext, onClose, onToggleHud });
 
   useEffect(() => {
@@ -101,14 +102,17 @@ export function ImageLightbox({
             >
               <RefreshCw className="w-3.5 h-3.5" /> Retry
             </button>
-            <a
-              href={baseUrl}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={() => {
+                void fetchStreamTicket(drive, node.id, 'external')
+                  .then((t) => window.open(buildTicketedStreamUrl(drive, node.id, t), '_blank', 'noopener,noreferrer'))
+                  .catch(() => undefined);
+              }}
               className="min-h-[36px] px-3.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5"
             >
               <ExternalLink className="w-3.5 h-3.5" /> Open Stream URL
-            </a>
+            </button>
           </div>
         </div>
       ) : imgSrc ? (

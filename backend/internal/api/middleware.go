@@ -41,6 +41,11 @@ func AuthMiddleware(expectedToken string, next http.Handler) http.Handler {
 
 // AuthMiddlewareWithEpoch is AuthMiddleware with Vault stream-ticket epoch revocation.
 func AuthMiddlewareWithEpoch(expectedToken string, epochFn func() uint64, next http.Handler) http.Handler {
+	return AuthMiddlewareWithEpochs(expectedToken, epochFn, nil, next)
+}
+
+// AuthMiddlewareWithEpochs validates both Vault tickets (vaultEpochFn) and Normal tickets (authEpochFn).
+func AuthMiddlewareWithEpochs(expectedToken string, vaultEpochFn, authEpochFn func() uint64, next http.Handler) http.Handler {
 	expected := []byte(expectedToken)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodOptions {
@@ -52,10 +57,12 @@ func AuthMiddlewareWithEpoch(expectedToken string, epochFn func() uint64, next h
 		if provided == "" {
 			if drive, nodeID, ok := parseStreamOrThumbScope(r.URL.Path); ok {
 				var ep uint64
-				if epochFn != nil {
-					ep = epochFn()
+				if drive == "vault" && vaultEpochFn != nil {
+					ep = vaultEpochFn()
+				} else if drive != "vault" && authEpochFn != nil {
+					ep = authEpochFn()
 				}
-				if ticket := r.URL.Query().Get("ticket"); ticket != "" && VerifyStreamTicketWithEpoch(expectedToken, ticket, drive, nodeID, ep, time.Now()) {
+				if ticket := r.URL.Query().Get("ticket"); ticket != "" && (VerifyStreamTicketBound(expectedToken, ticket, drive, nodeID, ep, time.Now()) || (vaultEpochFn == nil && authEpochFn == nil && VerifyStreamTicketWithEpoch(expectedToken, ticket, drive, nodeID, ep, time.Now()))) {
 					next.ServeHTTP(w, r)
 					return
 				}

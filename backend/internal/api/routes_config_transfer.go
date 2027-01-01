@@ -217,6 +217,7 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		s.resetTGClient()
 	}
 	if apiChanged {
+		s.BumpAuthEpoch()
 		if s.activeDriveTransferCount("vault") > 0 {
 			s.cancelDriveTransfers("vault")
 			deadline := time.Now().Add(800 * time.Millisecond)

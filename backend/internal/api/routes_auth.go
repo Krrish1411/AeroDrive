@@ -201,6 +201,7 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "LOGOUT_FAILED", err.Error())
 		return
 	}
+	s.BumpAuthEpoch()
 	if s.normalDB != nil {
 		_ = vfs.ResetNormalDriveData(r.Context(), s.normalDB.DB())
 		_, _ = s.normalDB.DB().ExecContext(r.Context(), `DELETE FROM meta WHERE key LIKE 'storage_channel_%' OR key LIKE 'topic_%' OR key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty'`)

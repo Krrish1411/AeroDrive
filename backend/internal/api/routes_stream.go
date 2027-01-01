@@ -189,15 +189,12 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 				}
 				pLen := min(blockSz, node.SizeBytes-pOff)
 				prefKey := append([]byte(nil), masterKey...)
-				if !s.streamCache.PrefetchAsync(s.baseCtx, cacheKey, pOff, isVault, func(fCtx context.Context) ([]byte, error) {
-					defer clear(prefKey)
+				s.streamCache.PrefetchAsync(s.baseCtx, cacheKey, pOff, isVault, func(fCtx context.Context) ([]byte, error) {
 					if isVault && (s.VaultEpoch() != startEpoch || s.vaultHolder == nil || !s.vaultHolder.IsUnlocked()) {
 						return nil, crypto.ErrVaultLocked
 					}
 					return engine.ReadNodeRangeDB(fCtx, db, node, s.blobFetcher, prefKey, pOff, pLen)
-				}) {
-					clear(prefKey)
-				}
+				}, func() { clear(prefKey) })
 			}
 		}
 	}

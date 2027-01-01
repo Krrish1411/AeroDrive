@@ -46,6 +46,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   useEffect(() => {
     let cancelled = false;
     let activeDoc: PDFDocumentProxy | null = null;
+    let loadingTask: { destroy: () => Promise<void> } | null = null;
     const ctrl = new AbortController();
     setError(null);
     setDoc(null);
@@ -64,17 +65,21 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
           if (!resp.ok) throw new Error(`Unable to fetch PDF (HTTP ${resp.status})`);
           const buf = await resp.arrayBuffer();
           if (cancelled) return;
-          loaded = await pdfjs.getDocument({
+          const task = pdfjs.getDocument({
             data: new Uint8Array(buf),
             useSystemFonts: true,
-          }).promise;
+          });
+          loadingTask = task;
+          loaded = await task.promise;
         } else {
-          loaded = await pdfjs.getDocument({
+          const task = pdfjs.getDocument({
             url: fetchUrl,
             httpHeaders: headers,
             rangeChunkSize: 65536,
             useSystemFonts: true,
-          }).promise;
+          });
+          loadingTask = task;
+          loaded = await task.promise;
         }
         if (cancelled) {
           void loaded.destroy();
@@ -91,6 +96,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     return () => {
       cancelled = true;
       ctrl.abort();
+      if (loadingTask) void loadingTask.destroy().catch(() => undefined);
       if (activeDoc) void activeDoc.destroy();
     };
   }, [docNodeId, node.size_bytes, retryKey]);

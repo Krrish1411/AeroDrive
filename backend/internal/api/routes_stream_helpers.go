@@ -24,7 +24,8 @@ func writeStreamHeaders(w http.ResponseWriter, node vfs.Node, mime, drive string
 	lowerMime := strings.ToLower(mime)
 	lowerName := strings.ToLower(node.Name)
 	if strings.Contains(lowerMime, "html") || strings.Contains(lowerMime, "svg") || strings.Contains(lowerMime, "javascript") || strings.Contains(lowerMime, "xml") ||
-		strings.HasSuffix(lowerName, ".html") || strings.HasSuffix(lowerName, ".htm") || strings.HasSuffix(lowerName, ".svg") || strings.HasSuffix(lowerName, ".xhtml") {
+		strings.HasSuffix(lowerName, ".html") || strings.HasSuffix(lowerName, ".htm") || strings.HasSuffix(lowerName, ".svg") || strings.HasSuffix(lowerName, ".xhtml") ||
+		strings.HasSuffix(lowerName, ".xml") || strings.HasSuffix(lowerName, ".js") || strings.HasSuffix(lowerName, ".mjs") {
 		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
 		safeDL := strings.NewReplacer(`"`, "_", "\n", "", "\r", "").Replace(node.Name)
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", safeDL))

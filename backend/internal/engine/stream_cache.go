@@ -130,26 +130,38 @@ func (c *StreamChunkCache) GetOrFetch(
 }
 
 // PrefetchAsync warms the next 512 KB block in the background (bounded to 2 concurrent workers).
-// Returns true if a background goroutine was launched to invoke fetchFn; false if skipped.
+// Calls onSkip (if non-nil) whenever fetchFn will not be invoked so callers can zero secrets.
 func (c *StreamChunkCache) PrefetchAsync(
 	parentCtx context.Context,
 	blobID string,
 	nextAlignedOffset int64,
 	isVault bool,
 	fetchFn func(context.Context) ([]byte, error),
+	onDone ...func(),
 ) bool {
+	cleanup := func() {
+		for _, fn := range onDone {
+			if fn != nil {
+				fn()
+			}
+		}
+	}
 	key := chunkKey{blobID: blobID, alignedOffset: nextAlignedOffset}
 	c.mu.Lock()
 	_, cached := c.entries[key]
 	_, busy := c.inflight[key]
 	c.mu.Unlock()
 	if cached || busy {
+		cleanup()
 		return false
 	}
 	select {
 	case c.prefetchSem <- struct{}{}:
 		go func() {
-			defer func() { <-c.prefetchSem }()
+			defer func() {
+				cleanup()
+				<-c.prefetchSem
+			}()
 			bgCtx, cancel := context.WithTimeout(parentCtx, streamFetchTimeout)
 			defer cancel()
 			_, _ = c.GetOrFetch(bgCtx, blobID, nextAlignedOffset, isVault, fetchFn)
@@ -157,6 +169,7 @@ func (c *StreamChunkCache) PrefetchAsync(
 		return true
 	default:
 		// Semaphore full; skip speculative prefetch to avoid starving active seeks.
+		cleanup()
 		return false
 	}
 }

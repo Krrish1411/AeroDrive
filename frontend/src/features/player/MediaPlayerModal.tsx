@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, Music } from 'lucide-react';
-import { apiRequest, buildStreamUrl, formatBytes } from '../../lib/api';
-import { buildTicketedStreamUrl, fetchStreamTicket } from '../../lib/streamTickets';
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, Music, RefreshCw } from 'lucide-react';
+import { apiRequest, formatBytes } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useVaultStore } from '../../stores/useVaultStore';
 import { downloadDriveFile } from '../../lib/download';
@@ -12,6 +11,7 @@ import { PdfViewer } from './PdfViewer';
 import { MediaPlayerFooter } from './MediaPlayerFooter';
 import { ImageLightbox } from './ImageLightbox';
 import { openExternalMedia } from './openExternalMedia';
+import { useMediaStreamTicket } from './useMediaStreamTicket';
 
 const VIDEO_EXT_RE = /\.(mp4|m4v|mov|webm|mkv|avi|3gp|ogv)$/i;
 const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|avif|bmp|heic)$/i;
@@ -93,53 +93,29 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose, goPrev, goNext, isVideo]);
 
-  type ScopedTicket = { nodeId: string; token: string } | null;
-  const [ticket, setTicket] = useState<ScopedTicket>(null);
-  const [externalTicket, setExternalTicket] = useState<ScopedTicket>(null);
-  const [ticketSettledFor, setTicketSettledFor] = useState<string | null>(null);
-  useEffect(() => {
-    let active = true;
-    const targetId = node.id;
-    let refreshTimer: number | undefined;
-    const scheduleInlineRefresh = () => {
-      window.clearTimeout(refreshTimer);
-      refreshTimer = window.setTimeout(() => {
-        if (!active) return;
-        void fetchStreamTicket(drive, targetId, 'inline')
-          .then((t) => { if (active) { setTicket({ nodeId: targetId, token: t }); scheduleInlineRefresh(); } })
-          .catch(() => undefined);
-      }, 115 * 60 * 1000);
-    };
-    const safetyTimer = window.setTimeout(() => { if (active) setTicketSettledFor(targetId); }, 2500);
-    void fetchStreamTicket(drive, targetId, 'inline')
-      .then((t) => { if (active) { setTicket({ nodeId: targetId, token: t }); scheduleInlineRefresh(); } })
-      .catch(() => undefined)
-      .finally(() => { window.clearTimeout(safetyTimer); if (active) setTicketSettledFor(targetId); });
-    void fetchStreamTicket(drive, targetId, 'external')
-      .then((t) => { if (active) setExternalTicket({ nodeId: targetId, token: t }); })
-      .catch(() => undefined);
-    return () => { active = false; window.clearTimeout(safetyTimer); window.clearTimeout(refreshTimer); };
-  }, [drive, node.id]);
-  const activeTicket = ticket?.nodeId === node.id ? ticket.token : null;
-  const activeExternalTicket = externalTicket?.nodeId === node.id ? externalTicket.token : null;
-  const isTicketReady = ticketSettledFor === node.id;
-  const streamUrl = activeTicket ? buildTicketedStreamUrl(drive, node.id, activeTicket) : buildStreamUrl(drive, node.id);
-  const externalStreamUrl = activeExternalTicket ? buildTicketedStreamUrl(drive, node.id, activeExternalTicket) : streamUrl;
+  const ticketState = useMediaStreamTicket(drive, node.id);
+  const streamUrl = ticketState.inlineUrl ?? undefined;
+  const externalStreamUrl = ticketState.externalUrl ?? undefined;
+  const isTicketReady = Boolean(ticketState.inlineUrl);
 
   const refreshInlineTicket = useCallback(async () => {
     try {
-      const t = await fetchStreamTicket(drive, node.id, 'inline');
-      setTicket({ nodeId: node.id, token: t });
+      await ticketState.refreshInline();
     } catch { /* ignore */ }
-  }, [drive, node.id]);
+  }, [ticketState]);
 
-  const handleOpenExternal = () =>
-    openExternalMedia({ drive, url: externalStreamUrl, mime: node.mime_type, showToast });
+  const handleOpenExternal = async () => {
+    try {
+      const url = await ticketState.ensureExternalUrl();
+      await openExternalMedia({ drive, url, mime: node.mime_type, showToast });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to create external stream link');
+    }
+  };
 
   const copyLink = async () => {
     try {
-      const t = activeExternalTicket ?? await fetchStreamTicket(drive, node.id, 'external');
-      const url = buildTicketedStreamUrl(drive, node.id, t);
+      const url = await ticketState.ensureExternalUrl();
       await navigator.clipboard.writeText(url);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
@@ -205,7 +181,14 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
       </div>
 
       <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
-        {isVideo ? (
+        {ticketState.error && !isAudio ? (
+          <div className="p-8 text-center space-y-3 text-white">
+            <p className="text-sm text-white/80">{ticketState.error}</p>
+            <button type="button" onClick={ticketState.retry} className="inline-flex items-center gap-2 min-h-[42px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold">
+              <RefreshCw className="w-4 h-4" /> Retry
+            </button>
+          </div>
+        ) : isVideo ? (
           isTicketReady
             ? <VideoPlayer key={node.id} node={node} drive={drive} streamUrl={streamUrl} externalStreamUrl={externalStreamUrl} onOpenExternal={() => void handleOpenExternal()} onRefreshTicket={refreshInlineTicket} onToggleHud={() => setHudVisible((v) => !v)} />
             : <div className="text-xs text-white/70">Loading video stream...</div>
@@ -229,13 +212,6 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
               >
                 <Download className="w-4 h-4" /> Download
               </button>
-              <button
-                type="button"
-                onClick={() => void handleOpenExternal()}
-                className="hidden md:inline-flex min-h-[40px] px-4 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-ink text-xs font-medium items-center gap-1.5"
-              >
-                <ExternalLink className="w-4 h-4" /> Play in VLC
-              </button>
             </div>
           </div>
         ) : isPdf ? (
@@ -247,9 +223,9 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
         ) : (
           <div className="p-8 text-center space-y-3 text-white">
             <p className="text-sm text-white/70">Preview is not available for this file type.</p>
-            <a href={streamUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 min-h-[42px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold">
+            <button type="button" onClick={() => void handleOpenExternal()} className="inline-flex items-center gap-2 min-h-[42px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold">
               <ExternalLink className="w-4 h-4" /> Open Stream URL
-            </a>
+            </button>
           </div>
         )}
       </div>

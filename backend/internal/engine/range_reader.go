@@ -65,18 +65,35 @@ func getOrFetchADVCHeader(ctx context.Context, blobID string, fetcher BlobRangeF
 	return hdr, nil
 }
 
-func readEncryptedRange(ctx context.Context, blobID string, fetcher BlobRangeFetcher, masterKey []byte, off, ln int64) ([]byte, error) {
+func readEncryptedRange(ctx context.Context, blobID string, fetcher BlobRangeFetcher, masterKey []byte, off, ln, plainTotalSize int64) ([]byte, error) {
+	clampCipher := func(cOff, cLen int64) int64 {
+		if plainTotalSize <= 0 {
+			return cLen
+		}
+		maxCipher := crypto.EncryptedSize(plainTotalSize)
+		if cOff >= maxCipher {
+			return 0
+		}
+		if cOff+cLen > maxCipher {
+			return maxCipher - cOff
+		}
+		return cLen
+	}
 	vaultHeaderMu.Lock()
 	hdr, cached := vaultHeaderCache[blobID]
 	vaultHeaderMu.Unlock()
 	if cached {
 		return crypto.DecryptRangeWithHeader(ctx, func(cCtx context.Context, cOff, cLen int64) ([]byte, error) {
-			return fetcher.FetchBlobRange(cCtx, blobID, cOff, cLen)
+			cl := clampCipher(cOff, cLen)
+			if cl <= 0 {
+				return []byte{}, nil
+			}
+			return fetcher.FetchBlobRange(cCtx, blobID, cOff, cl)
 		}, masterKey, hdr, off, ln)
 	}
 	if off == 0 && ln > 0 {
 		endBlock := (ln - 1) / int64(crypto.ADVCPlainBlockSize)
-		totalCipher := int64(crypto.ADVCHeaderSize) + (endBlock+1)*int64(crypto.ADVCCipherBlockSz)
+		totalCipher := clampCipher(0, int64(crypto.ADVCHeaderSize)+(endBlock+1)*int64(crypto.ADVCCipherBlockSz))
 		raw, err := fetcher.FetchBlobRange(ctx, blobID, 0, totalCipher)
 		if err != nil {
 			return nil, fmt.Errorf("engine.rangeReader: fetch ADVC initial range: %w", err)
@@ -102,7 +119,11 @@ func readEncryptedRange(ctx context.Context, blobID string, fetcher BlobRangeFet
 		return nil, err
 	}
 	return crypto.DecryptRangeWithHeader(ctx, func(cCtx context.Context, cOff, cLen int64) ([]byte, error) {
-		return fetcher.FetchBlobRange(cCtx, blobID, cOff, cLen)
+		cl := clampCipher(cOff, cLen)
+		if cl <= 0 {
+			return []byte{}, nil
+		}
+		return fetcher.FetchBlobRange(cCtx, blobID, cOff, cl)
 	}, masterKey, hdr, off, ln)
 }
 
@@ -138,7 +159,11 @@ func ReadNodeRange(
 
 	rawFetch := func(ctx context.Context, off, ln int64) ([]byte, error) {
 		if isEncrypted {
-			return readEncryptedRange(ctx, blobID, fetcher, masterKey, off, ln)
+			var plainTotal int64
+			if node.NodeType != "zip_entry" {
+				plainTotal = node.SizeBytes
+			}
+			return readEncryptedRange(ctx, blobID, fetcher, masterKey, off, ln, plainTotal)
 		}
 		return fetcher.FetchBlobRange(ctx, blobID, off, ln)
 	}
