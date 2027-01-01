@@ -142,3 +142,26 @@ jobs:
           CHUNKS=$(find dist/assets -maxdepth 1 -name '*.js' | wc -l)
           echo "Found $CHUNKS JS bundle chunks in dist/assets"
           test "$CHUNKS" -ge 4
+
+  desktop-and-website:
+    name: Desktop Vet & Website Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: desktop/go.sum
+
+      - name: Vet desktop shell
+        run: cd desktop && go vet ./...
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Build marketing website
+        run: cd website && npm ci && npm run build

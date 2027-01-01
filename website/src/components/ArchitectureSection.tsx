@@ -10,7 +10,7 @@ const STEPS = [
     icon: Cpu,
   },
   {
-    num: '2. 4-Topic Supergroup',
+    num: '2. 6-Topic Supergroup',
     desc: 'Routed cleanly into #Normal-Drive, #Encrypted-Vault, #Normal-VFS-Backups, #Vault-VFS-Backups, #Thumbnails, and #Vault-Thumbnails.',
     icon: Layers,
   },
@@ -41,7 +41,7 @@ const SPECS = {
       { k: 'VFS Database', v: 'vault_vfs.db (RAM-only, wiped on lock)' },
       { k: 'Encryption & Lock', v: 'AES-256-GCM 64 KB blocks + Argon2id' },
       { k: 'Thumbnail Strategy', v: 'RAM-only previews + encrypted .vatp packs' },
-      { k: 'Best For', v: 'IDs, private documents, sensitive archives' },
+      { k: 'Best For', v: 'Sensitive archives & private files (pre-release Beta — keep offline backups)' },
     ],
   },
 } as const;

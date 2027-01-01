@@ -44,7 +44,7 @@ export function DownloadHub({ release }: DownloadHubProps) {
       subtitle: '.pkg.tar.zst package',
       caption: 'After downloading, install locally:',
       asset: release.linux.arch,
-      command: `sudo pacman -U ~/Downloads/${release.linux.arch?.name || `AeroDrive-${ver}-linux-x86_64.pkg.tar.zst`}`,
+      command: `sudo pacman -U ~/Downloads/${release.linux.arch?.name || `AeroDrive-${ver}-linux-amd64.pkg.tar.zst`}`,
     },
     {
       key: 'deb',
@@ -60,7 +60,7 @@ export function DownloadHub({ release }: DownloadHubProps) {
       subtitle: '.rpm package',
       caption: 'After downloading, install locally:',
       asset: release.linux.rpm,
-      command: `sudo dnf install ~/Downloads/${release.linux.rpm?.name || `AeroDrive-${ver}-linux-x86_64.rpm`}`,
+      command: `sudo dnf install ~/Downloads/${release.linux.rpm?.name || `AeroDrive-${ver}-linux-amd64.rpm`}`,
     },
     {
       key: 'appimage',
@@ -68,7 +68,7 @@ export function DownloadHub({ release }: DownloadHubProps) {
       subtitle: 'Portable fallback',
       caption: 'After downloading, make executable:',
       asset: release.linux.appImage,
-      command: `chmod +x ~/Downloads/${release.linux.appImage?.name || `AeroDrive-${ver}-linux-x86_64.AppImage`}`,
+      command: `chmod +x ~/Downloads/${release.linux.appImage?.name || `AeroDrive-${ver}-linux-amd64.AppImage`}`,
     },
   ];
 

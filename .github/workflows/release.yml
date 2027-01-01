@@ -140,7 +140,8 @@ jobs:
           chmod +x AppDir/AppRun AppDir/usr/bin/*
           cp packaging/linux/aerodrive.desktop AppDir/aerodrive.desktop
           cp packaging/linux/aerodrive.desktop AppDir/usr/share/applications/aerodrive.desktop
-          curl -sfL https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o /tmp/appimagetool
+          curl -sfL https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage -o /tmp/appimagetool
+          echo "7f329a4f3f6090e7844028d1865f441b771a79d152d1d222f2d0d4e21a6060b9  /tmp/appimagetool" | sha256sum -c -
           chmod +x /tmp/appimagetool
           ARCH=x86_64 /tmp/appimagetool AppDir "dist-release/AeroDrive-${VER}-linux-amd64.AppImage"
 
@@ -303,9 +304,13 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ ! -f android/gradlew ] || [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "::notice::Skipping signed APK build (android/gradlew or ANDROID_KEYSTORE_BASE64 not configured)."
-            exit 0
+          if [ ! -f android/gradlew ]; then
+            echo "::error::android/gradlew missing — cannot build release APK."
+            exit 1
+          fi
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret missing — release builds must fail fast."
+            exit 1
           fi
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > /tmp/release.jks
           cd android
@@ -374,7 +379,7 @@ jobs:
           BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
           RELEASE_FLAG="--latest"
           CHANNEL_NOTE="Stable release"
-          if echo "$TAG" | grep -qiE '-(rc|beta|alpha)'; then
+          if echo "$TAG" | grep -qiE -- '-(rc|beta|alpha)'; then
             RELEASE_FLAG="--prerelease"
             CHANNEL_NOTE="Pre-release / Beta build for testing"
           fi
@@ -385,22 +390,22 @@ jobs:
           #### Linux Quick Install / Update Commands
           **Arch Linux / CachyOS (\`.pkg.tar.zst\`):**
           \`\`\`bash
-          curl -fsSL "${BASE_URL}/AeroDrive-${VER}-linux-amd64.pkg.tar.zst" -o "/tmp/AeroDrive-${VER}-linux-amd64.pkg.tar.zst" && sudo pacman -U "/tmp/AeroDrive-${VER}-linux-amd64.pkg.tar.zst" && rm -f "/tmp/AeroDrive-${VER}-linux-amd64.pkg.tar.zst"
+          curl -fsSL "${BASE_URL}/AeroDrive-${VER}-linux-amd64.pkg.tar.zst" -o "/tmp/AeroDrive-${VER}-linux-amd64.pkg.tar.zst" && curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o /tmp/SHA256SUMS.txt && (cd /tmp && grep -F "  AeroDrive-${VER}-linux-amd64.pkg.tar.zst" SHA256SUMS.txt | sha256sum -c -) && sudo pacman -U "/tmp/AeroDrive-${VER}-linux-amd64.pkg.tar.zst" && rm -f "/tmp/AeroDrive-${VER}-linux-amd64.pkg.tar.zst" /tmp/SHA256SUMS.txt
           \`\`\`
 
           **Debian / Ubuntu (\`.deb\`):**
           \`\`\`bash
-          curl -fsSL "${BASE_URL}/AeroDrive-${VER}-linux-amd64.deb" -o "/tmp/AeroDrive-${VER}-linux-amd64.deb" && sudo apt install "/tmp/AeroDrive-${VER}-linux-amd64.deb" && rm -f "/tmp/AeroDrive-${VER}-linux-amd64.deb"
+          curl -fsSL "${BASE_URL}/AeroDrive-${VER}-linux-amd64.deb" -o "/tmp/AeroDrive-${VER}-linux-amd64.deb" && curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o /tmp/SHA256SUMS.txt && (cd /tmp && grep -F "  AeroDrive-${VER}-linux-amd64.deb" SHA256SUMS.txt | sha256sum -c -) && sudo apt install "/tmp/AeroDrive-${VER}-linux-amd64.deb" && rm -f "/tmp/AeroDrive-${VER}-linux-amd64.deb" /tmp/SHA256SUMS.txt
           \`\`\`
 
           **Fedora / RHEL (\`.rpm\`):**
           \`\`\`bash
-          curl -fsSL "${BASE_URL}/AeroDrive-${VER}-linux-amd64.rpm" -o "/tmp/AeroDrive-${VER}-linux-amd64.rpm" && sudo dnf install "/tmp/AeroDrive-${VER}-linux-amd64.rpm" && rm -f "/tmp/AeroDrive-${VER}-linux-amd64.rpm"
+          curl -fsSL "${BASE_URL}/AeroDrive-${VER}-linux-amd64.rpm" -o "/tmp/AeroDrive-${VER}-linux-amd64.rpm" && curl -fsSL "${BASE_URL}/SHA256SUMS.txt" -o /tmp/SHA256SUMS.txt && (cd /tmp && grep -F "  AeroDrive-${VER}-linux-amd64.rpm" SHA256SUMS.txt | sha256sum -c -) && sudo dnf install "/tmp/AeroDrive-${VER}-linux-amd64.rpm" && rm -f "/tmp/AeroDrive-${VER}-linux-amd64.rpm" /tmp/SHA256SUMS.txt
           \`\`\`
 
           **Universal Linux (\`.AppImage\`):**
           \`\`\`bash
-          curl -fsSLO "${BASE_URL}/AeroDrive-${VER}-linux-amd64.AppImage" && chmod +x "AeroDrive-${VER}-linux-amd64.AppImage" && "./AeroDrive-${VER}-linux-amd64.AppImage"
+          curl -fsSLO "${BASE_URL}/AeroDrive-${VER}-linux-amd64.AppImage" && curl -fsSLO "${BASE_URL}/SHA256SUMS.txt" && grep -F "  AeroDrive-${VER}-linux-amd64.AppImage" SHA256SUMS.txt | sha256sum -c - && chmod +x "AeroDrive-${VER}-linux-amd64.AppImage" && "./AeroDrive-${VER}-linux-amd64.AppImage"
           \`\`\`
 
           #### Android & Windows

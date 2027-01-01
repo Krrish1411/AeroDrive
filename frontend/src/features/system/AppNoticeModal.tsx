@@ -12,7 +12,7 @@ const NOTICE_ITEMS = [
   {
     icon: HardDrive,
     title: 'RAM-First Zero-SSD-Wear',
-    body: 'Media streaming and transfers run strictly in RAM within your configured RAM cap — zero temp files written to disk.',
+    body: 'RAM-first streaming (bounded 0600 temp files used only for Normal Drive ZIP/thumbnail fallback and atomic downloads; zero plaintext Vault disk writes).',
   },
   {
     icon: KeyRound,

@@ -60,20 +60,23 @@ Grab the latest build from the **[GitHub Releases](https://github.com/krrish1411
 
 #### Arch Linux / CachyOS / EndeavourOS
 ```bash
-curl -LO https://github.com/krrish1411/AeroDrive/releases/latest/download/AeroDrive-latest-linux-amd64.pkg.tar.zst
-sudo pacman -U AeroDrive-latest-linux-amd64.pkg.tar.zst
+# Replace <VER> with the release version (e.g. 0.9.0-rc40)
+curl -LO "https://github.com/krrish1411/AeroDrive/releases/download/v<VER>/AeroDrive-<VER>-linux-amd64.pkg.tar.zst"
+sudo pacman -U "./AeroDrive-<VER>-linux-amd64.pkg.tar.zst"
 ```
 
 #### Debian / Ubuntu / Linux Mint
 ```bash
-curl -LO https://github.com/krrish1411/AeroDrive/releases/latest/download/AeroDrive-latest-linux-amd64.deb
-sudo apt install ./AeroDrive-latest-linux-amd64.deb
+# Replace <VER> with the release version (e.g. 0.9.0-rc40)
+curl -LO "https://github.com/krrish1411/AeroDrive/releases/download/v<VER>/AeroDrive-<VER>-linux-amd64.deb"
+sudo apt install "./AeroDrive-<VER>-linux-amd64.deb"
 ```
 
 #### Fedora / RHEL / openSUSE
 ```bash
-curl -LO https://github.com/krrish1411/AeroDrive/releases/latest/download/AeroDrive-latest-linux-amd64.rpm
-sudo dnf install ./AeroDrive-latest-linux-amd64.rpm
+# Replace <VER> with the release version (e.g. 0.9.0-rc40)
+curl -LO "https://github.com/krrish1411/AeroDrive/releases/download/v<VER>/AeroDrive-<VER>-linux-amd64.rpm"
+sudo dnf install "./AeroDrive-<VER>-linux-amd64.rpm"
 ```
 
 #### Universal AppImage (Any Distro)
@@ -117,8 +120,9 @@ AeroDrive connects directly from your device to Telegram — there is **no middl
 ## Building From Source
 
 ### Prerequisites
-- **Go** `1.23+`
+- **Go** `1.26+`
 - **Node.js** `22+` and `npm`
+- **Java** `21` (Android builds only)
 - **Linux Desktop only:** `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`, `pkg-config`
 
 ### 1. Build Frontend

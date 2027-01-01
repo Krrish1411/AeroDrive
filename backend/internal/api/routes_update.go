@@ -190,10 +190,10 @@ func fetchLatestReleaseFromAtom(ctx context.Context, client *http.Client, versio
 			Prerelease: isPre,
 			HTMLURL:    "https://github.com/krrish1411/AeroDrive/releases/tag/" + tag,
 			Assets: []ghReleaseAsset{
-				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + ".pkg.tar.zst", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + ".pkg.tar.zst"},
-				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + ".deb", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + ".deb"},
-				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + ".rpm", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + ".rpm"},
-				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + ".AppImage", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + ".AppImage"},
+				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + "-linux-amd64.pkg.tar.zst", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + "-linux-amd64.pkg.tar.zst"},
+				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + "-linux-amd64.deb", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + "-linux-amd64.deb"},
+				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + "-linux-amd64.rpm", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + "-linux-amd64.rpm"},
+				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + "-linux-amd64.AppImage", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + "-linux-amd64.AppImage"},
 				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + "-windows-amd64-setup.exe", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + "-windows-amd64-setup.exe"},
 				{Name: "AeroDrive-" + strings.TrimPrefix(tag, "v") + "-android-universal.apk", BrowserDownloadURL: "https://github.com/krrish1411/AeroDrive/releases/download/" + tag + "/AeroDrive-" + strings.TrimPrefix(tag, "v") + "-android-universal.apk"},
 			},
@@ -291,8 +291,8 @@ func buildTailoredCommand(pkgFormat, assetName, downloadURL string) string {
 		return ""
 	}
 	inner := fmt.Sprintf(
-		`TMPD=$(mktemp -d) && curl -fsSL "%s" -o "$TMPD/%s" && ( ! curl -fsSL "%s" -o "$TMPD/SHA256SUMS.txt" || (cd "$TMPD" && sha256sum -c --ignore-missing SHA256SUMS.txt) ) && { pkill -TERM -x aerodrive-desktop 2>/dev/null || true; pkill -TERM -x aerodrive 2>/dev/null || true; sleep 1; %s; }; rc=$?; rm -rf "$TMPD"; exit $rc`,
-		downloadURL, assetName, sumsURL, installCmd,
+		`TMPD=$(mktemp -d) && curl -fsSL "%s" -o "$TMPD/%s" && curl -fsSL "%s" -o "$TMPD/SHA256SUMS.txt" && grep -F "  %s" "$TMPD/SHA256SUMS.txt" | (cd "$TMPD" && sha256sum -c -) && { pkill -TERM -x aerodrive-desktop 2>/dev/null || true; pkill -TERM -x aerodrive 2>/dev/null || true; sleep 1; %s; }; rc=$?; rm -rf "$TMPD"; exit $rc`,
+		downloadURL, assetName, sumsURL, assetName, installCmd,
 	)
 	return fmt.Sprintf("sh -c '%s'", strings.ReplaceAll(inner, "'", "'\\''"))
 }
