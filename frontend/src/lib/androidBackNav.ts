@@ -135,5 +135,7 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
     if (handle) {
       void handle.remove();
     }
+    unsubViewTracker?.();
+    unsubViewTracker = null;
   };
 }

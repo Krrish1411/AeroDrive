@@ -62,71 +62,6 @@ func (b *DesktopBridge) OpenExternalURL(rawURL string) error {
 	return fmt.Errorf("desktop.openExternalURL: window context not ready")
 }
 
-// OpenExternalPlayer launches an installed desktop media player (vlc, mpv, or OS default)
-// for a strictly validated loopback AeroDrive stream URL.
-func (b *DesktopBridge) OpenExternalPlayer(streamURL string) error {
-	clean := strings.TrimSpace(streamURL)
-	if !strings.HasPrefix(clean, "http://127.0.0.1:") && !strings.HasPrefix(clean, "http://localhost:") {
-		return fmt.Errorf("desktop.openExternalPlayer: non-loopback URL rejected")
-	}
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "linux":
-		for _, bin := range []string{"vlc", "mpv", "celluloid", "xdg-open"} {
-			if path, err := exec.LookPath(bin); err == nil {
-				cmd = exec.Command(path, clean)
-				break
-			}
-		}
-	case "windows":
-		if path, err := exec.LookPath("vlc.exe"); err == nil {
-			cmd = exec.Command(path, clean)
-		} else {
-			cmd = exec.Command("cmd", "/c", "start", "", clean)
-		}
-	case "darwin":
-		cmd = exec.Command("open", clean)
-	}
-	if cmd == nil {
-		return fmt.Errorf("desktop.openExternalPlayer: no external player found (install vlc or mpv)")
-	}
-	return cmd.Start()
-}
-
-// MediaSupportInfo reports desktop media decoder and external player availability.
-type MediaSupportInfo struct {
-	OS                string `json:"os"`
-	HasExternalPlayer bool   `json:"has_external_player"`
-	ExternalPlayer    string `json:"external_player"`
-	HasInlineH264     bool   `json:"has_inline_h264"`
-	Hint              string `json:"hint"`
-}
-
-// ProbeMediaSupport checks locally in <20ms whether inline H.264 decoding and VLC/mpv exist.
-func (b *DesktopBridge) ProbeMediaSupport() MediaSupportInfo {
-	info := MediaSupportInfo{OS: runtime.GOOS, HasInlineH264: true}
-	if runtime.GOOS == "linux" {
-		for _, bin := range []string{"vlc", "mpv", "celluloid"} {
-			if _, err := exec.LookPath(bin); err == nil {
-				info.HasExternalPlayer = true
-				info.ExternalPlayer = bin
-				break
-			}
-		}
-		if gst, err := exec.LookPath("gst-inspect-1.0"); err == nil {
-			ok := exec.Command(gst, "avdec_h264").Run() == nil || exec.Command(gst, "openh264dec").Run() == nil
-			info.HasInlineH264 = ok
-			if !ok {
-				info.Hint = "Install GStreamer H.264 codec (sudo pacman -S gst-libav gst-plugins-good gst-plugins-bad) or play in " + info.ExternalPlayer
-			}
-		}
-	} else {
-		info.HasExternalPlayer = true
-		info.ExternalPlayer = "default"
-	}
-	return info
-}
-
 var trayHintShown atomic.Bool
 
 func shouldShowTrayHintToday() bool {
@@ -135,7 +70,7 @@ func shouldShowTrayHintToday() bool {
 	if err != nil {
 		return !trayHintShown.Swap(true)
 	}
-	path := filepath.Join(dir, "aerodrive", "tray_hint_date")
+	path := filepath.Join(dir, "AeroDrive", "tray_hint_date")
 	if raw, err := os.ReadFile(path); err == nil && strings.TrimSpace(string(raw)) == today {
 		return false
 	}
@@ -240,9 +175,30 @@ func run() error {
 			eng, eErr := startEngineProcess(engineArgs)
 			if eErr != nil {
 				log.Printf("aerodrive-desktop: start engine failed: %v", eErr)
+				_, _ = wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
+					Type:    wailsruntime.ErrorDialog,
+					Title:   "AeroDrive Engine Failed to Start",
+					Message: fmt.Sprintf("Could not launch the AeroDrive background engine:\n\n%v", eErr),
+				})
 				wailsruntime.Quit(ctx)
 				return
 			}
+			var crashCount atomic.Int32
+			eng.SetOnCrash(func() {
+				if forceQuit.Load() || crashCount.Add(1) > 3 {
+					return
+				}
+				time.Sleep(2 * time.Second)
+				if forceQuit.Load() {
+					return
+				}
+				if next, err := startEngineProcess(engineArgs); err == nil {
+					nr := next.Ready()
+					enginePtr.Store(next)
+					readyPtr.Store(&nr)
+					wailsruntime.WindowReloadApp(ctx)
+				}
+			})
 			r := eng.Ready()
 			enginePtr.Store(eng)
 			readyPtr.Store(&r)

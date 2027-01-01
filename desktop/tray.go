@@ -101,19 +101,19 @@ func shouldMinimizeToTray(ready EngineReady) bool {
 	client := &http.Client{Timeout: 250 * time.Millisecond}
 	req, err := http.NewRequest(http.MethodGet, ready.URL+"/api/v1/config", nil)
 	if err != nil {
-		return true
+		return false
 	}
 	req.Header.Set("Authorization", "Bearer "+ready.Token)
 	resp, err := client.Do(req)
 	if err != nil {
-		return true
+		return false
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var cfg struct {
 		MinimizeToTrayOnClose *bool `json:"minimize_to_tray_on_close"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&cfg); err != nil || cfg.MinimizeToTrayOnClose == nil {
-		return true
+		return false
 	}
 	return *cfg.MinimizeToTrayOnClose
 }

@@ -9,7 +9,7 @@ if [ -z "${WEBKIT_DISABLE_DMABUF_RENDERER+x}" ]; then
     [ "$arg" = "--safe-gpu" ] && SAFE_GPU=1
   done
   CFG="${XDG_CONFIG_HOME:-$HOME/.config}/AeroDrive/config.json"
-  if [ -f "$CFG" ] && grep -q '"safe_gpu_fallback": true' "$CFG"; then
+  if [ -f "$CFG" ] && grep -qE '"safe_gpu_fallback"[[:space:]]*:[[:space:]]*true' "$CFG"; then
     SAFE_GPU=1
   fi
   # Auto-enable ONLY on known broken Linux WebKitGTK stacks:

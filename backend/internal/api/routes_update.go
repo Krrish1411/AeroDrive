@@ -271,28 +271,3 @@ func probePkgCmd(bin string, args ...string) bool {
 	defer cancel()
 	return exec.CommandContext(ctx, bin, args...).Run() == nil
 }
-
-func buildTailoredCommand(pkgFormat, assetName, downloadURL string) string {
-	sumsURL := ""
-	if idx := strings.LastIndex(downloadURL, "/"); idx > 0 {
-		sumsURL = downloadURL[:idx+1] + "SHA256SUMS.txt"
-	}
-	var installCmd string
-	switch pkgFormat {
-	case "arch":
-		installCmd = fmt.Sprintf(`sudo pacman -U "$TMPD/%s"`, assetName)
-	case "deb":
-		installCmd = fmt.Sprintf(`sudo apt install "$TMPD/%s"`, assetName)
-	case "rpm":
-		installCmd = fmt.Sprintf(`sudo dnf install "$TMPD/%s"`, assetName)
-	case "appimage":
-		installCmd = fmt.Sprintf(`mv "$TMPD/%s" "./%s" && chmod +x "./%s" && "./%s"`, assetName, assetName, assetName, assetName)
-	default:
-		return ""
-	}
-	inner := fmt.Sprintf(
-		`TMPD=$(mktemp -d) && curl -fsSL "%s" -o "$TMPD/%s" && curl -fsSL "%s" -o "$TMPD/SHA256SUMS.txt" && grep -F "  %s" "$TMPD/SHA256SUMS.txt" | (cd "$TMPD" && sha256sum -c -) && { pkill -TERM -x aerodrive-desktop 2>/dev/null || true; pkill -TERM -x aerodrive 2>/dev/null || true; sleep 1; %s; }; rc=$?; rm -rf "$TMPD"; exit $rc`,
-		downloadURL, assetName, sumsURL, assetName, installCmd,
-	)
-	return fmt.Sprintf("sh -c '%s'", strings.ReplaceAll(inner, "'", "'\\''"))
-}

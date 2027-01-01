@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -23,9 +25,11 @@ type EngineReady struct {
 }
 
 type EngineProcess struct {
-	mu    sync.Mutex
-	cmd   *exec.Cmd
-	ready EngineReady
+	mu      sync.Mutex
+	cmd     *exec.Cmd
+	ready   EngineReady
+	stopped atomic.Bool
+	onCrash func()
 }
 
 func startEngineProcess(extraArgs []string) (*EngineProcess, error) {
@@ -45,6 +49,7 @@ func startEngineProcess(extraArgs []string) (*EngineProcess, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("desktop.engine: start %s: %w", serverBin, err)
 	}
+	assignJobObject(cmd)
 
 	readyCh := make(chan EngineReady, 1)
 	errCh := make(chan error, 1)
@@ -70,13 +75,38 @@ func startEngineProcess(extraArgs []string) (*EngineProcess, error) {
 
 	select {
 	case ready := <-readyCh:
-		return &EngineProcess{cmd: cmd, ready: ready}, nil
+		ep := &EngineProcess{cmd: cmd, ready: ready}
+		go ep.watchProcess(cmd)
+		return ep, nil
 	case err := <-errCh:
 		stopProc(cmd)
 		return nil, err
 	case <-time.After(15 * time.Second):
 		stopProc(cmd)
 		return nil, fmt.Errorf("desktop.engine: timed out waiting for AERODRIVE_READY")
+	}
+}
+
+func (e *EngineProcess) SetOnCrash(fn func()) {
+	e.mu.Lock()
+	e.onCrash = fn
+	e.mu.Unlock()
+}
+
+func (e *EngineProcess) watchProcess(cmd *exec.Cmd) {
+	if cmd == nil {
+		return
+	}
+	err := cmd.Wait()
+	if e.stopped.Load() {
+		return
+	}
+	log.Printf("aerodrive-desktop: engine exited unexpectedly: %v", err)
+	e.mu.Lock()
+	cb := e.onCrash
+	e.mu.Unlock()
+	if cb != nil {
+		cb()
 	}
 }
 
@@ -87,6 +117,7 @@ func (e *EngineProcess) Ready() EngineReady {
 }
 
 func (e *EngineProcess) Stop() {
+	e.stopped.Store(true)
 	e.mu.Lock()
 	cmd := e.cmd
 	e.cmd = nil

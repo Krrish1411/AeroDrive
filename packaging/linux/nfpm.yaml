@@ -34,3 +34,12 @@ contents:
       mode: 0644
 scripts:
   postinstall: ./packaging/linux/postinstall.sh
+overrides:
+  deb:
+    depends:
+      - libgtk-3-0
+      - libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37
+  rpm:
+    depends:
+      - gtk3
+      - webkit2gtk4.1
