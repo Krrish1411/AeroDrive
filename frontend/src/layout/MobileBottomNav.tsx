@@ -1,4 +1,4 @@
-import { ArrowLeftRight, HardDrive, Lock, Settings } from 'lucide-react';
+import { ArrowLeftRight, HardDrive, Lock, Settings, Trash2 } from 'lucide-react';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useTransferStore } from '../stores/useTransferStore';
 import { useUiStore, type ActiveView } from '../stores/useUiStore';
@@ -6,6 +6,7 @@ import { useUiStore, type ActiveView } from '../stores/useUiStore';
 const TABS: { id: ActiveView; label: string; icon: typeof HardDrive }[] = [
   { id: 'drive', label: 'Drive', icon: HardDrive },
   { id: 'vault', label: 'Vault', icon: Lock },
+  { id: 'trash', label: 'Trash', icon: Trash2 },
   { id: 'transfers', label: 'Transfers', icon: ArrowLeftRight },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
@@ -26,7 +27,7 @@ export function MobileBottomNav() {
   };
 
   return (
-    <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface/95 border-t border-[var(--border-subtle)] grid grid-cols-4 pb-[env(safe-area-inset-bottom)]">
+    <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface/95 border-t border-[var(--border-subtle)] grid grid-cols-5 pb-[env(safe-area-inset-bottom,0px)]">
       {TABS.map(({ id, label, icon: Icon }) => {
         const active = activeView === id;
         const accent = id === 'vault' ? 'text-vault' : 'text-drive';
@@ -34,26 +35,28 @@ export function MobileBottomNav() {
           <button
             key={id}
             type="button"
+            aria-current={active ? 'page' : undefined}
             onClick={() => onTap(id)}
-            className={`relative min-h-[52px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-              active ? accent : 'text-ink-muted'
-            }`}
+            className="relative min-h-[60px] py-1.5 flex flex-col items-center justify-center gap-0.5"
           >
-            <div className="relative">
+            <div
+              className={`relative w-14 h-8 rounded-full inline-flex items-center justify-center transition-colors duration-150 ${
+                active
+                  ? id === 'vault'
+                    ? 'bg-[var(--accent-vault-soft)] text-vault'
+                    : 'bg-[var(--accent-drive-soft)] text-drive'
+                  : 'text-ink-muted'
+              }`}
+            >
               <Icon className="w-5 h-5" />
               {id === 'transfers' && activeTransfers > 0 && (
-                <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-drive text-canvas text-[9px] font-bold inline-flex items-center justify-center tabular-nums">
+                <span className="absolute -top-0.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-drive text-canvas text-[11px] font-bold inline-flex items-center justify-center tabular-nums">
                   {activeTransfers}
                 </span>
               )}
             </div>
-            <span className="inline-flex items-center gap-1">
+            <span className={`text-[11px] leading-tight font-medium ${active ? accent : 'text-ink-muted'}`}>
               {label}
-              {id === 'vault' && (
-                <span className="text-[8px] font-mono uppercase px-1 rounded bg-[var(--accent-vault-soft)] text-vault">
-                  BETA
-                </span>
-              )}
             </span>
           </button>
         );

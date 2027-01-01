@@ -37,19 +37,28 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
   const setTransfersPanelOpen = useUiStore((s) => s.setTransfersPanelOpen);
 
   const handleAction = (id: string, action: 'pause' | 'resume' | 'cancel') => {
+    const job = useTransferStore.getState().jobs.find((j) => j.id === id);
+    const prevStatus = job?.status;
     if (action === 'pause') {
       updateJobStatus(id, 'paused');
-      void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/pause`, { method: 'POST' }).catch(() => {});
+      void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/pause`, { method: 'POST' }).catch((err) => {
+        if (prevStatus) updateJobStatus(id, prevStatus);
+        useUiStore.getState().showToast(err instanceof Error ? err.message : 'Failed to pause transfer');
+      });
       return;
     }
     if (action === 'resume') {
       updateJobStatus(id, 'running');
-      void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/resume`, { method: 'POST' }).catch(() => {});
+      void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/resume`, { method: 'POST' }).catch((err) => {
+        if (prevStatus) updateJobStatus(id, prevStatus);
+        useUiStore.getState().showToast(err instanceof Error ? err.message : 'Failed to resume transfer');
+      });
       return;
     }
-    const job = useTransferStore.getState().jobs.find((j) => j.id === id);
     updateJobStatus(id, 'cancelled');
-    void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/cancel`, { method: 'POST' }).catch(() => {});
+    void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/cancel`, { method: 'POST' }).catch((err) => {
+      useUiStore.getState().showToast(err instanceof Error ? err.message : 'Failed to cancel transfer');
+    });
     if (job?.direction === 'download') {
       void cancelNativeDownload(id);
     }
@@ -209,22 +218,27 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
             )}
           </div>
 
-          <div className="p-2.5 border-t border-[var(--border-subtle)] flex items-center justify-end gap-1.5">
+          <div className={`p-2.5 border-t border-[var(--border-subtle)] flex items-center justify-end gap-2 ${
+            isFullHeight ? 'pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-2.5' : ''
+          }`}>
             <button
               type="button"
               onClick={() => {
                 const nextPaused = !queuePaused;
                 setQueuePaused(nextPaused);
-                void apiRequest(nextPaused ? '/api/v1/transfers/pause-all' : '/api/v1/transfers/resume-all', { method: 'POST' }).catch(() => {});
+                void apiRequest(nextPaused ? '/api/v1/transfers/pause-all' : '/api/v1/transfers/resume-all', { method: 'POST' }).catch((err) => {
+                  setQueuePaused(!nextPaused);
+                  useUiStore.getState().showToast(err instanceof Error ? err.message : 'Could not update transfer queue');
+                });
               }}
-              className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-ink-2 inline-flex items-center justify-center gap-1"
+              className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-lg bg-elevated hover:bg-hover text-xs font-medium text-ink-2 inline-flex items-center justify-center gap-1"
             >
               {queuePaused ? 'Resume Queue' : 'Pause Queue'}
             </button>
             <button
               type="button"
               onClick={clearCompleted}
-              className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-ink-2 inline-flex items-center justify-center gap-1"
+              className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-lg bg-elevated hover:bg-hover text-xs font-medium text-ink-2 inline-flex items-center justify-center gap-1"
             >
               <Trash2 className="w-3 h-3" /> Clear
             </button>

@@ -130,6 +130,10 @@ export const useUiStore = create<UiState>((set) => ({
   bumpThumbCacheVersion: () => set((s) => ({ thumbCacheVersion: s.thumbCacheVersion + 1 })),
   setTheme: (theme) => {
     document.documentElement.setAttribute('data-theme', theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'light' ? '#f8fafc' : theme === 'high-contrast' ? '#000000' : '#0b0f17');
+    }
     set((s) => {
       applyAccentPalette(s.accentColor, theme);
       return { theme };
