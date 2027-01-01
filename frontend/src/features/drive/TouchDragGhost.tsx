@@ -17,7 +17,7 @@ export function TouchDragGhost({ active, x, y, label, count, isFolder }: TouchDr
   return createPortal(
     <div
       aria-hidden="true"
-      className="fixed top-0 left-0 z-[9999] pointer-events-none flex items-center gap-2 max-w-[220px] rounded-xl border border-drive/60 bg-slate-900/95 px-3 py-2 text-xs font-medium text-white shadow-2xl shadow-black/60 backdrop-blur-md will-change-transform motion-reduce:transition-none"
+      className="fixed top-0 left-0 z-[9999] pointer-events-none flex items-center gap-2 max-w-[220px] rounded-xl border border-[var(--accent-drive-border)] bg-surface/95 px-3 py-2 text-xs font-medium text-ink shadow-2xl shadow-black/60 backdrop-blur-md will-change-transform motion-reduce:transition-none"
       style={{ transform: `translate3d(${Math.round(clampedX)}px, ${Math.round(clampedY)}px, 0)` }}
     >
       {isFolder ? (

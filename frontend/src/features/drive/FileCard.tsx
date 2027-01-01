@@ -267,7 +267,7 @@ export const FileCard = memo(function FileCard({
           <NodeIcon node={node} />
         )}
         {isVideo && (
-          <span className="w-9 h-9 rounded-full bg-black/60 backdrop-blur-sm text-white group-hover:bg-drive group-hover:text-canvas transition-colors flex items-center justify-center pointer-events-none absolute">
+          <span className="w-9 h-9 rounded-full bg-black/65 text-white group-hover:bg-drive group-hover:text-canvas transition-colors flex items-center justify-center pointer-events-none absolute">
             <Play className="w-4 h-4 fill-current ml-0.5" />
           </span>
         )}

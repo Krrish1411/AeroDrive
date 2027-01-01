@@ -62,11 +62,6 @@ function ensureNetworkListeners(): void {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') triggerLiveDriveRefresh();
   });
-  window.setInterval(() => {
-    if (document.visibilityState === 'visible' && !useUiStore.getState().offline) {
-      triggerLiveDriveRefresh();
-    }
-  }, 30_000);
 }
 
 export function connectWebSocket(): void {

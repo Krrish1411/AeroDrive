@@ -96,20 +96,18 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
       }
       try {
         res = await fetch(`${apiBaseUrl}${path}`, { ...init, headers: retryHeaders });
-      } catch (retryErr) {
-        const detail = retryErr instanceof Error ? retryErr.message : 'Network error';
+      } catch {
         throw new ApiError(
           0,
           'ENGINE_UNREACHABLE',
-          `Cannot reach local AeroDrive engine (${apiBaseUrl}): ${detail}. Restart AeroDrive and try again.`
+          'Cannot reach AeroDrive engine. Please wait a moment and retry.'
         );
       }
     } else {
-      const detail = err instanceof Error ? err.message : 'Network error';
       throw new ApiError(
         0,
         'ENGINE_UNREACHABLE',
-        `Cannot reach local AeroDrive engine (${apiBaseUrl}): ${detail}. Restart AeroDrive and try again.`
+        'Cannot reach AeroDrive engine. Please wait a moment and retry.'
       );
     }
   }
