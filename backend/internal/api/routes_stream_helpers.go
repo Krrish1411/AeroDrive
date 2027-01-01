@@ -16,14 +16,15 @@ func writeStreamHeaders(w http.ResponseWriter, node vfs.Node, mime, drive string
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Length", strconv.FormatInt(totalLen, 10))
 	if drive == "vault" {
-		w.Header().Set("Cache-Control", "no-store, private")
+		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Pragma", "no-cache")
 	} else {
-		w.Header().Set("Cache-Control", "private, max-age=300")
+		w.Header().Set("Cache-Control", "private, max-age=30")
 	}
 	lowerMime := strings.ToLower(mime)
 	lowerName := strings.ToLower(node.Name)
 	if strings.Contains(lowerMime, "html") || strings.Contains(lowerMime, "svg") || strings.Contains(lowerMime, "javascript") || strings.Contains(lowerMime, "xml") ||
+		lowerMime == "image/svg+xml" || lowerMime == "text/html" || lowerMime == "application/xhtml+xml" || lowerMime == "text/javascript" ||
 		strings.HasSuffix(lowerName, ".html") || strings.HasSuffix(lowerName, ".htm") || strings.HasSuffix(lowerName, ".svg") || strings.HasSuffix(lowerName, ".xhtml") ||
 		strings.HasSuffix(lowerName, ".xml") || strings.HasSuffix(lowerName, ".js") || strings.HasSuffix(lowerName, ".mjs") {
 		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")

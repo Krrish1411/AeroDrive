@@ -165,11 +165,21 @@ class EngineBridgePlugin : Plugin() {
     @PluginMethod
     fun openExternalMedia(call: PluginCall) {
         val raw = call.getString("url")?.trim() ?: ""
-        val mime = call.getString("mime")?.trim()?.ifEmpty { "video/*" } ?: "video/*"
         val uri = try { Uri.parse(raw) } catch (_: Exception) { null }
-        if (uri == null || uri.scheme != "http" || (uri.host != "127.0.0.1" && uri.host != "localhost")) {
+        val path = uri?.path ?: ""
+        if (uri == null || uri.scheme != "http" || uri.host != "127.0.0.1" || !path.startsWith("/api/v1/stream/")) {
             call.reject("non_loopback_url_rejected")
             return
+        }
+        val rawMime = call.getString("mime")?.trim() ?: ""
+        val lowerPath = path.lowercase()
+        val mime = when {
+            lowerPath.endsWith(".mkv") -> "video/x-matroska"
+            lowerPath.endsWith(".avi") -> "video/x-msvideo"
+            lowerPath.endsWith(".webm") -> "video/webm"
+            lowerPath.endsWith(".flac") -> "audio/flac"
+            rawMime.isNotEmpty() -> rawMime
+            else -> "video/*"
         }
         try {
             val intent = Intent(Intent.ACTION_VIEW).apply {

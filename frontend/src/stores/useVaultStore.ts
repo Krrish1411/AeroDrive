@@ -4,6 +4,7 @@ import { useTransferStore } from './useTransferStore';
 import { useUiStore } from './useUiStore';
 import { clearVaultPdfThumbFallbacks } from '../hooks/usePdfThumbFallback';
 import { clearVaultAuthedMediaCache } from '../hooks/useAuthedMediaUrl';
+import { clearStreamTicketCache } from '../lib/streamTickets';
 
 interface VaultState {
   initialized: boolean;
@@ -36,6 +37,7 @@ function hasActiveVaultTransfers(): boolean {
 function clearVaultClientCaches() {
   clearVaultPdfThumbFallbacks();
   clearVaultAuthedMediaCache();
+  clearStreamTicketCache();
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('aerodrive:vault-locked'));
   }
@@ -52,8 +54,10 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   pendingLockAfterTransfers: false,
 
   markInitialized: (initialized) => set({ initialized }),
-  markUnlocked: (autoLockSec) =>
-    set({ initialized: true, unlocked: true, autoLockSec, remainingSec: autoLockSec, pendingLockAfterTransfers: false }),
+  markUnlocked: (autoLockSec) => {
+    clearStreamTicketCache();
+    set({ initialized: true, unlocked: true, autoLockSec, remainingSec: autoLockSec, pendingLockAfterTransfers: false });
+  },
   markLocked: () => {
     clearVaultClientCaches();
     set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });

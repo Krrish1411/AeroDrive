@@ -47,8 +47,9 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
       onClose();
       return;
     }
-    if (/[<>:"/\\|?*\x00-\x1f]/.test(trimmed) || trimmed === '.' || trimmed === '..' || trimmed.length > 255) { // eslint-disable-line no-control-regex
-      setError('Invalid name — avoid \\ / : * ? " < > | and keep under 255 characters.');
+    const byteLen = new TextEncoder().encode(trimmed).length;
+    if (/[<>:"/\\|?*\x00-\x1f]/.test(trimmed) || trimmed === '.' || trimmed === '..' || byteLen > 220) { // eslint-disable-line no-control-regex
+      setError('Invalid name — avoid \\ / : * ? " < > | and keep under 220 UTF-8 bytes.');
       return;
     }
     setError(null);
@@ -79,7 +80,7 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
           ref={inputRef}
           type="text"
           value={name}
-          maxLength={255}
+          maxLength={220}
           onChange={(e) => { setName(e.target.value); if (error) setError(null); }}
           enterKeyHint="done"
           onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}

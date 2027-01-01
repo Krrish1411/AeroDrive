@@ -4,6 +4,7 @@ import { Badge } from '../../components/ui/badge';
 import { AeroSlider } from '../../components/ui/AeroSlider';
 import { AeroToggle } from '../../components/ui/AeroToggle';
 import { ApiError, apiRequest, formatBytes } from '../../lib/api';
+import { clearStreamTicketCache } from '../../lib/streamTickets';
 import { isAndroidNative } from '../../lib/platform';
 import { getVaultBiometricStatus, wipeVaultBiometric } from '../../lib/vaultBiometric';
 import { useUiStore } from '../../stores/useUiStore';
@@ -56,6 +57,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
   const handleLogout = async () => {
     try {
       await apiRequest('/api/v1/auth/logout', { method: 'POST' });
+      clearStreamTicketCache();
       await wipeVaultBiometric();
       window.location.reload();
     } catch (err) {

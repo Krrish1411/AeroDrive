@@ -45,8 +45,13 @@ func (b *DesktopBridge) OpenExternalPlayer(streamURL string) error {
 		return fmt.Errorf("desktop.openExternalPlayer: invalid control character in URL")
 	}
 	u, err := url.Parse(clean)
-	if err != nil || u.Scheme != "http" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost") {
-		return fmt.Errorf("desktop.openExternalPlayer: non-loopback URL rejected")
+	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || !strings.HasPrefix(u.Path, "/api/v1/stream/") {
+		return fmt.Errorf("desktop.openExternalPlayer: non-loopback or invalid stream URL rejected")
+	}
+	if b.readyPtr != nil {
+		if rp := b.readyPtr.Load(); rp != nil && rp.Port > 0 && u.Port() != fmt.Sprintf("%d", rp.Port) {
+			return fmt.Errorf("desktop.openExternalPlayer: stream URL port mismatch")
+		}
 	}
 	safeURL := u.String()
 	var cmd *exec.Cmd

@@ -24,11 +24,12 @@ export async function fetchStreamTicket(
   drive: DriveType,
   nodeId: string,
   purpose: StreamTicketPurpose = 'inline',
+  forceRefresh = false,
 ): Promise<string> {
   const key = `${drive}:${nodeId}:${purpose}`;
   const now = Date.now();
   const cached = ticketCache.get(key);
-  if (cached && cached.expiresAtMs - now > REFRESH_MARGIN_MS) {
+  if (!forceRefresh && cached && cached.expiresAtMs - now > REFRESH_MARGIN_MS) {
     return cached.ticket;
   }
   const res = await apiRequest<{ ticket: string; expires_at: number }>('/api/v1/stream/ticket', {

@@ -3,6 +3,29 @@ import { markUploadJobCancelled } from '../lib/uploadRunner';
 import type { TransferJobDTO } from '../lib/types';
 
 const MAX_TERMINAL_JOBS = 150;
+const TOMBSTONE_TTL_MS = 30_000;
+const clearedTombstones = new Map<string, number>();
+
+function recordTombstone(id: string, now = Date.now()): void {
+  if (id) clearedTombstones.set(id, now + TOMBSTONE_TTL_MS);
+}
+
+function isTombstoned(id: string, now = Date.now()): boolean {
+  const exp = clearedTombstones.get(id);
+  if (exp === undefined) return false;
+  if (now >= exp) {
+    clearedTombstones.delete(id);
+    return false;
+  }
+  return true;
+}
+
+function pruneTombstones(now = Date.now()): void {
+  if (clearedTombstones.size < 64) return;
+  for (const [id, exp] of clearedTombstones) {
+    if (now >= exp) clearedTombstones.delete(id);
+  }
+}
 
 function pruneAndSummarize(jobs: TransferJobDTO[]) {
   const active: TransferJobDTO[] = [];
@@ -94,22 +117,13 @@ export const useTransferStore = create<TransferState>((set) => ({
       const existingIdx = state.jobs.findIndex((j) => j.id === id);
       const partsDone = typeof payload.parts_done === 'number' ? payload.parts_done : undefined;
       const partsTotal = typeof payload.parts_total === 'number' ? payload.parts_total : undefined;
-      let nextJobs: TransferJobDTO[];
       const nowMs = Date.now();
-      const dupIdx =
-        existingIdx < 0 && payload.direction === 'download' && (incomingStatus === 'running' || incomingStatus === 'queued')
-          ? state.jobs.findIndex(
-              (j) =>
-                j.id !== id &&
-                j.direction === 'download' &&
-                (j.status === 'running' || j.status === 'queued') &&
-                j.name === String(payload.name ?? id) &&
-                j.drive === (payload.drive === 'vault' ? 'vault' : 'normal') &&
-                j.bytes_total === bytesTotal &&
-                nowMs - (j.updated_at ?? 0) < 3000
-            )
-          : -1;
-      const targetIdx = existingIdx >= 0 ? existingIdx : dupIdx;
+      pruneTombstones(nowMs);
+      if (existingIdx < 0 && (incomingStatus === 'running' || incomingStatus === 'queued') && isTombstoned(id, nowMs)) {
+        return state;
+      }
+      let nextJobs: TransferJobDTO[];
+      const targetIdx = existingIdx;
       if (targetIdx >= 0) {
         nextJobs = state.jobs.map((j, idx) => {
           if (idx !== targetIdx) return j;
@@ -176,7 +190,10 @@ export const useTransferStore = create<TransferState>((set) => ({
     }),
 
   updateJobStatus: (id, status, errorMsg) => {
-    if (status === 'cancelled') markUploadJobCancelled(id);
+    if (status === 'cancelled') {
+      markUploadJobCancelled(id);
+      recordTombstone(id);
+    }
     set((state) => {
       const jobs = state.jobs.map((j) => {
         if (j.id !== id) return j;
@@ -201,11 +218,15 @@ export const useTransferStore = create<TransferState>((set) => ({
   },
 
   clearCompleted: () =>
-    set((state) =>
-      pruneAndSummarize(
+    set((state) => {
+      const now = Date.now();
+      for (const j of state.jobs) {
+        if (j.status === 'cancelled') recordTombstone(j.id, now);
+      }
+      return pruneAndSummarize(
         state.jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused')
-      )
-    ),
+      );
+    }),
 
   clearAll: () => set({ jobs: [], totalSpeedBps: 0, activeCount: 0, activeVaultCount: 0, activeOrPausedCount: 0, activeOrPausedVaultCount: 0 }),
 }));

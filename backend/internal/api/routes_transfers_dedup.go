@@ -61,7 +61,12 @@ WHERE kind = 'individual' AND size_bytes = ? AND blake3_hash IS NOT NULL
 	if parentID == "" {
 		parentID = vfs.NormalRootID
 	}
-	uniqueName, err := vfs.UniqueChildName(r.Context(), db, parentID, body.Name, false)
+	cleanName, sErr := vfs.SanitizeNodeName(body.Name)
+	if sErr != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_NAME", sErr.Error())
+		return
+	}
+	uniqueName, err := vfs.UniqueChildName(r.Context(), db, parentID, cleanName, false)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_NAME", err.Error())
 		return

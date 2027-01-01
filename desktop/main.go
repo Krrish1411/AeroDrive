@@ -27,6 +27,7 @@ import (
 type DesktopBridge struct {
 	ctx       context.Context
 	forceQuit *atomic.Bool
+	readyPtr  *atomic.Pointer[EngineReady]
 }
 
 // QuitApp bypasses minimize-to-tray and exits AeroDrive completely.
@@ -147,7 +148,7 @@ func run() error {
 
 	var forceQuit atomic.Bool
 	var stopTray func()
-	bridge := &DesktopBridge{forceQuit: &forceQuit}
+	bridge := &DesktopBridge{forceQuit: &forceQuit, readyPtr: &readyPtr}
 	return wails.Run(&options.App{
 		Title: "AeroDrive", Width: 1200, Height: 780, MinWidth: 380, MinHeight: 560, StartHidden: startMinimized,
 		SingleInstanceLock: &options.SingleInstanceLock{

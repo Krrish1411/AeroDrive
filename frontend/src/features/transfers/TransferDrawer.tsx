@@ -3,6 +3,8 @@ import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { apiRequest, formatBytes } from '../../lib/api';
 import { cancelNativeDownload } from '../../lib/download';
+import { activeBatchChildIds } from '../../lib/downloadBatch';
+import { wasUploadLocallyAborted } from '../../lib/uploadRunner';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { TransferRow } from './TransferRow';
@@ -56,12 +58,13 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
       return;
     }
     updateJobStatus(id, 'cancelled');
+    const locallyAborted = wasUploadLocallyAborted(id);
     void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/cancel`, { method: 'POST' }).catch((err) => {
-      if (prevStatus) updateJobStatus(id, prevStatus);
+      if (prevStatus && !locallyAborted) updateJobStatus(id, prevStatus);
       useUiStore.getState().showToast(err instanceof Error ? err.message : 'Failed to cancel transfer');
     });
     if (job?.direction === 'download') {
-      void cancelNativeDownload(id);
+      void cancelNativeDownload(activeBatchChildIds.get(id) ?? id);
     }
   };
 
@@ -89,6 +92,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
   );
   const [autoHidden, setAutoHidden] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const [pauseToggleBusy, setPauseToggleBusy] = useState(false);
 
   useEffect(() => {
     const syncPaused = () => {
@@ -252,15 +256,18 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
           }`}>
             <button
               type="button"
+              disabled={pauseToggleBusy}
               onClick={() => {
+                if (pauseToggleBusy) return;
                 const nextPaused = !queuePaused;
+                setPauseToggleBusy(true);
                 setQueuePaused(nextPaused);
                 void apiRequest(nextPaused ? '/api/v1/transfers/pause-all' : '/api/v1/transfers/resume-all', { method: 'POST' }).catch((err) => {
                   setQueuePaused(!nextPaused);
                   useUiStore.getState().showToast(err instanceof Error ? err.message : 'Could not update transfer queue');
-                });
+                }).finally(() => setPauseToggleBusy(false));
               }}
-              className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-lg bg-elevated hover:bg-hover text-xs font-medium text-ink-2 inline-flex items-center justify-center gap-1"
+              className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-lg bg-elevated hover:bg-hover disabled:opacity-60 text-xs font-medium text-ink-2 inline-flex items-center justify-center gap-1"
             >
               {queuePaused ? 'Resume Queue' : 'Pause Queue'}
             </button>

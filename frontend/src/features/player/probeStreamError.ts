@@ -7,7 +7,7 @@ export async function probeStreamError(
 ): Promise<StreamErrorKind> {
   try {
     const res = await fetch(url, { method: 'HEAD', signal });
-    if (res.status === 401 && canRefreshTicket) return 'refresh_ticket';
+    if ((res.status === 401 || res.status === 403) && canRefreshTicket) return 'refresh_ticket';
     if (res.status === 423) return 'vault_locked';
     if (res.status === 502 || res.status === 503) return 'unavailable';
     return 'unsupported';

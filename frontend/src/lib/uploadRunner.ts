@@ -8,6 +8,10 @@ const activeUploadJobIds = new Set<string>();
 const cancelledUploadJobIds = new Set<string>();
 const uploadAbortControllers = new Map<string, AbortController>();
 
+export function wasUploadLocallyAborted(id: string): boolean {
+  return cancelledUploadJobIds.has(id);
+}
+
 export function markUploadJobCancelled(id: string): void {
   if (!id) return;
   cancelledUploadJobIds.add(id);
@@ -18,10 +22,11 @@ export function markUploadJobCancelled(id: string): void {
   }
 }
 
-async function computeFileBlake3Hex(file: File): Promise<string> {
+async function computeFileBlake3Hex(file: File, signal?: AbortSignal): Promise<string> {
   const hasher = blake3.create({});
   const chunkSize = 1024 * 1024;
   for (let offset = 0; offset < file.size; offset += chunkSize) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const slice = file.slice(offset, Math.min(offset + chunkSize, file.size));
     const buf = new Uint8Array(await slice.arrayBuffer());
     hasher.update(buf);
@@ -98,12 +103,13 @@ export async function runUploadBatch({
 
   const apiMode = mode === 'zip_folder' ? 'zip' : 'individual';
   const folderCache = new Map<string, Promise<string | null>>();
-  const ensureSubfolders = async (relPath: string): Promise<string> => {
+  const ensureSubfolders = async (relPath: string, signal?: AbortSignal): Promise<string> => {
     const parts = relPath.split('/').filter(Boolean);
     if (parts.length <= 1) return parentId;
     let curParent = parentId;
     let acc = '';
     for (let i = 0; i < parts.length - 1; i++) {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
       acc = acc ? `${acc}/${parts[i]}` : parts[i];
       let pending = folderCache.get(acc);
       if (!pending) {
@@ -112,6 +118,7 @@ export async function runUploadBatch({
         pending = apiRequest<{ id?: string; node?: { id?: string } }>('/api/v1/nodes/folder', {
           method: 'POST',
           body: JSON.stringify({ drive, parent_id: parentForCreate, name: nameForCreate }),
+          signal,
         })
           .then((created) => created?.node?.id ?? created?.id ?? null)
           .catch(() => null);
@@ -163,13 +170,13 @@ export async function runUploadBatch({
     if (activeUploadJobIds.has(jobId)) {
       continue;
     }
-    const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? '';
-    const targetParentId = rel.includes('/') ? await ensureSubfolders(rel) : parentId;
     activeUploadJobIds.add(jobId);
     const abortCtrl = new AbortController();
     uploadAbortControllers.set(jobId, abortCtrl);
     useTransferStore.getState().updateJobStatus(jobId, 'running');
     try {
+      const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath ?? '';
+      const targetParentId = rel.includes('/') ? await ensureSubfolders(rel, abortCtrl.signal) : parentId;
       // 2-step zero-bandwidth pre-upload dedup (Normal Drive only, <= 50 MB).
       if (drive === 'normal' && file.size > 0 && file.size <= 50 * 1024 * 1024) {
         const sizeProbe = await apiRequest<{ deduped?: boolean; size_match?: boolean }>(
@@ -188,7 +195,7 @@ export async function runUploadBatch({
 
         if (cancelledUploadJobIds.has(jobId)) continue;
         if (sizeProbe.size_match) {
-          const blake3Hash = await computeFileBlake3Hex(file);
+          const blake3Hash = await computeFileBlake3Hex(file, abortCtrl.signal);
           if (cancelledUploadJobIds.has(jobId)) continue;
           const hashRes = await apiRequest<{ deduped?: boolean }>(
             '/api/v1/transfers/check-dedup',

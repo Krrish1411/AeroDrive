@@ -10,6 +10,7 @@ export interface MediaStreamTicketState {
   error: string | null;
   retry: () => void;
   refreshInline: () => Promise<void>;
+  refreshTicket: () => Promise<string>;
   ensureExternalUrl: () => Promise<string>;
 }
 
@@ -60,11 +61,16 @@ export function useMediaStreamTicket(drive: DriveType, nodeId: string): MediaStr
   const error = errorState?.nodeId === nodeId ? errorState.message : null;
   const loading = settledNodeId !== nodeId && !inlineTicket && !error;
 
-  const refreshInline = useCallback(async () => {
-    const token = await fetchStreamTicket(drive, nodeId, 'inline');
+  const refreshTicket = useCallback(async () => {
+    const token = await fetchStreamTicket(drive, nodeId, 'inline', true);
     setInlineState({ nodeId, token });
     setErrorState(null);
+    return token;
   }, [drive, nodeId]);
+
+  const refreshInline = useCallback(async () => {
+    await refreshTicket();
+  }, [refreshTicket]);
 
   const ensureExternalUrl = useCallback(async () => {
     const token = externalTicket ?? (await fetchStreamTicket(drive, nodeId, 'external'));
@@ -88,6 +94,7 @@ export function useMediaStreamTicket(drive: DriveType, nodeId: string): MediaStr
     error,
     retry,
     refreshInline,
+    refreshTicket,
     ensureExternalUrl,
   };
 }

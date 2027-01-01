@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Contrast, Loader2, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { getLaunchToken } from '../../lib/api';
+import { formatBytes } from '../../lib/api';
+import { buildTicketedStreamUrl, fetchStreamTicket } from '../../lib/streamTickets';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { PdfPageCanvas } from './PdfPageCanvas';
 import { usePdfPinchZoom } from './usePdfPinchZoom';
@@ -24,9 +25,10 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   const [containerWidth, setContainerWidth] = useState(680);
   const [invert, setInvert] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadProgress, setLoadProgress] = useState<{ loaded: number; total: number } | null>(null);
   const [retryKey, setRetryKey] = useState(0);
-  const url = streamUrl ?? '';
-  void drive;
+  const vaultBufRef = useRef<Uint8Array | null>(null);
+  void streamUrl;
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -40,8 +42,6 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     return () => ro.disconnect();
   }, []);
 
-  const urlRef = useRef(url);
-  urlRef.current = url;
   const docNodeId = node.id;
 
   useEffect(() => {
@@ -49,59 +49,69 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     let activeDoc: PDFDocumentProxy | null = null;
     let loadingTask: { destroy: () => Promise<void> } | null = null;
     const ctrl = new AbortController();
-    setError(null);
-    setDoc(null);
-    setCurrentPage(1);
-    setPageInput('1');
-    if (!urlRef.current) return;
+    const zeroVaultBuf = () => {
+      if (vaultBufRef.current) { vaultBufRef.current.fill(0); vaultBufRef.current = null; }
+    };
+    setError(null); setDoc(null); setLoadProgress(null); setCurrentPage(1); setPageInput('1');
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    const fullBufThreshold = isMobile ? 5 * 1024 * 1024 : 30 * 1024 * 1024;
     const loadDoc = async () => {
       try {
         const pdfjs = await import('pdfjs-dist');
         pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+        const openWithTicket = async (forceRefresh: boolean): Promise<PDFDocumentProxy> => {
+          const ticket = await fetchStreamTicket(drive, docNodeId, 'inline', forceRefresh);
+          const ticketUrl = buildTicketedStreamUrl(drive, docNodeId, ticket);
+          if (node.size_bytes <= fullBufThreshold) {
+            const resp = await fetch(ticketUrl, { signal: ctrl.signal });
+            if ((resp.status === 401 || resp.status === 403) && !forceRefresh) return openWithTicket(true);
+            if (!resp.ok) throw new Error(`Unable to fetch PDF (HTTP ${resp.status})`);
+            const total = Number(resp.headers.get('Content-Length') || node.size_bytes || 0);
+            let data: Uint8Array;
+            if (resp.body) {
+              const reader = resp.body.getReader();
+              const chunks: Uint8Array[] = [];
+              let loaded = 0;
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                if (value) { chunks.push(value); loaded += value.byteLength; if (!cancelled) setLoadProgress({ loaded, total }); }
+              }
+              data = new Uint8Array(loaded);
+              let off = 0;
+              for (const c of chunks) { data.set(c, off); off += c.byteLength; c.fill(0); }
+            } else { data = new Uint8Array(await resp.arrayBuffer()); }
+            if (drive === 'vault') vaultBufRef.current = data;
+            if (cancelled) { zeroVaultBuf(); throw new DOMException('Aborted', 'AbortError'); }
+            const task = pdfjs.getDocument({ data, useSystemFonts: true });
+            loadingTask = task;
+            return task.promise;
+          }
+          const task = pdfjs.getDocument({ url: ticketUrl, rangeChunkSize: 65536, useSystemFonts: true });
+          loadingTask = task;
+          task.onProgress = (p: { loaded: number; total: number }) => { if (!cancelled) setLoadProgress({ loaded: p.loaded, total: p.total || node.size_bytes }); };
+          return task.promise;
+        };
         let loaded: PDFDocumentProxy;
-        const token = getLaunchToken();
-        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-        const fetchUrl = urlRef.current;
-        if (node.size_bytes <= 30 * 1024 * 1024) {
-          const resp = await fetch(fetchUrl, { headers, signal: ctrl.signal });
-          if (!resp.ok) throw new Error(`Unable to fetch PDF (HTTP ${resp.status})`);
-          const buf = await resp.arrayBuffer();
-          if (cancelled) return;
-          const task = pdfjs.getDocument({
-            data: new Uint8Array(buf),
-            useSystemFonts: true,
-          });
-          loadingTask = task;
-          loaded = await task.promise;
-        } else {
-          const task = pdfjs.getDocument({
-            url: fetchUrl,
-            httpHeaders: headers,
-            rangeChunkSize: 65536,
-            useSystemFonts: true,
-          });
-          loadingTask = task;
-          loaded = await task.promise;
+        try { loaded = await openWithTicket(false); } catch (firstErr) {
+          const status = (firstErr as { status?: number })?.status;
+          if (!cancelled && (status === 401 || status === 403)) loaded = await openWithTicket(true);
+          else throw firstErr;
         }
-        if (cancelled) {
-          void loaded.destroy();
-          return;
-        }
-        activeDoc = loaded;
-        setDoc(loaded);
-        setTotalPages(loaded.numPages);
+        if (cancelled) { void loaded.destroy(); zeroVaultBuf(); return; }
+        activeDoc = loaded; setDoc(loaded); setTotalPages(loaded.numPages);
       } catch (err) {
+        zeroVaultBuf();
         if (!cancelled) setError(err instanceof Error ? err.message : 'Unable to load PDF');
       }
     };
     void loadDoc();
     return () => {
-      cancelled = true;
-      ctrl.abort();
+      cancelled = true; ctrl.abort(); zeroVaultBuf();
       if (loadingTask) void loadingTask.destroy().catch(() => undefined);
       if (activeDoc) void activeDoc.destroy();
     };
-  }, [docNodeId, node.size_bytes, retryKey]);
+  }, [drive, docNodeId, node.size_bytes, retryKey]);
 
   const observerCallbacksRef = useRef(new WeakMap<Element, (ent: IntersectionObserverEntry) => void>());
   const sharedObserverRef = useRef<IntersectionObserver | null>(null);
@@ -233,7 +243,11 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
         ) : !doc ? (
           <div className="py-12 flex flex-col items-center gap-2 text-xs text-ink-muted">
             <Loader2 className="w-5 h-5 animate-spin text-drive" />
-            <span>Loading PDF...</span>
+            <span>
+              {loadProgress && loadProgress.total > 0
+                ? `Loading PDF... ${Math.min(100, Math.round((loadProgress.loaded / loadProgress.total) * 100))}% (${formatBytes(loadProgress.loaded)} / ${formatBytes(loadProgress.total)})`
+                : 'Loading PDF...'}
+            </span>
           </div>
         ) : (
           <div style={pinchStyle} className="min-w-fit space-y-4">
