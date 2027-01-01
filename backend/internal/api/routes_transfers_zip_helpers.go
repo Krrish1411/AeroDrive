@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"database/sql"
+	"io"
 	"os"
 	"path"
 	"strings"
@@ -171,6 +172,18 @@ VALUES (?, ?, ?, 'zip_entry', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 		}
 	}
 	return nil
+}
+
+type ctxCancelReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c ctxCancelReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
 }
 
 func insertEmptySubfolders(ctx context.Context, tx *sql.Tx, rootFolderID string, emptyDirs []string, now int64) error {

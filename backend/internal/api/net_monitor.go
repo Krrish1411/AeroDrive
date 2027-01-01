@@ -30,12 +30,11 @@ func ProbeConnectivity(timeout time.Duration) bool {
 
 // CurrentNetworkStatus returns the current reachability and effective offline mode flags.
 func (s *Server) CurrentNetworkStatus() (online bool, offlineMode bool) {
-	return !s.netOffline.Load(), s.IsOffline()
+	return !(s.pauseGate != nil && s.pauseGate.IsNetworkOffline()), s.IsOffline()
 }
 
 func (s *Server) handleNetCheck(w http.ResponseWriter, _ *http.Request) {
 	online := ProbeConnectivity(2 * time.Second)
-	s.netOffline.Store(!online)
 	s.pauseGate.SetNetworkOffline(!online)
 	offlineMode := s.IsOffline()
 	s.hub.Broadcast("network.status", map[string]any{
@@ -58,7 +57,7 @@ func (s *Server) StartNetMonitor(ctx context.Context, interval time.Duration) {
 		var reconnectRunning atomic.Bool
 		check := func(forceBroadcast bool) {
 			online := ProbeConnectivity(2 * time.Second)
-			prevOffline := s.netOffline.Swap(!online)
+			prevOffline := s.pauseGate != nil && s.pauseGate.IsNetworkOffline()
 			s.pauseGate.SetNetworkOffline(!online)
 			if forceBroadcast || prevOffline == online {
 				s.hub.Broadcast("network.status", map[string]any{

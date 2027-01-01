@@ -96,6 +96,9 @@ func (s *Server) unregisterTransferCancel(jobID string) {
 	s.transfersMu.Lock()
 	delete(s.activeTransfers, jobID)
 	s.transfersMu.Unlock()
+	if s.pauseGate != nil {
+		s.pauseGate.ClearJob(jobID)
+	}
 }
 
 func (s *Server) abortIfCancelledWithOrphanCleanup(ctx context.Context, cID, mID int64) bool {

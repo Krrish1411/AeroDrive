@@ -107,24 +107,30 @@ func (s *Server) runLocalDirZipUpload(
 		}
 		rel = filepath.ToSlash(rel)
 		relToPath[rel] = fp
-		hdr := &zip.FileHeader{Name: rel, Method: zip.Store, Modified: fi.ModTime()}
-		fw, cErr := zw.CreateHeader(hdr)
-		if cErr != nil {
-			fail(totalRawSize, "zip entry header: "+cErr.Error())
-			return
-		}
 		f, oErr := os.Open(fp)
 		if oErr != nil {
 			continue
 		}
-		n, cpErr := io.Copy(fw, f)
+		if totalRawSize+fi.Size() > int64(1880)<<20 {
+			_ = f.Close()
+			fail(totalRawSize, "folder exceeds 1.88 GiB ZIP limit; upload individual files instead")
+			return
+		}
+		hdr := &zip.FileHeader{Name: rel, Method: zip.Store, Modified: fi.ModTime()}
+		fw, cErr := zw.CreateHeader(hdr)
+		if cErr != nil {
+			_ = f.Close()
+			fail(totalRawSize, "zip entry header: "+cErr.Error())
+			return
+		}
+		n, cpErr := io.Copy(fw, ctxCancelReader{ctx: ctx, r: f})
 		_ = f.Close()
 		if cpErr != nil {
 			fail(totalRawSize, "zip write: "+cpErr.Error())
 			return
 		}
 		totalRawSize += n
-		manifestEntries = append(manifestEntries, zipEntryMeta{name: rel, size: n})
+		manifestEntries = append(manifestEntries, zipEntryMeta{nodeID: uuid.NewString(), name: rel, size: n})
 		writtenFiles++
 	}
 	if writtenFiles == 0 && len(emptyDirs) == 0 {
@@ -198,6 +204,9 @@ func (s *Server) runLocalDirZipUpload(
 		msgID: msgID, zipBytes: zipFileSize, totalSize: totalRawSize,
 		isEnc: isEnc, entries: entries, emptyDirs: emptyDirs,
 	}); err != nil {
+		if chatID != 0 && msgID > 0 {
+			s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: chatID, MessageID: msgID}})
+		}
 		fail(zipFileSize, "database commit: "+err.Error())
 		return
 	}

@@ -103,7 +103,6 @@ type Server struct {
 	httpSrv     *http.Server
 	baseCtx     context.Context
 	baseCancel  context.CancelFunc
-	netOffline      atomic.Bool
 	vaultEpoch      atomic.Uint64
 	stagedVaultMu   sync.Mutex
 	stagedVault     *stagedVaultSetup
@@ -244,12 +243,14 @@ func (s *Server) BumpVaultEpoch() { s.vaultEpoch.Add(1) }
 
 // SetNetworkOffline updates the live MTProto connectivity flag used by OfflineGuardMiddleware.
 func (s *Server) SetNetworkOffline(offline bool) {
-	s.netOffline.Store(offline)
+	if s.pauseGate != nil {
+		s.pauseGate.SetNetworkOffline(offline)
+	}
 }
 
 // IsOffline reports whether either manual OfflineMode or network disconnection is active.
 func (s *Server) IsOffline() bool {
-	if s.netOffline.Load() {
+	if s.pauseGate != nil && s.pauseGate.IsNetworkOffline() {
 		return true
 	}
 	s.cfgMu.RLock()

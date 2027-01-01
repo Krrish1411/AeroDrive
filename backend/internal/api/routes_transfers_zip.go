@@ -149,7 +149,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "ZIP_CREATE_FAILED", cErr.Error())
 			return
 		}
-		written, cpErr := io.Copy(fw, part)
+		written, cpErr := io.Copy(fw, ctxCancelReader{ctx: zipCtx, r: part})
 		_ = part.Close()
 		if cpErr != nil {
 			writeError(w, http.StatusInternalServerError, "ZIP_WRITE_FAILED", cpErr.Error())

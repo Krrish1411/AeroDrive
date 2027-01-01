@@ -104,11 +104,19 @@ export async function cancelNativeDownload(jobId: string): Promise<void> {
  * - Android 10+ (Capacitor): streams directly to MediaStore Downloads via SafTransferPlugin
  * - Web / Android <10 fallback: authenticated fetch + blob anchor
  */
+const activeDownloadKeys = new Set<string>();
+
 export async function downloadDriveFile(
   drive: DriveType,
   nodeId: string,
   fileName: string
 ): Promise<string> {
+  const dlKey = `${drive}:${nodeId}`;
+  if (activeDownloadKeys.has(dlKey)) {
+    return `Already downloading ${fileName}...`;
+  }
+  activeDownloadKeys.add(dlKey);
+  try {
   if (isDesktopPlatform()) {
     const jobId = `dl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     useTransferStore.getState().addJob({
@@ -183,4 +191,7 @@ export async function downloadDriveFile(
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(objUrl), 15000);
   return `Downloading ${fileName}`;
+  } finally {
+    activeDownloadKeys.delete(dlKey);
+  }
 }

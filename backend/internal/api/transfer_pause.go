@@ -59,6 +59,15 @@ func (g *transferPauseGate) ResumeJob(jobID string) {
 	g.mu.Unlock()
 }
 
+func (g *transferPauseGate) ClearJob(jobID string) {
+	if g == nil || jobID == "" {
+		return
+	}
+	g.mu.Lock()
+	delete(g.pausedJobs, jobID)
+	g.mu.Unlock()
+}
+
 func (g *transferPauseGate) SetNetworkOffline(offline bool) {
 	if g == nil {
 		return
