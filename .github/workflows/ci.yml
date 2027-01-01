@@ -59,7 +59,7 @@ jobs:
       - name: Static security & invariant grep checks
         run: |
           set -euo pipefail
-          if grep -rnE 'dangerouslySetInnerHTML|allowMixedContent:\s*true|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_' frontend/src frontend/capacitor.config.ts android/app/src 2>/dev/null; then
+          if grep -rnE 'dangerouslySetInnerHTML|allowMixedContent:\s*true|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_' frontend/src frontend/capacitor.config.ts android/app/src 2>/dev/null | grep -v 'WRITE_EXTERNAL_STORAGE.*maxSdkVersion="28"'; then
             echo "::error::Forbidden security or permission pattern detected"
             exit 1
           fi

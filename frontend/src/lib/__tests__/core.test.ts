@@ -76,7 +76,7 @@ describe('useDriveStore navigation, race guard & pagination', () => {
 
 describe('tokens.css WCAG AA contrast', () => {
   it('maintains >= 4.5:1 contrast for key dark and light theme tokens', () => {
-    const css = readFileSync(resolve(__dirname, '../../styles/tokens.css'), 'utf8');
+    const css = readFileSync(resolve(__dirname, '../../styles/tokens-themes.css'), 'utf8');
     const blocks = css.split('[data-theme="light"]');
     const parseVars = (block: string) => {
       const out: Record<string, string> = {};
