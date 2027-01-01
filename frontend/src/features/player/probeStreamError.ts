@@ -1,4 +1,10 @@
-export type StreamErrorKind = 'refresh_ticket' | 'vault_locked' | 'unavailable' | 'unsupported';
+export type StreamErrorKind =
+  | 'refresh_ticket'
+  | 'auth_locked'
+  | 'not_found'
+  | 'rate_limited'
+  | 'server_error'
+  | 'unsupported';
 
 export async function probeStreamError(
   url: string,
@@ -8,8 +14,10 @@ export async function probeStreamError(
   try {
     const res = await fetch(url, { method: 'HEAD', signal });
     if ((res.status === 401 || res.status === 403) && canRefreshTicket) return 'refresh_ticket';
-    if (res.status === 423) return 'vault_locked';
-    if (res.status === 502 || res.status === 503) return 'unavailable';
+    if (res.status === 401 || res.status === 403 || res.status === 423) return 'auth_locked';
+    if (res.status === 404) return 'not_found';
+    if (res.status === 429) return 'rate_limited';
+    if (res.status >= 500) return 'server_error';
     return 'unsupported';
   } catch {
     return 'unsupported';

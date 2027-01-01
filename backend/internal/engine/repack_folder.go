@@ -100,8 +100,16 @@ WHERE id = ?`, now, folderID); err != nil {
 		}
 		var refs []vfs.TelegramBlobRef
 		if oldBlobID != "" {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND is_trashed = 1`, oldBlobID); err != nil {
-				return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: purge trashed entries: %w", err)
+			if opt.PurgeTrashed {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND is_trashed = 1`, oldBlobID); err != nil {
+					return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: purge trashed entries: %w", err)
+				}
+			} else {
+				var trashedMid int
+				if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND is_trashed = 1`, oldBlobID).Scan(&trashedMid); err != nil || trashedMid > 0 {
+					if err != nil { return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: recheck trashed: %w", err) }
+					return RepackFolderResult{}, ErrRepackHasTrashedEntries
+				}
 			}
 			var left int
 			if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ?`, oldBlobID).Scan(&left); err == nil && left == 0 {
@@ -194,7 +202,7 @@ UPDATE nodes SET node_type = 'zip_entry', blob_id = ?, zip_offset = ?, zip_comp_
 WHERE id = ?`, v.BlobID, e.DataOffset, e.CompSize, e.Method, now, d.node.ID); err != nil {
 				return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: update node %s: %w", d.node.ID, err)
 			}
-			if d.blobKind == "individual" && d.oldBlobID != "" && d.oldBlobID != oldBlobID {
+			if d.oldBlobID != "" && d.oldBlobID != oldBlobID && (d.blobKind == "individual" || d.blobKind == "zip_volume" || d.blobKind == "vault_volume") {
 				looseDec[d.oldBlobID]++
 			}
 		}
@@ -220,7 +228,19 @@ WHERE id = ?`, newBlobID, blobSize, now, folderID); err != nil {
 		}
 	}
 	if oldBlobID != "" && oldBlobID != newBlobID {
-		_, _ = tx.ExecContext(ctx, `DELETE FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND is_trashed = 1`, oldBlobID)
+		if opt.PurgeTrashed {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND is_trashed = 1`, oldBlobID); err != nil {
+				return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: purge trashed entries: %w", err)
+			}
+		} else {
+			var trashedMid int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND is_trashed = 1`, oldBlobID).Scan(&trashedMid); err != nil {
+				return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: recheck trashed: %w", err)
+			}
+			if trashedMid > 0 {
+				return RepackFolderResult{}, ErrRepackHasTrashedEntries
+			}
+		}
 		var left int
 		if qErr := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ?`, oldBlobID).Scan(&left); qErr == nil && left == 0 {
 			if _, dErr := tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, oldBlobID); dErr == nil && oldRef.MessageID > 0 {

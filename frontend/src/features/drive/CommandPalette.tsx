@@ -68,7 +68,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
     const reqId = ++searchSeqRef.current;
     const drives: Array<'normal' | 'vault'> = vaultUnlocked ? ['normal', 'vault'] : ['normal'];
     const timer = window.setTimeout(() => {
-      void Promise.all(
+      void Promise.allSettled(
         drives.map((d) =>
           apiRequest<{ items: NodeDTO[] }>(
             `/api/v1/nodes?drive=${d}&q=${encodeURIComponent(q)}&limit=12`,
@@ -76,10 +76,19 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
           ).then((res) => (res.items ?? []).map((node) => ({ node, drive: d })))
         )
       )
-        .then((lists) => {
+        .then((settled) => {
           if (controller.signal.aborted || reqId !== searchSeqRef.current) return;
+          const okLists = settled
+            .filter((r): r is PromiseFulfilledResult<Array<{ node: NodeDTO; drive: 'normal' | 'vault' }>> => r.status === 'fulfilled')
+            .map((r) => r.value);
+          if (okLists.length === 0) {
+            const firstErr = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason;
+            setResults([]);
+            setSearchError(firstErr instanceof Error ? firstErr.message : 'Search failed.');
+            return;
+          }
           setSearchError(null);
-          setResults(lists.flat());
+          setResults(okLists.flat());
         })
         .catch((err: unknown) => {
           if (!controller.signal.aborted && reqId === searchSeqRef.current) {

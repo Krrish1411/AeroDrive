@@ -68,7 +68,7 @@ func StripPackFooter(packBytes []byte) (payload []byte, entries []ActivePackEntr
 		valid = append(valid, e)
 	}
 	if len(valid) == 0 {
-		return packBytes[:payloadEnd], nil, false
+		return packBytes, nil, false
 	}
 	return packBytes[:payloadEnd], valid, true
 }

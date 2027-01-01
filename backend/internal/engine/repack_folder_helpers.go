@@ -30,7 +30,7 @@ SELECT n.id, n.parent_id, n.name, n.node_type, n.mime_type, n.category, n.size_b
 FROM nodes n
 JOIN tree t ON n.parent_id = t.id
 LEFT JOIN blobs b ON b.id = n.blob_id
-WHERE n.is_trashed = 0 AND n.node_type IN ('zip_entry', 'file')
+WHERE n.is_trashed = 0 AND n.node_type IN ('zip_entry', 'file') AND COALESCE(n.part_group_id, '') = ''
 ORDER BY n.node_type ASC, n.zip_offset ASC, n.name ASC`, rootFolderID)
 	if err != nil {
 		return nil, fmt.Errorf("engine.repackFolder: query descendants: %w", err)

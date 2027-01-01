@@ -248,8 +248,10 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
             if (kind === 'refresh_ticket' && onRefreshTicket) {
               ticketRefreshedRef.current = true;
               void Promise.resolve(onRefreshTicket()).then(() => { setBuffering(true); setRetryNonce((n) => n + 1); });
-            } else if (kind === 'vault_locked') setStreamErrorMsg('Vault locked');
-            else if (kind === 'unavailable') setStreamErrorMsg('Stream temporarily unavailable — Retry');
+            } else if (kind === 'auth_locked') setStreamErrorMsg('Vault locked');
+            else if (kind === 'not_found') setStreamErrorMsg('File not found on server');
+            else if (kind === 'rate_limited') setStreamErrorMsg('Rate limited — please wait and retry');
+            else if (kind === 'server_error') setStreamErrorMsg('Stream temporarily unavailable — Retry');
             else setUnsupported(true);
           });
         }}

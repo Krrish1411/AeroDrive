@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ChevronRight, LayoutGrid, List, PackageCheck, Trash2 } from 'lucide-react';
-import { apiRequest, formatBytes } from '../../lib/api';
+import { ApiError, apiRequest, formatBytes } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
@@ -93,7 +93,7 @@ export default function TrashAndRepackView() {
       await loadData();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Repack failed';
-      if (!purgeTrashed && msg.includes('REPACK_HAS_TRASHED')) {
+      if (!purgeTrashed && ((err instanceof ApiError && err.code === 'REPACK_HAS_TRASHED') || msg.includes('REPACK_HAS_TRASHED'))) {
         setRepackConfirm({ blobId, folderName });
         return;
       }

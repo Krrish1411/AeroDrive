@@ -46,7 +46,7 @@ func TestStripPackFooterLegacyAndMalformed(t *testing.T) {
 		{NodeID: "n-bad", Offset: 0, Size: 999},
 	})
 	got, entries, ok = StripPackFooter(oob)
-	if ok || len(entries) != 0 || !bytes.Equal(got, []byte("SHORT")) {
-		t.Fatalf("out-of-bounds entry should be filtered out safely: ok=%v entries=%v got=%q", ok, entries, got)
+	if ok || len(entries) != 0 || !bytes.Equal(got, oob) {
+		t.Fatalf("out-of-bounds entry should pass through untruncated: ok=%v entries=%v got=%q", ok, entries, got)
 	}
 }

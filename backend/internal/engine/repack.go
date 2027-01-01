@@ -256,9 +256,16 @@ UPDATE nodes SET blob_id = ?, size_bytes = ?, updated_at = ?
 WHERE blob_id = ? AND node_type = 'zip_folder'`, newBlobID, blobSize, now, oldBlobID); err != nil {
 		return RepackResult{}, fmt.Errorf("engine.repack: update zip_folder: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, `
-DELETE FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND is_trashed = 1`, oldBlobID); err != nil {
-		return RepackResult{}, fmt.Errorf("engine.repack: delete trashed entries: %w", err)
+	if opt.PurgeTrashed {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND is_trashed = 1`, oldBlobID); err != nil {
+			return RepackResult{}, fmt.Errorf("engine.repack: delete trashed entries: %w", err)
+		}
+	} else {
+		var trashedMid int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND is_trashed = 1`, oldBlobID).Scan(&trashedMid); err != nil || trashedMid > 0 {
+			if err != nil { return RepackResult{}, fmt.Errorf("engine.repack: recheck trashed: %w", err) }
+			return RepackResult{}, ErrRepackHasTrashedEntries
+		}
 	}
 	var refsLeft int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ?`, oldBlobID).Scan(&refsLeft); err != nil {

@@ -48,6 +48,10 @@ func (s *Server) handleRepackCandidates(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "ERR_OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		return
+	}
 	blobID := r.PathValue("blobId")
 	drive := r.URL.Query().Get("drive")
 	if drive == "" {
@@ -106,6 +110,10 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "ERR_OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		return
+	}
 	nodeID := r.PathValue("nodeId")
 	drive := r.URL.Query().Get("drive")
 	if drive == "" {
