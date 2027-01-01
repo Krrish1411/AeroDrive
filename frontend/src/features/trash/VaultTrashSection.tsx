@@ -18,6 +18,7 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
   const [expanded, setExpanded] = useState(true);
   const [items, setItems] = useState<NodeDTO[]>([]);
   const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const loadVaultTrash = useCallback(async () => {
     if (!unlocked) {
@@ -73,13 +74,20 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
   };
 
   const emptyVaultTrash = async () => {
-    if (items.length === 0) return;
-    await apiRequest('/api/v1/nodes/delete', {
-      method: 'POST',
-      body: JSON.stringify({ drive: 'vault', node_ids: items.map((n) => n.id) }),
-    });
-    showToast('Vault Trash permanently emptied.');
-    await loadVaultTrash();
+    if (items.length === 0 || busy) return;
+    setBusy(true);
+    try {
+      await apiRequest('/api/v1/nodes/delete', {
+        method: 'POST',
+        body: JSON.stringify({ drive: 'vault', node_ids: items.map((n) => n.id) }),
+      });
+      showToast('Vault Trash permanently emptied.');
+      await loadVaultTrash();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to empty Vault Trash');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -158,7 +166,7 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
                       listMode={viewMode === 'list'}
                       childCount={0}
                       onOpenFolder={() => undefined}
-                      onPreviewFile={(file) => useUiStore.getState().openPlayer(file)}
+                      onPreviewFile={(file) => useUiStore.getState().openPlayer(file, 'vault')}
                       onRestore={(id) => void restoreVaultNode(id)}
                       onDeletePermanent={deleteVaultNode}
                     />

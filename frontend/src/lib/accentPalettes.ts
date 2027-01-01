@@ -22,7 +22,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
     label: 'Cyan',
     swatch: '#38bdf8',
     dark: { drive: '#38bdf8', hover: '#7dd3fc', soft: 'rgba(56,189,248,0.14)', border: 'rgba(56,189,248,0.38)' },
-    light: { drive: '#0284c7', hover: '#0369a1', soft: 'rgba(2,132,199,0.10)', border: 'rgba(2,132,199,0.32)' },
+    light: { drive: '#0369a1', hover: '#075985', soft: 'rgba(3,105,161,0.10)', border: 'rgba(3,105,161,0.32)' },
     'high-contrast': { drive: '#38bdf8', hover: '#7dd3fc', soft: 'rgba(56,189,248,0.22)', border: '#38bdf8' },
   },
   {
@@ -38,7 +38,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
     label: 'Emerald',
     swatch: '#34d399',
     dark: { drive: '#34d399', hover: '#6ee7b7', soft: 'rgba(52,211,153,0.14)', border: 'rgba(52,211,153,0.38)' },
-    light: { drive: '#059669', hover: '#047857', soft: 'rgba(5,150,105,0.10)', border: 'rgba(5,150,105,0.32)' },
+    light: { drive: '#047857', hover: '#065f46', soft: 'rgba(4,120,87,0.10)', border: 'rgba(4,120,87,0.32)' },
     'high-contrast': { drive: '#34d399', hover: '#6ee7b7', soft: 'rgba(52,211,153,0.22)', border: '#34d399' },
   },
   {
@@ -54,7 +54,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
     label: 'Rose',
     swatch: '#fb7185',
     dark: { drive: '#fb7185', hover: '#fda4af', soft: 'rgba(251,113,133,0.14)', border: 'rgba(251,113,133,0.38)' },
-    light: { drive: '#e11d48', hover: '#be123c', soft: 'rgba(225,29,72,0.10)', border: 'rgba(225,29,72,0.32)' },
+    light: { drive: '#be123c', hover: '#9f1239', soft: 'rgba(190,18,60,0.10)', border: 'rgba(190,18,60,0.32)' },
     'high-contrast': { drive: '#fda4af', hover: '#fecdd3', soft: 'rgba(251,113,133,0.24)', border: '#fda4af' },
   },
   {
@@ -62,7 +62,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
     label: 'Amber',
     swatch: '#fbbf24',
     dark: { drive: '#fbbf24', hover: '#fcd34d', soft: 'rgba(251,191,36,0.14)', border: 'rgba(251,191,36,0.38)' },
-    light: { drive: '#d97706', hover: '#b45309', soft: 'rgba(217,119,6,0.10)', border: 'rgba(217,119,6,0.32)' },
+    light: { drive: '#b45309', hover: '#92400e', soft: 'rgba(180,83,9,0.10)', border: 'rgba(180,83,9,0.32)' },
     'high-contrast': { drive: '#fcd34d', hover: '#fde68a', soft: 'rgba(251,191,36,0.24)', border: '#fcd34d' },
   },
 ];
@@ -91,7 +91,7 @@ export function resolveAccentPalette(accent: string, theme: ThemeMode): AccentTo
   if (preset) return preset[theme] ?? preset.dark;
   if (HEX_RE.test(accent)) {
     const clean = accent.toLowerCase();
-    const drive = theme === 'light' ? darkenHex(clean, 14) : clean;
+    const drive = theme === 'light' ? darkenHex(clean, 28) : clean;
     return {
       drive,
       hover: darkenHex(drive, 12),

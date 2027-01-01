@@ -1,6 +1,6 @@
 # STATE.md — AeroDrive Roadmap & Active Tasks (Max 40 Lines)
 
-**Current Phase:** `v0.9.0-rc40` — Phase 7 Complete (awaiting Phase 8)
+**Current Phase:** `v0.9.0-rc40` — Phase 8 Complete (awaiting Phase 9)
 **Active Branch:** `main` (base `v0.9.0-rc39`, Android `versionCode 58`)
 
 ## `v0.9.0-rc40` Phase Progress
@@ -10,7 +10,8 @@
 4. `[x]` **Phase 4 (`b4abfb7`)** — `WSHub.SendToClient` race & `writePump` leak fixes + progress cap, 2h inline video ticket TTL + refresh, multipart 5m stall watchdog & >1.9 GB ZIP rollback, atomic `reserveDownloadPath` & batch ZIP error reporting, `pcsync` 3-worker pool + shutdown ctx + in-place edits, `local_state.db` v1 DDL + pre-migration `.bak` + independent startup cleanup contexts & looped delete drain.
 5. `[x]` **Phase 5** — Deferred desktop engine start into `OnStartup` (after `SingleInstanceLock`), wired `WriteHooks.PersistVault`, fixed FUSE `Rename`/`Rmdir`/`Setattr`/`Create` + 25 MB edit cap, atomic `.aeroconfig` import & runtime hot-reload (`pool.SetMode`), optional scoped `?ticket=` on `buildStreamUrl`/`buildThumbUrl`.
 6. `[x]` **Phase 6 (`b65e6e4`)** — Blocked Android Back on 24-word recovery screen (`VaultSetupWizard.tsx`), added API < 29 chunked download streaming fallback (`SafDownloadHelper.kt`, `SafTransferPlugin.kt`, `download.ts`), fixed `SafFolderHelper.kt` null-stream multipart framing & `readTimeout = 0`, kept `AeroDriveService` alive during `paused`/`waiting_network` (`App.tsx`), subtracted `navigationBars` from `ime` inset (`MainActivity.java`).
-7. `[x]` **Phase 7** — Fixed cancel+clear upload guard & browser subfolder `created.node.id` (`uploadRunner.ts`, `useTransferStore.ts`), evicted off-screen PDF canvases/text layers (`PdfPageCanvas.tsx`), extracted app-level `useVaultAutoLock` hook & paused-transfer guard (`useVaultAutoLock.ts`, `VaultTopBanner.tsx`, `useVaultStore.ts`, `App.tsx`), fixed category selection clearing, >500-item silent refresh & `fetchStats` race (`VirtualFileGrid.tsx`, `useDriveStore.ts`), diff-only Settings PATCH, `UploadDecisionModal` busy guard & `PcSyncSection` status check.
+7. `[x]` **Phase 7 (`7f5f096`)** — Fixed cancel+clear upload guard & browser subfolder `created.node.id` (`uploadRunner.ts`, `useTransferStore.ts`), evicted off-screen PDF canvases/text layers (`PdfPageCanvas.tsx`), extracted app-level `useVaultAutoLock` hook & paused-transfer guard (`useVaultAutoLock.ts`, `VaultTopBanner.tsx`, `useVaultStore.ts`, `App.tsx`), fixed category selection clearing, >500-item silent refresh & `fetchStats` race (`VirtualFileGrid.tsx`, `useDriveStore.ts`), diff-only Settings PATCH, `UploadDecisionModal` busy guard & `PcSyncSection` status check.
+8. `[x]` **Phase 8** — Added `role="dialog"` + focus restore + capture-phase key isolation on `MediaPlayerModal`, guarded `MoveFolderModal` global `Enter` & card `onKeyDown`, wired `playerDrive` for Vault Trash previews + `busy`/`try/catch` on `emptyVaultTrash`, added `CommandPalette` ARIA + view switch, refreshed drive after repack in `FileActionMenu`, darkened light accents for WCAG AA, `44px` mobile touch targets on `TrashItemCard`, sync error pill & plain-English copy (`TransferDrawer`, `TopCommandBar`, `TrashAndRepackView`).
 
 ## `v0.9.0-rc39` Red-Team Cleanup (7 of 7)
 1. `[x]` **Phase 1 (`b789217`)** — Keyring fail-closed, Argon2id rate limit, durable atomic writes, Vault lock persist guard & stream-ticket epoch revocation.
@@ -31,4 +32,4 @@
 - **`v0.9.0-rc32` (`85de8c8`, `vc 51`)** — Transfer-safe Vault lock + blur-lock hotfix, 5-topic split, Time-Machine snapshot picker.
 
 ## Next Step
-- Wait for `"Continue Phase 8"` (do not push, bump versions, or tag yet).
+- Wait for `"Continue Phase 9"` (do not push, bump versions, or tag yet).

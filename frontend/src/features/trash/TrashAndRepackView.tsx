@@ -254,7 +254,7 @@ export default function TrashAndRepackView() {
       ) : (
         <div className="space-y-2">
           <p className="text-[11px] text-ink-2">
-            Re-pack downloads active files, removes deleted bloat, and uploads a clean ZIP (uses internet bandwidth).
+            Optimize Folder Storage downloads active files, removes deleted bloat, and uploads a clean archive (uses internet bandwidth).
           </p>
           {candidates.length === 0 ? (
             <p className="text-xs text-ink-muted py-12 text-center">

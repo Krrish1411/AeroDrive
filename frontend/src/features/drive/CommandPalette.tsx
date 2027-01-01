@@ -78,6 +78,9 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
       role="presentation"
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command palette"
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg max-h-full flex flex-col rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl overflow-hidden aero-modal-pop"
       >
@@ -113,10 +116,11 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
                     onSelect={() =>
                       run(() => {
                         if (node.node_type === 'folder' || node.node_type === 'zip_folder') {
+                          useUiStore.getState().setActiveView(drive === 'vault' ? 'vault' : 'drive');
                           openFolder(node.id, node.name);
                           void fetchNodes();
                         } else {
-                          openPlayer(node);
+                          openPlayer(node, drive);
                         }
                       })
                     }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Drawer } from 'vaul';
+import { useDriveStore } from '../../stores/useDriveStore';
 import {
   ClipboardPaste,
   Copy,
@@ -106,18 +107,21 @@ export function FileActionMenu({
           type="button"
           onClick={() => {
             onClose();
-            useUiStore.getState().showToast(`Re-packing "${node.name}"...`);
+            useUiStore.getState().showToast(`Optimizing "${node.name}" (trashed files inside will be permanently removed)...`);
             void apiRequest(`/api/v1/repack/folder/${encodeURIComponent(node.id)}?drive=${drive}`, {
               method: 'POST',
             })
-              .then(() => useUiStore.getState().showToast(`Finished re-packing "${node.name}".`))
+              .then(() => {
+                useUiStore.getState().showToast(`Finished optimizing "${node.name}".`);
+                void Promise.all([useDriveStore.getState().fetchNodes({ silent: true }), useDriveStore.getState().fetchStats()]);
+              })
               .catch((err) =>
-                useUiStore.getState().showToast(err instanceof Error ? err.message : 'Re-pack failed')
+                useUiStore.getState().showToast(err instanceof Error ? err.message : 'Optimization failed')
               );
           }}
           className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover"
         >
-          <PackageCheck className="w-4 h-4 text-drive" /> Re-Pack &amp; Clean Bloat
+          <PackageCheck className="w-4 h-4 text-drive" /> Optimize Folder Storage
         </button>
       )}
       <button

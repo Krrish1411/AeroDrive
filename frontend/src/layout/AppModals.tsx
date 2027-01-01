@@ -27,6 +27,7 @@ export function AppModals({
   onConfirmUpload,
 }: AppModalsProps) {
   const playerNode = useUiStore((s) => s.playerNode);
+  const playerDrive = useUiStore((s) => s.playerDrive);
   const closePlayer = useUiStore((s) => s.closePlayer);
   const uploadModalOpen = useUiStore((s) => s.uploadModalOpen);
   const pendingFiles = useUiStore((s) => s.pendingFiles);
@@ -74,7 +75,7 @@ export function AppModals({
 
       <Suspense fallback={null}>
         {playerNode && (
-          <MediaPlayerModal node={playerNode} drive={drive} onClose={closePlayer} />
+          <MediaPlayerModal node={playerNode} drive={playerDrive ?? drive} onClose={closePlayer} />
         )}
         {vaultWizardOpen && <VaultSetupWizard onClose={() => setVaultWizardOpen(false)} />}
         {qrConfigOpen && <QrConfigTransferModal onClose={() => setQrConfigOpen(false)} />}

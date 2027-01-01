@@ -171,7 +171,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
           {compact && (
             floodWaitSec > 0 ? (
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-warn/15 text-warn tabular-nums">
-                FLOOD_WAIT {floodWaitSec}s
+                Rate limited — resuming in {floodWaitSec}s
               </span>
             ) : activeBotCount > 0 ? (
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent-vault-soft)] text-vault">

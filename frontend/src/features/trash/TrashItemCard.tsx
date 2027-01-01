@@ -85,7 +85,7 @@ export function TrashItemCard({
         tabIndex={0}
         onClick={handleCardClick}
         onDoubleClick={handleCardDoubleClick}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleOpen(); } }}
+        onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleOpen(); } }}
         className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 p-2.5 rounded-xl bg-surface border border-[var(--border-subtle)] hover:bg-hover/40 transition-colors cursor-pointer ${selectedClass}`}
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -107,7 +107,7 @@ export function TrashItemCard({
               type="button"
               aria-label="Preview"
               onClick={() => onPreviewFile(node)}
-              className="min-h-[32px] min-w-[32px] rounded-lg bg-elevated hover:bg-hover text-ink-2 inline-flex items-center justify-center"
+              className="min-h-[44px] min-w-[44px] md:min-h-[34px] md:min-w-[34px] rounded-lg bg-elevated hover:bg-hover text-ink-2 inline-flex items-center justify-center"
             >
               <Eye className="w-3.5 h-3.5" />
             </button>
@@ -115,7 +115,7 @@ export function TrashItemCard({
           <button
             type="button"
             onClick={() => onRestore(node.id)}
-            className="min-h-[32px] px-2.5 rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-drive inline-flex items-center gap-1 aero-press"
+            className="min-h-[44px] md:min-h-[34px] px-2.5 rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-drive inline-flex items-center gap-1 aero-press"
           >
             <RotateCcw className="w-3 h-3" /> Restore
           </button>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Music, RotateCw, Trash2 } from 'lucide-react';
 import { apiRequest, buildStreamUrl, formatBytes } from '../../lib/api';
 import { buildTicketedStreamUrl, fetchStreamTicket } from '../../lib/streamTickets';
@@ -73,14 +73,22 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   const isVideo = node.category === 'video' || node.mime_type.startsWith('video/') || VIDEO_EXT_RE.test(node.name);
   const isAudio = node.category === 'audio' || node.mime_type.startsWith('audio/') || AUDIO_EXT_RE.test(node.name);
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus();
+    return () => { prev?.focus?.(); };
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      else if (!isVideo && e.key === 'ArrowLeft') goPrev();
-      else if (!isVideo && e.key === 'ArrowRight') goNext();
+      if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+      else if (e.key === 'Delete') { e.stopPropagation(); }
+      else if (!isVideo && e.key === 'ArrowLeft') { e.stopPropagation(); goPrev(); }
+      else if (!isVideo && e.key === 'ArrowRight') { e.stopPropagation(); goNext(); }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose, goPrev, goNext, isVideo]);
 
   type ScopedTicket = { nodeId: string; token: string } | null;
@@ -173,7 +181,14 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black flex flex-col select-none aero-backdrop-in">
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={node.name}
+      tabIndex={-1}
+      className="fixed inset-0 z-50 bg-black flex flex-col select-none aero-backdrop-in outline-none"
+    >
       <div className={isPdf
         ? 'relative shrink-0 z-20 flex items-center gap-2 px-4 pt-[max(0.75rem,calc(0.5rem+env(safe-area-inset-top,0px)))] pb-3 bg-black/95 border-b border-white/10'
         : 'absolute top-0 inset-x-0 z-20 flex items-center gap-2 px-3 pt-[max(2rem,calc(0.65rem+env(safe-area-inset-top,0px)))] pb-6 bg-gradient-to-b from-black/80 to-transparent pointer-events-none'

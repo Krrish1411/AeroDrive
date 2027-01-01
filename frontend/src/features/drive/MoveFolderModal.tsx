@@ -86,6 +86,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
         e.preventDefault();
         setPathStack((s) => s.slice(0, -1));
       } else if (e.key === 'Enter') {
+        if (e.target instanceof HTMLElement && e.target.closest('button, a, input, textarea, select, [role="button"]')) return;
         e.preventDefault();
         if (!e.ctrlKey && !e.metaKey && focusedIdx >= 0 && folders[focusedIdx]) {
           const f = folders[focusedIdx];

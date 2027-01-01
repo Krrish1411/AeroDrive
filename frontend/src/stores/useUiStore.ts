@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { toast as sonnerToast } from 'sonner';
 import { applyAccentPalette } from '../lib/accentPalettes';
-import type { AccentColor, ConflictDTO, NodeDTO, ThemeMode, UpdateCheckDTO } from '../lib/types';
+import type { AccentColor, ConflictDTO, DriveType, NodeDTO, ThemeMode, UpdateCheckDTO } from '../lib/types';
 
 export interface ToastOptions {
   actionLabel?: string;
@@ -35,6 +35,7 @@ interface UiState {
   lastVfsMsgId: number | null;
   qrUri: string | null;
   playerNode: NodeDTO | null;
+  playerDrive: DriveType | null;
   conflicts: ConflictDTO[];
   uploadModalOpen: boolean;
   pendingFiles: File[];
@@ -67,7 +68,7 @@ interface UiState {
   setSyncState: (state: string) => void;
   setSyncMeta: (meta: { state?: string; error?: string | null; lastSyncAt?: number | null; lastVfsMsgId?: number | null }) => void;
   setQrUri: (uri: string | null) => void;
-  openPlayer: (node: NodeDTO) => void;
+  openPlayer: (node: NodeDTO, drive?: DriveType) => void;
   closePlayer: () => void;
   addConflict: (conflict: ConflictDTO) => void;
   removeConflict: (id: string) => void;
@@ -96,6 +97,7 @@ export const useUiStore = create<UiState>((set) => ({
   lastVfsMsgId: null,
   qrUri: null,
   playerNode: null,
+  playerDrive: null,
   conflicts: [],
   uploadModalOpen: false,
   pendingFiles: [],
@@ -151,8 +153,8 @@ export const useUiStore = create<UiState>((set) => ({
       lastVfsMsgId: meta.lastVfsMsgId !== undefined ? meta.lastVfsMsgId : s.lastVfsMsgId,
     })),
   setQrUri: (qrUri) => set({ qrUri }),
-  openPlayer: (playerNode) => set({ playerNode }),
-  closePlayer: () => set({ playerNode: null }),
+  openPlayer: (playerNode, playerDrive) => set({ playerNode, playerDrive: playerDrive ?? null }),
+  closePlayer: () => set({ playerNode: null, playerDrive: null }),
   addConflict: (conflict) =>
     set((s) => ({ conflicts: [...s.conflicts.filter((c) => c.id !== conflict.id), conflict] })),
   removeConflict: (id) => set((s) => ({ conflicts: s.conflicts.filter((c) => c.id !== id) })),

@@ -102,10 +102,22 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
           <button
             type="button"
             onClick={() => setSyncOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-2.5 min-h-[44px] md:min-h-[34px] rounded-full bg-[var(--accent-vault-soft)] text-[11px] font-medium text-vault aero-press"
+            className={`inline-flex items-center gap-1.5 px-2.5 min-h-[44px] md:min-h-[34px] rounded-full text-[11px] font-medium aero-press ${
+              syncError
+                ? 'bg-[var(--status-danger-soft)] text-danger'
+                : 'bg-[var(--accent-vault-soft)] text-vault'
+            }`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${syncError ? 'bg-danger' : 'bg-vault'}`} />
-            {syncState === 'synced' ? 'Synced' : syncState}
+            {syncError
+              ? 'Sync issue'
+              : syncState === 'synced'
+                ? 'Synced'
+                : syncState === 'syncing' || syncState === 'pulling'
+                  ? 'Syncing...'
+                  : syncState === 'dirty'
+                    ? 'Pending sync'
+                    : syncState}
             <RefreshCw className={`w-3 h-3 ${syncState === 'syncing' || syncState === 'pulling' ? 'animate-spin' : ''}`} />
           </button>
           {syncOpen && (
