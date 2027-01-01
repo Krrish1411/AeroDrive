@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Archive, Check, File, FileText, Film, Folder, Image as ImageIcon, MoreVertical, Music, Play } from 'lucide-react';
 import { buildThumbUrl, formatBytes } from '../../lib/api';
@@ -57,7 +57,7 @@ function NodeIcon({ node }: { node: NodeDTO }) {
   }
 }
 
-export function FileCard({
+export const FileCard = memo(function FileCard({
   node,
   drive,
   listMode,
@@ -288,4 +288,4 @@ export function FileCard({
       </div>
     </div>
   );
-}
+});

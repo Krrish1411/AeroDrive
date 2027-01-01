@@ -79,7 +79,7 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
         />
 
         {extChanged && (
-          <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 px-3 py-2 flex items-start gap-2 text-[11px] text-amber-400">
+          <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 px-3 py-2 flex items-start gap-2 text-[11px] text-warn">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
               Changing the file extension ({origExt} &rarr; {newExt || 'none'}) may make the file unusable after download.

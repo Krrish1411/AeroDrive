@@ -253,7 +253,7 @@ export default function App() {
   return (
     <TooltipProvider>
     <div
-      className="h-[100dvh] w-screen overflow-hidden flex bg-canvas text-ink safe-x"
+      className="h-[100dvh] w-full overflow-hidden flex bg-canvas text-ink safe-x"
       style={{ '--wails-drop-target': canDrop ? 'drop' : 'none' } as React.CSSProperties}
       onDrop={(e) => { if (!canDrop || !isExternalFileDrag(e.dataTransfer)) return; e.preventDefault(); const d = Array.from(e.dataTransfer.files ?? []); if (d.length === 1) void handleConfirmUpload('individual', d); else if (d.length > 1) openUploadModal(d); }}
     >
