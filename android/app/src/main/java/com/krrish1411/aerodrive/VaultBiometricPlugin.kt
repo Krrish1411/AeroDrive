@@ -134,7 +134,7 @@ class VaultBiometricPlugin : Plugin() {
                 }
             })
             activePrompt = prompt
-            prompt.authenticate(buildPromptInfo("Enable Fingerprint Unlock"), BiometricPrompt.CryptoObject(cipher))
+            prompt.authenticate(buildPromptInfo("Enable Biometric Unlock", "Confirm with biometrics to enroll"), BiometricPrompt.CryptoObject(cipher))
         }
     }
 
@@ -197,7 +197,7 @@ class VaultBiometricPlugin : Plugin() {
                 }
             })
             activePrompt = prompt
-            prompt.authenticate(buildPromptInfo("Verify fingerprint to unlock"), BiometricPrompt.CryptoObject(cipher))
+            prompt.authenticate(buildPromptInfo("Unlock AeroDrive Vault", "Verify fingerprint to unlock"), BiometricPrompt.CryptoObject(cipher))
         }
     }
 
@@ -218,9 +218,9 @@ class VaultBiometricPlugin : Plugin() {
         callback: BiometricPrompt.AuthenticationCallback
     ): BiometricPrompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback)
 
-    private fun buildPromptInfo(subtitle: String): BiometricPrompt.PromptInfo {
+    private fun buildPromptInfo(title: String, subtitle: String): BiometricPrompt.PromptInfo {
         return BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock AeroDrive Vault")
+            .setTitle(title)
             .setSubtitle(subtitle)
             .setAllowedAuthenticators(ALLOWED)
             .setNegativeButtonText("Password")

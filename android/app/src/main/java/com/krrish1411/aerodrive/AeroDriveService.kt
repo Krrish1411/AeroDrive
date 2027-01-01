@@ -8,10 +8,12 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import org.json.JSONObject
@@ -68,9 +70,12 @@ class AeroDriveService : Service() {
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val starting = AtomicBoolean(false)
+    private val engineLifecycleLock = Any()
+    private val powerLocks by lazy { AeroDrivePowerLocks(this) }
 
     private val demoteRunnable = Runnable {
         if (!foregroundActiveRef.compareAndSet(true, false)) return@Runnable
+        powerLocks.release()
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
     }
 
@@ -104,16 +109,19 @@ class AeroDriveService : Service() {
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         lastErrorRef.set("fgs_timeout")
+        powerLocks.release()
         if (foregroundActiveRef.compareAndSet(true, false)) {
             try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
         }
-        stopSelf(startId)
+        sendBroadcast(Intent("com.krrish1411.aerodrive.FGS_TIMEOUT").setPackage(packageName))
+        notifyTimeoutPaused()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(demoteRunnable)
+        powerLocks.release()
         stopEngine()
         executor.shutdownNow()
         super.onDestroy()
@@ -143,8 +151,10 @@ class AeroDriveService : Service() {
                     redirectErrorStream(true)
                     environment()["AERODRIVE_ANDROID_KEYSTORE_KEY"] = storageKeyB64
                 }
-                val proc = pb.start()
-                processRef.set(proc)
+                val proc = synchronized(engineLifecycleLock) {
+                    if (isEngineAlive()) return@execute
+                    pb.start().also { processRef.set(it) }
+                }
                 Thread({
                     try { proc.waitFor() } catch (_: InterruptedException) {}
                     if (processRef.get() === proc) {
@@ -192,27 +202,25 @@ class AeroDriveService : Service() {
 
     private fun stopEngine() {
         endpointRef.set(null)
-        val p = processRef.getAndSet(null)
+        powerLocks.release()
         if (foregroundActiveRef.compareAndSet(true, false)) {
             try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
         }
-        if (p != null) {
-            Thread({
+        Thread({
+            synchronized(engineLifecycleLock) {
+                val p = processRef.getAndSet(null) ?: return@synchronized
                 p.destroy()
                 try {
-                    if (!p.waitFor(12, TimeUnit.SECONDS)) {
-                        p.destroyForcibly()
-                    }
-                } catch (_: InterruptedException) {
-                    p.destroyForcibly()
-                }
-            }, "aerodrive-stop").apply { isDaemon = true; start() }
-        }
+                    if (!p.waitFor(18, TimeUnit.SECONDS)) p.destroyForcibly()
+                } catch (_: InterruptedException) { p.destroyForcibly() }
+            }
+        }, "aerodrive-stop").apply { isDaemon = true; start() }
     }
 
     private fun updateForegroundState(active: Boolean) {
         if (active) {
             mainHandler.removeCallbacks(demoteRunnable)
+            powerLocks.acquire()
             if (!foregroundActiveRef.get()) {
                 val notification = buildTransferNotification()
                 try {
@@ -266,5 +274,15 @@ class AeroDriveService : Service() {
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
+    }
+
+    private fun notifyTimeoutPaused() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val note = NotificationCompat.Builder(this, CHANNEL_TRANSFERS)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle("AeroDrive background limit reached")
+            .setContentText("Reopen AeroDrive to keep transfers running smoothly.")
+            .setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_LOW).build()
+        nm.notify(NOTIF_ID + 1, note)
     }
 }

@@ -143,7 +143,7 @@ export default function App() {
     fileInputRef.current?.click();
   }, [markFilePickerOpened, closePickerSafely]);
 
-  const activeTransferCount = useTransferStore((s) => s.activeOrPausedCount);
+  const runningTransferCount = useTransferStore((s) => s.activeCount);
   const activeVaultTransferCount = useTransferStore((s) => s.activeOrPausedVaultCount);
   const pendingVaultLock = useVaultStore((s) => s.pendingLockAfterTransfers);
   useEffect(() => {
@@ -152,8 +152,8 @@ export default function App() {
 
   useEffect(() => {
     const cap = (window as unknown as { Capacitor?: { Plugins?: { EngineBridge?: { setTransferActive?: (opts: { active: boolean }) => Promise<void> } } } }).Capacitor?.Plugins?.EngineBridge;
-    if (cap?.setTransferActive) void cap.setTransferActive({ active: activeTransferCount > 0 }).catch(() => undefined);
-  }, [activeTransferCount]);
+    if (cap?.setTransferActive) void cap.setTransferActive({ active: runningTransferCount > 0 }).catch(() => undefined);
+  }, [runningTransferCount]);
   useEffect(() => {
     if (drive === 'vault' || activeView === 'vault') {
       acquireSecureScreen('vault-view');

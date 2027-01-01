@@ -31,9 +31,16 @@ object SafFolderHelper {
         val scan = scanTree(context, treeUri)
         val emptyDirs = scan.dirs.filter { d -> scan.entries.none { e -> e.relativePath.startsWith("$d/") } }
         if (scan.entries.isEmpty() && emptyDirs.isEmpty()) throw IllegalStateException("folder_empty")
-        val effMode = if (mode == "zip" || mode == "zip_folder" || scan.entries.size > 20) "zip_folder" else "individual"
+        val effMode = when {
+            mode == "individual" -> "individual"
+            mode == "zip" || mode == "zip_folder" -> "zip_folder"
+            scan.entries.size > 20 -> "zip_folder"
+            else -> "individual"
+        }
         if (effMode == "zip_folder" && (scan.entries.isNotEmpty() || emptyDirs.isNotEmpty())) {
-            uploadAsZipBundle(context, endpointUrl, token, scan, emptyDirs, drive, parentId, jobId, isCancelled, onConn, onProgress)
+            SafUploadRetryHelper.retryTransientUpload(isCancelled = isCancelled) {
+                uploadAsZipBundle(context, endpointUrl, token, scan, emptyDirs, drive, parentId, jobId, isCancelled, onConn, onProgress)
+            }
         } else {
             uploadIndividually(context, endpointUrl, token, scan, drive, parentId, jobId, isCancelled, onConn, onProgress)
         }
@@ -90,7 +97,8 @@ object SafFolderHelper {
                             val now = System.currentTimeMillis()
                             if (onProgress != null && now - lastEmit >= PROGRESS_INTERVAL_MS) {
                                 lastEmit = now
-                                onProgress(totalSent, scan.totalBytes, idx, scan.entries.size, scan.rootName)
+                                val capped = if (scan.totalBytes > 0L) minOf(totalSent, scan.totalBytes - 1L) else totalSent
+                                onProgress(capped, scan.totalBytes, idx, scan.entries.size, scan.rootName)
                             }
                         }
                     }
@@ -102,8 +110,12 @@ object SafFolderHelper {
                 out.writeBytes("--$boundary--\r\n")
                 out.flush()
             }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                if (code in 500..599) throw IOException("zip_upload_http_$code")
+                throw IllegalStateException("zip_upload_http_$code")
+            }
             onProgress?.invoke(scan.totalBytes, scan.totalBytes, scan.entries.size, scan.entries.size, scan.rootName)
-            if (conn.responseCode !in 200..299) throw IllegalStateException("zip_upload_http_${conn.responseCode}")
         } finally {
             onConn(null)
             conn.disconnect()
@@ -156,12 +168,13 @@ object SafFolderHelper {
                 append("&job_id=").append(Uri.encode(jobId))
                 append("&client_job_id=").append(Uri.encode(jobId))
             }
-            val status = SafUploadRetryHelper.retryTransientUpload(isCancelled = isCancelled) {
+            val status = SafUploadRetryHelper.retryTransientHttpUpload(isCancelled = isCancelled) {
                 streamSingleMultipart(context, "$endpointUrl/api/v1/transfers/upload$qs", token, entry.uri, fileName, drive, curParent, STREAM_CHUNK, isCancelled = isCancelled, onConn = onConn) { fileDone, _ ->
                     val now = System.currentTimeMillis()
                     if (onProgress != null && now - lastEmit >= PROGRESS_INTERVAL_MS) {
                         lastEmit = now
-                        onProgress(totalSent + fileDone, scan.totalBytes, idx, scan.entries.size, fileName)
+                        val capped = if (scan.totalBytes > 0L) minOf(totalSent + fileDone, scan.totalBytes - 1L) else totalSent + fileDone
+                        onProgress(capped, scan.totalBytes, idx, scan.entries.size, fileName)
                     }
                 }
             }
@@ -234,15 +247,17 @@ object SafFolderHelper {
                         val now = System.currentTimeMillis()
                         if (onProgress != null && now - lastEmit >= PROGRESS_INTERVAL_MS) {
                             lastEmit = now
-                            onProgress(sent, totalBytes)
+                            val capped = if (totalBytes > 0L) minOf(sent, totalBytes - 1L) else sent
+                            onProgress(capped, totalBytes)
                         }
                     }
                 } ?: throw IllegalStateException("content_stream_null")
                 out.writeBytes("\r\n--$boundary--\r\n")
                 out.flush()
             }
-            onProgress?.invoke(sent, if (totalBytes > 0L) totalBytes else sent)
-            return conn.responseCode
+            val code = conn.responseCode
+            if (code in 200..299) onProgress?.invoke(sent, if (totalBytes > 0L) totalBytes else sent)
+            return code
         } finally {
             onConn(null)
             conn.disconnect()

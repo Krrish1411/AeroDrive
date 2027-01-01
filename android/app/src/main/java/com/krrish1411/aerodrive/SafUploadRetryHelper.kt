@@ -27,16 +27,45 @@ object SafUploadRetryHelper {
                 if (isCancelled() || msg.contains("cancelled") || msg.contains("http_4") || attempt >= maxAttempts) {
                     throw e
                 }
-                val waitMs = (attempt * 2000L).coerceAtMost(6000L)
-                val deadline = System.currentTimeMillis() + waitMs
-                while (System.currentTimeMillis() < deadline) {
-                    if (isCancelled()) throw IOException("cancelled")
-                    try {
-                        Thread.sleep(100L)
-                    } catch (_: InterruptedException) {
-                        throw IOException("cancelled")
-                    }
+                sleepBackoff(attempt, isCancelled)
+            }
+        }
+    }
+
+    fun retryTransientHttpUpload(
+        maxAttempts: Int = 3,
+        isCancelled: () -> Boolean,
+        block: () -> Int
+    ): Int {
+        var attempt = 0
+        while (true) {
+            attempt++
+            try {
+                val status = block()
+                if (status in 500..599 && attempt < maxAttempts && !isCancelled()) {
+                    sleepBackoff(attempt, isCancelled)
+                    continue
                 }
+                return status
+            } catch (e: IOException) {
+                val msg = (e.message ?: "").lowercase()
+                if (isCancelled() || msg.contains("cancelled") || msg.contains("http_4") || attempt >= maxAttempts) {
+                    throw e
+                }
+                sleepBackoff(attempt, isCancelled)
+            }
+        }
+    }
+
+    private fun sleepBackoff(attempt: Int, isCancelled: () -> Boolean) {
+        val waitMs = (attempt * 2000L).coerceAtMost(6000L)
+        val deadline = System.currentTimeMillis() + waitMs
+        while (System.currentTimeMillis() < deadline) {
+            if (isCancelled()) throw IOException("cancelled")
+            try {
+                Thread.sleep(100L)
+            } catch (_: InterruptedException) {
+                throw IOException("cancelled")
             }
         }
     }

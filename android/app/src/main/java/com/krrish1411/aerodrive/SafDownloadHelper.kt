@@ -28,8 +28,11 @@ object SafDownloadHelper {
         chunkSize: Int,
         isCancelled: () -> Boolean,
         onConn: (HttpURLConnection?) -> Unit,
+        fileName: String = "",
+        onBeforeFinalize: () -> Unit = {},
         onProgress: (bytesDone: Long, bytesTotal: Long, speedBps: Long, phase: String) -> Unit
     ): Long {
+        if (!SafZipValidator.isSafeApiPath(streamPath)) throw IOException("invalid_stream_path")
         val initialOut = resolver.openOutputStream(itemUri)
             ?: throw IllegalStateException("mediastore_output_stream_null")
         val total = streamResumable(
@@ -38,6 +41,11 @@ object SafDownloadHelper {
             endpointUrl, streamPath, token, chunkSize, isCancelled, onConn, onProgress
         )
         if (isCancelled()) throw IOException("cancelled")
+        if (SafZipValidator.isZipFileName(fileName) && !SafZipValidator.validateZipMediaStore(resolver, itemUri)) {
+            try { resolver.delete(itemUri, null, null) } catch (_: Exception) {}
+            throw IOException("Incomplete ZIP archive")
+        }
+        onBeforeFinalize()
         val doneValues = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
         resolver.update(itemUri, doneValues, null, null)
         return total
@@ -68,13 +76,21 @@ object SafDownloadHelper {
         chunkSize: Int,
         isCancelled: () -> Boolean,
         onConn: (HttpURLConnection?) -> Unit,
+        context: Context? = null,
         onProgress: (bytesDone: Long, bytesTotal: Long, speedBps: Long, phase: String) -> Unit
     ): Long {
-        return streamResumable(
+        if (!SafZipValidator.isSafeApiPath(streamPath)) throw IOException("invalid_stream_path")
+        val total = streamResumable(
             FileOutputStream(targetFile),
             { FileOutputStream(targetFile, false) },
             endpointUrl, streamPath, token, chunkSize, isCancelled, onConn, onProgress
         )
+        if (SafZipValidator.isZipFileName(targetFile.name) && !SafZipValidator.validateZipFile(targetFile)) {
+            targetFile.delete()
+            throw IOException("Incomplete ZIP archive")
+        }
+        if (context != null) SafZipValidator.scanLegacyDownload(context, targetFile)
+        return total
     }
 
     private fun streamResumable(
@@ -92,8 +108,8 @@ object SafDownloadHelper {
         var totalWritten = 0L
         var expectedTotal = -1L
         var retries = 0
-        val startMs = System.currentTimeMillis()
-        var lastEmitMs = startMs
+        val speedTracker = SafZipValidator.RollingSpeedTracker()
+        var lastEmitMs = System.currentTimeMillis()
         val buf = ByteArray(chunkSize)
 
         try {
@@ -150,8 +166,7 @@ object SafDownloadHelper {
                         val now = System.currentTimeMillis()
                         if (now - lastEmitMs >= 150L) {
                             lastEmitMs = now
-                            val speedBps = if (now > startMs) (totalWritten * 1000L) / (now - startMs) else 0L
-                            onProgress(totalWritten, expectedTotal.coerceAtLeast(0L), speedBps, "downloading")
+                            onProgress(totalWritten, expectedTotal.coerceAtLeast(0L), speedTracker.sample(totalWritten, now), "downloading")
                         }
                     }
                 }
@@ -260,6 +275,7 @@ object SafDownloadHelper {
         val outFile = File(dir, safeName)
         try {
             FileOutputStream(outFile).use { it.write(bytes) }
+            SafZipValidator.scanLegacyDownload(context, outFile)
         } catch (e: Exception) {
             outFile.delete()
             throw e
