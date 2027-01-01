@@ -293,8 +293,6 @@ func (s *Server) Start(port int) (net.Addr, error) {
 		s.startRAMTelemetryTicker(s.baseCtx)
 		go s.ramPurger.StartIdleLoop(s.baseCtx.Done())
 	}
-	go func() {
-		_ = s.httpSrv.Serve(ln)
-	}()
+	go s.serveHTTP(ln)
 	return ln.Addr(), nil
 }

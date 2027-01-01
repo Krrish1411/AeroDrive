@@ -178,11 +178,16 @@ func expandDeleteTargets(ctx context.Context, tx *sql.Tx, roots []string) ([]str
 		return all, nil
 	}
 
+	type rowState struct {
+		id  string
+		tr  int
+		grp sql.NullString
+	}
+	states := make([]rowState, 0, len(all))
 	protectedGroups := make(map[string]bool)
-	filtered := make([]string, 0, len(all))
+	// Pass 1: collect all protected part_group_ids from active (non-trashed) rows first.
 	for _, id := range all {
 		if rootSet[id] {
-			filtered = append(filtered, id)
 			continue
 		}
 		var tr int
@@ -190,19 +195,30 @@ func expandDeleteTargets(ctx context.Context, tx *sql.Tx, roots []string) ([]str
 		if err := tx.QueryRowContext(ctx, `SELECT is_trashed, part_group_id FROM nodes WHERE id = ?`, id).Scan(&tr, &grp); err != nil {
 			continue
 		}
-		if tr == 0 {
-			// Protect restored active child (and its file_part siblings) from trashed ancestor deletion.
-			_, _ = tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE id = ?`, rootID, now, id)
-			if grp.Valid && grp.String != "" {
-				protectedGroups[grp.String] = true
-				_, _ = tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, rootID, now, grp.String)
+		states = append(states, rowState{id: id, tr: tr, grp: grp})
+		if tr == 0 && grp.Valid && grp.String != "" {
+			protectedGroups[grp.String] = true
+		}
+	}
+	// Pass 2: rescue active rows and skip trashed siblings belonging to protected groups.
+	filtered := make([]string, 0, len(all))
+	for _, id := range all {
+		if rootSet[id] {
+			filtered = append(filtered, id)
+		}
+	}
+	for _, st := range states {
+		if st.tr == 0 {
+			_, _ = tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE id = ?`, rootID, now, st.id)
+			if st.grp.Valid && st.grp.String != "" {
+				_, _ = tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, rootID, now, st.grp.String)
 			}
 			continue
 		}
-		if grp.Valid && grp.String != "" && protectedGroups[grp.String] {
+		if st.grp.Valid && st.grp.String != "" && protectedGroups[st.grp.String] {
 			continue
 		}
-		filtered = append(filtered, id)
+		filtered = append(filtered, st.id)
 	}
 	return filtered, nil
 }

@@ -113,9 +113,15 @@ func checkForwardCompat(ctx context.Context, db *sql.DB) (int, error) {
 	}
 
 	var hasMeta int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).Scan(&hasMeta); err == nil && hasMeta > 0 {
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).Scan(&hasMeta); err != nil {
+		return userVer, fmt.Errorf("vfs.checkForwardCompat: check meta table: %w", err)
+	}
+	if hasMeta > 0 {
 		var minReaderStr string
 		err := db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'min_reader_version'`).Scan(&minReaderStr)
+		if err != nil && err != sql.ErrNoRows {
+			return userVer, fmt.Errorf("vfs.checkForwardCompat: read min_reader_version: %w", err)
+		}
 		if err == nil {
 			minVer, pErr := strconv.Atoi(strings.TrimSpace(minReaderStr))
 			if pErr != nil {
@@ -164,7 +170,7 @@ func ensureNodeColumnsTx(ctx context.Context, db *sql.Tx) error {
 }
 
 func backupDBBeforeMigration(ctx context.Context, db *sql.DB, fromVer int) error {
-	if _, err := db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE);"); err != nil {
+	if err := CheckpointWALTruncate(ctx, db); err != nil {
 		log.Printf("vfs.migration: wal_checkpoint before backup failed: %v", err)
 		return err
 	}
@@ -209,7 +215,16 @@ func backupDBBeforeMigration(ctx context.Context, db *sql.DB, fromVer int) error
 				baks = append(baks, filepath.Join(dir, e.Name()))
 			}
 		}
-		sort.Strings(baks)
+		sort.Slice(baks, func(i, j int) bool {
+			vi := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(baks[i]), prefix), ".bak")
+			vj := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(baks[j]), prefix), ".bak")
+			ni, ei := strconv.Atoi(vi)
+			nj, ej := strconv.Atoi(vj)
+			if ei == nil && ej == nil {
+				return ni < nj
+			}
+			return baks[i] < baks[j]
+		})
 		for len(baks) > 2 {
 			_ = os.Remove(baks[0])
 			baks = baks[1:]

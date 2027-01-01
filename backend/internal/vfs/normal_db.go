@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // NormalDB manages the on-disk WAL SQLite database for the Normal Drive.
@@ -68,7 +70,11 @@ func (n *NormalDB) Close() error {
 	if n == nil || n.db == nil {
 		return nil
 	}
-	_, _ = n.db.Exec("PRAGMA wal_checkpoint(TRUNCATE);")
+	cpCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	if err := CheckpointWALTruncate(cpCtx, n.db); err != nil {
+		log.Printf("vfs.normalDB.close: wal checkpoint: %v", err)
+	}
+	cancel()
 	if err := n.db.Close(); err != nil {
 		return fmt.Errorf("vfs.normalDB.close: %w", err)
 	}

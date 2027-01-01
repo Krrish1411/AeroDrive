@@ -2,11 +2,20 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"net"
+	"net/http"
 	"sync"
 	"time"
 )
+
+func (s *Server) serveHTTP(ln net.Listener) {
+	if err := s.httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Printf("api.server.serve: %v", err)
+	}
+}
 
 // Shutdown flushes Vault state, drains ingress/watchers in order, and stops subsystems within ctx.
 func (s *Server) Shutdown(ctx context.Context) error {

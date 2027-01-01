@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 const (
@@ -118,7 +118,7 @@ func (c *CloudSync) runFlushWithRetry(drive string) {
 		return
 	}
 	if err := fn(drive); err != nil {
-		if strings.Contains(err.Error(), "ERR_VFS_SUDDEN_DROP") {
+		if errors.Is(err, vfs.ErrVFSSuddenDrop) {
 			return
 		}
 		c.scheduleRetry(drive)

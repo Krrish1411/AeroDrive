@@ -120,11 +120,13 @@ func restoreNormalSnapshot(ctx context.Context, dst *sql.DB, srcPath string) (in
 
 // replaceNormalSnapshotFull backs up the current Normal DB and performs a true full replace
 // (blobs, nodes, node_props) for Time Machine rollback, preserving local channel/device meta.
-func replaceNormalSnapshotFull(ctx context.Context, dst *sql.DB, srcPath string) (int, error) {
+func replaceNormalSnapshotFull(ctx context.Context, dst *sql.DB, srcPath string, restoreMeta map[string]string) (int, error) {
 	if dst == nil {
 		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: nil db")
 	}
-	backupMainDBFile(ctx, dst)
+	if err := backupMainDBFile(ctx, dst); err != nil {
+		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: backup: %w", err)
+	}
 
 	_, _ = dst.ExecContext(ctx, `DETACH DATABASE src;`)
 	_, _ = dst.ExecContext(ctx, `PRAGMA foreign_keys = OFF;`)
@@ -179,32 +181,42 @@ func replaceNormalSnapshotFull(ctx context.Context, dst *sql.DB, srcPath string)
 	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_normal_ts', ?)`, strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
 		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: last_pulled_normal_ts: %w", err)
 	}
+	var restored int
+	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE id NOT IN ('root', 'vault_root')`).Scan(&restored); err != nil {
+		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: count restored: %w", err)
+	}
+	until := strconv.FormatInt(time.Now().Add(2*time.Minute).Unix(), 10)
+	atomicMeta := map[string]string{
+		"last_synced_node_count":  strconv.Itoa(restored),
+		"allow_bulk_drop_until":   until,
+		"restore_override_normal": "1",
+		"dirty_normal":            "1",
+	}
+	if restored > 0 {
+		atomicMeta["has_ever_synced_non_empty"] = "1"
+	}
+	for k, v := range restoreMeta {
+		atomicMeta[k] = v
+	}
+	for k, v := range atomicMeta {
+		if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`, k, v); err != nil {
+			return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: meta %s: %w", k, err)
+		}
+	}
 	if err = tx.Commit(); err != nil {
 		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: commit: %w", err)
 	}
 	tx = nil
-
-	restored := countUserNodes(ctx, dst)
-	if err := vfs.RecordLastSyncedNodeCount(ctx, dst, restored); err != nil {
-		return restored, err
-	}
-	if err := vfs.AllowExplicitBulkDrop(ctx, dst, 2*time.Minute); err != nil {
-		return restored, err
-	}
-	if _, err := dst.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('restore_override_normal', '1')`); err != nil {
-		return restored, fmt.Errorf("tg.replaceNormalSnapshotFull: restore_override: %w", err)
-	}
-	if err := vfs.MarkDriveDirtyDB(ctx, dst, "normal"); err != nil {
-		return restored, err
-	}
 	return restored, nil
 }
 
-func backupMainDBFile(ctx context.Context, db *sql.DB) {
-	_, _ = db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE);`)
+func backupMainDBFile(ctx context.Context, db *sql.DB) error {
+	if err := vfs.CheckpointWALTruncate(ctx, db); err != nil {
+		return fmt.Errorf("tg.backupMainDBFile: checkpoint: %w", err)
+	}
 	rows, err := db.QueryContext(ctx, `PRAGMA database_list;`)
 	if err != nil {
-		return
+		return fmt.Errorf("tg.backupMainDBFile: database_list: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var mainPath string
@@ -216,17 +228,25 @@ func backupMainDBFile(ctx context.Context, db *sql.DB) {
 			break
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("tg.backupMainDBFile: database_list rows: %w", err)
+	}
 	if mainPath == "" || mainPath == ":memory:" {
-		return
+		return nil
 	}
 	raw, err := os.ReadFile(mainPath)
-	if err != nil || len(raw) == 0 {
-		return
+	if err != nil {
+		return fmt.Errorf("tg.backupMainDBFile: read %s: %w", mainPath, err)
+	}
+	if len(raw) == 0 {
+		return nil
 	}
 	bakPath := mainPath + ".pre-restore.bak"
 	if err := config.AtomicWriteFile(bakPath, raw, 0o600); err != nil {
 		log.Printf("tg.backupMainDBFile: write %s failed: %v", bakPath, err)
+		return fmt.Errorf("tg.backupMainDBFile: write %s: %w", bakPath, err)
 	}
+	return nil
 }
 
 func seedKeep3Meta(ctx context.Context, db *sql.DB, key string, cands []snapCandidate) {

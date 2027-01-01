@@ -213,6 +213,10 @@ FROM nodes WHERE id = ?`, newID, targetParentID, copyName, newPartGroup, srcID);
 			}
 			parts = append(parts, pr)
 		}
+		if err := pRows.Err(); err != nil {
+			_ = pRows.Close()
+			return 0, err
+		}
 		_ = pRows.Close()
 		for _, pr := range parts {
 			if _, err := tx.ExecContext(ctx, `
@@ -241,6 +245,10 @@ FROM nodes WHERE id = ?`, uuid.NewString(), targetParentID, newPartGroup, pr.id)
 				return 0, err
 			}
 			childIDs = append(childIDs, cid)
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return 0, err
 		}
 		_ = rows.Close()
 		for _, cid := range childIDs {

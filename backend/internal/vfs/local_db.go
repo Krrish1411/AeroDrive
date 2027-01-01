@@ -4,9 +4,20 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
+	"time"
 )
+
+const localDBSchemaVersion = 1
+
+func checkLocalForwardCompat(userVer int) error {
+	if userVer > localDBSchemaVersion {
+		return fmt.Errorf("vfs.localDB: %w: db user_version=%d supported=%d", ErrVFSVersionTooNew, userVer, localDBSchemaVersion)
+	}
+	return nil
+}
 
 const localSchemaDDL = `
 CREATE TABLE IF NOT EXISTS transfer_jobs (
@@ -96,10 +107,16 @@ func OpenLocalDB(ctx context.Context, dbPath string) (*LocalDB, error) {
 		return nil, fmt.Errorf("vfs.openLocalDB: schema: %w", err)
 	}
 	var userVer int
-	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&userVer); err == nil && userVer < 1 {
-		if _, err := db.ExecContext(ctx, `PRAGMA user_version = 1`); err != nil {
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&userVer); err == nil {
+		if fcErr := checkLocalForwardCompat(userVer); fcErr != nil {
 			_ = db.Close()
-			return nil, fmt.Errorf("vfs.openLocalDB: set user_version: %w", err)
+			return nil, fcErr
+		}
+		if userVer < localDBSchemaVersion {
+			if _, err := db.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, localDBSchemaVersion)); err != nil {
+				_ = db.Close()
+				return nil, fmt.Errorf("vfs.openLocalDB: set user_version: %w", err)
+			}
 		}
 	}
 
@@ -127,7 +144,11 @@ func (l *LocalDB) Close() error {
 	if l == nil || l.db == nil {
 		return nil
 	}
-	_, _ = l.db.Exec("PRAGMA wal_checkpoint(TRUNCATE);")
+	cpCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	if err := CheckpointWALTruncate(cpCtx, l.db); err != nil {
+		log.Printf("vfs.localDB.close: wal checkpoint: %v", err)
+	}
+	cancel()
 	if err := l.db.Close(); err != nil {
 		return fmt.Errorf("vfs.localDB.close: %w", err)
 	}

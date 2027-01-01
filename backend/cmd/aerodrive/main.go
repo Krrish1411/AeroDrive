@@ -164,13 +164,9 @@ func run() error {
 		}
 		res, pErr := blobStore.PullLatestVFSSnapshots(pCtx, normalDB.DB(), paths.VaultDBPath(), vaultDB.IsUnlocked())
 		if res.ChannelMissing {
-			_, _ = normalDB.DB().ExecContext(pCtx, "PRAGMA wal_checkpoint(TRUNCATE);")
-			if rawDB, bErr := os.ReadFile(paths.NormalDBPath()); bErr == nil && len(rawDB) > 0 {
-				bakPath := fmt.Sprintf("%s.bak.%d", paths.NormalDBPath(), time.Now().Unix())
-				_ = os.WriteFile(bakPath, rawDB, 0o600)
+			if err := backupAndResetMissingChannel(pCtx, normalDB.DB(), paths.NormalDBPath()); err != nil {
+				log.Printf("aerodrive: missing-channel backup/reset aborted: %v", err)
 			}
-			_ = vfs.ResetNormalDriveData(pCtx, normalDB.DB())
-			_, _ = normalDB.DB().ExecContext(pCtx, `DELETE FROM meta WHERE key LIKE 'storage_channel_%' OR key LIKE 'topic_%' OR key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty'`)
 			if srv != nil {
 				srv.Hub().Broadcast("storage.channel_missing", map[string]any{"reason": "Telegram storage channel was deleted or is no longer accessible."})
 				srv.Hub().Broadcast("sync.status", map[string]any{"state": "error", "error": "Storage channel not found", "last_sync_at": ""})

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/telegram/downloader"
 	"github.com/gotd/td/tg"
+	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -157,41 +157,16 @@ func (b *GotdBlobStore) RestoreRemoteSnapshotByMsgID(
 				return errors.New("vault db path not configured")
 			}
 			vb := buf.Bytes()
-			if len(vb) < 64 {
-				return fmt.Errorf("downloaded vault snapshot too small (%d bytes); aborting restore", len(vb))
+			if len(vb) < 64 || !bytes.Equal(vb[:8], []byte("ADVD_V1\x00")) {
+				return fmt.Errorf("downloaded vault snapshot invalid magic or size (%d bytes); aborting restore", len(vb))
 			}
-			dir := filepath.Dir(vaultDBPath)
-			f, cErr := os.CreateTemp(dir, ".aero-atomic-*")
-			if cErr != nil {
-				return cErr
+			if prev, rErr := os.ReadFile(vaultDBPath); rErr == nil && len(prev) > 0 {
+				if bErr := config.AtomicWriteFile(vaultDBPath+".bak", prev, 0o600); bErr != nil {
+					return fmt.Errorf("backup vault db before restore: %w", bErr)
+				}
 			}
-			tmp := f.Name()
-			if err := f.Chmod(0o600); err != nil {
-				_ = f.Close()
-				_ = os.Remove(tmp)
-				return err
-			}
-			if _, wErr := f.Write(vb); wErr != nil {
-				_ = f.Close()
-				_ = os.Remove(tmp)
+			if wErr := config.AtomicWriteFile(vaultDBPath, vb, 0o600); wErr != nil {
 				return wErr
-			}
-			if sErr := f.Sync(); sErr != nil {
-				_ = f.Close()
-				_ = os.Remove(tmp)
-				return sErr
-			}
-			if clErr := f.Close(); clErr != nil {
-				_ = os.Remove(tmp)
-				return clErr
-			}
-			if rErr := os.Rename(tmp, vaultDBPath); rErr != nil {
-				_ = os.Remove(tmp)
-				return rErr
-			}
-			if df, dErr := os.Open(dir); dErr == nil {
-				_ = df.Sync()
-				_ = df.Close()
 			}
 			if normalDB != nil {
 				_, _ = normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_vault_msg_id', ?)`, strconv.FormatInt(msgID, 10))
@@ -212,13 +187,11 @@ func (b *GotdBlobStore) RestoreRemoteSnapshotByMsgID(
 			return tErr
 		}
 		defer func() { _ = os.Remove(tmpPath) }()
-		n, rsErr := replaceNormalSnapshotFull(runCtx, normalDB, tmpPath)
+		n, rsErr := replaceNormalSnapshotFull(runCtx, normalDB, tmpPath, map[string]string{
+			"last_pulled_normal_msg_id": strconv.FormatInt(msgID, 10),
+		})
 		if rsErr != nil {
 			return rsErr
-		}
-		_, _ = normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_normal_msg_id', ?)`, strconv.FormatInt(msgID, 10))
-		if n > 0 {
-			_, _ = normalDB.ExecContext(runCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('has_ever_synced_non_empty', '1')`)
 		}
 		restored = n
 		return nil

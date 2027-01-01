@@ -165,8 +165,9 @@ func newCloudSyncWire(
 						ts.FlushNow(syncCtx)
 					}
 				}
-				if _, cpErr := ndb.ExecContext(syncCtx, "PRAGMA wal_checkpoint(TRUNCATE);"); cpErr != nil {
+				if cpErr := vfs.CheckpointWALTruncate(syncCtx, ndb); cpErr != nil {
 					log.Printf("aerodrive: sync: wal_checkpoint failed: %v", cpErr)
+					return fmt.Errorf("wal checkpoint before snapshot upload: %w", cpErr)
 				}
 			}
 			raw, rErr := os.ReadFile(paths.NormalDBPath())

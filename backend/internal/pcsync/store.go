@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// SyncFolder represents a persisted row in normal_vfs.db sync_folders.
+// SyncFolder represents a persisted row in local_state.db sync_folders.
 type SyncFolder struct {
 	ID             string `json:"id"`
 	LocalPath      string `json:"local_path"`
