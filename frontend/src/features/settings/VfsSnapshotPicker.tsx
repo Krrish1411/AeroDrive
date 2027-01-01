@@ -16,8 +16,8 @@ interface RemoteSnapshotDTO {
 
 const TIER_STYLES: Record<RemoteSnapshotDTO['tier'], string> = {
   daily: 'bg-[var(--accent-drive-soft)] text-drive border-[var(--accent-drive-border)]',
-  weekly: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30',
-  manual: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+  weekly: 'bg-[var(--accent-drive-soft)] text-drive border-[var(--accent-drive-border)]',
+  manual: 'bg-[var(--accent-vault-soft)] text-vault border-[var(--accent-vault-border)]',
 };
 
 const TIER_LABELS: Record<RemoteSnapshotDTO['tier'], string> = {

@@ -65,7 +65,7 @@ export function AeroSelect<T extends string>({
       {open && (
         <div
           role="listbox"
-          className="aero-dropdown absolute right-0 left-0 mt-1.5 z-40 rounded-xl bg-elevated border border-[var(--border-strong)] shadow-xl p-1 space-y-0.5"
+          className="aero-dropdown absolute right-0 left-0 mt-1.5 z-[70] rounded-xl bg-elevated border border-[var(--border-strong)] shadow-xl p-1 space-y-0.5"
         >
           {options.map((opt) => {
             const active = opt.value === value;

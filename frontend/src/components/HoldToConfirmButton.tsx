@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useUiStore } from '../stores/useUiStore';
 
@@ -23,11 +23,19 @@ export function HoldToConfirmButton({
   const [confirming, setConfirming] = useState(false);
   const timerRef = useRef<number | null>(null);
 
+  useEffect(() => () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
   const startHold = () => {
     if (confirming) return;
     setHolding(true);
     timerRef.current = window.setTimeout(() => {
       timerRef.current = null;
+      navigator.vibrate?.(12);
       setHolding(false);
       setConfirming(true);
       void Promise.resolve()

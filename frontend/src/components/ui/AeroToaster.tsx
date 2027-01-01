@@ -11,8 +11,10 @@ export function AeroToaster() {
     const onToastTap = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target || target.closest('[data-button], button')) return;
-      if (target.closest('[data-sonner-toast]')) {
-        toast.dismiss();
+      const toastEl = target.closest('[data-sonner-toast]');
+      if (toastEl) {
+        const rawId = toastEl.getAttribute('data-sonner-toast') || toastEl.getAttribute('data-toast-id');
+        if (rawId) toast.dismiss(rawId);
       }
     };
     document.addEventListener('click', onToastTap);
