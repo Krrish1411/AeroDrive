@@ -10,18 +10,32 @@ import (
 )
 
 func claimSingleEngineInstance(dataDir string) func() {
+	lockPath := filepath.Join(dataDir, "engine.lock")
 	pidPath := filepath.Join(dataDir, "engine.pid")
 	myPID := os.Getpid()
 
-	if raw, err := os.ReadFile(pidPath); err == nil {
-		if oldPID, parseErr := strconv.Atoi(strings.TrimSpace(string(raw))); parseErr == nil && oldPID > 0 && oldPID != myPID {
-			terminateOldInstance(oldPID)
-			deadline := time.Now().Add(2 * time.Second)
-			for time.Now().Before(deadline) {
-				if !isInstanceAlive(oldPID) {
-					break
+	releaseLock, locked := tryAcquireInstanceLock(lockPath)
+	if !locked {
+		if raw, err := os.ReadFile(pidPath); err == nil {
+			if oldPID, parseErr := strconv.Atoi(strings.TrimSpace(string(raw))); parseErr == nil && oldPID > 0 && oldPID != myPID {
+				if isAeroDriveProcess(oldPID) {
+					terminateOldInstance(oldPID)
 				}
-				time.Sleep(100 * time.Millisecond)
+				deadline := time.Now().Add(5 * time.Second)
+				for time.Now().Before(deadline) {
+					releaseLock, locked = tryAcquireInstanceLock(lockPath)
+					if locked {
+						break
+					}
+					if !isInstanceAlive(oldPID) {
+						time.Sleep(50 * time.Millisecond)
+						releaseLock, locked = tryAcquireInstanceLock(lockPath)
+						if locked {
+							break
+						}
+					}
+					time.Sleep(100 * time.Millisecond)
+				}
 			}
 		}
 	}
@@ -33,12 +47,13 @@ func claimSingleEngineInstance(dataDir string) func() {
 	}
 
 	return func() {
-		raw, err := os.ReadFile(pidPath)
-		if err != nil {
-			return
+		if raw, err := os.ReadFile(pidPath); err == nil {
+			if curPID, parseErr := strconv.Atoi(strings.TrimSpace(string(raw))); parseErr == nil && curPID == myPID {
+				_ = os.Remove(pidPath)
+			}
 		}
-		if curPID, parseErr := strconv.Atoi(strings.TrimSpace(string(raw))); parseErr == nil && curPID == myPID {
-			_ = os.Remove(pidPath)
+		if releaseLock != nil {
+			releaseLock()
 		}
 	}
 }

@@ -246,7 +246,7 @@ func run() error {
 		return fmt.Errorf("main.run: new server: %w", err)
 	}
 	srv.SetMountPolicyFunc(mountAdapter.SetPolicy)
-	srv.SetPCSyncUploader(pcUploader)
+	srv.SetPCSyncUploader(pcUploader); srv.SetShutdownTrigger(stop)
 	mountMgr.SetWriteHooks(mount.WriteHooks{
 		CommitVolume:   blobStore.CommitVolume,
 		MarkDirty:      func(d string) { cloudSync.MarkDirty(d) },

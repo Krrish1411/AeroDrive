@@ -105,8 +105,9 @@ type Server struct {
 	channelMgr  *tg.ChannelManager
 	hub         *WSHub
 	httpSrv     *http.Server
-	baseCtx     context.Context
-	baseCancel  context.CancelFunc
+	baseCtx         context.Context
+	baseCancel      context.CancelFunc
+	shutdownTrigger func()
 	vaultEpoch      atomic.Uint64
 	authEpoch       atomic.Uint64
 	stagedVaultMu   sync.Mutex
@@ -230,6 +231,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/nodes/restore", s.handleRestoreNodes)
 	mux.HandleFunc("POST /api/v1/nodes/copy", s.handleCopyNodes)
 	mux.HandleFunc("POST /api/v1/nodes/delete", s.handleDeleteNodes)
+	mux.HandleFunc("POST /api/v1/shutdown", s.handleShutdown)
 
 	mux.HandleFunc("GET /ws", s.hub.ServeWS)
 
@@ -253,9 +255,7 @@ func (s *Server) SetMountPolicyFunc(fn func(capMB int, showWarning bool)) { s.se
 // SetPCSyncUploader wires the live PC-Sync uploader so routes share the same lifecycle/DB.
 func (s *Server) SetPCSyncUploader(u *pcsync.SyncUploader) { s.pcSyncUploader = u }
 // SetNetworkOffline updates the live MTProto connectivity flag used by OfflineGuardMiddleware.
-func (s *Server) SetNetworkOffline(offline bool) {
-	if s.pauseGate != nil { s.pauseGate.SetNetworkOffline(offline) }
-}
+func (s *Server) SetNetworkOffline(offline bool) { if s.pauseGate != nil { s.pauseGate.SetNetworkOffline(offline) } }
 
 // IsOffline reports whether either manual OfflineMode or network disconnection is active.
 func (s *Server) IsOffline() bool {

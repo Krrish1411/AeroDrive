@@ -87,11 +87,15 @@ func stopProc(cmd *exec.Cmd, done <-chan struct{}, ready EngineReady) {
 	if cmd == nil || cmd.Process == nil {
 		return
 	}
+	waitDur := 1500 * time.Millisecond
 	if ready.URL != "" {
-		client := &http.Client{Timeout: 500 * time.Millisecond}
+		client := &http.Client{Timeout: 2 * time.Second}
 		if req, err := http.NewRequest(http.MethodPost, ready.URL+"/api/v1/shutdown", nil); err == nil {
 			req.Header.Set("Authorization", "Bearer "+ready.Token)
 			if resp, rErr := client.Do(req); rErr == nil {
+				if resp.StatusCode == http.StatusOK {
+					waitDur = 12 * time.Second
+				}
 				_ = resp.Body.Close()
 			}
 		}
@@ -99,7 +103,7 @@ func stopProc(cmd *exec.Cmd, done <-chan struct{}, ready EngineReady) {
 	select {
 	case <-done:
 		return
-	case <-time.After(1500 * time.Millisecond):
+	case <-time.After(waitDur):
 	}
 	_ = cmd.Process.Kill()
 	select {
