@@ -8,6 +8,7 @@ interface PdfPageCanvasProps {
   zoomFactor: number;
   invert: boolean;
   isPinching?: boolean;
+  registerObserver: (el: Element, cb: (ent: IntersectionObserverEntry) => void) => () => void;
   onVisible?: (pageNumber: number) => void;
 }
 
@@ -18,6 +19,7 @@ export function PdfPageCanvas({
   zoomFactor,
   invert,
   isPinching = false,
+  registerObserver,
   onVisible,
 }: PdfPageCanvasProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -38,20 +40,13 @@ export function PdfPageCanvas({
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        const ent = entries[0];
-        if (!ent) return;
-        setInView(ent.isIntersecting);
-        if (ent.isIntersecting && ent.intersectionRatio >= 0.35) {
-          onVisible?.(pageNumber);
-        }
-      },
-      { rootMargin: '900px 0px', threshold: [0, 0.35] }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [pageNumber, onVisible]);
+    return registerObserver(el, (ent) => {
+      setInView(ent.isIntersecting);
+      if (ent.isIntersecting && ent.intersectionRatio >= 0.35) {
+        onVisible?.(pageNumber);
+      }
+    });
+  }, [pageNumber, registerObserver, onVisible]);
 
   useEffect(() => {
     if (!inView || containerWidth <= 0) {

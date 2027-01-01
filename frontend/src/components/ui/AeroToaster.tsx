@@ -13,8 +13,12 @@ export function AeroToaster() {
       if (!target || target.closest('[data-button], button')) return;
       const toastEl = target.closest('[data-sonner-toast]');
       if (toastEl) {
-        const rawId = toastEl.getAttribute('data-sonner-toast') || toastEl.getAttribute('data-toast-id');
-        if (rawId) toast.dismiss(rawId);
+        const id = toastEl.getAttribute('data-toast-id');
+        if (id) {
+          toast.dismiss(id);
+          return;
+        }
+        toastEl.querySelector<HTMLButtonElement>('[data-close-button]')?.click();
       }
     };
     document.addEventListener('click', onToastTap);

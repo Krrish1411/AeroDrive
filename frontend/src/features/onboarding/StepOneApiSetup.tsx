@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { HelpCircle, KeyRound, Lock, ShieldCheck, Zap } from 'lucide-react';
+import { HelpCircle, KeyRound, Lock, QrCode, ShieldCheck, Zap } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import QrConfigTransferModal from '../settings/QrConfigTransferModal';
 
 interface StepOneApiSetupProps {
   onSaved: () => void;
@@ -11,6 +12,7 @@ export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) 
   const [apiId, setApiId] = useState('');
   const [apiHash, setApiHash] = useState('');
   const [busy, setBusy] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: FormEvent) => {
@@ -96,12 +98,21 @@ export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) 
 
       <button
         type="button"
+        onClick={() => setImportOpen(true)}
+        className="w-full min-h-[40px] rounded-xl border border-[var(--border-subtle)] bg-elevated text-xs text-ink hover:bg-hover flex items-center justify-center gap-1.5"
+      >
+        <QrCode className="w-3.5 h-3.5 text-drive" />
+        Import .aeroconfig or QR Backup
+      </button>
+      <button
+        type="button"
         onClick={onOpenGuide}
         className="w-full min-h-[34px] text-xs text-ink-2 hover:text-ink flex items-center justify-center gap-1.5"
       >
         <HelpCircle className="w-3.5 h-3.5" />
         Need help? View 3-step guide
       </button>
+      {importOpen && <QrConfigTransferModal onClose={() => setImportOpen(false)} />}
     </div>
   );
 }

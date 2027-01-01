@@ -30,6 +30,14 @@ function hasActiveVaultTransfers(): boolean {
     .jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued'));
 }
 
+function clearVaultClientCaches() {
+  clearVaultPdfThumbFallbacks();
+  clearVaultAuthedMediaCache();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('aerodrive:vault-locked'));
+  }
+}
+
 export const useVaultStore = create<VaultState>((set, get) => ({
   initialized: false,
   unlocked: false,
@@ -43,8 +51,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   markUnlocked: (autoLockSec) =>
     set({ initialized: true, unlocked: true, autoLockSec, remainingSec: autoLockSec, pendingLockAfterTransfers: false }),
   markLocked: () => {
-    clearVaultPdfThumbFallbacks();
-    clearVaultAuthedMediaCache();
+    clearVaultClientCaches();
     set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
   },
   setLockOnBlur: (lockOnBlur) => set({ lockOnBlur }),
@@ -79,16 +86,14 @@ export const useVaultStore = create<VaultState>((set, get) => ({
           }
         }
       }
-      clearVaultPdfThumbFallbacks();
-      clearVaultAuthedMediaCache();
+      clearVaultClientCaches();
       set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       if (/VAULT_PERSIST_FAILED|VAULT_TRANSFER_ACTIVE|transfer|in progress/i.test(msg)) {
         return; // Keep UI unlocked to stay in sync with backend.
       }
-      clearVaultPdfThumbFallbacks();
-      clearVaultAuthedMediaCache();
+      clearVaultClientCaches();
       set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     }
   },

@@ -16,6 +16,7 @@ interface QrConfigTransferModalProps {
 export default function QrConfigTransferModal({ onClose }: QrConfigTransferModalProps) {
   const [tab, setTab] = useState<'export' | 'import'>('export');
   const [passphrase, setPassphrase] = useState('');
+  const [pastedPayload, setPastedPayload] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -105,54 +106,53 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
     }
   };
 
+  const applyImportedPayload = async (payloadB64: string) => {
+    const importRes = await apiRequest<{ imported: boolean; session_reset?: boolean }>('/api/v1/config/import', {
+      method: 'POST',
+      body: JSON.stringify({ passphrase, payload_b64: payloadB64 }),
+    });
+    if (importRes.session_reset) {
+      useUiStore.getState().showToast('API credentials changed — please sign in to Telegram again.');
+      window.location.reload();
+      return;
+    }
+    const cfg = await apiRequest<AppConfigDTO>('/api/v1/config').catch(() => null);
+    if (cfg) {
+      if (cfg.theme) useUiStore.getState().setTheme(cfg.theme);
+      if (cfg.accent_color) useUiStore.getState().setAccentColor(cfg.accent_color);
+      if (cfg.custom_shortcuts) useUiStore.getState().setCustomShortcuts(cfg.custom_shortcuts);
+      if (cfg.default_view === 'grid' || cfg.default_view === 'list') useDriveStore.getState().setViewMode(cfg.default_view);
+      if (cfg.ram_cap_mb > 0) useTransferStore.getState().setRamCapMB(cfg.ram_cap_mb);
+      if (typeof cfg.vault_lock_on_blur === 'boolean') useVaultStore.getState().setLockOnBlur(cfg.vault_lock_on_blur);
+      if (typeof cfg.vault_auto_lock_minutes === 'number') useVaultStore.getState().setAutoLockSec(cfg.vault_auto_lock_minutes * 60);
+    }
+    setStatus('Config restored — all settings applied!');
+    useUiStore.getState().showToast('Config restored — all settings applied!');
+    setError(null); setPassphrase(''); setPastedPayload('');
+  };
+
+  const handleImportPasted = async () => {
+    if (!passphrase.trim() || !pastedPayload.trim()) { setError('Enter both passphrase and pasted QR payload.'); return; }
+    setBusy(true); setError(null);
+    try { await applyImportedPayload(pastedPayload.trim()); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Import failed'); }
+    finally { setBusy(false); }
+  };
+
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     markFilePickerClosed();
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      if (!passphrase.trim()) {
-        setError('Enter the export passphrase before selecting the .aeroconfig file.');
-        return;
-      }
-      if (!isAeroConfigFileName(file.name)) {
-        setError('Please select a valid .aeroconfig file.');
-        return;
-      }
-      if (file.size > 2 * 1024 * 1024) {
-        setError('Backup file exceeds 2 MB limit.');
-        return;
-      }
+      if (!passphrase.trim()) { setError('Enter the export passphrase before selecting the .aeroconfig file.'); return; }
+      if (!isAeroConfigFileName(file.name)) { setError('Please select a valid .aeroconfig file.'); return; }
+      if (file.size > 2 * 1024 * 1024) { setError('Backup file exceeds 2 MB limit.'); return; }
       const buf = new Uint8Array(await file.arrayBuffer());
       let bin = '';
       for (const byte of buf) bin += String.fromCharCode(byte);
-      const importRes = await apiRequest<{ imported: boolean; session_reset?: boolean; settings?: Record<string, unknown> }>('/api/v1/config/import', {
-        method: 'POST',
-        body: JSON.stringify({ passphrase, payload_b64: btoa(bin) }),
-      });
-      if (importRes.session_reset) {
-        useUiStore.getState().showToast('API credentials changed — please sign in to Telegram again.');
-        window.location.reload();
-        return;
-      }
-      const cfg = await apiRequest<AppConfigDTO>('/api/v1/config').catch(() => null);
-      if (cfg) {
-        if (cfg.theme) useUiStore.getState().setTheme(cfg.theme);
-        if (cfg.accent_color) useUiStore.getState().setAccentColor(cfg.accent_color);
-        if (cfg.custom_shortcuts) useUiStore.getState().setCustomShortcuts(cfg.custom_shortcuts);
-        if (cfg.default_view === 'grid' || cfg.default_view === 'list') useDriveStore.getState().setViewMode(cfg.default_view);
-        if (cfg.ram_cap_mb > 0) useTransferStore.getState().setRamCapMB(cfg.ram_cap_mb);
-        if (typeof cfg.vault_lock_on_blur === 'boolean') useVaultStore.getState().setLockOnBlur(cfg.vault_lock_on_blur);
-        if (typeof cfg.vault_auto_lock_minutes === 'number') useVaultStore.getState().setAutoLockSec(cfg.vault_auto_lock_minutes * 60);
-      }
-      setStatus('Config restored — all settings applied!');
-      useUiStore.getState().showToast('Config restored — all settings applied!');
-      setError(null);
-      setPassphrase('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Import failed');
-    } finally {
-      e.target.value = '';
-    }
+      await applyImportedPayload(btoa(bin));
+    } catch (err) { setError(err instanceof Error ? err.message : 'Import failed'); }
+    finally { e.target.value = ''; }
   };
 
   return (
@@ -235,21 +235,31 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
               </button>
             </div>
           ) : (
-            <label
-              onClick={() => {
-                markFilePickerOpened();
-                window.addEventListener('focus', () => markFilePickerClosed(), { once: true });
-              }}
-              className="w-full min-h-[96px] rounded-xl border-2 border-dashed border-[var(--border-strong)] bg-elevated flex flex-col items-center justify-center gap-2 cursor-pointer text-xs text-ink-2"
-            >
-              <Upload className="w-5 h-5 text-drive" />
-              <span>Select .aeroconfig file</span>
-              <input
-                type="file"
-                className="hidden"
-                onChange={handleImportFile}
+            <div className="space-y-3">
+              <label
+                onClick={() => { markFilePickerOpened(); window.addEventListener('focus', () => markFilePickerClosed(), { once: true }); }}
+                className="w-full min-h-[84px] rounded-xl border-2 border-dashed border-[var(--border-strong)] bg-elevated flex flex-col items-center justify-center gap-2 cursor-pointer text-xs text-ink-2"
+              >
+                <Upload className="w-5 h-5 text-drive" />
+                <span>Select .aeroconfig file</span>
+                <input type="file" className="hidden" onChange={handleImportFile} />
+              </label>
+              <textarea
+                value={pastedPayload}
+                onChange={(e) => setPastedPayload(e.target.value)}
+                rows={3}
+                placeholder="Or paste encrypted QR config payload..."
+                className="w-full px-3 py-2 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:outline-none focus:border-drive"
               />
-            </label>
+              <button
+                type="button"
+                onClick={() => void handleImportPasted()}
+                disabled={busy || !pastedPayload.trim() || !passphrase.trim()}
+                className="w-full min-h-[42px] rounded-xl bg-drive text-canvas font-semibold text-xs disabled:opacity-40"
+              >
+                Import Pasted QR Payload
+              </button>
+            </div>
           )}
 
           {status && (

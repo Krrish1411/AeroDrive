@@ -90,6 +90,32 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     };
   }, [url, node.size_bytes, retryKey]);
 
+  const observerCallbacksRef = useRef(new WeakMap<Element, (ent: IntersectionObserverEntry) => void>());
+  const sharedObserverRef = useRef<IntersectionObserver | null>(null);
+  useEffect(() => {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const ent of entries) {
+          observerCallbacksRef.current.get(ent.target)?.(ent);
+        }
+      },
+      { rootMargin: '900px 0px', threshold: [0, 0.35] }
+    );
+    sharedObserverRef.current = io;
+    return () => {
+      io.disconnect();
+      sharedObserverRef.current = null;
+    };
+  }, []);
+  const registerObserver = useCallback((el: Element, cb: (ent: IntersectionObserverEntry) => void) => {
+    observerCallbacksRef.current.set(el, cb);
+    sharedObserverRef.current?.observe(el);
+    return () => {
+      observerCallbacksRef.current.delete(el);
+      sharedObserverRef.current?.unobserve(el);
+    };
+  }, []);
+
   const handleVisible = useCallback((p: number) => {
     setCurrentPage(p);
     setPageInput(String(p));
@@ -207,6 +233,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
                   zoomFactor={zoomFactor}
                   invert={invert}
                   isPinching={isPinching}
+                  registerObserver={registerObserver}
                   onVisible={handleVisible}
                 />
               </div>

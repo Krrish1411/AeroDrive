@@ -125,24 +125,32 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   const streamUrl = activeTicket ? buildTicketedStreamUrl(drive, node.id, activeTicket) : buildStreamUrl(drive, node.id);
   const externalStreamUrl = activeExternalTicket ? buildTicketedStreamUrl(drive, node.id, activeExternalTicket) : streamUrl;
 
+  const refreshInlineTicket = useCallback(async () => {
+    try {
+      const t = await fetchStreamTicket(drive, node.id, 'inline');
+      setTicket({ nodeId: node.id, token: t });
+    } catch { /* ignore */ }
+  }, [drive, node.id]);
+
   const handleOpenExternal = async () => {
-    if (drive === 'vault') {
-      useVaultStore.getState().markFilePickerOpened();
-      window.setTimeout(() => useVaultStore.getState().markFilePickerClosed(), 5000);
-    }
-    const wailsOpen = (window as unknown as {
-      go?: { main?: { DesktopBridge?: { OpenExternalPlayer?: (u: string) => Promise<void> } } };
-    }).go?.main?.DesktopBridge?.OpenExternalPlayer;
+    const closePicker = () => { if (drive === 'vault') useVaultStore.getState().markFilePickerClosed(); };
+    if (drive === 'vault') useVaultStore.getState().markFilePickerOpened();
+    const wailsOpen = (window as unknown as { go?: { main?: { DesktopBridge?: { OpenExternalPlayer?: (u: string) => Promise<void> } } } }).go?.main?.DesktopBridge?.OpenExternalPlayer;
     if (typeof wailsOpen === 'function') {
-      try {
-        await wailsOpen(externalStreamUrl);
-        showToast('Opened in external player');
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'No external player found (install VLC or mpv)');
-      }
+      try { await wailsOpen(externalStreamUrl); showToast('Opened in external player'); }
+      catch (err) { showToast(err instanceof Error ? err.message : 'No external player found (install VLC or mpv)'); }
+      finally { closePicker(); }
       return;
     }
-    window.location.href = `vlc://${externalStreamUrl}`;
+    const capEB = (window as unknown as { Capacitor?: { Plugins?: { EngineBridge?: { openExternalMedia?: (opts: { url: string; mime?: string }) => Promise<void> } } } }).Capacitor?.Plugins?.EngineBridge?.openExternalMedia;
+    if (typeof capEB === 'function') {
+      try { await capEB({ url: externalStreamUrl, mime: node.mime_type || 'video/*' }); }
+      catch (err) { showToast(err instanceof Error ? err.message : 'No external video player installed'); }
+      finally { closePicker(); }
+      return;
+    }
+    closePicker();
+    window.open(externalStreamUrl, '_blank', 'noopener,noreferrer');
   };
 
   const copyLink = async () => {
@@ -216,7 +224,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
       <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
         {isVideo ? (
           isTicketReady ? (
-            <VideoPlayer key={node.id} node={node} drive={drive} streamUrl={streamUrl} externalStreamUrl={externalStreamUrl} onOpenExternal={() => void handleOpenExternal()} onToggleHud={() => setHudVisible((v) => !v)} />
+            <VideoPlayer key={node.id} node={node} drive={drive} streamUrl={streamUrl} externalStreamUrl={externalStreamUrl} onOpenExternal={() => void handleOpenExternal()} onRefreshTicket={refreshInlineTicket} onToggleHud={() => setHudVisible((v) => !v)} />
           ) : (
             <div className="text-xs text-white/70">Loading video stream...</div>
           )

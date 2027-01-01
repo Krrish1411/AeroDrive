@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface UsePhotoGesturesOpts {
+  rotation?: number;
   onPrev?: () => void;
   onNext?: () => void;
   onClose?: () => void;
   onToggleHud?: () => void;
 }
 
-export function usePhotoGestures({ onPrev, onNext, onClose, onToggleHud }: UsePhotoGesturesOpts) {
+function unrotateDelta(dx: number, dy: number, rotationDeg: number): { dx: number; dy: number } {
+  const rad = ((-rotationDeg % 360) * Math.PI) / 180;
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  return { dx: dx * c - dy * s, dy: dx * s + dy * c };
+}
+
+export function usePhotoGestures({ rotation = 0, onPrev, onNext, onClose, onToggleHud }: UsePhotoGesturesOpts) {
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [dismissY, setDismissY] = useState(0);
@@ -114,7 +122,8 @@ export function usePhotoGestures({ onPrev, onNext, onClose, onToggleHud }: UsePh
       const dy = e.touches[0].clientY - s.y;
       if (Math.hypot(dx, dy) > 16) s.moved = true;
       if (zoom > 1.02) {
-        setOffset({ x: s.ox + dx, y: s.oy + dy });
+        const p = unrotateDelta(dx, dy, rotation);
+        setOffset({ x: s.ox + p.dx, y: s.oy + p.dy });
       } else if (Math.abs(dy) > Math.abs(dx) && dy > 10 && Date.now() - lastPinchEndRef.current > 300) {
         setDismissY(dy);
         setSwipeX(0);
@@ -194,7 +203,8 @@ export function usePhotoGestures({ onPrev, onNext, onClose, onToggleHud }: UsePh
   const onMouseMove = (e: React.MouseEvent) => {
     const d = dragRef.current;
     if (!d) return;
-    setOffset({ x: d.ox + (e.clientX - d.x), y: d.oy + (e.clientY - d.y) });
+    const p = unrotateDelta(e.clientX - d.x, e.clientY - d.y, rotation);
+    setOffset({ x: d.ox + p.dx, y: d.oy + p.dy });
   };
 
   const onMouseUp = () => {

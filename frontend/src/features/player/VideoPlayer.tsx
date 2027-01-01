@@ -12,10 +12,13 @@ import {
 
 interface VideoPlayerProps {
   node: NodeDTO; drive: DriveType; streamUrl?: string; externalStreamUrl?: string;
-  onOpenExternal?: () => void; onToggleHud?: () => void;
+  onOpenExternal?: () => void; onRefreshTicket?: () => Promise<void> | void; onToggleHud?: () => void;
 }
-export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStreamUrl, onOpenExternal, onToggleHud }: VideoPlayerProps) {
+export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStreamUrl, onOpenExternal, onRefreshTicket, onToggleHud }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const resumeTimeRef = useRef(0);
+  const ticketRefreshedRef = useRef(false);
+  const [streamErrorMsg, setStreamErrorMsg] = useState<string | null>(null);
   const hudTimerRef = useRef<number | null>(null);
   const skipBadgeTimerRef = useRef<number | null>(null);
   const [hudOpen, setHudOpen] = useState(true);
@@ -65,7 +68,8 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
   const extUrl = externalStreamUrl || streamUrl;
 
   useEffect(() => {
-    setUnsupported(false); setBuffering(true); setStalled(false); setRetryNonce(0); setHudOpen(true);
+    setUnsupported(false); setStreamErrorMsg(null); setBuffering(true); setStalled(false); setRetryNonce(0); setHudOpen(true);
+    resumeTimeRef.current = node.playback_pos_sec > 5 ? node.playback_pos_sec : 0; ticketRefreshedRef.current = false;
     setCurrentTime(0); setDuration(0); setBufferedEnd(0); setResumedBanner(node.playback_pos_sec > 5);
   }, [node.id, node.playback_pos_sec]);
 
@@ -176,6 +180,14 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
       />
     );
   }
+  if (streamErrorMsg) {
+    return (
+      <div className="p-8 text-center space-y-4">
+        <p className="text-sm font-medium text-ink">{streamErrorMsg}</p>
+        <button type="button" onClick={() => { setStreamErrorMsg(null); setBuffering(true); setRetryNonce((n) => n + 1); }} className="inline-flex items-center gap-2 min-h-[42px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm">Retry</button>
+      </div>
+    );
+  }
   if (unsupported) {
     return (
       <div className="p-8 text-center space-y-4">
@@ -209,7 +221,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
         onLoadedData={() => { setBuffering(false); setStalled(false); }}
         onCanPlay={() => { setBuffering(false); setStalled(false); }}
         onPlaying={() => { setBuffering(false); setStalled(false); setPlaying(true); scheduleHideHud(true); }}
-        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onTimeUpdate={(e) => { resumeTimeRef.current = e.currentTarget.currentTime; setCurrentTime(e.currentTarget.currentTime); }}
         onProgress={(e) => {
           const v = e.currentTarget;
           const b = v.buffered;
@@ -224,13 +236,24 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
           setDuration(Number.isFinite(v.duration) ? v.duration : 0);
-          if (node.playback_pos_sec > 5 && v.currentTime < 1) { v.currentTime = node.playback_pos_sec; setCurrentTime(node.playback_pos_sec); }
+          const target = resumeTimeRef.current > 5 ? resumeTimeRef.current : node.playback_pos_sec;
+          if (target > 5 && v.currentTime < 1) { v.currentTime = target; setCurrentTime(target); }
           if (v.readyState >= 2) { setBuffering(false); setStalled(false); }
           if (v.paused) { void v.play().catch(() => setBuffering(false)); }
         }}
         onPlay={() => { setPlaying(true); scheduleHideHud(true); }}
         onPause={(e) => { setPlaying(false); setHudOpen(true); scheduleHideHud(false); if (e.currentTarget.readyState >= 2) setBuffering(false); }}
-        onError={() => { setBuffering(false); setUnsupported(true); }}
+        onError={() => {
+          setBuffering(false);
+          void fetch(effectiveStreamUrl, { method: 'HEAD' }).then((res) => {
+            if (res.status === 401 && onRefreshTicket && !ticketRefreshedRef.current) {
+              ticketRefreshedRef.current = true;
+              void Promise.resolve(onRefreshTicket()).then(() => { setBuffering(true); setRetryNonce((n) => n + 1); });
+            } else if (res.status === 423) { setStreamErrorMsg('Vault locked'); }
+            else if (res.status === 502 || res.status === 503) { setStreamErrorMsg('Stream temporarily unavailable — Retry'); }
+            else { setUnsupported(true); }
+          }).catch(() => setUnsupported(true));
+        }}
         className="w-full h-full object-contain"
       >
         {subUrl && <track kind="subtitles" src={subUrl} srcLang="en" label="Loaded SRT" default />}

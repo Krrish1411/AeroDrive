@@ -93,9 +93,15 @@ export async function pasteClipboardNodes({
     }
 
     if (movedCount > 0) {
-      clearClipboard();
+      if (invalidMoveHit || lastError) {
+        showToast(
+          `Moved ${movedCount} of ${candidates.length} items — some failed: ${invalidMoveHit ? 'cannot move folder into itself' : lastError}`
+        );
+      } else {
+        clearClipboard();
+        showToast(`Moved ${movedCount} item${movedCount === 1 ? '' : 's'}`);
+      }
       clearSelection();
-      showToast(`Moved ${movedCount} item${movedCount === 1 ? '' : 's'}`);
       await refresh();
       return;
     }

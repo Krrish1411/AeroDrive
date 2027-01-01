@@ -139,4 +139,24 @@ class EngineBridgePlugin : Plugin() {
             call.reject("open_url_failed: ${e.message}", e)
         }
     }
+
+    @PluginMethod
+    fun openExternalMedia(call: PluginCall) {
+        val raw = call.getString("url")?.trim() ?: ""
+        val mime = call.getString("mime")?.trim()?.ifEmpty { "video/*" } ?: "video/*"
+        if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
+            call.reject("invalid_url")
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(Uri.parse(raw), mime)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            call.resolve(JSObject().apply { put("opened", true) })
+        } catch (e: Exception) {
+            call.reject("no_external_player: ${e.message}", e)
+        }
+    }
 }

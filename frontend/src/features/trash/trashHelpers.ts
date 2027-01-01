@@ -3,15 +3,21 @@ import type { DriveType, NodeDTO } from '../../lib/types';
 
 export async function fetchAllNodesPaginated(baseQuery: string, pageSize = 500): Promise<NodeDTO[]> {
   const all: NodeDTO[] = [];
+  const seen = new Set<string>();
   let offset = 0;
   const sep = baseQuery.includes('?') ? '&' : '?';
   for (;;) {
-    const res = await apiRequest<{ items: NodeDTO[]; total?: number }>(
+    const res = await apiRequest<{ items: NodeDTO[]; total_count?: number }>(
       `${baseQuery}${sep}limit=${pageSize}&offset=${offset}`
     );
     const batch = res.items ?? [];
-    all.push(...batch);
-    if (batch.length < pageSize || (typeof res.total === 'number' && all.length >= res.total)) {
+    for (const item of batch) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        all.push(item);
+      }
+    }
+    if (batch.length < pageSize || (typeof res.total_count === 'number' && all.length >= res.total_count)) {
       break;
     }
     offset += batch.length;

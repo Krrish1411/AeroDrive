@@ -96,6 +96,24 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   }, [hasCredentials, tab, qrDataUrl, onAuthenticated]);
 
   useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (twoFactorOpen) {
+        twoFactorDismissedRef.current = true;
+        setTwoFactorOpen(false);
+        setHint('');
+      }
+      if (qrDataUrl || qrUri) {
+        void apiRequest('/api/v1/auth/qr/cancel', { method: 'POST' }).catch(() => undefined);
+        useUiStore.getState().setQrUri('');
+        setQrDataUrl(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [twoFactorOpen, qrDataUrl, qrUri]);
+
+  useEffect(() => {
     if (!qrUri) return;
     let active = true;
     QRCode.toDataURL(qrUri, { width: 220, margin: 1 })

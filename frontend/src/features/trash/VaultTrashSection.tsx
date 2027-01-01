@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Lock, Shield } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, Lock, Shield } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -41,7 +41,7 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
     }
   }, [unlocked]);
 
-  const { topLevelTrashed, childrenByParent } = useMemo(
+  const { topLevelTrashed, childrenByParent, breadcrumbs } = useMemo(
     () => buildTrashTree(items, currentFolderId),
     [items, currentFolderId]
   );
@@ -150,9 +150,37 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-                  Vault Files
-                </span>
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  {currentFolderId !== null ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const parent = breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2].id : null;
+                          setCurrentFolderId(parent);
+                        }}
+                        className="min-h-[30px] px-2 rounded-lg bg-elevated hover:bg-hover text-xs text-ink inline-flex items-center gap-1"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" /> Back
+                      </button>
+                      <button type="button" onClick={() => setCurrentFolderId(null)} className="text-[11px] text-ink-2 hover:text-ink underline">
+                        Vault Trash
+                      </button>
+                      {breadcrumbs.map((b) => (
+                        <span key={b.id} className="inline-flex items-center gap-1 text-[11px] text-ink">
+                          <ChevronRight className="w-3 h-3 text-ink-muted" />
+                          <button type="button" onClick={() => setCurrentFolderId(b.id)} className="hover:underline truncate max-w-[140px]">
+                            {b.name}
+                          </button>
+                        </span>
+                      ))}
+                    </>
+                  ) : (
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                      Vault Files
+                    </span>
+                  )}
+                </div>
                 {items.length > 0 && (
                   <HoldToConfirmButton
                     label="Hold to Empty Vault Trash"

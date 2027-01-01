@@ -79,7 +79,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     });
   },
 
-  setCategory: (category) => set({ category }),
+  setCategory: (category) => set({ category, selectedIds: [] }),
   setSearchQuery: (searchQuery) => set({ searchQuery, selectedIds: [] }),
   setViewMode: (viewMode) => set({ viewMode }),
 
@@ -111,20 +111,33 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     }
     const keepLimit = opts?.silent ? Math.max(PAGE_SIZE, prevItems.length) : PAGE_SIZE;
     try {
-      const qs = new URLSearchParams({
-        drive,
-        parent_id: searchQuery.trim() || category !== 'all' ? '' : parentId,
-        category,
-        q: searchQuery.trim(),
-        limit: String(keepLimit),
-        offset: '0',
-      });
-      const res = await apiRequest<{ items: NodeDTO[]; total_count: number }>(
-        `/api/v1/nodes?${qs.toString()}`
-      );
-      if (seq !== latestFetchSeq) return;
-      const items = res.items ?? [];
-      const totalCount = res.total_count ?? items.length;
+      let items: NodeDTO[] = [];
+      let totalCount = 0;
+      const seen = new Set<string>();
+      for (let offset = 0; offset < keepLimit; offset += PAGE_SIZE) {
+        const chunkLimit = Math.min(PAGE_SIZE, keepLimit - offset);
+        const qs = new URLSearchParams({
+          drive,
+          parent_id: searchQuery.trim() || category !== 'all' ? '' : parentId,
+          category,
+          q: searchQuery.trim(),
+          limit: String(chunkLimit),
+          offset: String(offset),
+        });
+        const res = await apiRequest<{ items: NodeDTO[]; total_count: number }>(
+          `/api/v1/nodes?${qs.toString()}`
+        );
+        if (seq !== latestFetchSeq) return;
+        const batch = res.items ?? [];
+        for (const n of batch) {
+          if (!seen.has(n.id)) {
+            seen.add(n.id);
+            items.push(n);
+          }
+        }
+        totalCount = res.total_count ?? items.length;
+        if (batch.length < chunkLimit || items.length >= totalCount) break;
+      }
       const idSet = new Set(items.map((n) => n.id));
       const nextSelected = selectedIds.filter((id) => idSet.has(id));
       set({ items, totalCount, hasMore: items.length < totalCount, loading: false, selectedIds: nextSelected });

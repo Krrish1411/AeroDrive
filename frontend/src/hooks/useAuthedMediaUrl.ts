@@ -83,14 +83,9 @@ export function useAuthedMediaUrl(
 
     const ctrl = new AbortController();
     let createdObjUrl: string | null = null;
-    let revokeTimer: number | null = null;
     setState({ src: null, failed: false });
 
     const revokeNow = () => {
-      if (revokeTimer !== null) {
-        window.clearTimeout(revokeTimer);
-        revokeTimer = null;
-      }
       if (createdObjUrl) {
         URL.revokeObjectURL(createdObjUrl);
         createdObjUrl = null;
