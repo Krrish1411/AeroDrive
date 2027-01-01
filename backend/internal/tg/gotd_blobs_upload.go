@@ -41,3 +41,46 @@ func uploadFromReaderSafe(ctx context.Context, client *telegram.Client, fileName
 		WithPartSize(512 * 1024).
 		FromReader(ctx, fileName, r)
 }
+
+func (b *GotdBlobStore) runWithUserClient(ctx context.Context, fn func(context.Context, *telegram.Client) error) error {
+	if b.userClient != nil {
+		return b.userClient.Run(ctx, fn)
+	}
+	apiID, apiHash, err := b.sessionCreds()
+	if err != nil {
+		return err
+	}
+	c := b.newClient(apiID, apiHash)
+	return c.Run(ctx, func(runCtx context.Context) error { return fn(runCtx, c) })
+}
+
+// runWithUploadReader prevents bot->user fallback on non-seekable streams.
+// Seekable readers rewind to their initial offset before falling back.
+func (b *GotdBlobStore) runWithUploadReader(ctx context.Context, r io.Reader, fn func(context.Context, *telegram.Client) error) error {
+	rs, ok := r.(io.ReadSeeker)
+	if !ok {
+		return b.runWithUserClient(ctx, fn)
+	}
+	startPos, err := rs.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return b.runWithUserClient(ctx, fn)
+	}
+	if b.pool != nil {
+		if w, rel, pErr := b.pool.PickWorker(); pErr == nil {
+			defer rel()
+			if w.IsBot && w.Client != nil {
+				bErr := w.Client.Run(ctx, fn)
+				if bErr == nil {
+					return nil
+				}
+				if b.pool.limiter != nil {
+					b.pool.limiter.ReportFloodWait(w.ID, bErr)
+				}
+				if _, sErr := rs.Seek(startPos, io.SeekStart); sErr != nil {
+					return sErr
+				}
+			}
+		}
+	}
+	return b.runWithUserClient(ctx, fn)
+}

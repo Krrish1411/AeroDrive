@@ -34,7 +34,7 @@ func uploadAndCommitPCSyncMultipart(
 	db *sql.DB,
 	blobStore *tg.GotdBlobStore,
 	f *os.File,
-	parentID, fileName, mimeType, cat string,
+	parentID, fileName, mimeType, cat, existingNodeID, existingBlobID string,
 	totalSize int64,
 	onTick func(done int64),
 ) (string, error) {
@@ -101,12 +101,28 @@ func uploadAndCommitPCSyncMultipart(
 	defer func() { _ = tx.Rollback() }()
 
 	for _, p := range parts {
+		// Use 'file_part' so identical chunks never collide with idx_blobs_dedup (kind='individual').
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
-VALUES (?, 'individual', ?, ?, ?, ?, ?, 1, 0, 0, ?)`,
+VALUES (?, 'file_part', ?, ?, ?, ?, ?, 1, 0, 0, ?)`,
 			p.blobID, p.chatID, p.topicID, p.msgID, p.plainBytes, p.hashHex, now); err != nil {
 			rollback()
 			return "", err
+		}
+	}
+	if existingNodeID != "" {
+		if _, err := tx.ExecContext(ctx, `
+DELETE FROM nodes WHERE part_group_id IN (SELECT part_group_id FROM nodes WHERE id = ? AND part_group_id IS NOT NULL AND part_group_id != '') AND id != ?`,
+			existingNodeID, existingNodeID); err != nil {
+			rollback()
+			return "", err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, existingNodeID); err != nil {
+			rollback()
+			return "", err
+		}
+		if existingBlobID != "" {
+			_, _ = tx.ExecContext(ctx, `UPDATE blobs SET ref_count = (SELECT COUNT(*) FROM nodes WHERE blob_id = ?) WHERE id = ?`, existingBlobID, existingBlobID)
 		}
 	}
 	p0 := parts[0]

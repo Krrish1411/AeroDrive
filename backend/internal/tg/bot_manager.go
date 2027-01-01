@@ -187,6 +187,7 @@ func (m *BotManager) AddBot(ctx context.Context, label, rawToken string) (BotInf
 			return BotInfo{}, fmt.Errorf("tg.bots.add: %w", ErrDuplicateBot)
 		}
 	}
+	apiID, apiHash := payload.APIID, strings.TrimSpace(payload.APIHash)
 	payload.BotTokens = append(payload.BotTokens, cred)
 	if err := m.store.Seal(payload); err != nil {
 		m.storeMu.Unlock()
@@ -195,13 +196,13 @@ func (m *BotManager) AddBot(ctx context.Context, label, rawToken string) (BotInf
 	m.storeMu.Unlock()
 
 	if m.pool != nil {
-		m.pool.Register(&Worker{
-			ID:        id,
-			Label:     lbl,
-			IsBot:     true,
-			Enabled:   true,
-			Connected: true,
-		})
+		var botClient *BotMTProtoClient
+		connected := false
+		if apiID > 0 && apiHash != "" {
+			botClient = NewBotMTProtoClient(apiID, apiHash, token)
+			connected = true
+		}
+		m.pool.Register(&Worker{ID: id, Label: lbl, IsBot: true, Enabled: true, Connected: connected, Client: botClient})
 	}
 	return BotInfo{ID: id, Label: lbl, Username: username, Enabled: true}, nil
 }

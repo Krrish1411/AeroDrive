@@ -131,15 +131,7 @@ func (b *GotdBlobStore) runWithClient(ctx context.Context, fn func(context.Conte
 			}
 		}
 	}
-	if b.userClient != nil {
-		return b.userClient.Run(ctx, fn)
-	}
-	apiID, apiHash, err := b.sessionCreds()
-	if err != nil {
-		return err
-	}
-	c := b.newClient(apiID, apiHash)
-	return c.Run(ctx, func(runCtx context.Context) error { return fn(runCtx, c) })
+	return b.runWithUserClient(ctx, fn)
 }
 
 // FetchBlobRange reads exact logical slice [offset, offset+length) strictly in RAM using upload.getFile.
@@ -205,7 +197,7 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 	if chID == 0 {
 		return "", 0, 0, 0, fmt.Errorf("tg.gotd.commitVolume: storage channel not bound (refusing Saved Messages fallback)")
 	}
-	runErr := b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
+	runErr := b.runWithUploadReader(ctx, r, func(runCtx context.Context, client *telegram.Client) error {
 		ch, pErr := resolveInputChannelWithMeta(runCtx, client.API(), b.metaDB, chID)
 		if pErr != nil {
 			return fmt.Errorf("resolve storage channel %d failed (refusing Saved Messages fallback): %w", chID, pErr)
@@ -261,7 +253,7 @@ func (b *GotdBlobStore) UploadSnapshot(ctx context.Context, topicKey, fileName, 
 	if chID == 0 {
 		return nil
 	}
-	return b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
+	return b.runWithUploadReader(ctx, r, func(runCtx context.Context, client *telegram.Client) error {
 		inputFile, uErr := uploadFromReaderSafe(runCtx, client, fileName, r)
 		if uErr != nil {
 			return uErr
