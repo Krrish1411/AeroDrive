@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -127,6 +128,9 @@ func (m *Manager) Mount(mountPoint string) error {
 			return fmt.Errorf("mount.linux: home dir: %w", err)
 		}
 		mountPoint = filepath.Join(home, "AeroDrive")
+	}
+	if raw, rErr := os.ReadFile("/proc/mounts"); rErr == nil && strings.Contains(string(raw), " "+mountPoint+" ") {
+		_ = forceLazyUnmount(mountPoint)
 	}
 	if _, statErr := os.Stat(mountPoint); statErr != nil && !os.IsNotExist(statErr) {
 		_ = forceLazyUnmount(mountPoint)

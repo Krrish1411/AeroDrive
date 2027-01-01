@@ -69,9 +69,14 @@ func (f *fuseFileNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, u
 		if err := db.QueryRowContext(ctx, `SELECT parent_id, name, size_bytes FROM nodes WHERE id = ? AND is_trashed = 0`, f.nodeID).Scan(&parentID, &name, &existingSize); err != nil {
 			return nil, 0, syscall.ENOENT
 		}
-		if f.drive == "normal" && flags&syscall.O_TRUNC == 0 && f.mgr.adapter != nil {
-			if err := f.mgr.adapter.CheckInPlaceEdit(vfs.Node{Name: name, SizeBytes: existingSize}); err != nil {
+		if flags&syscall.O_TRUNC == 0 {
+			if f.drive == "vault" && existingSize > fuseRAMWriteCap {
 				return nil, 0, syscall.EFBIG
+			}
+			if f.mgr.adapter != nil {
+				if err := f.mgr.adapter.CheckInPlaceEdit(vfs.Node{Name: name, SizeBytes: existingSize}); err != nil {
+					return nil, 0, syscall.EFBIG
+				}
 			}
 		}
 		wfh := &fuseWriteHandle{
@@ -107,11 +112,13 @@ func (f *fuseFileNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, u
 				}
 				chunk, rErr := engine.ReadNodeRangeDB(ctx, db, node, fetcher, masterKey, off, length)
 				if rErr != nil {
+					_ = wfh.Release(ctx)
 					log.Printf("aerodrive.fuse: open %s/%s failed: %v", f.drive, f.nodeID, rErr)
 					return nil, 0, syscall.EIO
 				}
 				if _, wErr := wfh.Write(ctx, chunk, off); wErr != 0 {
 					clear(chunk)
+					_ = wfh.Release(ctx)
 					return nil, 0, wErr
 				}
 				n := int64(len(chunk))

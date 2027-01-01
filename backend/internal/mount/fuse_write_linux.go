@@ -236,7 +236,10 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 			}
 		}
 		if d.mgr.cache != nil {
-			d.mgr.cache.InvalidatePrefix(d.drive + ":" + dstID + ":")
+			d.mgr.cache.InvalidatePrefix(d.drive + ":" + srcID + ":")
+			if dstID != "" {
+				d.mgr.cache.InvalidatePrefix(d.drive + ":" + dstID + ":")
+			}
 		}
 	} else {
 		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, name = ?, mime_type = ?, category = ?, updated_at = ? WHERE id = ?`, np.nodeID, newName, finalMime, finalCat, now, srcID); err != nil {
@@ -265,4 +268,10 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 	}
 	d.mgr.notifyChanged(ctx, d.drive)
 	return 0
+}
+
+func (m *Manager) serializeDriveOp(_ string, fn func() syscall.Errno) syscall.Errno {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return fn()
 }
