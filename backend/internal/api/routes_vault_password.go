@@ -110,6 +110,9 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 		}
 		if syncErr != nil {
 			_ = writeVaultHeaderAtomic(s.vaultHeaderPath(), prevHdr)
+			if s.normalDB != nil && s.normalDB.DB() != nil {
+				_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_vault_header', '0')`)
+			}
 			if strings.Contains(syncErr.Error(), "ERR_VAULT_REMOTE_CONFLICT") {
 				writeError(w, http.StatusConflict, "VAULT_PASSWORD_SYNC_CONFLICT", "Another device updated the Vault password. Synced state rolled back: "+syncErr.Error())
 				return

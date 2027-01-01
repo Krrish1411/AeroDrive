@@ -17,9 +17,22 @@ func (s *Server) serveHTTP(ln net.Listener) {
 	}
 }
 
-// Shutdown flushes Vault state, drains ingress/watchers in order, and stops subsystems within ctx.
+// Shutdown drains HTTP ingress first, flushes/locks Vault, then stops subsystems within ctx.
 func (s *Server) Shutdown(ctx context.Context) error {
-	// Step 1: Flush Vault thumbnails and encrypted state before stopping subsystems, then zero keys.
+	// Step 1: Close WebSockets, cancel QR, and drain in-flight HTTP handlers BEFORE locking Vault.
+	if s.qrMgr != nil {
+		s.qrMgr.Cancel()
+	}
+	s.hub.Close()
+
+	httpCtx, httpCancel := context.WithTimeout(ctx, 4*time.Second)
+	var httpErr error
+	if err := s.httpSrv.Shutdown(httpCtx); err != nil {
+		httpErr = fmt.Errorf("api.server.shutdown: %w", err)
+	}
+	httpCancel()
+
+	// Step 2: Flush Vault thumbnails and encrypted state while no HTTP handlers remain, then zero keys.
 	if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
 		if s.vaultThumbFlush != nil {
 			tCtx, tCancel := context.WithTimeout(ctx, 3*time.Second)
@@ -36,21 +49,10 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.vaultHolder.Lock("shutdown")
 	}
 
-	// Step 2: Stop ingress and watchers cleanly in deterministic order.
+	// Step 3: Cancel background context and stop watchers/sync/mount cleanly.
 	if s.baseCancel != nil {
 		s.baseCancel()
 	}
-	if s.qrMgr != nil {
-		s.qrMgr.Cancel()
-	}
-	s.hub.Close()
-
-	httpCtx, httpCancel := context.WithTimeout(ctx, 4*time.Second)
-	var httpErr error
-	if err := s.httpSrv.Shutdown(httpCtx); err != nil {
-		httpErr = fmt.Errorf("api.server.shutdown: %w", err)
-	}
-	httpCancel()
 
 	var wg sync.WaitGroup
 	if s.mountMgr != nil {

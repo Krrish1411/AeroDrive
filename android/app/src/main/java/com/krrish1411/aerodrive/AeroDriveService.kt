@@ -71,6 +71,7 @@ class AeroDriveService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val starting = AtomicBoolean(false)
     private val engineLifecycleLock = Any()
+    @Volatile private var pendingStopThread: Thread? = null
     private val powerLocks by lazy { AeroDrivePowerLocks(this) }
 
     private val demoteRunnable = Runnable {
@@ -115,6 +116,7 @@ class AeroDriveService : Service() {
         }
         sendBroadcast(Intent("com.krrish1411.aerodrive.FGS_TIMEOUT").setPackage(packageName))
         notifyTimeoutPaused()
+        stopSelf(startId)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -122,7 +124,7 @@ class AeroDriveService : Service() {
     override fun onDestroy() {
         mainHandler.removeCallbacks(demoteRunnable)
         powerLocks.release()
-        stopEngine()
+        stopEngine(block = true)
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -150,6 +152,10 @@ class AeroDriveService : Service() {
                     directory(filesDir)
                     redirectErrorStream(true)
                     environment()["AERODRIVE_ANDROID_KEYSTORE_KEY"] = storageKeyB64
+                }
+                val prevStop = synchronized(engineLifecycleLock) { pendingStopThread }
+                if (prevStop != null && prevStop.isAlive) {
+                    try { prevStop.join(5_000) } catch (_: InterruptedException) {}
                 }
                 val proc = synchronized(engineLifecycleLock) {
                     if (isEngineAlive()) return@execute
@@ -200,21 +206,24 @@ class AeroDriveService : Service() {
         }
     }
 
-    private fun stopEngine() {
+    private fun stopEngine(block: Boolean = false) {
         endpointRef.set(null)
         powerLocks.release()
         if (foregroundActiveRef.compareAndSet(true, false)) {
             try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
         }
-        Thread({
-            synchronized(engineLifecycleLock) {
-                val p = processRef.getAndSet(null) ?: return@synchronized
-                p.destroy()
-                try {
-                    if (!p.waitFor(18, TimeUnit.SECONDS)) p.destroyForcibly()
-                } catch (_: InterruptedException) { p.destroyForcibly() }
-            }
-        }, "aerodrive-stop").apply { isDaemon = true; start() }
+        val procToStop = synchronized(engineLifecycleLock) { processRef.getAndSet(null) } ?: return
+        val t = Thread({
+            procToStop.destroy()
+            try {
+                if (!procToStop.waitFor(18, TimeUnit.SECONDS)) procToStop.destroyForcibly()
+            } catch (_: InterruptedException) { procToStop.destroyForcibly() }
+        }, "aerodrive-stop").apply { isDaemon = true }
+        synchronized(engineLifecycleLock) { pendingStopThread = t }
+        t.start()
+        if (block) {
+            try { t.join(5_000) } catch (_: InterruptedException) {}
+        }
     }
 
     private fun updateForegroundState(active: Boolean) {

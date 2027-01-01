@@ -115,16 +115,25 @@ ORDER BY n.name ASC`, remoteFolderID)
 	jobID := "repack-" + remoteFolderID
 	ts := time.Now().Format("20060102_150405")
 	totalPacked := 0
+	lastBundleName := fmt.Sprintf("PCSync_Bundle_%s.zip", ts)
 	for bIdx, batch := range batches {
 		bundleName := fmt.Sprintf("PCSync_Bundle_%s.zip", ts)
 		if len(batches) > 1 {
 			bundleName = fmt.Sprintf("PCSync_Bundle_%s_part%d.zip", ts, bIdx+1)
 		}
+		lastBundleName = bundleName
 		packedCount, bErr := packAndCommitPCSyncBatch(ctx, db, remoteFolderID, jobID, bundleName, batch, totalBytes, fetcher, commitFn, deleteFn, emit)
 		if bErr != nil {
 			return totalPacked, bErr
 		}
 		totalPacked += packedCount
+	}
+	if emit != nil {
+		emit("transfer.progress", map[string]any{
+			"job_id": jobID, "name": lastBundleName, "drive": "normal",
+			"direction": "repack", "bytes_done": totalBytes, "bytes_total": totalBytes,
+			"parts_done": totalPacked, "parts_total": totalPacked, "phase": "completed", "status": "completed",
+		})
 	}
 	return totalPacked, nil
 }

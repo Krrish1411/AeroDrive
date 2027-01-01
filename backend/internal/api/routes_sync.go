@@ -35,21 +35,20 @@ func duplicateConflictingLocalNode(ctx context.Context, db *sql.DB, nodeID strin
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var parentID, name, mimeType string
+	var parentID, name, nodeType, mimeType, category string
 	var blobID sql.NullString
 	var sizeBytes int64
-	var isFolder int
 	qErr := tx.QueryRowContext(ctx,
-		`SELECT parent_id, name, is_folder, blob_id, size_bytes, mime_type FROM nodes WHERE id = ? AND trashed_at IS NULL`,
+		`SELECT parent_id, name, node_type, blob_id, size_bytes, mime_type, category FROM nodes WHERE id = ? AND is_trashed = 0`,
 		nodeID,
-	).Scan(&parentID, &name, &isFolder, &blobID, &sizeBytes, &mimeType)
+	).Scan(&parentID, &name, &nodeType, &blobID, &sizeBytes, &mimeType, &category)
 	if errors.Is(qErr, sql.ErrNoRows) {
 		return nil
 	}
 	if qErr != nil {
 		return fmt.Errorf("conflict keep_both: read node %s: %w", nodeID, qErr)
 	}
-	if isFolder == 1 {
+	if nodeType == "folder" || nodeType == "zip_folder" {
 		return nil
 	}
 
@@ -69,8 +68,9 @@ func duplicateConflictingLocalNode(ctx context.Context, db *sql.DB, nodeID strin
 	newID := uuid.NewString()
 	now := time.Now().Unix()
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO nodes (id, parent_id, name, is_folder, blob_id, size_bytes, mime_type, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)`,
-		newID, parentID, uniqueName, blobID, sizeBytes, mimeType, now, now,
+		`INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		newID, parentID, uniqueName, nodeType, mimeType, category, sizeBytes, blobID, now, now,
 	); err != nil {
 		return fmt.Errorf("conflict keep_both: insert copy: %w", err)
 	}
@@ -80,9 +80,9 @@ func duplicateConflictingLocalNode(ctx context.Context, db *sql.DB, nodeID strin
 		}
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT OR IGNORE INTO node_props (node_id, namespace, key, value, updated_at)
-		 SELECT ?, namespace, key, value, ? FROM node_props WHERE node_id = ?`,
-		newID, now, nodeID,
+		`INSERT OR IGNORE INTO node_props (node_id, namespace, key, value_json, created_at, updated_at)
+		 SELECT ?, namespace, key, value_json, ?, ? FROM node_props WHERE node_id = ?`,
+		newID, now, now, nodeID,
 	); err != nil {
 		return fmt.Errorf("conflict keep_both: copy props: %w", err)
 	}

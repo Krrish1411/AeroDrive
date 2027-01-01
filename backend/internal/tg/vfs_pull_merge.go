@@ -191,6 +191,9 @@ WHERE id NOT IN (SELECT id FROM src.blobs)
   AND id NOT IN (SELECT thumb_blob_id FROM nodes WHERE thumb_blob_id IS NOT NULL)`); err != nil {
 			return fmt.Errorf("tg.pruneRemotelyDeletedNodes(blobs): %w", err)
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM node_props WHERE node_id NOT IN (SELECT id FROM nodes)`); err != nil {
+			return fmt.Errorf("tg.pruneNodes.props: %w", err)
+		}
 		return nil
 	}
 	var remoteMaxUpdatedAt, remotePushTs int64

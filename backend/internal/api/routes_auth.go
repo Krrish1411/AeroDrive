@@ -53,6 +53,10 @@ func (s *Server) handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	prevSnap := s.authMgr.Status()
+	// Flush and lock Vault BEFORE SaveCredentials wipes active sessions when credentials change.
+	if prevSnap.HasCredentials && s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
+		s.flushAndLockVault(r.Context(), "api_credentials_changed")
+	}
 	if err := s.authMgr.SaveCredentials(body.APIID, body.APIHash); err != nil {
 		if errors.Is(err, tg.ErrInvalidAPICredentials) {
 			writeError(w, http.StatusBadRequest, "ERR_INVALID_API_CREDENTIALS", "Invalid api_id or api_hash.")
@@ -63,7 +67,6 @@ func (s *Server) handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 	}
 	nextSnap := s.authMgr.Status()
 	if prevSnap.HasCredentials && (prevSnap.APIID != nextSnap.APIID || prevSnap.APIHashHint != nextSnap.APIHashHint || (prevSnap.LoggedIn && !nextSnap.LoggedIn)) {
-		s.flushAndLockVault(r.Context(), "api_credentials_changed")
 		if s.resetTGClient != nil {
 			s.resetTGClient()
 		}

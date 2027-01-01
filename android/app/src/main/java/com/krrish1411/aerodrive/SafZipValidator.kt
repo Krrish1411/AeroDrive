@@ -22,14 +22,15 @@ object SafZipValidator {
     fun isZipFileName(name: String): Boolean = name.trim().lowercase().endsWith(".zip")
 
     fun hasZipEocdSignature(tail: ByteArray): Boolean {
-        if (tail.size < 4) return false
-        for (i in tail.size - 4 downTo 0) {
+        if (tail.size < 22) return false
+        for (i in tail.size - 22 downTo 0) {
             if (tail[i] == 0x50.toByte() &&
                 tail[i + 1] == 0x4B.toByte() &&
                 tail[i + 2] == 0x05.toByte() &&
                 tail[i + 3] == 0x06.toByte()
             ) {
-                return true
+                val commentLen = (tail[i + 20].toInt() and 0xFF) or ((tail[i + 21].toInt() and 0xFF) shl 8)
+                if (i + 22 + commentLen == tail.size) return true
             }
         }
         return false

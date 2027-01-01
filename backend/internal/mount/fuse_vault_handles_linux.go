@@ -2,7 +2,10 @@
 
 package mount
 
-import "sync"
+import (
+	"os"
+	"sync"
+)
 
 var (
 	vaultHandlesMu sync.Mutex
@@ -43,6 +46,18 @@ func (m *Manager) wipeAllVaultHandles() {
 		if len(h.ramBuf) > 0 {
 			clear(h.ramBuf)
 			h.ramBuf = nil
+		}
+		if h.tmpFile != nil {
+			name := h.tmpFile.Name()
+			_ = h.tmpFile.Close()
+			h.tmpFile = nil
+			if name != "" {
+				_ = os.Remove(name)
+			}
+		}
+		if h.tmpPath != "" {
+			_ = os.Remove(h.tmpPath)
+			h.tmpPath = ""
 		}
 		h.dirty = false
 		h.flushed = true

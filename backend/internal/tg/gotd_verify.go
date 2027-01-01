@@ -63,6 +63,9 @@ func (m *ChannelManager) VerifyActiveChannel(ctx context.Context) (exists bool, 
 		var cErr error
 		if accessHash != 0 {
 			ch, cErr = resolveChannelDirect(runCtx, client.API(), activeID, accessHash)
+			if cErr != nil && !isChannelGoneErr(cErr) {
+				ch, cErr = findChannelByID(runCtx, client.API(), activeID)
+			}
 		} else {
 			ch, cErr = findChannelByID(runCtx, client.API(), activeID)
 		}

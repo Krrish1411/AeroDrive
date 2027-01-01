@@ -111,11 +111,12 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 		return 0
 	}
 	totalDrained := 0
+	var lastID int64
 	for {
 		if ctx.Err() != nil {
 			break
 		}
-		rows, err := db.QueryContext(ctx, `SELECT id, channel_id, message_id FROM pending_tg_deletes ORDER BY id ASC LIMIT 200`)
+		rows, err := db.QueryContext(ctx, `SELECT id, channel_id, message_id FROM pending_tg_deletes WHERE id > ? ORDER BY id ASC LIMIT 200`, lastID)
 		if err != nil {
 			break
 		}
@@ -125,17 +126,22 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 		rowCount := 0
 		for rows.Next() {
 			var rowID, chID, msgID int64
-			if rows.Scan(&rowID, &chID, &msgID) == nil && chID > 0 && msgID > 0 {
-				rowCount++
-				if isDeleteBackedOff(rowID, now) {
-					continue
+			if rows.Scan(&rowID, &chID, &msgID) == nil {
+				if rowID > lastID {
+					lastID = rowID
 				}
-				byChannel[chID] = append(byChannel[chID], int(msgID))
-				rowIDsByCh[chID] = append(rowIDsByCh[chID], rowID)
+				if chID > 0 && msgID > 0 {
+					rowCount++
+					if isDeleteBackedOff(rowID, now) {
+						continue
+					}
+					byChannel[chID] = append(byChannel[chID], int(msgID))
+					rowIDsByCh[chID] = append(rowIDsByCh[chID], rowID)
+				}
 			}
 		}
 		_ = rows.Close()
-		if len(byChannel) == 0 {
+		if rowCount == 0 {
 			break
 		}
 		batchDrained := 0
@@ -155,7 +161,7 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 			}
 		}
 		totalDrained += batchDrained
-		if batchDrained == 0 || rowCount < 200 {
+		if rowCount < 200 {
 			break
 		}
 		select {

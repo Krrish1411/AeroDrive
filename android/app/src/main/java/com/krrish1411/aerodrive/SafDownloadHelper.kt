@@ -108,6 +108,8 @@ object SafDownloadHelper {
         var totalWritten = 0L
         var expectedTotal = -1L
         var retries = 0
+        var fullRestarts = 0
+        var rangeSupported = true
         val speedTracker = SafZipValidator.RollingSpeedTracker()
         var lastEmitMs = System.currentTimeMillis()
         val buf = ByteArray(chunkSize)
@@ -119,7 +121,7 @@ object SafDownloadHelper {
                 conn = (URL("$endpointUrl$streamPath").openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     setRequestProperty("Authorization", "Bearer $token")
-                    if (totalWritten > 0L) {
+                    if (totalWritten > 0L && rangeSupported) {
                         val rangeEnd = if (expectedTotal > 0L) {
                             minOf(expectedTotal - 1L, totalWritten + RANGE_CHUNK_BYTES - 1L)
                         } else {
@@ -134,25 +136,23 @@ object SafDownloadHelper {
                 if (isCancelled()) throw IOException("cancelled")
 
                 val code = conn.responseCode
+                if (conn.getHeaderField("Accept-Ranges")?.equals("none", ignoreCase = true) == true) rangeSupported = false
                 if (totalWritten > 0L && code == 200) {
-                    retries++
-                    if (retries > MAX_RETRIES) {
-                        throw IOException("download_restart_limit_exceeded")
-                    }
+                    if (++fullRestarts > 1) throw IOException("download_stream_not_resumable")
                     try { output.close() } catch (_: Exception) {}
                     output = truncateAndReopen()
                     totalWritten = 0L
                     expectedTotal = -1L
                 }
                 val okCode = if (totalWritten == 0L) code == 200 else (code == 206)
-                if (!okCode) {
-                    throw IOException("download_failed_http_$code")
-                }
+                if (!okCode) throw IOException("download_failed_http_$code")
 
                 val (chunkExpected, parsedTotal) = parseRangeHeaders(conn, totalWritten)
                 if (expectedTotal <= 0L && parsedTotal > 0L) {
                     expectedTotal = parsedTotal
                     onProgress(totalWritten, expectedTotal.coerceAtLeast(0L), 0L, "downloading")
+                } else if (code == 200 && parsedTotal <= 0L) {
+                    rangeSupported = false
                 }
 
                 var bytesReadThisRequest = 0L
@@ -187,7 +187,7 @@ object SafDownloadHelper {
             } catch (e: IOException) {
                 if (isCancelled()) throw e
                 val msg = e.message ?: ""
-                if (msg.startsWith("download_failed_http_4") || msg == "download_restart_limit_exceeded" || retries >= MAX_RETRIES) {
+                if (msg.startsWith("download_failed_http_4") || msg == "download_stream_not_resumable" || retries >= MAX_RETRIES) {
                     throw e
                 }
                 retries++

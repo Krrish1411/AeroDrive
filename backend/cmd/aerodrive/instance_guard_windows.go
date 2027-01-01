@@ -37,14 +37,14 @@ func tryAcquireInstanceLock(path string) (func(), bool) {
 func isAeroDriveProcess(pid int) bool {
 	h, err := syscall.OpenProcess(winProcessQueryLimitedInfo, false, uint32(pid))
 	if err != nil {
-		return true
+		return false
 	}
 	defer func() { _ = syscall.CloseHandle(h) }()
 	buf := make([]uint16, 1024)
 	size := uint32(len(buf))
 	r1, _, _ := procQueryFullProcImgNameW.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)))
 	if r1 == 0 || size == 0 {
-		return true
+		return false
 	}
 	name := syscall.UTF16ToString(buf[:size])
 	return strings.Contains(strings.ToLower(name), "aerodrive")

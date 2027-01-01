@@ -192,7 +192,7 @@ WHERE id = ?`, committed.BlobID, m.offset, m.size, int(m.method), now, m.nodeID)
 		emit("transfer.progress", map[string]any{
 			"job_id": jobID, "name": bundleName, "drive": "normal",
 			"direction": "repack", "bytes_done": totalBytes, "bytes_total": totalBytes,
-			"parts_done": len(metas), "parts_total": len(metas), "phase": "completed", "status": "completed",
+			"parts_done": len(metas), "parts_total": len(metas), "phase": "packing", "status": "running",
 		})
 	}
 	return len(metas), nil

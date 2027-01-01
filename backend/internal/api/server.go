@@ -40,8 +40,9 @@ type Deps struct {
 	BotMgr      *tg.BotManager
 	BlobFetcher engine.BlobRangeFetcher
 	CommitVol      engine.VolumeCommitFunc
-	DeleteMessages func(ctx context.Context, channelID int64, msgIDs []int) error
-	PostOpsEvent   func(ctx context.Context, drive, text string) (int64, error)
+	DeleteMessages      func(ctx context.Context, channelID int64, msgIDs []int) error
+	PostOpsEvent        func(ctx context.Context, drive, text string) (int64, error)
+	PostOpsEventWithKey func(ctx context.Context, drive string, ev tg.OpsEvent, vaultKey []byte) (int64, error)
 	RebuildFromTG  func(ctx context.Context, db *sql.DB, drive string, vaultMK []byte) (vfs.RebuildReport, error)
 	StartTGClient  func(ctx context.Context)
 	ResetTGClient   func()
@@ -82,6 +83,7 @@ type Server struct {
 	commitVol     engine.VolumeCommitFunc
 	deleteMsgs    func(ctx context.Context, channelID int64, msgIDs []int) error
 	postOpsEv     func(ctx context.Context, drive, text string) (int64, error)
+	postOpsEvKey  func(ctx context.Context, drive string, ev tg.OpsEvent, vaultKey []byte) (int64, error)
 	rebuildFromTG func(ctx context.Context, db *sql.DB, drive string, vaultMK []byte) (vfs.RebuildReport, error)
 	startTGClient func(ctx context.Context)
 	resetTGClient   func()
@@ -147,7 +149,7 @@ func NewServer(deps Deps) (*Server, error) {
 		vaultDB: deps.VaultDB, vaultHolder: deps.VaultHolder, secrets: deps.Secrets,
 		authMgr: deps.AuthMgr, qrMgr: deps.QRMgr, botMgr: deps.BotMgr,
 		blobFetcher: deps.BlobFetcher, commitVol: deps.CommitVol,
-		deleteMsgs: deps.DeleteMessages, postOpsEv: deps.PostOpsEvent,
+		deleteMsgs: deps.DeleteMessages, postOpsEv: deps.PostOpsEvent, postOpsEvKey: deps.PostOpsEventWithKey,
 		rebuildFromTG: deps.RebuildFromTG, startTGClient: deps.StartTGClient, resetTGClient: deps.ResetTGClient,
 		setTransferMode: deps.SetTransferMode,
 		vaultKeyFn: deps.VaultKeyFn, cloudSync: deps.CloudSync, pcSync: deps.PCSync,

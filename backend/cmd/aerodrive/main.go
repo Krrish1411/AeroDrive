@@ -231,7 +231,7 @@ func run() error {
 		ProbeChannelFiles: blobStore.ProbeChannelHasFiles,
 		AuthMgr: authMgr, QRMgr: qrMgr, BotMgr: botMgr, BlobFetcher: blobStore,
 		CommitVol: blobStore.CommitVolume, DeleteMessages: blobStore.DeleteMessages,
-		PostOpsEvent: blobStore.PostOpsEvent, RebuildFromTG: blobStore.RebuildDriveFromTelegram,
+		PostOpsEvent: blobStore.PostOpsEvent, PostOpsEventWithKey: blobStore.PostOpsEventWithKey, RebuildFromTG: blobStore.RebuildDriveFromTelegram,
 		StartTGClient: userClient.Start, ResetTGClient: userClient.Reset, SetTransferMode: pool.SetMode, CloudSync: cloudSync, PCSync: pcSync,
 		MountMgr: mountMgr, ChannelMgr: channelMgr,
 	})

@@ -139,7 +139,7 @@ func ChunkMkdirTreeOps(drive string, nodes []tg.OpsFolderNode, ts int64, sizeKey
 }
 
 func (s *Server) emitMkdirTreeAsync(drive string, nodes []tg.OpsFolderNode) {
-	if s == nil || s.postOpsEv == nil || s.IsOffline() || len(nodes) == 0 {
+	if s == nil || (s.postOpsEv == nil && s.postOpsEvKey == nil) || s.IsOffline() || len(nodes) == 0 {
 		return
 	}
 	if drive == "" {
@@ -164,7 +164,7 @@ func (s *Server) emitMkdirTreeAsync(drive string, nodes []tg.OpsFolderNode) {
 }
 
 func (s *Server) emitOpsRawAsync(drive string, ev tg.OpsEvent, nodeID string) {
-	if s == nil || s.postOpsEv == nil || s.IsOffline() {
+	if s == nil || (s.postOpsEv == nil && s.postOpsEvKey == nil) || s.IsOffline() {
 		return
 	}
 	if drive == "" {
@@ -186,10 +186,6 @@ func (s *Server) emitOpsRawAsync(drive string, ev tg.OpsEvent, nodeID string) {
 		if len(key) > 0 {
 			defer clear(key)
 		}
-		encoded, err := tg.EncodeOpsEvent(ev, key)
-		if err != nil {
-			return
-		}
 		ctx, cancel := context.WithTimeout(s.baseCtx, 15*time.Second)
 		defer cancel()
 		var oldMsgID int64
@@ -200,7 +196,19 @@ func (s *Server) emitOpsRawAsync(drive string, ev tg.OpsEvent, nodeID string) {
 				oldMsgID, _ = strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
 			}
 		}
-		newMsgID, pErr := s.postOpsEv(ctx, drive, encoded)
+		var newMsgID int64
+		var pErr error
+		if drive == "vault" && s.postOpsEvKey != nil {
+			newMsgID, pErr = s.postOpsEvKey(ctx, drive, ev, key)
+		} else if s.postOpsEv != nil {
+			encoded, err := tg.EncodeOpsEvent(ev, key)
+			if err != nil {
+				return
+			}
+			newMsgID, pErr = s.postOpsEv(ctx, drive, encoded)
+		} else {
+			return
+		}
 		if pErr != nil || newMsgID <= 0 {
 			return
 		}

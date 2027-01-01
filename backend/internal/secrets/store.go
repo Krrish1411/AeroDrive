@@ -138,8 +138,13 @@ func (s *Store) Unseal() (SecretsPayload, error) {
 		}
 	}
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) && (bakErr == nil || errors.Is(bakErr, os.ErrNotExist)) {
-			return SecretsPayload{}, fmt.Errorf("secrets.unseal: %w", ErrNotFound)
+		if errors.Is(err, os.ErrNotExist) {
+			if bakErr == nil && len(bakRaw) > 0 {
+				return SecretsPayload{}, fmt.Errorf("secrets.unseal: backup corrupted: %w", ErrCorruptedStore)
+			}
+			if errors.Is(bakErr, os.ErrNotExist) {
+				return SecretsPayload{}, fmt.Errorf("secrets.unseal: %w", ErrNotFound)
+			}
 		}
 		return SecretsPayload{}, fmt.Errorf("secrets.unseal: read: %w", err)
 	}

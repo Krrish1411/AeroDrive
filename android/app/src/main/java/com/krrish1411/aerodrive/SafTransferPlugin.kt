@@ -205,17 +205,23 @@ class SafTransferPlugin : Plugin() {
                     put("totalBytes", scan.totalBytes)
                 })
             } catch (e: Exception) {
+                try { context.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
                 call.reject("folder_scan_error: ${e.message}", e)
             }
         }
     }
 
-    private fun takePersistableRead(uri: Uri, flags: Int) {
-        try {
-            context.contentResolver.takePersistableUriPermission(uri, flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (_: Exception) {
-            // Non-fatal on providers that omit persistable grants.
+    @PluginMethod
+    fun releaseTreeUri(call: PluginCall) {
+        val raw = call.getString("treeUri")
+        if (!raw.isNullOrBlank()) {
+            try { context.contentResolver.releasePersistableUriPermission(Uri.parse(raw), Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
         }
+        call.resolve(JSObject().apply { put("released", true) })
+    }
+
+    private fun takePersistableRead(uri: Uri, flags: Int) {
+        try { context.contentResolver.takePersistableUriPermission(uri, flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
     }
 
     @PermissionCallback

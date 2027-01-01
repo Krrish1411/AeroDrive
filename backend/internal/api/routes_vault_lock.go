@@ -106,6 +106,17 @@ func (s *Server) handleVaultSetupCommit(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusCreated, map[string]any{"initialized": true})
 }
 
+func (s *Server) handleVaultSetupCancel(w http.ResponseWriter, _ *http.Request) {
+	s.stagedVaultMu.Lock()
+	if s.stagedVault != nil {
+		clear(s.stagedVault.mk)
+		s.stagedVault.nonce = ""
+		s.stagedVault = nil
+	}
+	s.stagedVaultMu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"cancelled": true})
+}
+
 // WipeVaultRuntimeState locks the in-memory Vault DB and zeroes all Vault RAM caches.
 func (s *Server) WipeVaultRuntimeState(reason string) {
 	s.stagedVaultMu.Lock()
