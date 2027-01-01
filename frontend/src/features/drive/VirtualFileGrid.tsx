@@ -163,13 +163,16 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const handleDropIdsOnFolder = useCallback((t: NodeDTO, ids: string[]) => { void handleDropSelectedHere(t, ids); }, [handleDropSelectedHere]);
   const handleLongPress = useCallback((n: NodeDTO) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } toggleSelect(n.id); }, [toggleSelect]);
   const handleOpenMenu = useCallback((n: NodeDTO, e: React.MouseEvent<HTMLElement>) => setMenuState({ node: n, x: e.clientX, y: e.clientY }), []);
-  const touchDrag = useTouchDrag((folderId, ids) => { const target = items.find((n) => n.id === folderId); if (target) void handleDropSelectedHere(target, ids); }, scrollRef);
+  const itemsRef = useRef(items); itemsRef.current = items;
+  const handleTouchDrop = useCallback((folderId: string, ids: string[]) => { const target = itemsRef.current.find((n) => n.id === folderId); if (target) void handleDropSelectedHere(target, ids); }, [handleDropSelectedHere]);
+  const touchDrag = useTouchDrag(handleTouchDrop, scrollRef);
+  const { startPending, move, end, cancel } = touchDrag;
   const selectedSetRef = useRef(selectedSet); selectedSetRef.current = selectedSet;
   const selectedIdsRef = useRef(selectedIds); selectedIdsRef.current = selectedIds;
-  const handleCardTouchStart = useCallback((node: NodeDTO, e: React.TouchEvent) => { if (e.touches.length === 1 && selectedSetRef.current.has(node.id)) touchDrag.startPending(e.touches[0].clientX, e.touches[0].clientY, selectedIdsRef.current, node.name); }, [touchDrag]);
-  const handleCardTouchMove = useCallback((_node: NodeDTO, e: React.TouchEvent) => { if (e.touches.length === 1) touchDrag.move(e.touches[0].clientX, e.touches[0].clientY); }, [touchDrag]);
+  const handleCardTouchStart = useCallback((node: NodeDTO, e: React.TouchEvent) => { if (e.touches.length === 1 && selectedSetRef.current.has(node.id)) startPending(e.touches[0].clientX, e.touches[0].clientY, selectedIdsRef.current, node.name); }, [startPending]);
+  const handleCardTouchMove = useCallback((_node: NodeDTO, e: React.TouchEvent) => { if (e.touches.length === 1) move(e.touches[0].clientX, e.touches[0].clientY); }, [move]);
   const renderCard = (node: NodeDTO) => (
-    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedSet.has(node.id)} focused={focusedId === node.id} selectedCount={selectedIds.length} isCut={clipboard?.mode === 'cut' && clipboard.ids.includes(node.id)} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={touchDrag.drag.active && touchDrag.drag.ids.includes(node.id)} onCardTouchStart={handleCardTouchStart} onCardTouchMove={handleCardTouchMove} onCardTouchEnd={touchDrag.end} onCardTouchCancel={touchDrag.cancel} onOpen={handleOpenNode} onSelectSingle={handleSelectSingle} onToggleSelect={toggleSelect} onLongPress={handleLongPress} onDropIdsOnFolder={handleDropIdsOnFolder} onOpenMenu={handleOpenMenu} />
+    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedSet.has(node.id)} focused={focusedId === node.id} selectedCount={selectedIds.length} isCut={clipboard?.mode === 'cut' && clipboard.ids.includes(node.id)} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={touchDrag.drag.active && touchDrag.drag.ids.includes(node.id)} onCardTouchStart={handleCardTouchStart} onCardTouchMove={handleCardTouchMove} onCardTouchEnd={end} onCardTouchCancel={cancel} onOpen={handleOpenNode} onSelectSingle={handleSelectSingle} onToggleSelect={toggleSelect} onLongPress={handleLongPress} onDropIdsOnFolder={handleDropIdsOnFolder} onOpenMenu={handleOpenMenu} />
   );
   const gridStyle = useMemo<React.CSSProperties>(() => ({ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }), [cols]);
 

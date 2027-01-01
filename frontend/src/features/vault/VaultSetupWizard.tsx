@@ -1,3 +1,4 @@
+import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useRef, useMemo, useState, useEffect } from 'react';
 import { Check, Copy, ShieldCheck, X } from 'lucide-react';
@@ -43,10 +44,13 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   const markUnlocked = useVaultStore((s) => s.markUnlocked);
   const autoLockSec = useVaultStore((s) => s.autoLockSec);
 
+  const [closing, setClosing] = useState(false);
+  const { rendered, exiting } = useAnimatedPresence(!closing);
   const discardAndClose = () => {
     void apiRequest('/api/v1/vault/setup/cancel', { method: 'POST' }).catch(() => undefined);
     setPassword(''); setConfirmPassword(''); setWords([]); setQuizInput({}); setSetupNonce(''); setError(null);
-    onClose();
+    setClosing(true);
+    window.setTimeout(onClose, 120);
   };
 
   useEffect(() => {
@@ -118,9 +122,10 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
     }
   };
 
+  if (!rendered) return null;
   return (
-    <div className="aero-modal-backdrop">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Vault Setup Wizard" className="aero-modal aero-modal-pop rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto border-[var(--accent-vault-border)]">
+    <div className={`aero-modal-backdrop ${exiting ? 'aero-exit pointer-events-none' : ''}`}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Vault Setup Wizard" className={`aero-modal rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto border-[var(--accent-vault-border)] ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}>
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-vault" />

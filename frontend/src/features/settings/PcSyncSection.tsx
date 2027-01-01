@@ -65,6 +65,9 @@ export function PcSyncSection() {
       if (!dirPath) return;
       const driveState = useDriveStore.getState();
       const targetRemoteFolderId = driveState.drive === 'normal' ? (driveState.parentId || 'root') : 'root';
+      const activeFolderName = driveState.drive === 'normal' && driveState.breadcrumbs.length > 0
+        ? driveState.breadcrumbs[driveState.breadcrumbs.length - 1].name
+        : 'Normal Drive (Root)';
       await apiRequest('/api/v1/pcsync/folders', {
         method: 'POST',
         body: JSON.stringify({
@@ -75,7 +78,7 @@ export function PcSyncSection() {
         }),
       });
       await loadFolders();
-      showToast('Folder added — initial sync started.');
+      showToast(`Folder added to "${activeFolderName}" — initial sync started.`);
     } catch (err) {
       showToast(formatUserError(err, 'Failed to add sync folder'));
     } finally {

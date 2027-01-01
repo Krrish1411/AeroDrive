@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { GitMerge } from 'lucide-react';
+import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { apiRequest, formatBytes } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
@@ -43,6 +44,8 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
   const showToast = useUiStore((s) => s.showToast);
   const [busy, setBusy] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const { rendered, exiting } = useAnimatedPresence(!closing);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, true);
 
@@ -60,7 +63,8 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
         method: 'POST',
         body: JSON.stringify({ resolution: choice }),
       });
-      removeConflict(conflict.id);
+      setClosing(true);
+      window.setTimeout(() => removeConflict(conflict.id), 120);
       showToast(`Conflict resolved (${choice.replace('_', ' ')}).`);
     } catch (err) {
       showToast(formatUserError(err, 'Failed to resolve conflict'));
@@ -72,9 +76,10 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
   const localInfo = parseSide(conflict.local);
   const remoteInfo = parseSide(conflict.remote);
 
+  if (!rendered) return null;
   return (
-    <div className="aero-modal-backdrop z-[60]">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Resolve sync conflict" className="aero-modal rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto p-5 space-y-4 aero-enter">
+    <div className={`aero-modal-backdrop z-[60] ${exiting ? 'aero-exit pointer-events-none' : ''}`}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Resolve sync conflict" className={`aero-modal rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto p-5 space-y-4 ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}>
         <div className="flex items-center gap-2">
           <GitMerge className="w-5 h-5 text-warn" />
           <h2 className="text-base font-semibold">Sync Conflict Detected</h2>

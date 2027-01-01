@@ -1,5 +1,6 @@
 import { AlertTriangle } from 'lucide-react';
 import { apiRequest } from '../lib/api';
+import { formatUserError } from '../lib/formatUserError';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useUiStore } from '../stores/useUiStore';
 
@@ -17,7 +18,7 @@ export function CloudMismatchBanner() {
       await Promise.all([useDriveStore.getState().fetchNodes(), useDriveStore.getState().fetchStats()]);
       showToast('Local cache cleared.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to clear cache.');
+      showToast(formatUserError(err, 'Failed to clear cache.'));
     }
   };
 
@@ -27,7 +28,7 @@ export function CloudMismatchBanner() {
       setCloudMismatch(false);
       showToast('Synced local file list to Telegram.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to sync file list.');
+      showToast(formatUserError(err, 'Failed to sync file list.'));
     }
   };
 

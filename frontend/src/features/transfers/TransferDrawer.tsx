@@ -61,7 +61,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
     const locallyAborted = wasUploadLocallyAborted(id);
     updateJobStatus(id, 'cancelled');
     void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/cancel`, { method: 'POST' }).catch((err) => {
-      if (prevStatus && !locallyAborted) updateJobStatus(id, prevStatus);
+      if (prevStatus && !locallyAborted) updateJobStatus(id, prevStatus, undefined, true);
       useUiStore.getState().showToast(formatUserError(err, 'Failed to cancel transfer'));
     });
     if (job?.direction === 'download') {

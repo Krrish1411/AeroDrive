@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, ShieldCheck, KeyRound, X } from 'lucide-react';
+import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
@@ -17,17 +18,21 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
+  const { rendered, exiting } = useAnimatedPresence(!closing);
+  const requestClose = () => { if (!closing) { setClosing(true); window.setTimeout(onClose, 120); } };
   const apiHashRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, true);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !saving) onClose(); };
-    const onBack = (e: Event) => { e.preventDefault(); if (!saving) onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !saving) requestClose(); };
+    const onBack = (e: Event) => { e.preventDefault(); if (!saving) requestClose(); };
     window.addEventListener('keydown', onKey);
     window.addEventListener('aerodrive:close-local-overlays', onBack);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
-  }, [onClose, saving]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onClose, saving, closing]);
 
   const handleCopyUrl = () => {
     void navigator.clipboard?.writeText('https://my.telegram.org').then(() => {
@@ -60,9 +65,10 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
     }
   };
 
+  if (!rendered) return null;
   return (
-    <div className="aero-modal-backdrop">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="api-guide-modal-title" className="aero-modal aero-modal-pop rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto">
+    <div className={`aero-modal-backdrop ${exiting ? 'aero-exit pointer-events-none' : ''}`}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="api-guide-modal-title" className={`aero-modal rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}>
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2.5">
             <KeyRound className="w-5 h-5 text-drive" />
@@ -70,7 +76,7 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Close"
             className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg hover:bg-hover text-ink-2"
           >

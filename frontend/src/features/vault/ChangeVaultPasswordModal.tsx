@@ -202,8 +202,9 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
           <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"
+              disabled={busy}
               onClick={handleClose}
-              className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-xl bg-elevated text-xs text-ink-2 hover:bg-hover"
+              className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-xl bg-elevated text-xs text-ink-2 hover:bg-hover disabled:opacity-40"
             >
               Cancel
             </button>

@@ -13,6 +13,7 @@ export function MobileTransferBanner() {
   const latestId = useTransferStore((s) => s.bannerJobId);
   const latestStatus = useTransferStore((s) => s.bannerJobStatus);
   const latestName = useTransferStore((s) => s.bannerJobName);
+  const latestDir = useTransferStore((s) => s.bannerJobDirection);
   const pct = useTransferStore((s) => s.activePct);
   const [visible, setVisible] = useState(false);
   const [dismissedSig, setDismissedSig] = useState('');
@@ -44,7 +45,8 @@ export function MobileTransferBanner() {
 
   if (!visible || !latestId || activeView === 'transfers' || sig === dismissedSig) return null;
 
-  const label = activeCount > 1 ? `Uploading ${activeCount} files · ${latestName}` : latestName;
+  const dirLabel = latestDir === 'download' ? 'Downloading' : latestDir === 'upload' ? 'Uploading' : 'Syncing';
+  const label = activeCount > 1 ? `${dirLabel} ${activeCount} transfers · ${latestName}` : latestName;
 
   return (
     <div className={`md:hidden fixed ${hasSelection ? 'bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))]' : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'} left-3 right-20 z-30 flex items-center gap-2 px-3 py-2 rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] shadow-xl aero-enter motion-reduce:transition-none`}>

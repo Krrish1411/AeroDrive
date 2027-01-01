@@ -191,7 +191,7 @@ WHERE id = ?`, committed.BlobID, m.offset, m.size, int(m.method), now, m.nodeID)
 		emit("drive.refresh", map[string]any{"drive": "normal", "parent_id": remoteFolderID})
 		emit("transfer.progress", map[string]any{
 			"job_id": jobID, "name": bundleName, "drive": "normal",
-			"direction": "repack", "bytes_done": totalBytes, "bytes_total": totalBytes,
+			"direction": "repack", "bytes_done": packed, "bytes_total": totalBytes,
 			"parts_done": len(metas), "parts_total": len(metas), "phase": "packing", "status": "running",
 		})
 	}

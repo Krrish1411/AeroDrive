@@ -77,6 +77,7 @@ function pruneAndSummarize(jobs: TransferJobDTO[]) {
     bannerJobId: banner?.id ?? '',
     bannerJobStatus: banner?.status ?? '',
     bannerJobName: banner?.name ?? '',
+    bannerJobDirection: banner?.direction ?? 'upload',
   };
 }
 
@@ -93,6 +94,7 @@ interface TransferState {
   bannerJobId: string;
   bannerJobStatus: string;
   bannerJobName: string;
+  bannerJobDirection: TransferJobDTO['direction'];
   activeBotCount: number;
   floodWaitSec: number;
   queuePaused: boolean;
@@ -103,7 +105,7 @@ interface TransferState {
   setQueuePaused: (paused: boolean) => void;
   upsertProgress: (payload: Record<string, unknown>) => void;
   addJob: (job: TransferJobDTO) => void;
-  updateJobStatus: (id: string, status: TransferJobDTO['status'], errorMsg?: string) => void;
+  updateJobStatus: (id: string, status: TransferJobDTO['status'], errorMsg?: string, force?: boolean) => void;
   clearCompleted: () => void;
   clearAll: () => void;
 }
@@ -130,7 +132,7 @@ export const useTransferStore = create<TransferState>((set) => {
         const partsDone = typeof payload.parts_done === 'number' ? payload.parts_done : undefined;
         const partsTotal = typeof payload.parts_total === 'number' ? payload.parts_total : undefined;
         const existingIdx = nextJobs.findIndex((j) => j.id === id);
-        if (existingIdx < 0 && (incomingStatus === 'running' || incomingStatus === 'queued') && isTombstoned(id, nowMs)) continue;
+        if (existingIdx < 0 && (incomingStatus === 'running' || incomingStatus === 'queued' || incomingStatus === 'paused') && isTombstoned(id, nowMs)) continue;
         if (existingIdx >= 0) {
           nextJobs = nextJobs.map((j, idx) => {
             if (idx !== existingIdx) return j;
@@ -167,6 +169,7 @@ export const useTransferStore = create<TransferState>((set) => {
   bannerJobId: '',
   bannerJobStatus: '',
   bannerJobName: '',
+  bannerJobDirection: 'upload',
   activeBotCount: 0,
   floodWaitSec: 0,
   queuePaused: false,
@@ -195,15 +198,17 @@ export const useTransferStore = create<TransferState>((set) => {
       return pruneAndSummarize([{ ...job, updated_at: job.updated_at ?? Date.now() }, ...state.jobs]);
     }),
 
-  updateJobStatus: (id, status, errorMsg) => {
-    if (status === 'cancelled') {
+  updateJobStatus: (id, status, errorMsg, force = false) => {
+    if (force) {
+      clearedTombstones.delete(id);
+    } else if (status === 'cancelled') {
       markUploadJobCancelled(id);
       recordTombstone(id);
     }
     set((state) => {
       const jobs = state.jobs.map((j) => {
         if (j.id !== id) return j;
-        if (j.status === 'cancelled' && status !== 'cancelled') return j;
+        if (!force && j.status === 'cancelled' && status !== 'cancelled') return j;
         return {
           ...j,
           status,
@@ -234,6 +239,13 @@ export const useTransferStore = create<TransferState>((set) => {
       );
     }),
 
-  clearAll: () => set({ jobs: [], totalSpeedBps: 0, activeCount: 0, activeVaultCount: 0, activeOrPausedCount: 0, activeOrPausedVaultCount: 0, activePct: 0, bannerJobId: '', bannerJobStatus: '', bannerJobName: '' }),
+  clearAll: () =>
+    set((state) => {
+      const now = Date.now();
+      for (const j of state.jobs) {
+        if (j.status === 'cancelled') recordTombstone(j.id, now);
+      }
+      return { jobs: [], totalSpeedBps: 0, activeCount: 0, activeVaultCount: 0, activeOrPausedCount: 0, activeOrPausedVaultCount: 0, activePct: 0, bannerJobId: '', bannerJobStatus: '', bannerJobName: '', bannerJobDirection: 'upload' };
+    }),
   });
 });

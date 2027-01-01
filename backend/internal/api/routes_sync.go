@@ -35,13 +35,19 @@ func duplicateConflictingLocalNode(ctx context.Context, db *sql.DB, nodeID strin
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var parentID, name, nodeType, mimeType, category string
-	var blobID sql.NullString
-	var sizeBytes int64
+	var parentID, name, nodeType, mimeType, category, color, extJSON string
+	var blobID, partGroupID, thumbBlobID sql.NullString
+	var sizeBytes, zipOffset, zipCompSize, thumbOffset, thumbSize int64
+	var zipCompMethod, partIndex int
 	qErr := tx.QueryRowContext(ctx,
-		`SELECT parent_id, name, node_type, blob_id, size_bytes, mime_type, category FROM nodes WHERE id = ? AND is_trashed = 0`,
+		`SELECT parent_id, name, node_type, mime_type, category, size_bytes, blob_id,
+		        zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id,
+		        thumb_blob_id, thumb_offset, thumb_size, color, ext_json
+		 FROM nodes WHERE id = ? AND is_trashed = 0`,
 		nodeID,
-	).Scan(&parentID, &name, &nodeType, &blobID, &sizeBytes, &mimeType, &category)
+	).Scan(&parentID, &name, &nodeType, &mimeType, &category, &sizeBytes, &blobID,
+		&zipOffset, &zipCompSize, &zipCompMethod, &partIndex, &partGroupID,
+		&thumbBlobID, &thumbOffset, &thumbSize, &color, &extJSON)
 	if errors.Is(qErr, sql.ErrNoRows) {
 		return nil
 	}
@@ -68,15 +74,24 @@ func duplicateConflictingLocalNode(ctx context.Context, db *sql.DB, nodeID strin
 	newID := uuid.NewString()
 	now := time.Now().Unix()
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		newID, parentID, uniqueName, nodeType, mimeType, category, sizeBytes, blobID, now, now,
+		`INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id,
+		                    zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id,
+		                    thumb_blob_id, thumb_offset, thumb_size, color, ext_json, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		newID, parentID, uniqueName, nodeType, mimeType, category, sizeBytes, blobID,
+		zipOffset, zipCompSize, zipCompMethod, partIndex, partGroupID,
+		thumbBlobID, thumbOffset, thumbSize, color, extJSON, now, now,
 	); err != nil {
 		return fmt.Errorf("conflict keep_both: insert copy: %w", err)
 	}
 	if blobID.Valid && blobID.String != "" {
 		if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, blobID.String); err != nil {
 			return fmt.Errorf("conflict keep_both: bump ref_count: %w", err)
+		}
+	}
+	if thumbBlobID.Valid && thumbBlobID.String != "" && thumbBlobID.String != blobID.String {
+		if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, thumbBlobID.String); err != nil {
+			return fmt.Errorf("conflict keep_both: bump thumb ref_count: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx,

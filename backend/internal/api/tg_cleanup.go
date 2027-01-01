@@ -127,11 +127,11 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 		for rows.Next() {
 			var rowID, chID, msgID int64
 			if rows.Scan(&rowID, &chID, &msgID) == nil {
+				rowCount++
 				if rowID > lastID {
 					lastID = rowID
 				}
 				if chID > 0 && msgID > 0 {
-					rowCount++
 					if isDeleteBackedOff(rowID, now) {
 						continue
 					}

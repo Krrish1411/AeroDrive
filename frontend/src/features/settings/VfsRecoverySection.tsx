@@ -70,11 +70,12 @@ export function VfsRecoverySection() {
       );
     } catch (err) {
       showToast(
-        err instanceof Error
-          ? err.message
-          : drive === 'vault'
+        formatUserError(
+          err,
+          drive === 'vault'
             ? 'Failed to rebuild Vault from Telegram.'
             : 'Failed to rebuild Normal Drive from Telegram.',
+        ),
       );
       setConfirmDrive(null);
     } finally {

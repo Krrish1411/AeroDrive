@@ -1,6 +1,7 @@
 import { apiRequest } from '../lib/api';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useUiStore } from '../stores/useUiStore';
+import { formatUserError } from '../lib/formatUserError';
 
 interface SyncDiagnosticsPopoverProps {
   syncState: string;
@@ -43,7 +44,7 @@ export function SyncDiagnosticsPopover({
                 const n = res.restored_nodes ?? 0;
                 useUiStore.getState().showToast(n > 0 ? `Synced ${n} items from Telegram` : 'Drive is up to date');
               })
-              .catch((err) => useUiStore.getState().setSyncMeta({ state: 'error', error: err instanceof Error ? err.message : 'Pull failed' }));
+              .catch((err) => useUiStore.getState().setSyncMeta({ state: 'error', error: formatUserError(err, 'Pull failed') }));
           }}
           className="flex-1 min-h-[44px] md:min-h-[32px] rounded-xl bg-drive text-canvas text-[11px] font-semibold hover:opacity-90"
         >
@@ -59,7 +60,7 @@ export function SyncDiagnosticsPopover({
                 useUiStore.getState().setSyncMeta({ state: 'synced', error: null, lastSyncAt: Math.floor(Date.now() / 1000) });
                 useUiStore.getState().showToast('Synced file list to Telegram');
               })
-              .catch((err) => useUiStore.getState().setSyncMeta({ state: 'error', error: err instanceof Error ? err.message : 'Push failed' }));
+              .catch((err) => useUiStore.getState().setSyncMeta({ state: 'error', error: formatUserError(err, 'Push failed') }));
           }}
           className="flex-1 min-h-[44px] md:min-h-[32px] rounded-xl bg-elevated border border-[var(--border-subtle)] text-[11px] font-semibold text-ink hover:bg-hover"
         >

@@ -155,7 +155,7 @@ class AeroDriveService : Service() {
                 }
                 val prevStop = synchronized(engineLifecycleLock) { pendingStopThread }
                 if (prevStop != null && prevStop.isAlive) {
-                    try { prevStop.join(5_000) } catch (_: InterruptedException) {}
+                    try { prevStop.join(19_000) } catch (_: InterruptedException) {}
                 }
                 val proc = synchronized(engineLifecycleLock) {
                     if (isEngineAlive()) return@execute
@@ -212,14 +212,15 @@ class AeroDriveService : Service() {
         if (foregroundActiveRef.compareAndSet(true, false)) {
             try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
         }
-        val procToStop = synchronized(engineLifecycleLock) { processRef.getAndSet(null) } ?: return
-        val t = Thread({
-            procToStop.destroy()
-            try {
-                if (!procToStop.waitFor(18, TimeUnit.SECONDS)) procToStop.destroyForcibly()
-            } catch (_: InterruptedException) { procToStop.destroyForcibly() }
-        }, "aerodrive-stop").apply { isDaemon = true }
-        synchronized(engineLifecycleLock) { pendingStopThread = t }
+        val t = synchronized(engineLifecycleLock) {
+            val procToStop = processRef.getAndSet(null) ?: return
+            Thread({
+                procToStop.destroy()
+                try {
+                    if (!procToStop.waitFor(18, TimeUnit.SECONDS)) procToStop.destroyForcibly()
+                } catch (_: InterruptedException) { procToStop.destroyForcibly() }
+            }, "aerodrive-stop").apply { isDaemon = true }.also { pendingStopThread = it }
+        }
         t.start()
         if (block) {
             try { t.join(5_000) } catch (_: InterruptedException) {}

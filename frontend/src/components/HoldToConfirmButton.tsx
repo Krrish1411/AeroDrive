@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useUiStore } from '../stores/useUiStore';
+import { formatUserError } from '../lib/formatUserError';
 
 interface HoldToConfirmButtonProps {
   label: string;
@@ -41,8 +42,7 @@ export function HoldToConfirmButton({
       void Promise.resolve()
         .then(() => onConfirmed())
         .catch((err) => {
-          const msg = err instanceof Error ? err.message : 'Action failed. Please try again.';
-          useUiStore.getState().showToast(msg, { type: 'error' });
+          useUiStore.getState().showToast(formatUserError(err, 'Action failed. Please try again.'), { type: 'error' });
         })
         .finally(() => {
           setConfirming(false);

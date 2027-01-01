@@ -5,6 +5,7 @@ import { useDriveStore } from '../stores/useDriveStore';
 import { useTransferStore } from '../stores/useTransferStore';
 import { useUiStore } from '../stores/useUiStore';
 import { SafTransfer, isCancelError, subscribeSafDownloadProgress } from './download';
+import { formatUserError } from './formatUserError';
 import { formatNativeTransferError } from './nativeErrorMap';
 import type { DriveType, NodeDTO } from './types';
 
@@ -174,7 +175,7 @@ export async function downloadBatch(
         useTransferStore.getState().updateJobStatus(jobId, 'cancelled');
         return 'Download cancelled';
       }
-      const msg = err instanceof Error ? err.message : 'Batch download failed';
+      const msg = formatUserError(err, 'Batch download failed');
       useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
     }
     throw err;

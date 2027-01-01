@@ -83,4 +83,39 @@ func TestDuplicateConflictingLocalNodeCopiesNodeAndProps(t *testing.T) {
 	if folderCopies != 1 {
 		t.Fatalf("expected 1 folder (no duplicate), got %d", folderCopies)
 	}
+
+	if _, err := db.ExecContext(ctx,
+		`INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, ref_count, created_at)
+		 VALUES ('thumb-1', 'thumb_pack', 100, 1, 43, 512, 1, ?)`, now); err != nil {
+		t.Fatalf("insert thumb blob: %v", err)
+	}
+	if _, err := db.ExecContext(ctx,
+		`INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id,
+		                    zip_offset, zip_comp_size, zip_comp_method, thumb_blob_id, thumb_offset, thumb_size, color, ext_json, created_at, updated_at)
+		 VALUES ('zip-1', 'root', 'clip.mp4', 'zip_entry', 'video/mp4', 'video', 4096, 'blob-1',
+		         128, 3072, 8, 'thumb-1', 64, 256, 'blue', '{"fps":60}', ?, ?)`, now, now); err != nil {
+		t.Fatalf("insert zip_entry node: %v", err)
+	}
+	if err := duplicateConflictingLocalNode(ctx, db, "zip-1"); err != nil {
+		t.Fatalf("duplicateConflictingLocalNode(zip_entry): %v", err)
+	}
+	var zOff, zComp, tOff, tSize int64
+	var zMethod int
+	var tBlob, color, extJSON string
+	if err := db.QueryRowContext(ctx,
+		`SELECT zip_offset, zip_comp_size, zip_comp_method, thumb_blob_id, thumb_offset, thumb_size, color, ext_json
+		 FROM nodes WHERE id != 'zip-1' AND node_type = 'zip_entry'`,
+	).Scan(&zOff, &zComp, &zMethod, &tBlob, &tOff, &tSize, &color, &extJSON); err != nil {
+		t.Fatalf("query copied zip_entry: %v", err)
+	}
+	if zOff != 128 || zComp != 3072 || zMethod != 8 || tBlob != "thumb-1" || tOff != 64 || tSize != 256 || color != "blue" || extJSON != `{"fps":60}` {
+		t.Fatalf("unexpected zip_entry metadata: off=%d comp=%d method=%d thumb=%s/%d/%d color=%s ext=%s", zOff, zComp, zMethod, tBlob, tOff, tSize, color, extJSON)
+	}
+	var thumbRef int
+	if err := db.QueryRowContext(ctx, `SELECT ref_count FROM blobs WHERE id = 'thumb-1'`).Scan(&thumbRef); err != nil {
+		t.Fatalf("query thumb ref_count: %v", err)
+	}
+	if thumbRef != 2 {
+		t.Fatalf("expected thumb ref_count=2, got %d", thumbRef)
+	}
 }

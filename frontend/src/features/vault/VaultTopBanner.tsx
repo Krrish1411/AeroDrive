@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { AlertTriangle, Lock, ShieldCheck } from 'lucide-react';
 import { formatDuration } from '../../lib/api';
@@ -30,6 +31,8 @@ export function VaultTopBanner() {
   });
   const devNoticeRef = useRef<HTMLDivElement | null>(null);
   const lockConfirmRef = useRef<HTMLDivElement | null>(null);
+  const devPresence = useAnimatedPresence(!noticeDismissed);
+  const lockPresence = useAnimatedPresence(confirmLockOpen);
   useFocusTrap(devNoticeRef, !noticeDismissed);
   useFocusTrap(lockConfirmRef, confirmLockOpen);
 
@@ -70,14 +73,14 @@ export function VaultTopBanner() {
     setConfirmLockOpen(true);
   };
 
-  const devNoticeModal = !noticeDismissed ? (
+  const devNoticeModal = devPresence.rendered ? (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center aero-modal-backdrop p-4"
+      className={`fixed inset-0 z-50 flex items-center justify-center aero-modal-backdrop p-4 ${devPresence.exiting ? 'aero-exit pointer-events-none' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="vault-dev-notice-title"
     >
-      <div ref={devNoticeRef} className="w-full max-w-md rounded-2xl bg-surface border border-warn/40 shadow-2xl p-5 space-y-3 aero-enter">
+      <div ref={devNoticeRef} className={`w-full max-w-md rounded-2xl bg-surface border border-warn/40 shadow-2xl p-5 space-y-3 ${devPresence.exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}>
         <div className="flex items-center gap-2.5 text-warn">
           <AlertTriangle className="w-5 h-5 shrink-0" />
           <h2 id="vault-dev-notice-title" className="text-sm font-semibold text-ink">
@@ -100,9 +103,9 @@ export function VaultTopBanner() {
     </div>
   ) : null;
 
-  const lockConfirmModal = confirmLockOpen ? (
+  const lockConfirmModal = lockPresence.rendered ? (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center aero-modal-backdrop p-4"
+      className={`fixed inset-0 z-[60] flex items-center justify-center aero-modal-backdrop p-4 ${lockPresence.exiting ? 'aero-exit pointer-events-none' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="vault-lock-confirm-title"
@@ -111,7 +114,7 @@ export function VaultTopBanner() {
       <div
         ref={lockConfirmRef}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl bg-surface border border-[var(--accent-vault-border)] shadow-2xl p-5 space-y-3 aero-enter"
+        className={`w-full max-w-md rounded-2xl bg-surface border border-[var(--accent-vault-border)] shadow-2xl p-5 space-y-3 ${lockPresence.exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}
       >
         <div className="flex items-center gap-2.5 text-warn">
           <AlertTriangle className="w-5 h-5 shrink-0" />
