@@ -20,8 +20,16 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy) onClose();
     };
+    const onBack = (e: Event) => {
+      e.preventDefault();
+      if (!busy) onClose();
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('aerodriveBackButton', onBack);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('aerodriveBackButton', onBack);
+    };
   }, [open, busy, onClose]);
 
   if (!open) return null;

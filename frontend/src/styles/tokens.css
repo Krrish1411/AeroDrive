@@ -76,10 +76,7 @@ body,
   font-family: "Figtree Variable", system-ui, -apple-system, sans-serif;
 }
 
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-[tabindex]:focus-visible {
+:is(button, a, input, select, textarea, [role="button"], [tabindex]):focus-visible {
   outline: 2px solid var(--accent-drive);
   outline-offset: 2px;
 }

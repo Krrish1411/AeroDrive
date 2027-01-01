@@ -15,7 +15,7 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
-const maxCopyDepth = 32
+const maxCopyDepth = 256
 
 var errInvalidCopyTarget = errors.New("cannot copy a folder into itself or its own subfolder")
 

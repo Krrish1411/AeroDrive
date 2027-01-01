@@ -124,35 +124,29 @@ func GetNode(ctx context.Context, db *sql.DB, id string) (Node, error) {
 	return n, nil
 }
 
-// CreateFolder inserts a new folder node under parentID with auto-rename on collision.
+// CreateFolder inserts a new folder node under parentID atomically with auto-rename on collision.
 func CreateFolder(ctx context.Context, db *sql.DB, id, parentID, name string) (Node, error) {
 	clean, err := SanitizeNodeName(name)
-	if err != nil {
-		return Node{}, fmt.Errorf("vfs.createFolder: %w", err)
-	}
+	if err != nil { return Node{}, fmt.Errorf("vfs.createFolder: %w", err) }
 	trimmed := truncateUTF8Name(clean, MaxFilenameBytes, true)
-	if trimmed == "" {
-		return Node{}, fmt.Errorf("vfs.createFolder: empty folder name")
-	}
+	if trimmed == "" { return Node{}, fmt.Errorf("vfs.createFolder: empty folder name") }
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil { return Node{}, fmt.Errorf("vfs.createFolder: begin tx: %w", err) }
+	defer func() { _ = tx.Rollback() }()
 	if parentID != "" {
-		if u, err := UniqueChildName(ctx, db, parentID, trimmed, true); err == nil {
-			trimmed = u
-		}
+		if u, uErr := UniqueChildNameTx(ctx, tx, parentID, trimmed, true); uErr == nil { trimmed = u }
 	}
 	now := time.Now().Unix()
 	var p any
-	if parentID != "" {
-		p = parentID
-	}
-	const q = `
-INSERT INTO nodes (
-    id, parent_id, name, node_type, mime_type, category, size_bytes,
-    is_trashed, created_at, updated_at
-) VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`
-	if _, err := db.ExecContext(ctx, q, id, p, trimmed, now, now); err != nil {
+	if parentID != "" { p = parentID }
+	const q = `INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, is_trashed, created_at, updated_at) VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`
+	if _, err := tx.ExecContext(ctx, q, id, p, trimmed, now, now); err != nil {
 		return Node{}, fmt.Errorf("vfs.createFolder: insert: %w", err)
 	}
-	return GetNode(ctx, db, id)
+	n, err := scanNode(tx.QueryRowContext(ctx, "SELECT "+nodeSelectCols+" FROM nodes WHERE id = ?", id))
+	if err != nil { return Node{}, err }
+	if err := tx.Commit(); err != nil { return Node{}, fmt.Errorf("vfs.createFolder: commit: %w", err) }
+	return n, nil
 }
 
 // RenameOrMoveNode updates a node's name and/or parent_id atomically.

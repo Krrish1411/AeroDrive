@@ -28,15 +28,19 @@ export function AeroToggle({
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`group relative shrink-0 w-11 h-6 rounded-full p-0.5 transition-colors duration-150 ${
-          checked ? onBg : 'bg-hover border border-[var(--border-strong)]'
-        }`}
+        className="group relative shrink-0 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full"
       >
         <span
-          className={`block h-5 w-5 group-active:w-[22px] rounded-full bg-white shadow transition-[transform,width] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ${
-            checked ? 'translate-x-5 group-active:translate-x-[18px]' : 'translate-x-0'
+          className={`inline-flex items-center w-11 h-6 rounded-full p-0.5 transition-colors duration-150 ${
+            checked ? onBg : 'bg-hover border border-[var(--border-strong)]'
           }`}
-        />
+        >
+          <span
+            className={`block h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] group-active:scale-x-110 ${
+              checked ? 'translate-x-5 origin-right' : 'translate-x-0 origin-left'
+            }`}
+          />
+        </span>
       </button>
     </label>
   );

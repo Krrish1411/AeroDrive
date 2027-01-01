@@ -47,7 +47,8 @@ func GenerateThumbnailRAM(r io.Reader) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("thumbs.generate: read: %w", err)
 	}
-	defer func() { clear(raw) }()
+	rawBuf := raw
+	defer func() { clear(rawBuf) }()
 	if len(raw) > MaxThumbSourceBytes {
 		return nil, fmt.Errorf("thumbs.generate: source exceeds 32 MB limit: %w", ErrThumbTooLarge)
 	}
@@ -60,6 +61,7 @@ func GenerateThumbnailRAM(r io.Reader) ([]byte, error) {
 	}
 	orient := readJPEGExifOrientation(raw)
 	src, _, err := image.Decode(bytes.NewReader(raw))
+	clear(raw)
 	raw = nil
 	if err != nil {
 		return nil, fmt.Errorf("thumbs.generate: decode: %w", err)

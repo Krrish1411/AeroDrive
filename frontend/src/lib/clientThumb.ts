@@ -50,6 +50,8 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
         canvas.height = Math.max(1, Math.round(h * scale));
         const ctx = canvas.getContext('2d');
         if (!ctx) {
+          canvas.width = 0;
+          canvas.height = 0;
           done(null);
           return;
         }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/hex"
+	"hash"
 	"io"
 	"log"
 	"os"
@@ -78,13 +79,14 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 	if fi.Size() > splitPartBytes {
 		return s.uploadLargeLocalFile(batchCtx, p)
 	}
+	var preHash string
 	if drive != "vault" {
 		if hf, hErr := os.Open(fp); hErr == nil {
 			hPre := blake3.New()
 			_, cpErr := io.Copy(hPre, hf)
 			_ = hf.Close()
 			if cpErr == nil {
-				preHash := hex.EncodeToString(hPre.Sum(nil))
+				preHash = hex.EncodeToString(hPre.Sum(nil))
 				if newID, srcID, hit, dErr := engine.CheckAndLinkIndividualDedupWithSource(batchCtx, db, pID, name, mime, cat, preHash); dErr == nil && hit {
 					if s.thumbCache != nil && srcID != "" {
 						if cached, ok := s.thumbCache.Get(drive, srcID); ok && len(cached) > 0 {
@@ -112,23 +114,16 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				reportFail(jobID, name, fi.Size(), openErr.Error())
 				return false
 			}
-			h := blake3.New()
+			var readerSrc io.Reader = f
+			var h hash.Hash
+			if drive != "vault" && preHash == "" { h = blake3.New(); readerSrc = io.TeeReader(f, h) }
 			fileCtx, fileCancel := context.WithTimeout(batchCtx, 60*time.Minute)
 			s.registerDriveTransferCancel(jobID, drive, fileCancel)
-			counter := &countingReader{
-				r:          io.TeeReader(f, h),
-				waitPaused: s.pauseWaitFunc(fileCtx, jobID, name, drive, "upload", fi.Size()),
-				onTick: func(done int64, speedBps int64) {
-					var ms runtime.MemStats
-					runtime.ReadMemStats(&ms)
-					s.hub.Broadcast("transfer.progress", map[string]any{
-						"job_id": jobID, "name": name, "drive": drive,
-						"direction": "upload", "bytes_done": done, "bytes_total": fi.Size(),
-						"speed_bps": speedBps, "ram_used_bytes": ms.HeapAlloc,
-						"parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running",
-					})
-				},
-			}
+			counter := &countingReader{r: readerSrc, waitPaused: s.pauseWaitFunc(fileCtx, jobID, name, drive, "upload", fi.Size()), onTick: func(done int64, speedBps int64) {
+				var ms runtime.MemStats
+				runtime.ReadMemStats(&ms)
+				s.hub.Broadcast("transfer.progress", map[string]any{"job_id": jobID, "name": name, "drive": drive, "direction": "upload", "bytes_done": done, "bytes_total": fi.Size(), "speed_bps": speedBps, "ram_used_bytes": ms.HeapAlloc, "parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running"})
+			}}
 			var uploadSrc io.Reader = counter
 			blobKind := "individual"
 			isEnc := 0
@@ -169,9 +164,13 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				reportFail(jobID, name, fi.Size(), errMsg)
 				return false
 			}
-			var hashVal any = hex.EncodeToString(h.Sum(nil))
-			if drive == "vault" {
-				hashVal = nil
+			var hashVal any
+			if drive != "vault" {
+				if preHash != "" {
+					hashVal = preHash
+				} else if h != nil {
+					hashVal = hex.EncodeToString(h.Sum(nil))
+				}
 			}
 			ts := time.Now().Unix()
 			tx, txErr := db.BeginTx(batchCtx, nil)

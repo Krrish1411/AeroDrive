@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { COUNTRY_CODES, composeE164Phone } from './countryCodes';
 
@@ -29,6 +29,16 @@ export function PhoneOtpForm({
   const [localNumber, setLocalNumber] = useState(() =>
     phone.startsWith('+91') ? phone.slice(3) : phone.replace(/^\+\d{1,3}/, '')
   );
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (phoneStep !== 'otp') { setResendCooldown(0); return; }
+    setResendCooldown(30);
+    const id = window.setInterval(() => {
+      setResendCooldown((c) => (c <= 1 ? (window.clearInterval(id), 0) : c - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [phoneStep]);
 
   return (
     <form onSubmit={onSubmit} className="space-y-3">
@@ -83,7 +93,7 @@ export function PhoneOtpForm({
           value={otp}
           onChange={(e) => onOtpChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
           onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-          placeholder="Enter Telegram verification code"
+          placeholder="Enter 5 or 6-digit Telegram code"
           className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono tracking-widest text-center aero-otp-pop focus:outline-none focus:border-drive"
         />
       )}
@@ -105,11 +115,11 @@ export function PhoneOtpForm({
           </button>
           <button
             type="button"
-            disabled={busy}
-            onClick={onResendCode}
+            disabled={busy || resendCooldown > 0}
+            onClick={() => { setResendCooldown(30); onResendCode(); }}
             className="min-h-[36px] text-xs text-drive hover:underline disabled:opacity-50"
           >
-            Send code again
+            {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Send code again'}
           </button>
         </div>
       )}

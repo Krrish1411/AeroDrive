@@ -69,14 +69,12 @@ func (f *fuseFileNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, u
 		if err := db.QueryRowContext(ctx, `SELECT parent_id, name, size_bytes FROM nodes WHERE id = ? AND is_trashed = 0`, f.nodeID).Scan(&parentID, &name, &existingSize); err != nil {
 			return nil, 0, syscall.ENOENT
 		}
-		if flags&syscall.O_TRUNC == 0 {
-			if f.drive == "vault" && existingSize > fuseRAMWriteCap {
+		if f.drive == "vault" && existingSize > fuseRAMWriteCap {
+			return nil, 0, syscall.EFBIG
+		}
+		if f.mgr.adapter != nil {
+			if err := f.mgr.adapter.CheckInPlaceEdit(vfs.Node{Name: name, SizeBytes: existingSize}); err != nil {
 				return nil, 0, syscall.EFBIG
-			}
-			if f.mgr.adapter != nil {
-				if err := f.mgr.adapter.CheckInPlaceEdit(vfs.Node{Name: name, SizeBytes: existingSize}); err != nil {
-					return nil, 0, syscall.EFBIG
-				}
 			}
 		}
 		wfh := &fuseWriteHandle{

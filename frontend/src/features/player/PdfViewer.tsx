@@ -39,6 +39,10 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     return () => ro.disconnect();
   }, []);
 
+  const urlRef = useRef(url);
+  urlRef.current = url;
+  const docNodeId = node.id;
+
   useEffect(() => {
     let cancelled = false;
     let activeDoc: PDFDocumentProxy | null = null;
@@ -54,8 +58,9 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
         let loaded: PDFDocumentProxy;
         const token = getLaunchToken();
         const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+        const fetchUrl = urlRef.current;
         if (node.size_bytes <= 30 * 1024 * 1024) {
-          const resp = await fetch(url, { headers, signal: ctrl.signal });
+          const resp = await fetch(fetchUrl, { headers, signal: ctrl.signal });
           if (!resp.ok) throw new Error(`Unable to fetch PDF (HTTP ${resp.status})`);
           const buf = await resp.arrayBuffer();
           if (cancelled) return;
@@ -65,7 +70,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
           }).promise;
         } else {
           loaded = await pdfjs.getDocument({
-            url,
+            url: fetchUrl,
             httpHeaders: headers,
             rangeChunkSize: 65536,
             useSystemFonts: true,
@@ -88,7 +93,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
       ctrl.abort();
       if (activeDoc) void activeDoc.destroy();
     };
-  }, [url, node.size_bytes, retryKey]);
+  }, [docNodeId, node.size_bytes, retryKey]);
 
   const observerCallbacksRef = useRef(new WeakMap<Element, (ent: IntersectionObserverEntry) => void>());
   const sharedObserverRef = useRef<IntersectionObserver | null>(null);

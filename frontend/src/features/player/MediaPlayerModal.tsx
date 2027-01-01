@@ -223,11 +223,9 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
 
       <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
         {isVideo ? (
-          isTicketReady ? (
-            <VideoPlayer key={node.id} node={node} drive={drive} streamUrl={streamUrl} externalStreamUrl={externalStreamUrl} onOpenExternal={() => void handleOpenExternal()} onRefreshTicket={refreshInlineTicket} onToggleHud={() => setHudVisible((v) => !v)} />
-          ) : (
-            <div className="text-xs text-white/70">Loading video stream...</div>
-          )
+          isTicketReady
+            ? <VideoPlayer key={node.id} node={node} drive={drive} streamUrl={streamUrl} externalStreamUrl={externalStreamUrl} onOpenExternal={() => void handleOpenExternal()} onRefreshTicket={refreshInlineTicket} onToggleHud={() => setHudVisible((v) => !v)} />
+            : <div className="text-xs text-white/70">Loading video stream...</div>
         ) : isAudio ? (
           <div className="w-full max-w-md mx-4 rounded-2xl bg-surface border border-[var(--border-subtle)] p-6 space-y-4 text-center shadow-2xl">
             <div className="mx-auto w-14 h-14 rounded-2xl bg-[var(--accent-drive-soft)] border border-[var(--accent-drive-border)] flex items-center justify-center">
@@ -258,7 +256,9 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
             </div>
           </div>
         ) : isPdf ? (
-          <div className="w-full h-full flex-1 min-h-0 overflow-hidden"><PdfViewer key={node.id} node={node} drive={drive} streamUrl={streamUrl} /></div>
+          isTicketReady
+            ? <div className="w-full h-full flex-1 min-h-0 overflow-hidden"><PdfViewer key={node.id} node={node} drive={drive} streamUrl={streamUrl} /></div>
+            : <div className="text-xs text-white/70">Loading PDF stream...</div>
         ) : isImage ? (
           <ImageLightbox key={node.id} node={node} drive={drive} streamUrl={streamUrl} rotation={rotation} isTicketReady={isTicketReady} hudVisible={hudVisible} onPrev={hasPrev ? goPrev : undefined} onNext={hasNext ? goNext : undefined} onClose={onClose} onToggleHud={() => setHudVisible((v) => !v)} />
         ) : (

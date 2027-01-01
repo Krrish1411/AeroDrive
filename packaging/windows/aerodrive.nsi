@@ -1,5 +1,5 @@
 !ifndef VERSION
-  !define VERSION "0.9.0-rc40"
+  !define VERSION "0.9.0-rc41"
 !endif
 
 !define APP_NAME "AeroDrive"

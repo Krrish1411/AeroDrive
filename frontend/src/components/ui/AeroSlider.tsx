@@ -42,11 +42,14 @@ export function AeroSlider({
         onChange={(e) => onChange(Number(e.target.value))}
         style={{
           background: `linear-gradient(to right, var(--accent-drive) 0%, var(--accent-drive) ${pct}%, var(--bg-surface-hover) ${pct}%, var(--bg-surface-hover) 100%)`,
+          backgroundSize: '100% 8px',
+          backgroundRepeat: 'no-repeat',
+          backgroundPosition: 'center',
         }}
-        className="w-full h-2 rounded-full appearance-none cursor-pointer accent-[var(--accent-drive)] focus:outline-none"
+        className="w-full min-h-[44px] py-4 bg-transparent rounded-full appearance-none cursor-pointer accent-[var(--accent-drive)] focus:outline-none"
       />
 
-      <div className="flex items-center justify-between text-[10px] font-mono text-ink-muted tabular-nums">
+      <div className="flex items-center justify-between text-xs font-mono text-ink-muted tabular-nums">
         <span>{min}{unit ? ` ${unit}` : ''}</span>
         {hint && <span className="font-sans text-ink-2 truncate px-2">{hint}</span>}
         <span>{max}{unit ? ` ${unit}` : ''}</span>
