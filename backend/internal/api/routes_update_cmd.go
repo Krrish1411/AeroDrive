@@ -36,8 +36,8 @@ func buildTailoredCommand(pkgFormat, assetName, downloadURL string) string {
 	}
 	if pkgFormat == "windows" {
 		return fmt.Sprintf(
-			`powershell -NoProfile -Command "$d=Join-Path $env:TEMP '%s'; Invoke-WebRequest -Uri '%s' -OutFile $d; Write-Host 'Downloaded to' $d"`,
-			assetName, downloadURL,
+			`powershell -NoProfile -Command "$d=Join-Path $env:TEMP '%s'; $s=Join-Path $env:TEMP 'SHA256SUMS.txt'; Invoke-WebRequest -Uri '%s' -OutFile $d; Invoke-WebRequest -Uri '%s' -OutFile $s; $line=(Select-String -Path $s -SimpleMatch '%s' | Select-Object -First 1).Line; if(-not $line){throw 'Checksum entry not found'}; $exp=($line -split '\s+')[0].ToLower(); $got=(Get-FileHash $d -Algorithm SHA256).Hash.ToLower(); if($got -ne $exp){Remove-Item $d -Force; throw 'SHA256 mismatch'}; Write-Host 'Verified and downloaded to' $d"`,
+			assetName, downloadURL, sumsURL, assetName,
 		)
 	}
 	qAsset := shellSingleQuote(assetName)

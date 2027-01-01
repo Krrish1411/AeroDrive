@@ -54,7 +54,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
       { label: 'Uppercase letter (A–Z)', ok: /[A-Z]/.test(password) },
       { label: 'Lowercase letter (a–z)', ok: /[a-z]/.test(password) },
       { label: 'Number (0–9)', ok: /\d/.test(password) },
-      { label: 'Symbol (!@#$...)', ok: /[^A-Za-z0-9]/.test(password) },
+      { label: 'Symbol (!@#$...)', ok: /[^A-Za-z0-9\s]/.test(password) },
     ],
     [password]
   );

@@ -32,6 +32,7 @@ func newCloudSyncWire(
 	if host == "" {
 		host = "aerodrive"
 	}
+	var cs *syncer.CloudSync
 	doFlush := func(drive, tier string) error {
 		srvCheck := getSrv()
 		isOffline := cfg.OfflineMode
@@ -80,6 +81,26 @@ func newCloudSyncWire(
 			lastVaultMsgID := readMetaInt64Ctx(syncCtx, ndb, "last_pulled_vault_msg_id")
 			maybeUploadVaultHeader(syncCtx, paths.DataDir, ndb, blobStore, lastVaultMsgID)
 			if cErr := preUploadCheckVault(syncCtx, ndb, blobStore); cErr != nil {
+				if cs != nil && strings.Contains(cErr.Error(), "ERR_VAULT_REMOTE_CONFLICT") {
+					nowTs := time.Now().Unix()
+					cs.AddConflicts([]syncer.Conflict{{
+						ID:    "vault-remote-conflict",
+						Drive: "vault",
+						RowID: "vault_vfs.vdb",
+						Local: syncer.DeltaEntry{
+							Op:          "update",
+							RowID:       "vault_vfs.vdb",
+							PayloadJSON: "Local encrypted Vault snapshot",
+							CreatedAt:   nowTs,
+						},
+						Remote: syncer.DeltaEntry{
+							Op:          "update",
+							RowID:       "vault_vfs.vdb",
+							PayloadJSON: cErr.Error(),
+							CreatedAt:   nowTs,
+						},
+					}})
+				}
 				if srv != nil {
 					srv.Hub().Broadcast("sync.status", map[string]any{"state": "error", "drive": drive, "error": cErr.Error()})
 				}
@@ -191,7 +212,7 @@ func newCloudSyncWire(
 		return nil
 	}
 
-	cs := syncer.NewCloudSync(host, func(drive string) error {
+	cs = syncer.NewCloudSync(host, func(drive string) error {
 		return doFlush(drive, "daily")
 	}, func(eventType string, payload any) {
 		if srv := getSrv(); srv != nil {

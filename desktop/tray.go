@@ -76,6 +76,15 @@ func startSystemTray(ctx context.Context, engine *EngineProcess, onQuit func()) 
 						_ = r2.Body.Close()
 					}
 				case <-mPause.ClickedCh:
+					if resp, err := trayAPIRequest(http.MethodGet, "/api/v1/transfers/status", ready, ""); err == nil {
+						var st struct {
+							Paused bool `json:"paused"`
+						}
+						if json.NewDecoder(resp.Body).Decode(&st) == nil {
+							paused = st.Paused
+						}
+						_ = resp.Body.Close()
+					}
 					paused = !paused
 					endpoint := "/api/v1/transfers/resume-all"
 					if paused {
