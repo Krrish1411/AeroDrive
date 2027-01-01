@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/krrish1411/aerodrive/backend/internal/config"
 )
 
 const (
@@ -121,7 +123,7 @@ func (s *Store) Seal(payload SecretsPayload) error {
 func (s *Store) Unseal() (SecretsPayload, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	raw, err := os.ReadFile(s.path)
+	raw, err := config.ReadFileWithBackupFallback(s.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return SecretsPayload{}, fmt.Errorf("secrets.unseal: %w", ErrNotFound)

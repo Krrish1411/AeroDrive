@@ -70,3 +70,10 @@ func (m *Manager) Unmount() error {
 	}
 	return nil
 }
+
+// OnVaultLock evicts cached decrypted Vault chunks from RAM.
+func (m *Manager) OnVaultLock() {
+	if m != nil && m.cache != nil {
+		m.cache.InvalidatePrefix("vault:")
+	}
+}

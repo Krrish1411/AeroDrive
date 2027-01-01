@@ -41,3 +41,6 @@ func (m *Manager) SetWriteHooks(_ WriteHooks) {}
 
 func (m *Manager) Mount(_ string) error { return ErrUnsupportedPlatform }
 func (m *Manager) Unmount() error       { return nil }
+
+// OnVaultLock is a no-op on platforms without native FUSE mount.
+func (m *Manager) OnVaultLock() {}

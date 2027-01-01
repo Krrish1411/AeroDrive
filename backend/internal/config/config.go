@@ -209,7 +209,7 @@ func isValidHexColor(s string) bool {
 // Load reads config.json from paths, returning sanitized defaults if absent.
 func Load(paths Paths) (AppConfig, error) {
 	cfg := DefaultConfig(paths.DataDir)
-	data, err := os.ReadFile(paths.ConfigFile())
+	data, err := ReadFileWithBackupFallback(paths.ConfigFile())
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return cfg, nil

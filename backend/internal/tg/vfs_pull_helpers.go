@@ -108,6 +108,9 @@ func restoreNormalSnapshot(ctx context.Context, dst *sql.DB, srcPath string) (in
 			return 0, err
 		}
 	}
+	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_normal_ts', ?)`, strconv.FormatInt(time.Now().UnixMilli(), 10)); err != nil {
+		return 0, err
+	}
 	if err = tx.Commit(); err != nil {
 		return 0, err
 	}
@@ -172,6 +175,9 @@ func replaceNormalSnapshotFull(ctx context.Context, dst *sql.DB, srcPath string)
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('rollback_epoch', ?)`, strconv.FormatInt(nextEpoch, 10)); err != nil {
 		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: rollback_epoch: %w", err)
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pulled_normal_ts', ?)`, strconv.FormatInt(time.Now().UnixMilli(), 10)); err != nil {
+		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: last_pulled_normal_ts: %w", err)
 	}
 	if err = tx.Commit(); err != nil {
 		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: commit: %w", err)

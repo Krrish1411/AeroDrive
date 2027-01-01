@@ -280,6 +280,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.commitUploadedNode(w, r, uploadCommitParams{
+		ctx: upCtxBase,
 		drive: drive, db: db, parentID: parentID, fileName: fileName,
 		mimeType: mimeType, cat: cat, jobID: jobID, nodeID: preNodeID, blobID: blobID,
 		chatID: chatID, topicID: topicID, msgID: msgID, hashHex: hashHex,

@@ -90,10 +90,14 @@ func (b *GotdBlobStore) populateRebuiltZipManifests(ctx context.Context, drive s
 				}
 				continue
 			}
+			off, _ := f.DataOffset()
 			fallbackEntries = append(fallbackEntries, vfs.ZipManifestEntry{
-				NodeID:  fmt.Sprintf("%s:%d", m.NodeID, len(fallbackEntries)),
-				RelPath: clean,
-				Size:    int64(f.UncompressedSize64),
+				NodeID:   fmt.Sprintf("%s:%d", m.NodeID, len(fallbackEntries)),
+				RelPath:  clean,
+				Size:     int64(f.UncompressedSize64),
+				Offset:   off,
+				CompSize: int64(f.CompressedSize64),
+				Method:   f.Method,
 			})
 		}
 		if manifest != nil {

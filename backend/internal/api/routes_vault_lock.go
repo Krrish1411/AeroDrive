@@ -85,6 +85,9 @@ func (s *Server) WipeVaultRuntimeState(reason string) {
 	if s.vaultThumbWipe != nil {
 		s.vaultThumbWipe()
 	}
+	if s.mountMgr != nil {
+		s.mountMgr.OnVaultLock()
+	}
 	if s.hub != nil && reason != "" {
 		s.hub.Broadcast("vault.locked", map[string]any{"reason": reason})
 	}

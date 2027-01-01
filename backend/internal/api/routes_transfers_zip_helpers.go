@@ -60,6 +60,9 @@ func writeZipBundleManifest(zw *zip.Writer, folderID, parentID, folderName strin
 			RelPath:  e.name,
 			Size:     e.size,
 			MimeType: inferMimeType(path.Base(e.name)),
+			Offset:   e.offset,
+			CompSize: e.size,
+			Method:   e.method,
 		})
 	}
 	_ = vfs.WriteZipManifestEntry(zw, vfs.ZipManifest{
