@@ -138,38 +138,57 @@ func (m *ChannelManager) ListChannels(ctx context.Context) (StorageChannelsRespo
 			}
 		}
 
-		dialogs, dErr := client.API().MessagesGetDialogs(runCtx, &tg.MessagesGetDialogsRequest{
-			OffsetPeer: &tg.InputPeerEmpty{},
-			Limit:      100,
-		})
-		if dErr != nil {
-			return dErr
-		}
-		var chats []tg.ChatClass
-		switch d := dialogs.(type) {
-		case *tg.MessagesDialogs:
-			chats = d.Chats
-		case *tg.MessagesDialogsSlice:
-			chats = d.Chats
-		}
-		for _, c := range chats {
-			ch, ok := c.(*tg.Channel)
-			if !ok || ch.Left {
-				continue
-			}
-			if !ch.Creator && ch.AdminRights == (tg.ChatAdminRights{}) {
-				continue
-			}
-			isAero := strings.Contains(strings.ToLower(ch.Title), "aerodrive")
-			out.Channels = append(out.Channels, StorageChannelSummary{
-				ID:          ch.ID,
-				Title:       ch.Title,
-				IsForum:     ch.Forum,
-				IsAeroDrive: isAero,
-				IsActive:    ch.ID == activeID,
+		var offsetDate, offsetID int
+		var offsetPeer tg.InputPeerClass = &tg.InputPeerEmpty{}
+		seen := make(map[int64]bool)
+		for page := 0; page < 10; page++ {
+			dialogs, dErr := client.API().MessagesGetDialogs(runCtx, &tg.MessagesGetDialogsRequest{
+				OffsetDate: offsetDate,
+				OffsetID:   offsetID,
+				OffsetPeer: offsetPeer,
+				Limit:      100,
 			})
-			if ch.ID == activeID && out.ActiveChannelTitle == "" {
-				out.ActiveChannelTitle = ch.Title
+			if dErr != nil {
+				return dErr
+			}
+			var chats []tg.ChatClass
+			var msgs []tg.MessageClass
+			var dlgList []tg.DialogClass
+			switch d := dialogs.(type) {
+			case *tg.MessagesDialogs:
+				chats, msgs, dlgList = d.Chats, d.Messages, d.Dialogs
+			case *tg.MessagesDialogsSlice:
+				chats, msgs, dlgList = d.Chats, d.Messages, d.Dialogs
+			}
+			for _, c := range chats {
+				ch, ok := c.(*tg.Channel)
+				if !ok || ch.Left || seen[ch.ID] {
+					continue
+				}
+				seen[ch.ID] = true
+				if !ch.Creator && ch.AdminRights == (tg.ChatAdminRights{}) {
+					continue
+				}
+				isAero := strings.Contains(strings.ToLower(ch.Title), "aerodrive")
+				out.Channels = append(out.Channels, StorageChannelSummary{
+					ID:          ch.ID,
+					Title:       ch.Title,
+					IsForum:     ch.Forum,
+					IsAeroDrive: isAero,
+					IsActive:    ch.ID == activeID,
+				})
+				if ch.ID == activeID && out.ActiveChannelTitle == "" {
+					out.ActiveChannelTitle = ch.Title
+				}
+			}
+			if len(dlgList) < 100 || len(msgs) == 0 {
+				break
+			}
+			if lastMsg, ok := msgs[len(msgs)-1].(*tg.Message); ok {
+				offsetDate = lastMsg.Date
+				offsetID = lastMsg.ID
+			} else {
+				break
 			}
 		}
 		return nil

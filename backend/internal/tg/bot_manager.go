@@ -15,7 +15,10 @@ import (
 const MaxBotWorkers = 10
 
 // ErrMaxBotsReached is returned when adding another bot exceeds MaxBotWorkers.
-var ErrMaxBotsReached = errors.New("ERR_MAX_BOTS_REACHED")
+var (
+	ErrMaxBotsReached = errors.New("ERR_MAX_BOTS_REACHED")
+	ErrDuplicateBot   = errors.New("ERR_DUPLICATE_BOT")
+)
 
 // BotAdminRights mirrors the exact minimal Telegram admin permissions for upload bots.
 type BotAdminRights struct {
@@ -74,6 +77,29 @@ func NewBotManager(store *secrets.Store, storeMu *sync.Mutex, pool *WorkerPool, 
 		provisioner: prov,
 		degraded:    make(map[string]bool),
 	}
+}
+
+// HydratePool loads enabled bot credentials from secrets.Store into WorkerPool.
+func (m *BotManager) HydratePool() error {
+	if m == nil || m.store == nil || m.pool == nil {
+		return nil
+	}
+	m.storeMu.Lock()
+	payload, err := m.store.Unseal()
+	m.storeMu.Unlock()
+	if err != nil {
+		if errors.Is(err, secrets.ErrNotFound) {
+			return nil
+		}
+		return fmt.Errorf("tg.bots.hydrate: %w", err)
+	}
+	for _, b := range payload.BotTokens {
+		if !b.Enabled || strings.TrimSpace(b.Token) == "" {
+			continue
+		}
+		m.pool.Register(&Worker{ID: b.ID, Label: b.Label, IsBot: true, Enabled: true})
+	}
+	return nil
 }
 
 // ListBots returns all configured bots without exposing raw bot tokens.

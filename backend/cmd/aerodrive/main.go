@@ -115,6 +115,7 @@ func run() error {
 	limiter := tg.NewWorkerLimiter(nil)
 	pool := tg.NewWorkerPool(cfg.TransferMode, limiter)
 	botMgr := tg.NewBotManager(secretStore, storeMu, pool, &tg.HTTPBotProvisioner{})
+	_ = botMgr.HydratePool()
 	qrMgr := tg.NewQRLoginManager(authMgr, func(eventType string, payload any) {
 		if srv != nil {
 			srv.Hub().Broadcast(eventType, payload)

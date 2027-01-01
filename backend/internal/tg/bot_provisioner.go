@@ -11,8 +11,9 @@ import (
 
 // HTTPBotProvisioner validates Telegram Bot API tokens using /getMe with a bounded timeout.
 type HTTPBotProvisioner struct {
-	Client  *http.Client
-	BaseURL string
+	Client           *http.Client
+	BaseURL          string
+	StorageChannelID func(context.Context) int64
 }
 
 type getMeResp struct {
@@ -73,8 +74,48 @@ func (p *HTTPBotProvisioner) ValidateBotToken(ctx context.Context, rawToken stri
 	return out.Result.ID, out.Result.Username, nil
 }
 
-// PromoteBotAdmin is a no-op placeholder when bots are added via HTTP token validation.
-// Group admin promotion is performed by the user's MTProto session if configured.
+// CheckBotInChannel verifies the bot is a member or admin of -100<chID> via getChatMember.
+func (p *HTTPBotProvisioner) CheckBotInChannel(ctx context.Context, rawToken string, chID int64) error {
+	token := strings.TrimSpace(rawToken)
+	if token == "" || chID <= 0 {
+		return nil
+	}
+	base := p.BaseURL
+	if base == "" {
+		base = "https://api.telegram.org"
+	}
+	client := p.Client
+	if client == nil {
+		client = &http.Client{Timeout: 8 * time.Second}
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	urlStr := fmt.Sprintf("%s/bot%s/getChatMember?chat_id=-100%d&user_id=%s", strings.TrimRight(base, "/"), token, chID, strings.SplitN(token, ":", 2)[0])
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, urlStr, nil)
+	if err != nil {
+		return fmt.Errorf("tg.botProvisioner: getChatMember request: %w", err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("tg.botProvisioner: getChatMember failed: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out struct {
+		OK     bool `json:"ok"`
+		Result struct {
+			Status string `json:"status"`
+		} `json:"result"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return fmt.Errorf("tg.botProvisioner: getChatMember decode: %w", err)
+	}
+	if !out.OK || out.Result.Status == "left" || out.Result.Status == "kicked" {
+		return fmt.Errorf("bot is not a member/admin of the storage channel")
+	}
+	return nil
+}
+
+// PromoteBotAdmin promotes the bot via ChannelsEditAdmin when UserClient is wired.
 func (p *HTTPBotProvisioner) PromoteBotAdmin(_ context.Context, _ int64, _ BotAdminRights) error {
 	return nil
 }

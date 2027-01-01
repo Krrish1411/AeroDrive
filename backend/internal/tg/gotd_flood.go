@@ -36,6 +36,13 @@ func isForcePull(ctx context.Context) bool {
 	return v
 }
 
+var floodWaitObserver func(time.Duration)
+
+// SetFloodWaitObserver registers an optional hook called whenever Telegram returns FLOOD_WAIT.
+func SetFloodWaitObserver(fn func(time.Duration)) {
+	floodWaitObserver = fn
+}
+
 func withFloodWaitRetry(ctx context.Context, fn func() error) error {
 	for attempt := 0; attempt < 3; attempt++ {
 		err := fn()
@@ -43,6 +50,9 @@ func withFloodWaitRetry(ctx context.Context, fn func() error) error {
 			return nil
 		}
 		wait, ok := tgerr.AsFloodWait(err)
+		if ok && wait > 0 && floodWaitObserver != nil {
+			floodWaitObserver(wait)
+		}
 		if !ok || wait <= 0 || wait > 45*time.Second || attempt == 2 {
 			return err
 		}
