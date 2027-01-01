@@ -123,6 +123,13 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 			if fileName == "" {
 				fileName = filepath.Base(part.FileName())
 			}
+			if cleanName, sErr := vfs.SanitizeNodeName(fileName); sErr == nil {
+				fileName = cleanName
+			} else {
+				_ = part.Close()
+				writeError(w, http.StatusBadRequest, "INVALID_FILENAME", sErr.Error())
+				return
+			}
 			if s.commitVol != nil && hintTotal > splitPartBytes {
 				nodeID, mpErr := s.uploadMultiPartStream(upCtxBase, multiPartUploadReq{
 					drive: drive, parentID: parentID, fileName: fileName,

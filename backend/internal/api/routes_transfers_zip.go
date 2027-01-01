@@ -132,11 +132,9 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		name := pendingRelPath
 		pendingRelPath = ""
 		if name == "" {
-			name = filepath.Base(part.FileName())
-		}
-		if name == "" || name == "." {
-			_ = part.Close()
-			continue
+			clean, sErr := vfs.SanitizeNodeName(filepath.Base(part.FileName()))
+			if sErr != nil { _ = part.Close(); continue }
+			name = clean
 		}
 		if pErr := s.pauseWaitFunc(zipCtx, jobID, bundleName, drive, "upload", totalSize)(); pErr != nil {
 			_ = part.Close()

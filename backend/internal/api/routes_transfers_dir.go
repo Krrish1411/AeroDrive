@@ -2,9 +2,7 @@ package api
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
-	"io"
 	"io/fs"
 	"log"
 	"net/http"
@@ -13,10 +11,8 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
-	"github.com/zeebo/blake3"
 )
 
 type uploadLocalDirReq struct {
@@ -233,34 +229,6 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			fp, fi, name, jobID, pID := item.fp, item.fi, item.name, item.jobID, item.pID
 			mime := inferMimeType(name)
 			cat := inferCategory(name)
-
-			// Finding #6: Pre-hash normal-drive files so identical content reuses the existing blob
-			// (incrementing ref_count) instead of failing the idx_blobs_dedup unique index.
-			if drive != "vault" {
-				if hf, hOpenErr := os.Open(fp); hOpenErr == nil {
-					preH := blake3.New()
-					_, hCopyErr := io.Copy(preH, hf)
-					_ = hf.Close()
-					if hCopyErr == nil {
-						preHex := hex.EncodeToString(preH.Sum(nil))
-						if nodeID, srcNodeID, hit, dErr := engine.CheckAndLinkIndividualDedupWithSource(batchCtx, db, pID, name, mime, cat, preHex); dErr == nil && hit {
-							if s.thumbCache != nil && srcNodeID != "" {
-								if cached, ok := s.thumbCache.Get(drive, srcNodeID); ok && len(cached) > 0 {
-									s.thumbCache.Put(drive, nodeID, cached)
-								}
-							}
-							uploadedAny = true
-							dedupedCount++
-							s.hub.Broadcast("transfer.progress", map[string]any{
-								"job_id": jobID, "name": name, "drive": drive,
-								"direction": "upload", "bytes_done": fi.Size(), "bytes_total": fi.Size(),
-								"parts_done": 1, "parts_total": 1, "phase": "deduped", "status": "deduped", "deduped": true,
-							})
-							continue
-						}
-					}
-				}
-			}
 
 			if s.uploadSingleDirFile(batchCtx, dirFileUploadParams{
 				drive: drive, db: db, fp: fp, fi: fi, pID: pID, name: name,

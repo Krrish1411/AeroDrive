@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"runtime"
@@ -16,6 +18,7 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+	"github.com/zeebo/blake3"
 )
 
 const (
@@ -45,6 +48,7 @@ type uploadedPartInfo struct {
 	msgID      int64
 	plainBytes int64
 	partIdx    int
+	hashHex    string
 }
 
 func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadReq) (string, error) {
@@ -141,6 +145,7 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 		}
 
 		var partSrc io.Reader = counter
+		var partH hash.Hash
 		if req.drive == "vault" {
 			encReader, encErr := crypto.NewADVCEncryptReader(counter, req.vaultMK)
 			if encErr != nil {
@@ -148,6 +153,9 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 				return "", encErr
 			}
 			partSrc = encReader
+		} else {
+			partH = blake3.New()
+			partSrc = io.TeeReader(counter, partH)
 		}
 
 		partFileName := fmt.Sprintf("%s.part%03d", req.fileName, partIdx+1)
@@ -189,9 +197,13 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 		}
 		partPlain := counter.n
 		cumDone += partPlain
+		partHash := ""
+		if partH != nil {
+			partHash = hex.EncodeToString(partH.Sum(nil))
+		}
 		uploaded = append(uploaded, uploadedPartInfo{
 			nodeID: partNodeID, blobID: bID, chatID: cID, topicID: tID, msgID: mID,
-			plainBytes: partPlain, partIdx: partIdx,
+			plainBytes: partPlain, partIdx: partIdx, hashHex: partHash,
 		})
 		if partPlain < splitPartBytes {
 			break
@@ -202,72 +214,7 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 		return "", errors.New("empty upload stream")
 	}
 
-	tx, err := req.db.BeginTx(ctx, nil)
-	if err != nil {
-		rollback()
-		return "", err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	fileName := req.fileName
-	if uName, uErr := vfs.UniqueChildNameTx(ctx, tx, req.parentID, fileName, false); uErr == nil {
-		fileName = uName
-	}
-	now := time.Now().Unix()
-	for _, p := range uploaded {
-		if _, err := tx.ExecContext(ctx, `
-INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
-VALUES (?, ?, ?, ?, ?, ?, NULL, 1, 0, ?, ?)`,
-			p.blobID, blobKind, p.chatID, p.topicID, p.msgID, p.plainBytes, isEnc, now); err != nil {
-			rollback()
-			return "", err
-		}
-	}
-	p0 := uploaded[0]
-	thumbSize := len(req.thumbWebP)
-	if _, err := tx.ExecContext(ctx, `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_comp_size, part_index, part_group_id, thumb_size, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?)`,
-		primaryNodeID, req.parentID, fileName, req.mimeType, req.cat, cumDone, p0.blobID, p0.plainBytes, partGrpID, thumbSize, now, now); err != nil {
-		rollback()
-		return "", err
-	}
-	for _, p := range uploaded[1:] {
-		if _, err := tx.ExecContext(ctx, `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, part_index, part_group_id, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'file_part', ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-			p.nodeID, req.parentID, fileName, req.mimeType, req.cat, p.plainBytes, p.blobID, p.partIdx, partGrpID, now, now); err != nil {
-			rollback()
-			return "", err
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		rollback()
-		return "", err
-	}
-
-	if len(req.thumbWebP) > 0 {
-		if s.thumbCache != nil {
-			s.thumbCache.Put(req.drive, primaryNodeID, req.thumbWebP)
-		}
-		if s.thumbSync != nil {
-			go s.thumbSync(s.baseCtx, req.drive, primaryNodeID, append([]byte(nil), req.thumbWebP...))
-		}
-	}
-	if req.drive == "vault" {
-		s.persistVaultIfUnlocked(ctx)
-	}
-	s.markDriveDirty(req.drive)
-	s.hub.Broadcast("drive.refresh", map[string]any{"drive": req.drive})
-	if req.jobID != "" {
-		s.hub.Broadcast("transfer.progress", map[string]any{
-			"job_id": req.jobID, "name": fileName, "drive": req.drive, "direction": "upload",
-			"bytes_done": cumDone, "bytes_total": cumDone,
-			"parts_done": len(uploaded), "parts_total": len(uploaded),
-			"phase": "completed", "status": "completed",
-		})
-	}
-	return primaryNodeID, nil
+	return s.commitMultiPartUpload(ctx, req, primaryNodeID, partGrpID, blobKind, isEnc, cumDone, uploaded, rollback)
 }
 
 func (s *Server) uploadLargeLocalFile(batchCtx context.Context, p dirFileUploadParams) bool {
