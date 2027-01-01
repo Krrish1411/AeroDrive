@@ -130,6 +130,10 @@ export default function SettingsView() {
         method: 'PATCH',
         body: JSON.stringify(patch),
       });
+      if ('launch_on_system_startup' in patch) {
+        const setAutostart = (window as unknown as { go?: { main?: { DesktopBridge?: { SetAutostart?: (enabled: boolean) => Promise<void> } } } }).go?.main?.DesktopBridge?.SetAutostart;
+        if (setAutostart) await setAutostart(Boolean(saved.launch_on_system_startup));
+      }
       setCfg(saved);
       setSavedSnapshot(JSON.stringify(saved));
       showToast('Settings saved.');

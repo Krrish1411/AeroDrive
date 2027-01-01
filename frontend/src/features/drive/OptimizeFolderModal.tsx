@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, PackageCheck, X } from 'lucide-react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useRef } from 'react';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -19,6 +21,17 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const showToast = useUiStore((s) => s.showToast);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, open);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); onClose(); } };
+    const onBack = (e: Event) => { e.preventDefault(); if (!busy) onClose(); };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('aerodrive:close-local-overlays', onBack);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
+  }, [open, busy, onClose]);
 
   if (!open) return null;
 
@@ -55,6 +68,7 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
       role="presentation"
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="Optimize Folder Storage"

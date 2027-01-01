@@ -43,8 +43,10 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') handleClose(); };
+    const onBack = (e: Event) => { e.preventDefault(); handleClose(); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('aerodrive:close-local-overlays', onBack);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
   }, [handleClose]);
 
   const requestExport = async (format: 'qr' | 'file') => {

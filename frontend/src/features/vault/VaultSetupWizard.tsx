@@ -6,6 +6,7 @@ import { formatUserError } from '../../lib/formatUserError';
 import { acquireSecureScreen, releaseSecureScreen } from '../../lib/secureScreen';
 import { useVaultStore } from '../../stores/useVaultStore';
 import { useDriveStore } from '../../stores/useDriveStore';
+import { useUiStore } from '../../stores/useUiStore';
 
 interface VaultSetupWizardProps {
   onClose: () => void;
@@ -42,27 +43,33 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   const markUnlocked = useVaultStore((s) => s.markUnlocked);
   const autoLockSec = useVaultStore((s) => s.autoLockSec);
 
-  useEffect(() => {
-    const onBack = (e: Event) => {
-      if (step === 'mnemonic' || step === 'verify') {
-        e.preventDefault();
-        setConfirmCancel(true);
-      }
-    };
-    window.addEventListener('aerodrive:close-local-overlays', onBack);
-    return () => window.removeEventListener('aerodrive:close-local-overlays', onBack);
-  }, [step]);
+  const discardAndClose = () => {
+    setPassword(''); setConfirmPassword(''); setWords([]); setQuizInput({}); setSetupNonce(''); setError(null);
+    onClose();
+  };
 
-  const rules = useMemo(
-    () => [
-      { label: 'At least 10 characters', ok: password.length >= 10 },
-      { label: 'Uppercase letter (A–Z)', ok: /[A-Z]/.test(password) },
-      { label: 'Lowercase letter (a–z)', ok: /[a-z]/.test(password) },
-      { label: 'Number (0–9)', ok: /\d/.test(password) },
-      { label: 'Symbol (!@#$...)', ok: /[^A-Za-z0-9\s]/.test(password) },
-    ],
-    [password]
-  );
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || busy) return;
+      e.stopPropagation();
+      if (step === 'mnemonic' || step === 'verify') setConfirmCancel(true);
+      else discardAndClose();
+    };
+    const onBack = (e: Event) => {
+      e.preventDefault(); if (busy) return;
+      if (step === 'mnemonic' || step === 'verify') setConfirmCancel(true); else discardAndClose();
+    };
+    window.addEventListener('keydown', onKey); window.addEventListener('aerodrive:close-local-overlays', onBack);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, busy]);
+  const rules = useMemo(() => [
+    { label: 'At least 10 characters', ok: password.length >= 10 },
+    { label: 'Uppercase letter (A–Z)', ok: /[A-Z]/.test(password) },
+    { label: 'Lowercase letter (a–z)', ok: /[a-z]/.test(password) },
+    { label: 'Number (0–9)', ok: /\d/.test(password) },
+    { label: 'Symbol (!@#$...)', ok: /[^A-Za-z0-9\s]/.test(password) },
+  ], [password]);
 
   const passedCount = rules.filter((r) => r.ok).length;
   const passwordsMatch = password.length > 0 && password === confirmPassword;
@@ -71,32 +78,16 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
     if (words.length < 24) return [0, 7, 23];
     const pool = Array.from({ length: words.length }, (_, i) => i);
     const picked: number[] = [];
-    while (picked.length < 3 && pool.length > 0) {
-      const r = Math.floor(Math.random() * pool.length);
-      picked.push(pool.splice(r, 1)[0]!);
-    }
+    while (picked.length < 3 && pool.length > 0) picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]!);
     return picked.sort((a, b) => a - b);
   }, [words]);
-
   const handleCreate = async () => {
     if (submittingRef.current || busy) return;
-    submittingRef.current = true;
-    setBusy(true);
-    setError(null);
+    submittingRef.current = true; setBusy(true); setError(null);
     try {
-      const res = await apiRequest<{ mnemonic_24: string; setup_nonce?: string }>('/api/v1/vault/setup', {
-        method: 'POST',
-        body: JSON.stringify({ password, stage_only: true }),
-      });
-      setSetupNonce(res.setup_nonce ?? '');
-      setWords(res.mnemonic_24.trim().split(/\s+/));
-      setStep('mnemonic');
-    } catch (err) {
-      setError(formatUserError(err, 'Vault setup failed'));
-    } finally {
-      submittingRef.current = false;
-      setBusy(false);
-    }
+      const res = await apiRequest<{ mnemonic_24: string; setup_nonce?: string }>('/api/v1/vault/setup', { method: 'POST', body: JSON.stringify({ password, stage_only: true }) });
+      setSetupNonce(res.setup_nonce ?? ''); setWords(res.mnemonic_24.trim().split(/\s+/)); setStep('mnemonic');
+    } catch (err) { setError(formatUserError(err, 'Vault setup failed')); } finally { submittingRef.current = false; setBusy(false); }
   };
 
   const handleVerify = async () => {
@@ -128,7 +119,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
 
   return (
     <div className="aero-modal-backdrop">
-      <div ref={dialogRef} className="aero-modal aero-modal-pop rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto border-[var(--accent-vault-border)]">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Vault Setup Wizard" className="aero-modal aero-modal-pop rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto border-[var(--accent-vault-border)]">
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-vault" />
@@ -159,7 +150,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
             <p className="text-danger font-medium">Discard Vault setup? Your recovery words won&apos;t be saved.</p>
             <div className="flex items-center justify-end gap-2">
               <button type="button" onClick={() => setConfirmCancel(false)} className="min-h-[44px] md:min-h-[32px] px-3 rounded-lg bg-surface border border-[var(--border-subtle)] text-ink font-medium">Keep Setup</button>
-              <button type="button" onClick={onClose} className="min-h-[44px] md:min-h-[32px] px-3 rounded-lg bg-danger-bg text-white font-semibold">Discard</button>
+              <button type="button" onClick={discardAndClose} className="min-h-[44px] md:min-h-[32px] px-3 rounded-lg bg-danger-bg text-white font-semibold">Discard</button>
             </div>
           </div>
         )}
@@ -242,7 +233,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
                         clipClearTimerRef.current = null;
                         void navigator.clipboard?.writeText('').catch(() => undefined);
                       }, 60_000);
-                    });
+                    }).catch(() => useUiStore.getState().showToast('Copy failed'));
                   }}
                   className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5"
                 >

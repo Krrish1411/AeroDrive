@@ -66,13 +66,14 @@ export function FileActionMenu({
     const raf = requestAnimationFrame(() => { getItems()[0]?.focus(); });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return; }
+      if (e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); return; }
       const list = getItems();
       if (list.length === 0) return;
       const idx = list.indexOf(document.activeElement as HTMLButtonElement);
-      if (e.key === 'ArrowDown') { e.preventDefault(); list[(idx + 1) % list.length]?.focus(); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); list[(idx - 1 + list.length) % list.length]?.focus(); }
-      else if (e.key === 'Home') { e.preventDefault(); list[0]?.focus(); }
-      else if (e.key === 'End') { e.preventDefault(); list[list.length - 1]?.focus(); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); list[(idx + 1) % list.length]?.focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); list[(idx - 1 + list.length) % list.length]?.focus(); }
+      else if (e.key === 'Home') { e.preventDefault(); e.stopPropagation(); list[0]?.focus(); }
+      else if (e.key === 'End') { e.preventDefault(); e.stopPropagation(); list[list.length - 1]?.focus(); }
     };
     window.addEventListener('keydown', onKey);
     return () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', onKey); };
@@ -206,7 +207,7 @@ export function FileActionMenu({
   if (isMobile) {
     return (
       <>
-        <Drawer.Root open onOpenChange={(v) => { if (!v && !showDownloadChoice) onClose(); }}>
+        <Drawer.Root open onOpenChange={(v) => { if (!v && !showDownloadChoice && !showOptimizeModal) onClose(); }}>
           <Drawer.Portal>
             <Drawer.Overlay className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[3px]" />
             <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 flex flex-col max-h-[85%] rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,env(safe-area-inset-bottom))]">

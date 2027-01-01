@@ -30,6 +30,19 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
   const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const handleClose = () => {
+    setCurrentPassword(''); setMnemonic(''); setNewPassword(''); setConfirmPassword(''); setError(null);
+    onClose();
+  };
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) { e.stopPropagation(); handleClose(); } };
+    const onBack = (e: Event) => { e.preventDefault(); if (!busy) handleClose(); };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('aerodrive:close-local-overlays', onBack);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, busy]);
 
   const rules = useMemo(
     () => [
@@ -96,7 +109,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close"
             className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
           >
@@ -186,7 +199,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
           <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               className="min-h-[40px] px-3.5 rounded-xl bg-elevated text-xs text-ink-2 hover:bg-hover"
             >
               Cancel

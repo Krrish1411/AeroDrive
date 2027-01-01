@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Fingerprint, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
+import { isDesktopPlatform } from '../../lib/platform';
 import {
   enrollVaultBiometric,
   getVaultBiometricStatus,
@@ -187,6 +188,7 @@ export function VaultUnlockGate() {
             <>
               <input
                 type="password"
+                autoFocus={isDesktopPlatform()}
                 enterKeyHint="done"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

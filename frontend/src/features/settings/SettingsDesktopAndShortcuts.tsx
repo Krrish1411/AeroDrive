@@ -129,17 +129,7 @@ export function SettingsDesktopAndShortcuts({ cfg, update }: SettingsDesktopAndS
           label="Launch minimized on system startup"
           description="Starts AeroDrive silently in the background when you log in to your desktop."
           checked={Boolean(cfg.launch_on_system_startup)}
-          onChange={(v) => {
-            const prev = Boolean(cfg.launch_on_system_startup);
-            update('launch_on_system_startup', v);
-            const setAutostart = getDesktopBridge()?.SetAutostart;
-            if (setAutostart) {
-              void setAutostart(v).catch((err) => {
-                update('launch_on_system_startup', prev);
-                showToast(err instanceof Error ? `Startup setting failed: ${err.message}` : 'Failed to update startup setting.');
-              });
-            }
-          }}
+          onChange={(v) => update('launch_on_system_startup', v)}
         />
         <div className="pt-1 border-t border-[var(--border-subtle)]">
           <button

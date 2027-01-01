@@ -275,6 +275,8 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           savedHashHint={savedHashHint}
           onClose={() => setGuideOpen(false)}
           onSaved={(newId, newHint) => {
+            void apiRequest('/api/v1/auth/qr/cancel', { method: 'POST' }).catch(() => undefined);
+            useUiStore.getState().setQrUri(''); setQrDataUrl(null);
             qrAutoTriedRef.current = false; setSavedApiId(newId); setSavedHashHint(newHint);
             setHasCredentials(true); setError(null); setGuideOpen(false);
           }}

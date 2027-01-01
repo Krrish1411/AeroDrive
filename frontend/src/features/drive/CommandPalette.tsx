@@ -37,7 +37,6 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
   const drive = useDriveStore((s) => s.drive);
   const vaultUnlocked = useVaultStore((s) => s.unlocked);
   const items = useDriveStore((s) => s.items);
-  const openFolder = useDriveStore((s) => s.openFolder);
   const setDrive = useDriveStore((s) => s.setDrive);
   const setViewMode = useDriveStore((s) => s.setViewMode);
   const viewMode = useDriveStore((s) => s.viewMode);
@@ -150,7 +149,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
 
             {results.length > 0 && (
               <Command.Group
-                heading="Files & Folders"
+                heading={results.length >= 12 && query.trim() ? 'Files & Folders · Showing top 12' : 'Files & Folders'}
                 className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-ink-muted"
               >
                 {results.map((entry) => (
@@ -163,7 +162,8 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
                         if (entry.drive !== drive) setDrive(entry.drive);
                         if (entry.node.node_type === 'folder' || entry.node.node_type === 'zip_folder') {
                           useUiStore.getState().setActiveView(entry.drive === 'vault' ? 'vault' : 'drive');
-                          openFolder(entry.node.id, entry.node.name);
+                          const root = entry.drive === 'vault' ? { id: 'vault_root', name: 'Encrypted Vault' } : { id: 'root', name: 'Normal Drive' };
+                          useDriveStore.setState({ parentId: entry.node.id, breadcrumbs: [root, { id: entry.node.id, name: entry.node.name }], category: 'all', searchQuery: '', hasMore: false, selectedIds: [] });
                           void fetchNodes();
                         } else {
                           openPlayer(entry.node, entry.drive);

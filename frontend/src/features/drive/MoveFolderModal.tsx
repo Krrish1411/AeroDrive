@@ -203,8 +203,9 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
         <div className="flex flex-wrap justify-end gap-2 pt-1">
           <button
             type="button"
+            disabled={moving}
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-xl bg-elevated text-xs font-medium text-ink-2 hover:bg-hover aero-press"
+            className="min-h-[40px] px-4 rounded-xl bg-elevated text-xs font-medium text-ink-2 hover:bg-hover aero-press disabled:opacity-50"
           >
             Cancel
           </button>

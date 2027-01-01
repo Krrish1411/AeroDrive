@@ -40,13 +40,13 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        if (document.querySelector('[role="menu"]')) return;
+        if (document.querySelector('[role="dialog"], [role="menu"]')) return;
         e.preventDefault();
         setCmdOpen((v) => !v);
       } else if (e.key === 'Escape') {
-        setCmdOpen(false);
-        setSyncOpen(false);
-        setMobileSearchOpen(false);
+        if (cmdOpen) { setCmdOpen(false); return; }
+        if (syncOpen) { setSyncOpen(false); return; }
+        if (mobileSearchOpen) { setMobileSearchOpen(false); }
       }
     };
     const onCloseOverlays = (e: Event) => {

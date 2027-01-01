@@ -28,10 +28,10 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
       if (!busy) onClose();
     };
     window.addEventListener('keydown', onKey);
-    window.addEventListener('aerodriveBackButton', onBack);
+    window.addEventListener('aerodrive:close-local-overlays', onBack);
     return () => {
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('aerodriveBackButton', onBack);
+      window.removeEventListener('aerodrive:close-local-overlays', onBack);
     };
   }, [open, busy, onClose]);
 

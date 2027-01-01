@@ -67,25 +67,29 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const openPlayer = useUiStore((s) => s.openPlayer);
   const showToast = useUiStore((s) => s.showToast);
 
+  const listMode = viewMode === 'list';
+  const folders = useMemo(() => items.filter((n) => n.node_type === 'folder' || n.node_type === 'zip_folder'), [items]);
+  const files = useMemo(() => items.filter((n) => n.node_type !== 'folder' && n.node_type !== 'zip_folder'), [items]);
+  const orderedNodes = useMemo(() => [...folders, ...files], [folders, files]);
+  const orderedNodesRef = useRef<NodeDTO[]>(orderedNodes); orderedNodesRef.current = orderedNodes;
   const toggleSelect = useCallback((id: string, shiftKey?: boolean) => {
-    const curItems = useDriveStore.getState().items;
-    const idx = curItems.findIndex((n) => n.id === id);
+    const list = orderedNodesRef.current; const idx = list.findIndex((n) => n.id === id);
     if (shiftKey && lastClickedIdxRef.current !== null && idx >= 0) {
       const [lo, hi] = [Math.min(lastClickedIdxRef.current, idx), Math.max(lastClickedIdxRef.current, idx)];
-      setSelectedIds((p) => Array.from(new Set([...p, ...curItems.slice(lo, hi + 1).map((n) => n.id)])));
+      setSelectedIds((p) => Array.from(new Set([...p, ...list.slice(lo, hi + 1).map((n) => n.id)])));
     } else setSelectedIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+    if (idx >= 0) { lastClickedIdxRef.current = idx; setFocusedId(id); }
+  }, [setSelectedIds]);
+  const handleSelectSingle = useCallback((id: string) => {
+    setSelectedIds([id]); setFocusedId(id);
+    const idx = orderedNodesRef.current.findIndex((n) => n.id === id);
     if (idx >= 0) lastClickedIdxRef.current = idx;
   }, [setSelectedIds]);
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const selectAll = () => selectAllLoaded();
   const marquee = useMarqueeSelect(setSelectedIds, scrollRef, () => useDriveStore.getState().selectedIds);
 
-  useEffect(() => {
-    setSelectedIds([]);
-    setFocusedId(null);
-    lastClickedIdxRef.current = null;
-  }, [drive, currentParentId, searchQuery, category, setSelectedIds]);
-
+  useEffect(() => { setSelectedIds([]); setFocusedId(null); lastClickedIdxRef.current = null; }, [drive, currentParentId, searchQuery, category, setSelectedIds]);
   const scrollKey = `${drive}:${currentParentId}:${category}:${searchQuery}`;
   useEffect(() => {
     if (items.length === 0) return;
@@ -93,17 +97,11 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
     const raf = requestAnimationFrame(() => { if (scrollRef.current) scrollRef.current.scrollTop = saved; });
     return () => cancelAnimationFrame(raf);
   }, [scrollKey, items.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
-
   useEffect(() => {
     const el = scrollRef.current; if (!el) return;
     const ro = new ResizeObserver((entries) => { const w = entries[0]?.contentRect.width; if (w) setContainerWidth(w); });
     ro.observe(el); return () => ro.disconnect();
   }, []);
-
-  const listMode = viewMode === 'list';
-  const folders = useMemo(() => items.filter((n) => n.node_type === 'folder' || n.node_type === 'zip_folder'), [items]);
-  const files = useMemo(() => items.filter((n) => n.node_type !== 'folder' && n.node_type !== 'zip_folder'), [items]);
-  const orderedNodes = useMemo(() => [...folders, ...files], [folders, files]);
   const folderCols = listMode ? 1 : containerWidth >= 1100 ? 4 : containerWidth >= 720 ? 3 : containerWidth >= 440 ? 2 : 1;
   const virtualizeFolders = folders.length > 50;
   const folderVirtualizer = useVirtualizer({
@@ -172,7 +170,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
     onCardTouchEnd: touchDrag.end, onCardTouchCancel: touchDrag.cancel,
   });
   const renderCard = (node: NodeDTO) => (
-    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedSet.has(node.id)} focused={focusedId === node.id} selectedCount={selectedIds.length} isCut={clipboard?.mode === 'cut' && clipboard.ids.includes(node.id)} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={touchDrag.drag.active && touchDrag.drag.ids.includes(node.id)} {...cardTouch(node)} onOpen={handleOpenNode} onToggleSelect={toggleSelect} onLongPress={handleLongPress} onDropIdsOnFolder={handleDropIdsOnFolder} onOpenMenu={handleOpenMenu} />
+    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedSet.has(node.id)} focused={focusedId === node.id} selectedCount={selectedIds.length} isCut={clipboard?.mode === 'cut' && clipboard.ids.includes(node.id)} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={touchDrag.drag.active && touchDrag.drag.ids.includes(node.id)} {...cardTouch(node)} onOpen={handleOpenNode} onSelectSingle={handleSelectSingle} onToggleSelect={toggleSelect} onLongPress={handleLongPress} onDropIdsOnFolder={handleDropIdsOnFolder} onOpenMenu={handleOpenMenu} />
   );
   const gridStyle = useMemo<React.CSSProperties>(() => ({ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }), [cols]);
 

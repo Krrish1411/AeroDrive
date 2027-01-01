@@ -19,6 +19,7 @@ interface FileCardProps {
   selectedCount?: number;
   focused?: boolean;
   onOpen: (node: NodeDTO) => void;
+  onSelectSingle?: (nodeId: string) => void;
   onToggleSelect?: (nodeId: string, shiftKey?: boolean) => void;
   onLongPress?: (node: NodeDTO) => void;
   onOpenMenu?: (node: NodeDTO, e: React.MouseEvent<HTMLElement>) => void;
@@ -69,18 +70,9 @@ export const FileCard = memo(function FileCard({
   selected = false,
   selectedCount = 0,
   focused = false,
-  onOpen,
-  onToggleSelect,
-  onLongPress,
-  onOpenMenu,
-  onDropIdsOnFolder,
-  isDropTarget = false,
-  isBeingDragged = false,
-  isCut = false,
-  onCardTouchStart,
-  onCardTouchMove,
-  onCardTouchEnd,
-  onCardTouchCancel,
+  onOpen, onSelectSingle, onToggleSelect, onLongPress, onOpenMenu, onDropIdsOnFolder,
+  isDropTarget = false, isBeingDragged = false, isCut = false,
+  onCardTouchStart, onCardTouchMove, onCardTouchEnd, onCardTouchCancel,
 }: FileCardProps) {
   const [thumbFailed, setThumbFailed] = useState(false);
   const [thumbLoaded, setThumbLoaded] = useState(false);
@@ -136,7 +128,7 @@ export const FileCard = memo(function FileCard({
         onToggleSelect(node.id, e.shiftKey);
         return;
       }
-      useDriveStore.getState().setSelectedIds([node.id]);
+      if (onSelectSingle) onSelectSingle(node.id); else useDriveStore.getState().setSelectedIds([node.id]);
       return;
     }
     if (selectedCount > 0 && onToggleSelect) {
@@ -180,7 +172,10 @@ export const FileCard = memo(function FileCard({
   };
   const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
     e.preventDefault();
-    if (isTouchDevice || didLongPressRef.current || selectedCount > 0) { e.stopPropagation(); return; }
+    if (isTouchDevice || didLongPressRef.current) { e.stopPropagation(); return; }
+    if (!selected) {
+      if (onSelectSingle) onSelectSingle(node.id); else useDriveStore.getState().setSelectedIds([node.id]);
+    }
     onOpenMenu?.(node, e);
   };
 

@@ -63,7 +63,7 @@ export function useDriveKeyboardNav({
         const tag = target.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return;
       }
-      if (document.querySelector('[role="dialog"]')) return;
+      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return;
       if (e.altKey || e.ctrlKey || e.metaKey) return;
 
       if (e.key === 'Backspace') {
