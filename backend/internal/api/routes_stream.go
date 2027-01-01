@@ -1,6 +1,7 @@
 package api
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -94,7 +95,15 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 	if isVault {
 		blockSz = vaultStreamBlockSize
 	}
-	useCache := s.streamCache != nil && node.BlobID != nil && *node.BlobID != "" && node.NodeType != "zip_entry"
+	isStoreZip := node.NodeType == "zip_entry" && uint16(node.ZipCompMethod) == zip.Store
+	useCache := s.streamCache != nil && node.BlobID != nil && *node.BlobID != "" && (node.NodeType != "zip_entry" || isStoreZip)
+	cacheKey := ""
+	if node.BlobID != nil {
+		cacheKey = *node.BlobID
+		if isStoreZip {
+			cacheKey = *node.BlobID + ":" + node.ID
+		}
+	}
 	readAligned := func(ctx context.Context, logicalOff int64, maxLen int64) ([]byte, error) {
 		if !useCache {
 			return engine.ReadNodeRangeDB(ctx, db, node, s.blobFetcher, masterKey, logicalOff, maxLen)
@@ -104,7 +113,7 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		if blockLen <= 0 {
 			return nil, nil
 		}
-		block, fErr := s.streamCache.GetOrFetch(ctx, *node.BlobID, alignedOff, isVault, func(fCtx context.Context) ([]byte, error) {
+		block, fErr := s.streamCache.GetOrFetch(ctx, cacheKey, alignedOff, isVault, func(fCtx context.Context) ([]byte, error) {
 			return engine.ReadNodeRangeDB(fCtx, db, node, s.blobFetcher, masterKey, alignedOff, blockLen)
 		})
 		if fErr != nil || len(block) == 0 {

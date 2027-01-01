@@ -35,7 +35,7 @@ export async function fetchStreamTicket(
     method: 'POST',
     body: JSON.stringify({ drive, node_id: nodeId, purpose }),
   });
-  const defaultTtlSec = purpose === 'external' ? 4 * 3600 : 300;
+  const defaultTtlSec = purpose === 'external' ? 4 * 3600 : 7200;
   const expiresAtMs = (res.expires_at ?? Math.floor(now / 1000) + defaultTtlSec) * 1000;
   ticketCache.set(key, { ticket: res.ticket, expiresAtMs });
   return res.ticket;

@@ -125,7 +125,7 @@ export function useAuthedMediaUrl(
         if (createdObjUrl) {
           const target = createdObjUrl;
           createdObjUrl = null;
-          revokeTimer = window.setTimeout(() => URL.revokeObjectURL(target), 5000);
+          URL.revokeObjectURL(target);
         }
       } else {
         releaseKey(cacheKey);
