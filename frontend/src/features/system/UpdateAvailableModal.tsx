@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { Check, Copy, Download, ExternalLink, Sparkles } from 'lucide-react';
 import { IconCrossfade } from '../../components/ui/IconCrossfade';
 import { openExternalUrl } from '../../lib/externalLink';
@@ -63,6 +64,8 @@ export function UpdateAvailableModal({
   onSkipVersion,
 }: UpdateAvailableModalProps) {
   const [copied, setCopied] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, open && Boolean(info));
   const noteBlocks = useMemo(
     () => (info?.release_notes ? parseReleaseNotes(info.release_notes, Boolean(info.update_command)) : []),
     [info?.release_notes, info?.update_command],
@@ -113,6 +116,7 @@ export function UpdateAvailableModal({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         onClick={(e) => e.stopPropagation()}
         className="aero-modal w-full max-w-lg max-h-[96%] overflow-y-auto overscroll-contain rounded-2xl p-5 bg-surface border border-[var(--border-strong)] shadow-2xl"
       >

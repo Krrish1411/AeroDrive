@@ -20,7 +20,6 @@ interface FileCardProps {
   focused?: boolean;
   onOpen: (node: NodeDTO) => void;
   onToggleSelect?: (nodeId: string, shiftKey?: boolean) => void;
-  selectedIds?: string[];
   onLongPress?: (node: NodeDTO) => void;
   onOpenMenu?: (node: NodeDTO, e: React.MouseEvent<HTMLElement>) => void;
   onDropSelectedHere?: (targetFolder: NodeDTO) => void;
@@ -70,7 +69,6 @@ export const FileCard = memo(function FileCard({
   selected = false,
   selectedCount = 0,
   focused = false,
-  selectedIds,
   onOpen,
   onToggleSelect,
   onLongPress,
@@ -155,7 +153,8 @@ export const FileCard = memo(function FileCard({
   };
   const handleDragStart = (e: React.DragEvent) => {
     e.dataTransfer.effectAllowed = 'move';
-    const ids = selected && selectedIds && selectedIds.length > 0 ? selectedIds : [node.id];
+    const curSelected = useDriveStore.getState().selectedIds;
+    const ids = selected && curSelected.length > 0 ? curSelected : [node.id];
     activeDraggedIds.clear(); ids.forEach((id) => activeDraggedIds.add(id));
     e.dataTransfer.setData('application/x-aerodrive-nodes', JSON.stringify(ids));
     const isDir = node.node_type === 'folder' || node.node_type === 'zip_folder';
@@ -241,7 +240,7 @@ export const FileCard = memo(function FileCard({
       onTouchEnd={onTouchE}
       onTouchCancel={onTouchC}
       onContextMenu={handleContextMenu}
-      className={`group w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift active:scale-[0.98] flex flex-col select-none cursor-pointer touch-pan-y transition-all duration-150 ${
+      className={`group w-full rounded-xl bg-surface border overflow-hidden text-left aero-hover-lift active:scale-[0.98] flex flex-col select-none cursor-pointer touch-pan-y transition-[transform,opacity,border-color,background-color] duration-150 ${
         isBeingDragged ? 'opacity-40 scale-95' : isCut ? 'opacity-50 border-dashed' : ''
       } ${dragOver ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] border-drive' : focused ? 'border-drive ring-2 ring-drive' : selected ? 'border-drive ring-1 ring-drive/40' : 'border-[var(--border-subtle)]'}`}
       style={{ WebkitTouchCallout: 'none' }}
@@ -261,7 +260,7 @@ export const FileCard = memo(function FileCard({
             {!isThumbReady && <div className="absolute inset-0 aero-skeleton aero-skeleton-delayed pointer-events-none" />}
             <img src={effectiveThumbSrc} alt={node.name} draggable={false} loading="lazy" decoding="async"
               onLoad={() => { markThumbLoaded(effectiveThumbSrc); setThumbLoaded(true); }} onError={() => setThumbFailed(true)}
-              className={`w-full h-full object-contain pointer-events-none select-none transition-all duration-200 group-hover:scale-[1.02] ${isThumbReady ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.01]'}`} />
+              className={`w-full h-full object-contain pointer-events-none select-none transition-[transform,opacity] duration-200 group-hover:scale-[1.02] ${isThumbReady ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.01]'}`} />
           </>
         ) : (
           <NodeIcon node={node} />

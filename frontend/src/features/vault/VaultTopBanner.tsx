@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { AlertTriangle, Lock, ShieldCheck } from 'lucide-react';
 import { formatDuration } from '../../lib/api';
 import { useTransferStore } from '../../stores/useTransferStore';
@@ -27,6 +28,10 @@ export function VaultTopBanner() {
       return false;
     }
   });
+  const devNoticeRef = useRef<HTMLDivElement | null>(null);
+  const lockConfirmRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(devNoticeRef, !noticeDismissed);
+  useFocusTrap(lockConfirmRef, confirmLockOpen);
 
   const handleIgnoreNotice = () => {
     setNoticeDismissed(true);
@@ -36,6 +41,17 @@ export function VaultTopBanner() {
       /* ignore storage errors */
     }
   };
+
+  useEffect(() => {
+    if (!confirmLockOpen && noticeDismissed) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (confirmLockOpen) setConfirmLockOpen(false);
+      else if (!noticeDismissed) handleIgnoreNotice();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmLockOpen, noticeDismissed]);
 
   const handleLockClick = () => {
     if (!hasActiveVaultTransfer) {
@@ -47,12 +63,12 @@ export function VaultTopBanner() {
 
   const devNoticeModal = !noticeDismissed ? (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[3px] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center aero-modal-backdrop p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="vault-dev-notice-title"
     >
-      <div className="w-full max-w-md rounded-2xl bg-surface border border-warn/40 shadow-2xl p-5 space-y-3 aero-enter">
+      <div ref={devNoticeRef} className="w-full max-w-md rounded-2xl bg-surface border border-warn/40 shadow-2xl p-5 space-y-3 aero-enter">
         <div className="flex items-center gap-2.5 text-warn">
           <AlertTriangle className="w-5 h-5 shrink-0" />
           <h2 id="vault-dev-notice-title" className="text-sm font-semibold text-ink">
@@ -77,13 +93,14 @@ export function VaultTopBanner() {
 
   const lockConfirmModal = confirmLockOpen ? (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-[3px] p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center aero-modal-backdrop p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="vault-lock-confirm-title"
       onClick={() => setConfirmLockOpen(false)}
     >
       <div
+        ref={lockConfirmRef}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-2xl bg-surface border border-[var(--accent-vault-border)] shadow-2xl p-5 space-y-3 aero-enter"
       >

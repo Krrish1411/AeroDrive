@@ -20,10 +20,12 @@ export default function TrashAndRepackView() {
   const [repackingId, setRepackingId] = useState<string | null>(null);
   const [repackConfirm, setRepackConfirm] = useState<{ blobId: string; folderName: string } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const activeDrive = useDriveStore((s) => s.drive);
   const showToast = useUiStore((s) => s.showToast);
 
   const loadData = useCallback(async () => {
+    setLoading(true);
     setLoadError(null);
     try {
       const [items, rRes] = await Promise.all([
@@ -34,11 +36,9 @@ export default function TrashAndRepackView() {
       setCandidates(rRes.candidates ?? []);
       setCurrentFolderId((cur) => (cur && items.some((n) => n.id === cur) ? cur : null));
     } catch (err) {
-      setTrashed([]);
-      setCandidates([]);
-      setCurrentFolderId(null);
+      setTrashed([]); setCandidates([]); setCurrentFolderId(null);
       setLoadError(err instanceof Error ? err.message : 'Unable to load Trash right now.');
-    }
+    } finally { setLoading(false); }
   }, [activeDrive]);
 
   useEffect(() => {
@@ -214,6 +214,8 @@ export default function TrashAndRepackView() {
 
           {loadError ? (
             <p className="text-xs text-danger py-10 text-center">{loadError}</p>
+          ) : loading && visibleItems.length === 0 ? (
+            <div aria-busy="true" className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3' : 'space-y-2'}><span className="sr-only">Loading...</span>{Array.from({ length: 4 }, (_, i) => (<div key={i} className={viewMode === 'grid' ? 'h-32 rounded-xl aero-skeleton' : 'h-14 rounded-xl aero-skeleton'} />))}</div>
           ) : visibleItems.length === 0 ? (
             <p className="text-xs text-ink-muted py-12 text-center">
               {currentFolderId ? 'This trashed folder is empty.' : 'Trash is empty.'}
@@ -244,7 +246,9 @@ export default function TrashAndRepackView() {
           <p className="text-[11px] text-ink-2">
             Optimize Folder Storage downloads active files, removes deleted bloat, and uploads a clean archive (uses internet bandwidth).
           </p>
-          {candidates.length === 0 ? (
+          {loading && candidates.length === 0 ? (
+            <div aria-busy="true" className="space-y-2"><span className="sr-only">Loading...</span>{Array.from({ length: 3 }, (_, i) => (<div key={i} className="h-14 rounded-xl aero-skeleton" />))}</div>
+          ) : candidates.length === 0 ? (
             <p className="text-xs text-ink-muted py-12 text-center">
               All ZIP / Vault volumes are compact and healthy.
             </p>

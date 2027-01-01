@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { useVaultStore } from '../../stores/useVaultStore';
@@ -47,6 +48,8 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
   const setTheme = useUiStore((s) => s.setTheme);
 
   const searchSeqRef = useRef(0);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, open);
   useEffect(() => {
     if (!open) {
       setQuery('');
@@ -100,11 +103,12 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[max(3rem,calc(12vh+env(safe-area-inset-top,0px)))] px-4 pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))] bg-black/60 backdrop-blur-[3px] aero-backdrop-in"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[max(3rem,calc(12vh+env(safe-area-inset-top,0px)))] px-4 pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))] aero-modal-backdrop aero-backdrop-in"
       onClick={onClose}
       role="presentation"
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"

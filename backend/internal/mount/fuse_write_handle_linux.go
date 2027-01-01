@@ -116,6 +116,11 @@ func (h *fuseWriteHandle) truncateTo(sz int64) syscall.Errno {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.drive == "vault" && !h.mgr.isVaultUnlocked() { return syscall.EACCES }
+	if sz == 0 {
+		h.needsHydrate = false
+	} else if h.needsHydrate {
+		if errno := h.hydrateLocked(context.Background()); errno != 0 { return errno }
+	}
 	if h.tmpFile != nil {
 		if err := h.tmpFile.Truncate(sz); err != nil { return syscall.EIO }
 		h.dirty, h.flushed = true, false

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Contrast, Loader2, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { buildStreamUrl, getLaunchToken } from '../../lib/api';
+import { getLaunchToken } from '../../lib/api';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { PdfPageCanvas } from './PdfPageCanvas';
 import { usePdfPinchZoom } from './usePdfPinchZoom';
@@ -25,7 +25,8 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   const [invert, setInvert] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
-  const url = streamUrl || buildStreamUrl(drive, node.id);
+  const url = streamUrl ?? '';
+  void drive;
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -52,6 +53,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     setDoc(null);
     setCurrentPage(1);
     setPageInput('1');
+    if (!urlRef.current) return;
     const loadDoc = async () => {
       try {
         const pdfjs = await import('pdfjs-dist');

@@ -69,6 +69,16 @@ function putCache(key: string, objUrl: string) {
       }
     }
   }
+  if (blobCache.size > MAX_CACHE * 2) {
+    for (const [candidate, val] of blobCache) {
+      if (candidate !== key) {
+        URL.revokeObjectURL(val);
+        blobCache.delete(candidate);
+        blobRefCounts.delete(candidate);
+        if (blobCache.size <= MAX_CACHE * 2) break;
+      }
+    }
+  }
 }
 
 export function clearVaultAuthedMediaCache(): void {

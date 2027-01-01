@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import QRCode from 'qrcode';
 import { Download, QrCode, Upload, X } from 'lucide-react';
 import { isAeroConfigFileName, saveAeroConfigBytes } from './configExportHelper';
@@ -21,6 +22,8 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, true);
   const markFilePickerOpened = useVaultStore((s) => s.markFilePickerOpened);
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
   const passphraseValid = passphrase.length >= 8;
@@ -163,7 +166,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center aero-modal-backdrop p-3 pb-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))]">
-      <div role="dialog" aria-modal="true" aria-labelledby="qr-config-modal-title" className="aero-modal rounded-2xl w-full max-w-md max-h-[96%] overflow-y-auto aero-enter">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="qr-config-modal-title" className="aero-modal rounded-2xl w-full max-w-md max-h-[96%] overflow-y-auto aero-enter">
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2">
             <QrCode className="w-5 h-5 text-drive" />

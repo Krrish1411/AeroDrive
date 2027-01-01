@@ -12,6 +12,7 @@ import { MediaPlayerFooter } from './MediaPlayerFooter';
 import { ImageLightbox } from './ImageLightbox';
 import { openExternalMedia } from './openExternalMedia';
 import { useMediaStreamTicket } from './useMediaStreamTicket';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 const VIDEO_EXT_RE = /\.(mp4|m4v|mov|webm|mkv|avi|3gp|ogv)$/i;
 const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|avif|bmp|heic)$/i;
@@ -76,11 +77,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   const isAudio = node.category === 'audio' || node.mime_type.startsWith('audio/') || AUDIO_EXT_RE.test(node.name);
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    dialogRef.current?.focus();
-    return () => { prev?.focus?.(); };
-  }, []);
+  useFocusTrap(dialogRef, true);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -155,7 +152,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
       aria-modal="true"
       aria-label={node.name}
       tabIndex={-1}
-      className="fixed inset-0 z-50 bg-black flex flex-col select-none aero-backdrop-in outline-none"
+      className="fixed inset-0 z-50 aero-modal-backdrop bg-black flex flex-col select-none aero-backdrop-in outline-none"
     >
       <div className={isPdf
         ? 'relative shrink-0 z-20 flex items-center gap-2 px-4 pt-[max(0.75rem,calc(0.5rem+env(safe-area-inset-top,0px)))] pb-3 bg-black/95 border-b border-white/10'

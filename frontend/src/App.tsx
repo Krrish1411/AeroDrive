@@ -143,12 +143,8 @@ export default function App() {
     fileInputRef.current?.click();
   }, [markFilePickerOpened, closePickerSafely]);
 
-  const activeTransferCount = useTransferStore((s) =>
-    s.jobs.reduce((acc, j) => acc + (j.status === 'running' || j.status === 'queued' || j.status === 'paused' ? 1 : 0), 0)
-  );
-  const activeVaultTransferCount = useTransferStore((s) =>
-    s.jobs.reduce((acc, j) => acc + (j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused') ? 1 : 0), 0)
-  );
+  const activeTransferCount = useTransferStore((s) => s.activeOrPausedCount);
+  const activeVaultTransferCount = useTransferStore((s) => s.activeOrPausedVaultCount);
   const pendingVaultLock = useVaultStore((s) => s.pendingLockAfterTransfers);
   useEffect(() => {
     if (pendingVaultLock && vaultUnlocked && activeVaultTransferCount === 0) void useVaultStore.getState().lockNow(true);

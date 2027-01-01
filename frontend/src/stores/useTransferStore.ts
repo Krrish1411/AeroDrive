@@ -10,9 +10,13 @@ function pruneAndSummarize(jobs: TransferJobDTO[]) {
   let totalSpeedBps = 0;
   let activeCount = 0;
   let activeVaultCount = 0;
+  let activeOrPausedCount = 0;
+  let activeOrPausedVaultCount = 0;
   for (const j of jobs) {
     if (j.status === 'running' || j.status === 'queued' || j.status === 'paused') {
       active.push(j);
+      activeOrPausedCount++;
+      if (j.drive === 'vault') activeOrPausedVaultCount++;
       if (j.status === 'running' || j.status === 'queued') {
         activeCount++;
         if (j.drive === 'vault') activeVaultCount++;
@@ -23,7 +27,7 @@ function pruneAndSummarize(jobs: TransferJobDTO[]) {
     }
   }
   const capped = terminal.length > MAX_TERMINAL_JOBS ? terminal.slice(0, MAX_TERMINAL_JOBS) : terminal;
-  return { jobs: [...active, ...capped], totalSpeedBps, activeCount, activeVaultCount };
+  return { jobs: [...active, ...capped], totalSpeedBps, activeCount, activeVaultCount, activeOrPausedCount, activeOrPausedVaultCount };
 }
 
 interface TransferState {
@@ -33,6 +37,8 @@ interface TransferState {
   totalSpeedBps: number;
   activeCount: number;
   activeVaultCount: number;
+  activeOrPausedCount: number;
+  activeOrPausedVaultCount: number;
   activeBotCount: number;
   floodWaitSec: number;
   queuePaused: boolean;
@@ -55,6 +61,8 @@ export const useTransferStore = create<TransferState>((set) => ({
   totalSpeedBps: 0,
   activeCount: 0,
   activeVaultCount: 0,
+  activeOrPausedCount: 0,
+  activeOrPausedVaultCount: 0,
   activeBotCount: 0,
   floodWaitSec: 0,
   queuePaused: false,
@@ -199,5 +207,5 @@ export const useTransferStore = create<TransferState>((set) => ({
       )
     ),
 
-  clearAll: () => set({ jobs: [], totalSpeedBps: 0, activeCount: 0, activeVaultCount: 0 }),
+  clearAll: () => set({ jobs: [], totalSpeedBps: 0, activeCount: 0, activeVaultCount: 0, activeOrPausedCount: 0, activeOrPausedVaultCount: 0 }),
 }));

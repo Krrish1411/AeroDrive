@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
-import { apiRequest, buildStreamUrl, buildThumbUrl, formatDuration } from '../../lib/api';
+import { apiRequest, buildThumbUrl, formatDuration } from '../../lib/api';
 import { createVttBlobUrl } from '../../lib/srtToVtt';
 import { useVaultStore } from '../../stores/useVaultStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
@@ -74,8 +74,8 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
 
   const isLinuxDesktop = mediaSupport?.os === 'linux';
   const blockInline = !forceInline && (isLinuxDesktop || preferExternal);
-  const streamUrl = propStreamUrl || buildStreamUrl(drive, node.id);
-  const effectiveStreamUrl = retryNonce > 0 ? `${streamUrl}${streamUrl.includes('?') ? '&' : '?'}r=${retryNonce}` : streamUrl;
+  const streamUrl = propStreamUrl ?? '';
+  const effectiveStreamUrl = streamUrl && retryNonce > 0 ? `${streamUrl}${streamUrl.includes('?') ? '&' : '?'}r=${retryNonce}` : streamUrl;
   const extUrl = externalStreamUrl || streamUrl;
 
   useEffect(() => {
@@ -191,12 +191,9 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
       />
     );
   }
-  if (streamErrorMsg) {
-    return <VideoStreamErrorView message={streamErrorMsg} onRetry={() => { setStreamErrorMsg(null); setBuffering(true); setRetryNonce((n) => n + 1); }} />;
-  }
-  if (unsupported) {
-    return <VideoUnsupportedView extUrl={extUrl} onOpenExternal={onOpenExternal} />;
-  }
+  if (!effectiveStreamUrl) return <div className="flex flex-col items-center justify-center gap-2 p-8 text-xs text-white/75"><Loader2 className="w-6 h-6 animate-spin text-drive" /><span>Loading video stream...</span></div>;
+  if (streamErrorMsg) return <VideoStreamErrorView message={streamErrorMsg} onRetry={() => { setStreamErrorMsg(null); setBuffering(true); setRetryNonce((n) => n + 1); }} />;
+  if (unsupported) return <VideoUnsupportedView extUrl={extUrl} onOpenExternal={onOpenExternal} />;
 
   return (
     <div className="relative w-full h-full flex items-center justify-center bg-black min-h-0 overflow-hidden">

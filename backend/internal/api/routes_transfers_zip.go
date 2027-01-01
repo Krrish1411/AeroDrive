@@ -162,6 +162,10 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 				writeError(w, 499, "UPLOAD_CANCELLED", "Upload cancelled.")
 				return
 			}
+			if strings.Contains(cpErr.Error(), "RAM budget") {
+				writeError(w, http.StatusRequestEntityTooLarge, "ZIP_TOO_LARGE", cpErr.Error())
+				return
+			}
 			writeError(w, http.StatusInternalServerError, "ZIP_WRITE_FAILED", cpErr.Error())
 			return
 		}
