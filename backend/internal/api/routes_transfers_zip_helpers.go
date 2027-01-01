@@ -83,15 +83,26 @@ func (s *Server) emitZipStatus(jobID, name, drive, status string) {
 }
 
 func sanitizeZipRelPath(raw string) string {
-	s := strings.ReplaceAll(strings.TrimSpace(raw), "\\", "/")
-	s = strings.TrimPrefix(s, "/")
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(raw) {
+		if r < 0x20 || r == 0x7f {
+			continue
+		}
+		if r == '\\' {
+			r = '/'
+		}
+		b.WriteRune(r)
+	}
+	s := strings.TrimPrefix(b.String(), "/")
 	parts := strings.Split(s, "/")
 	clean := make([]string, 0, len(parts))
 	for _, p := range parts {
 		if p == "" || p == "." || p == ".." {
 			continue
 		}
-		clean = append(clean, p)
+		if safe, err := vfs.SanitizeNodeName(p); err == nil && safe != "" && safe != "." && safe != ".." {
+			clean = append(clean, safe)
+		}
 	}
 	return strings.Join(clean, "/")
 }

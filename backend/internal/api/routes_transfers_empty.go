@@ -21,24 +21,20 @@ func (s *Server) handleEmptyOrLargeStreamUpload(
 	hintTotal int64,
 	part io.Reader,
 	vaultMK, thumbWebP []byte,
-) bool {
+) (handled bool, reader io.Reader) {
 	if s.commitVol == nil {
-		return false
-	}
-	if hintTotal == 0 {
-		s.commitEmptyFileNode(w, ctx, db, drive, parentID, fileName, jobID)
-		return true
+		return false, part
 	}
 	var src io.Reader = part
-	if hintTotal < 0 {
+	if hintTotal <= 0 {
 		br := bufio.NewReaderSize(part, 64*1024)
 		if _, peekErr := br.Peek(1); errors.Is(peekErr, io.EOF) {
 			s.commitEmptyFileNode(w, ctx, db, drive, parentID, fileName, jobID)
-			return true
+			return true, nil
 		}
 		src = br
 	} else if hintTotal <= splitPartBytes {
-		return false
+		return false, part
 	}
 	nodeID, mpErr := s.uploadMultiPartStream(ctx, multiPartUploadReq{
 		drive: drive, parentID: parentID, fileName: fileName,
@@ -48,10 +44,10 @@ func (s *Server) handleEmptyOrLargeStreamUpload(
 	})
 	if mpErr != nil {
 		writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", mpErr.Error())
-		return true
+		return true, nil
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"node_id": nodeID, "deduped": false})
-	return true
+	return true, nil
 }
 
 func (s *Server) commitEmptyFileNode(
@@ -98,4 +94,32 @@ VALUES (?, ?, ?, 'file', ?, ?, 0, NULL, 0, ?, ?)`,
 		"phase": "completed", "status": "completed",
 	})
 	writeJSON(w, http.StatusCreated, map[string]any{"node_id": nodeID, "deduped": false})
+}
+
+func (s *Server) commitEmptyLocalFileNode(ctx context.Context, db *sql.DB, drive, parentID, name, mime, cat, jobID string) error {
+	nodeID := uuid.NewString()
+	now := time.Now().Unix()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if uName, uErr := vfs.UniqueChildNameTx(ctx, tx, parentID, name, false); uErr == nil {
+		name = uName
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at) VALUES (?, ?, ?, 'file', ?, ?, 0, NULL, 0, ?, ?)`, nodeID, parentID, name, mime, cat, now, now); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.markDriveDirty(drive)
+	s.hub.Broadcast("transfer.progress", map[string]any{"job_id": jobID, "name": name, "drive": drive, "direction": "upload", "bytes_done": 0, "bytes_total": 0, "parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed"})
+	return nil
+}
+
+func (s *Server) cleanupOrphanTelegramMsg(chatID, msgID int64) {
+	if chatID != 0 && msgID > 0 {
+		s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: chatID, MessageID: msgID}})
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"path/filepath"
 	"strings"
 
@@ -44,7 +45,8 @@ func expandDownloadNodes(ctx context.Context, db *sql.DB, nodeIDs []string) ([]b
 
 	var walk func(id, prefix string, depth int) error
 	walk = func(id, prefix string, depth int) error {
-		if depth > 32 {
+		if depth > 64 {
+			log.Printf("aerodrive: batch download walk depth cap (64) exceeded at node %s", id)
 			return nil
 		}
 		if _, dup := seen[id]; dup {

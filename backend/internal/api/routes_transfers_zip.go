@@ -118,7 +118,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if part.FormName() == "empty_dir" {
-			raw, _ := io.ReadAll(io.LimitReader(part, 1024))
+			raw, _ := io.ReadAll(io.LimitReader(part, 4096))
 			_ = part.Close()
 			if clean := sanitizeZipRelPath(string(raw)); clean != "" {
 				emptyDirs = append(emptyDirs, clean)
@@ -126,7 +126,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if part.FormName() == "rel_path" {
-			raw, _ := io.ReadAll(io.LimitReader(part, 1024))
+			raw, _ := io.ReadAll(io.LimitReader(part, 4096))
 			_ = part.Close()
 			pendingRelPath = sanitizeZipRelPath(string(raw))
 			continue
@@ -145,6 +145,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		if pErr := s.pauseWaitFunc(zipCtx, jobID, bundleName, drive, "upload", totalSize)(); pErr != nil {
 			_ = part.Close()
 			s.emitZipStatus(jobID, bundleName, drive, "cancelled")
+			writeError(w, 499, "UPLOAD_CANCELLED", "Upload cancelled.")
 			return
 		}
 		hdr := &zip.FileHeader{Name: name, Method: zip.Store}
@@ -155,8 +156,16 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "ZIP_CREATE_FAILED", cErr.Error())
 			return
 		}
-		written, cpErr := io.Copy(fw, ctxCancelReader{ctx: zipCtx, r: part})
+		remaining := splitPartBytes - totalSize
+		if remaining < 0 {
+			remaining = 0
+		}
+		written, cpErr := io.Copy(fw, ctxCancelReader{ctx: zipCtx, r: io.LimitReader(part, remaining+1)})
 		_ = part.Close()
+		if totalSize+written > splitPartBytes {
+			writeError(w, http.StatusRequestEntityTooLarge, "ERR_ZIP_VOLUME_TOO_LARGE", "Bundled folder exceeds 1.9 GB limit; upload individual files instead.")
+			return
+		}
 		if cpErr != nil {
 			if zipCtx.Err() != nil || errors.Is(cpErr, context.Canceled) {
 				s.emitZipStatus(jobID, bundleName, drive, "cancelled")
@@ -237,13 +246,22 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		})
 		var cErr error
 		blobID, chatID, topicID, msgID, cErr = s.commitVol(upCtx, blobKind, uploadSrc)
-		if cErr != nil || s.abortIfCancelledWithOrphanCleanup(zipCtx, chatID, msgID) {
-			if cErr == nil || errors.Is(cErr, context.Canceled) || zipCtx.Err() == context.Canceled {
+		cancelled := s.abortIfCancelledWithOrphanCleanup(zipCtx, chatID, msgID)
+		if cErr != nil {
+			if chatID != 0 && msgID > 0 && !cancelled {
+				s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: chatID, MessageID: msgID}})
+			}
+			if errors.Is(cErr, context.Canceled) || zipCtx.Err() == context.Canceled || cancelled {
 				s.emitZipStatus(jobID, bundleName, drive, "cancelled")
 				writeError(w, 499, "UPLOAD_CANCELLED", "Upload cancelled.")
 				return
 			}
 			writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", cErr.Error())
+			return
+		}
+		if cancelled {
+			s.emitZipStatus(jobID, bundleName, drive, "cancelled")
+			writeError(w, 499, "UPLOAD_CANCELLED", "Upload cancelled.")
 			return
 		}
 	}

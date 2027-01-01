@@ -108,6 +108,13 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 			if drive == "vault" {
 				logLabel = "<vault-item>"
 			}
+			if fi.Size() == 0 {
+				if err := s.commitEmptyLocalFileNode(batchCtx, db, drive, pID, name, mime, cat, jobID); err != nil {
+					reportFail(jobID, name, 0, err.Error())
+					return false, false
+				}
+				return true, false
+			}
 			f, openErr := os.Open(fp)
 			if openErr != nil {
 				log.Printf("aerodrive: uploadLocalDir open %s: %v", logLabel, openErr)
@@ -157,23 +164,25 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				s.unregisterTransferCancel(jobID)
 			}()
 			_ = f.Close()
-			if upErr != nil || blobID == "" || s.abortIfCancelledWithOrphanCleanup(fileCtx, chatID, msgID) {
-				errMsg := "Upload failed"
-				if upErr != nil {
-					errMsg = upErr.Error()
+			cancelled := s.abortIfCancelledWithOrphanCleanup(fileCtx, chatID, msgID)
+			if upErr != nil || blobID == "" || cancelled {
+				if !cancelled {
+					s.cleanupOrphanTelegramMsg(chatID, msgID)
 				}
+				errMsg := "Upload failed"
+				if upErr != nil { errMsg = upErr.Error() } else if cancelled { errMsg = "Upload cancelled" }
 				log.Printf("aerodrive: uploadLocalDir upload %s: %v", logLabel, upErr)
 				reportFail(jobID, name, fi.Size(), errMsg)
 				return false, false
 			}
-			var hashVal any
-			if drive != "vault" {
-				if preHash != "" {
-					hashVal = preHash
-				} else if h != nil {
-					hashVal = hex.EncodeToString(h.Sum(nil))
+			committed, reused := false, false
+			defer func() {
+				if !committed || reused {
+					s.cleanupOrphanTelegramMsg(chatID, msgID)
 				}
-			}
+			}()
+			var hashVal any
+			if drive != "vault" && preHash != "" { hashVal = preHash } else if drive != "vault" && h != nil { hashVal = hex.EncodeToString(h.Sum(nil)) }
 			ts := time.Now().Unix()
 			tx, txErr := db.BeginTx(fileCtx, nil)
 			if txErr != nil {
@@ -181,13 +190,6 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				reportFail(jobID, name, fi.Size(), txErr.Error())
 				return false, false
 			}
-			committed := false
-			reused := false
-			defer func() {
-				if (!committed || reused) && chatID != 0 && msgID > 0 {
-					s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: chatID, MessageID: msgID}})
-				}
-			}()
 			resolvedBlobID := blobID
 			bRes, bErr := tx.ExecContext(fileCtx, `
 INSERT OR IGNORE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)

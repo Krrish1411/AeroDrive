@@ -31,6 +31,7 @@ func isCloudDependentRequest(method, path string) bool {
 		if strings.HasSuffix(path, "/cancel") ||
 			strings.HasSuffix(path, "/pause") ||
 			strings.HasSuffix(path, "/pause-all") ||
+			path == "/api/v1/transfers/resume-all" ||
 			strings.HasSuffix(path, "/resume") {
 			return false
 		}

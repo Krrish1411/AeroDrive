@@ -80,9 +80,13 @@ func (c *StreamChunkCache) GetOrFetch(
 		return cp, nil
 	}
 	if fl, ok := c.inflight[key]; ok {
+		startGen := c.vaultGen
 		c.mu.Unlock()
 		select {
 		case <-fl.done:
+			if isVault && c.vaultGenSnapshot() != startGen {
+				return nil, crypto.ErrVaultLocked
+			}
 			if fl.err != nil {
 				return nil, fl.err
 			}
@@ -98,7 +102,7 @@ func (c *StreamChunkCache) GetOrFetch(
 	startGen := c.vaultGen
 	c.mu.Unlock()
 
-	fetchCtx, cancel := context.WithTimeout(ctx, streamFetchTimeout)
+	fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 25*time.Second)
 	data, err := fetchFn(fetchCtx)
 	cancel()
 
@@ -122,11 +126,20 @@ func (c *StreamChunkCache) GetOrFetch(
 	c.mu.Unlock()
 
 	if err != nil {
+		if isVault && len(data) > 0 {
+			clear(data)
+		}
 		return nil, err
 	}
 	cp := make([]byte, len(data))
 	copy(cp, data)
 	return cp, nil
+}
+
+func (c *StreamChunkCache) vaultGenSnapshot() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.vaultGen
 }
 
 // PrefetchAsync warms the next 512 KB block in the background (bounded to 2 concurrent workers).

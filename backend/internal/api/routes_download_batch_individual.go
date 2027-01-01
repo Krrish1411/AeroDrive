@@ -61,7 +61,11 @@ func (s *Server) startIndividualBatchDownloads(
 					"bytes_done": 0, "bytes_total": j.item.node.SizeBytes, "speed_bps": 0,
 					"parts_done": 0, "parts_total": 1, "phase": "queued", "status": "queued",
 				})
-				sem <- struct{}{}
+				select {
+				case sem <- struct{}{}:
+				case <-j.ctx.Done():
+					return
+				}
 				defer func() { <-sem }()
 				s.runIndividualDownloadFile(j, db, drive, destRoot, masterKey)
 			}(job)

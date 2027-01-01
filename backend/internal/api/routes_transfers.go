@@ -130,7 +130,8 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, "INVALID_FILENAME", sErr.Error())
 				return
 			}
-			if s.handleEmptyOrLargeStreamUpload(w, upCtxBase, db, drive, parentID, fileName, jobID, hintTotal, part, vaultMK, thumbWebP) {
+			handled, nextPart := s.handleEmptyOrLargeStreamUpload(w, upCtxBase, db, drive, parentID, fileName, jobID, hintTotal, part, vaultMK, thumbWebP)
+			if handled {
 				_ = part.Close()
 				return
 			}
@@ -138,14 +139,14 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 				var (
 					tmpVidPath string
 					tmpVidW    *cappedTempWriter
-					srcReader  io.Reader = part
+					srcReader  io.Reader = io.LimitReader(nextPart, splitPartBytes+1)
 				)
 				if drive == "normal" && inferCategory(fileName) == "video" && len(thumbWebP) == 0 && hintTotal <= maxFfmpegThumbSrcBytes {
 					if tf, tfErr := os.CreateTemp("", "aerodrive-vthumb-*"+filepath.Ext(fileName)); tfErr == nil {
 						tmpVidPath = tf.Name()
 						_ = os.Chmod(tmpVidPath, 0o600)
 						tmpVidW = &cappedTempWriter{f: tf, limit: maxFfmpegThumbSrcBytes}
-						srcReader = io.TeeReader(part, tmpVidW)
+						srcReader = io.TeeReader(io.LimitReader(nextPart, splitPartBytes+1), tmpVidW)
 						defer func(p string) { _ = os.Remove(p) }(tmpVidPath)
 					}
 				}
@@ -201,12 +202,23 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 				})
 				bID, cID, tID, mID, cErr := s.commitVol(uploadCtx, commitKind, uploadSrc)
 				_ = part.Close()
-				if cErr != nil || s.abortIfCancelledWithOrphanCleanup(upCtxBase, cID, mID) {
-					if cErr != nil {
-						writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", cErr.Error())
-					} else {
-						writeError(w, http.StatusConflict, "UPLOAD_CANCELLED", "Upload cancelled.")
+				if counter.n > splitPartBytes {
+					if cID != 0 && mID > 0 {
+						s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: cID, MessageID: mID}})
 					}
+					writeError(w, http.StatusRequestEntityTooLarge, "ERR_FILE_EXCEEDS_PART_LIMIT", "File exceeds 1.9 GB single-part limit; please retry with accurate size.")
+					return
+				}
+				cancelled := s.abortIfCancelledWithOrphanCleanup(upCtxBase, cID, mID)
+				if cErr != nil {
+					if cID != 0 && mID > 0 && !cancelled {
+						s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: cID, MessageID: mID}})
+					}
+					writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", cErr.Error())
+					return
+				}
+				if cancelled {
+					writeError(w, http.StatusConflict, "UPLOAD_CANCELLED", "Upload cancelled.")
 					return
 				}
 				if hintTotal > 0 && counter.n == 0 {

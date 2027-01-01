@@ -4,12 +4,16 @@ import (
 	"archive/zip"
 	"compress/flate"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
 	"sync"
 )
+
+// ErrFileExceedsZipVolume is returned when a single file cannot fit inside a <=1.88 GB ZIP volume.
+var ErrFileExceedsZipVolume = errors.New("ERR_FILE_EXCEEDS_ZIP_VOLUME")
 
 // DefaultZipVolumeMaxBytes leaves 20 MB headroom below Telegram's 1.9 GB ceiling for the central directory.
 const DefaultZipVolumeMaxBytes int64 = 1_880_000_000
@@ -77,11 +81,14 @@ func StreamZipVolumes(ctx context.Context, items []UploadItem, maxVolumeBytes in
 			return err
 		}
 
-		// Estimate which items fit into this volume (always include at least 1 item).
+		// Estimate which items fit into this volume and reject single files > maxVolumeBytes.
 		batchStart := idx
 		var projected int64
 		for idx < len(items) {
 			itemEst := items[idx].Size() + 256
+			if itemEst > maxVolumeBytes {
+				return fmt.Errorf("engine.zipStreamer: %w: %s (%d bytes)", ErrFileExceedsZipVolume, items[idx].RelPath(), items[idx].Size())
+			}
 			if idx > batchStart && projected+itemEst > maxVolumeBytes {
 				break
 			}
