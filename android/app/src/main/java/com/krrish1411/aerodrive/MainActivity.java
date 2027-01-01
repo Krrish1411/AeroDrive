@@ -1,6 +1,8 @@
 package com.krrish1411.aerodrive;
 
 import android.os.Bundle;
+import android.view.View;
+import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -22,17 +24,19 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
         }
-        android.view.View contentView = findViewById(android.R.id.content);
+        View contentView = findViewById(android.R.id.content);
         if (contentView != null) {
             ViewCompat.setOnApplyWindowInsetsListener(contentView, (view, insets) -> {
                 int imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
                 int navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
+                int netIme = imeBottom > navBottom ? (imeBottom - navBottom) : 0;
                 float density = getResources().getDisplayMetrics().density;
-                int imeCssPx = Math.round(Math.max(0, imeBottom - navBottom) / Math.max(1f, density));
-                if (imeCssPx != lastImeCssPx && getBridge() != null && getBridge().getWebView() != null) {
+                int imeCssPx = Math.round(netIme / Math.max(1f, density));
+                WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                if (imeCssPx != lastImeCssPx && wv != null) {
                     lastImeCssPx = imeCssPx;
                     String js = "window.__aeroNativeKbInset=true;document.documentElement.style.setProperty('--aero-kb-inset','" + imeCssPx + "px')";
-                    getBridge().getWebView().post(() -> getBridge().getWebView().evaluateJavascript(js, null));
+                    wv.post(() -> wv.evaluateJavascript(js, null));
                 }
                 return ViewCompat.onApplyWindowInsets(view, insets);
             });
@@ -47,6 +51,16 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        lastImeCssPx = -1;
+        View contentView = findViewById(android.R.id.content);
+        if (contentView != null) {
+            ViewCompat.requestApplyInsets(contentView);
+        }
     }
 
     public void applySystemBarAppearance(boolean isDark) {

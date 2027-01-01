@@ -6,15 +6,20 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.view.WindowManager
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
+import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
 
-@CapacitorPlugin(name = "EngineBridge")
+@CapacitorPlugin(
+    name = "EngineBridge",
+    permissions = [Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS])]
+)
 class EngineBridgePlugin : Plugin() {
 
     private fun safeStartService(intent: Intent): Boolean = try {
@@ -69,8 +74,20 @@ class EngineBridgePlugin : Plugin() {
             action = AeroDriveService.ACTION_SET_ACTIVE
             putExtra(AeroDriveService.EXTRA_ACTIVE, active)
         }
+        if (active) {
+            try {
+                ContextCompat.startForegroundService(context, intent)
+                call.resolve(JSObject().apply { put("active", true) })
+            } catch (e: Exception) {
+                call.resolve(JSObject().apply {
+                    put("active", false)
+                    put("reason", e.message ?: "fgs_start_blocked")
+                })
+            }
+            return
+        }
         safeStartService(intent)
-        call.resolve(JSObject().apply { put("active", active) })
+        call.resolve(JSObject().apply { put("active", false) })
     }
 
     @PluginMethod
@@ -83,11 +100,16 @@ class EngineBridgePlugin : Plugin() {
             context,
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
-        if (!granted) {
-            activity?.let { act ->
-                ActivityCompat.requestPermissions(act, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 9001)
-            }
+        if (granted) {
+            call.resolve(JSObject().apply { put("granted", true) })
+            return
         }
+        requestPermissionForAlias("notifications", call, "onNotificationPermissionResult")
+    }
+
+    @PermissionCallback
+    private fun onNotificationPermissionResult(call: PluginCall) {
+        val granted = getPermissionState("notifications") == PermissionState.GRANTED
         call.resolve(JSObject().apply { put("granted", granted) })
     }
 
@@ -144,13 +166,14 @@ class EngineBridgePlugin : Plugin() {
     fun openExternalMedia(call: PluginCall) {
         val raw = call.getString("url")?.trim() ?: ""
         val mime = call.getString("mime")?.trim()?.ifEmpty { "video/*" } ?: "video/*"
-        if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
-            call.reject("invalid_url")
+        val uri = try { Uri.parse(raw) } catch (_: Exception) { null }
+        if (uri == null || uri.scheme != "http" || (uri.host != "127.0.0.1" && uri.host != "localhost")) {
+            call.reject("non_loopback_url_rejected")
             return
         }
         try {
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(Uri.parse(raw), mime)
+                setDataAndType(uri, mime)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)

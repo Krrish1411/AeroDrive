@@ -5,6 +5,7 @@ import { useDriveStore } from '../stores/useDriveStore';
 import { useTransferStore } from '../stores/useTransferStore';
 import { useUiStore } from '../stores/useUiStore';
 import { SafTransfer, isCancelError, subscribeSafDownloadProgress } from './download';
+import { formatNativeTransferError } from './nativeErrorMap';
 import type { DriveType, NodeDTO } from './types';
 
 interface DesktopBatchJobSpec {
@@ -69,10 +70,15 @@ export async function downloadBatch(
         job_id: jobId, bytes_done: 0, bytes_total: totalBatchBytes, speed_bps: 0,
         parts_done: 0, parts_total: files.length, status: 'running',
       });
+      let activeFileJobId = jobId;
       dlListener = await SafTransfer.addListener('safDownloadProgress', (data) => {
-        if (String(data?.jobId ?? data?.job_id ?? '') !== jobId) return;
+        const evId = String(data?.jobId ?? data?.job_id ?? '');
+        if (evId !== jobId && evId !== activeFileJobId) return;
         const cur = useTransferStore.getState().jobs.find((j) => j.id === jobId);
-        if (cur?.status === 'cancelled') return;
+        if (cur?.status === 'cancelled') {
+          if (activeFileJobId !== jobId) void SafTransfer.cancelDownload({ jobId: activeFileJobId }).catch(() => undefined);
+          return;
+        }
         const phase = typeof data?.phase === 'string' ? data.phase : undefined;
         const nextStatus = phase === 'waiting_network' ? 'paused' : (cur?.status === 'paused' ? 'paused' : 'running');
         const curDone = Number(data?.bytesDone ?? data?.bytes_done ?? 0);
@@ -90,8 +96,10 @@ export async function downloadBatch(
           await new Promise((r) => window.setTimeout(r, 300));
         }
         if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status === 'cancelled') return 'Download cancelled';
+        const fileJobId = `${jobId}-f${saved}`;
+        activeFileJobId = fileJobId;
         await SafTransfer.downloadToMediaStore({
-          streamPath: `/api/v1/stream/${drive}/${encodeURIComponent(item.id)}?job_id=${encodeURIComponent(jobId)}`, fileName: item.name, jobId,
+          streamPath: `/api/v1/stream/${drive}/${encodeURIComponent(item.id)}?job_id=${encodeURIComponent(fileJobId)}`, fileName: item.name, jobId: fileJobId,
         });
         completedBytes += item.size_bytes || 0;
         saved++;
@@ -107,9 +115,9 @@ export async function downloadBatch(
         useTransferStore.getState().updateJobStatus(jobId, 'cancelled');
         return 'Download cancelled';
       }
-      const msg = err instanceof Error ? err.message : 'Batch download failed';
+      const msg = formatNativeTransferError(err, 'Batch download failed');
       useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
-      throw err;
+      throw new Error(msg);
     } finally {
       if (dlListener) await dlListener.remove().catch(() => undefined);
     }

@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { UploadCloud } from 'lucide-react';
 import { AeroToaster } from './components/ui/AeroToaster';
 import { TooltipProvider } from './components/ui/tooltip';
+import { formatNativeTransferError } from './lib/nativeErrorMap';
 import { apiRequest } from './lib/api';
 import { useAppLifecycle } from './hooks/useAppLifecycle';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
@@ -182,7 +183,7 @@ export default function App() {
         if (!dirPath) return;
         return apiRequest<{ name: string; file_count: number; total_bytes: number }>('/api/v1/transfers/inspect-local-dir', { method: 'POST', body: JSON.stringify({ dir_path: dirPath }) })
           .then((res) => openLocalDirUploadModal({ path: dirPath, name: res.name, fileCount: res.file_count, totalBytes: res.total_bytes }));
-      }).catch((err) => showToast(err instanceof Error ? err.message : 'Folder inspect failed')).finally(() => closePickerSafely());
+      }).catch((err) => showToast(formatNativeTransferError(err, 'Folder inspect failed'))).finally(() => closePickerSafely());
       return;
     }
     markFilePickerOpened();
@@ -207,7 +208,7 @@ export default function App() {
       try {
         await runLocalDirsUpload(dirs, loose, drive, parentId, mode, showToast);
         await Promise.all([fetchNodes(), fetchStats()]);
-      } catch (err) { showToast(err instanceof Error ? err.message : 'Folder upload failed'); }
+      } catch (err) { showToast(formatNativeTransferError(err, 'Folder upload failed')); }
       return;
     }
     const files = overrideFiles ? [...overrideFiles] : [...pendingFiles];

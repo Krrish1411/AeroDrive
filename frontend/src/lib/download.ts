@@ -1,6 +1,7 @@
 import { registerPlugin } from '@capacitor/core';
 import { apiRequest, buildStreamUrl, getLaunchToken } from './api';
 import { isAndroidNative, isDesktopPlatform } from './platform';
+import { formatNativeTransferError } from './nativeErrorMap';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useTransferStore } from '../stores/useTransferStore';
 import { useUiStore } from '../stores/useUiStore';
@@ -167,10 +168,10 @@ export async function downloadDriveFile(
         useTransferStore.getState().updateJobStatus(jobId, 'cancelled');
         return 'Download cancelled';
       }
-      const msg = err instanceof Error ? err.message : '';
-      useTransferStore.getState().updateJobStatus(jobId, 'failed', msg || 'Download failed');
-      useUiStore.getState().showToast(msg || 'Download failed');
-      throw err;
+      const msg = formatNativeTransferError(err, 'Download failed');
+      useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
+      useUiStore.getState().showToast(msg);
+      throw new Error(msg);
     } finally {
       if (dlListener) await dlListener.remove().catch(() => undefined);
     }

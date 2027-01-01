@@ -63,7 +63,7 @@ object SafFolderHelper {
             requestMethod = "POST"; doOutput = true; setChunkedStreamingMode(STREAM_CHUNK)
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-            connectTimeout = 10_000; readTimeout = 0
+            connectTimeout = 10_000; readTimeout = 60_000
         }
         onConn(conn)
         try {
@@ -79,7 +79,7 @@ object SafFolderHelper {
                     val baseName = entry.relativePath.substringAfterLast('/')
                     out.writeBytes("--$boundary\r\n")
                     out.write("Content-Disposition: form-data; name=\"file\"; filename=\"${sanitizeName(baseName)}\"\r\n".toByteArray(Charsets.UTF_8))
-                    out.writeBytes("Content-Type: ${entry.mimeType}\r\n\r\n")
+                    out.writeBytes("Content-Type: ${SafUploadRetryHelper.sanitizeMimeType(entry.mimeType)}\r\n\r\n")
                     input.use { stream ->
                         while (true) {
                             if (isCancelled()) throw IOException("cancelled")
@@ -156,11 +156,13 @@ object SafFolderHelper {
                 append("&job_id=").append(Uri.encode(jobId))
                 append("&client_job_id=").append(Uri.encode(jobId))
             }
-            val status = streamSingleMultipart(context, "$endpointUrl/api/v1/transfers/upload$qs", token, entry.uri, fileName, drive, curParent, STREAM_CHUNK, isCancelled = isCancelled, onConn = onConn) { _, _ ->
-                val now = System.currentTimeMillis()
-                if (onProgress != null && now - lastEmit >= PROGRESS_INTERVAL_MS) {
-                    lastEmit = now
-                    onProgress(totalSent, scan.totalBytes, idx, scan.entries.size, fileName)
+            val status = SafUploadRetryHelper.retryTransientUpload(isCancelled = isCancelled) {
+                streamSingleMultipart(context, "$endpointUrl/api/v1/transfers/upload$qs", token, entry.uri, fileName, drive, curParent, STREAM_CHUNK, isCancelled = isCancelled, onConn = onConn) { fileDone, _ ->
+                    val now = System.currentTimeMillis()
+                    if (onProgress != null && now - lastEmit >= PROGRESS_INTERVAL_MS) {
+                        lastEmit = now
+                        onProgress(totalSent + fileDone, scan.totalBytes, idx, scan.entries.size, fileName)
+                    }
                 }
             }
             if (status !in 200..299) throw IllegalStateException("file_upload_http_$status")
@@ -208,7 +210,7 @@ object SafFolderHelper {
             requestMethod = "POST"; doOutput = true; setChunkedStreamingMode(chunkSize)
             setRequestProperty("Authorization", "Bearer $token")
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-            connectTimeout = 10_000; readTimeout = 0
+            connectTimeout = 10_000; readTimeout = 60_000
         }
         onConn(conn)
         try {

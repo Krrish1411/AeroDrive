@@ -30,18 +30,25 @@ object SafDownloadHelper {
         onConn: (HttpURLConnection?) -> Unit,
         onProgress: (bytesDone: Long, bytesTotal: Long, speedBps: Long, phase: String) -> Unit
     ): Long {
-        val total = resolver.openOutputStream(itemUri)?.use { output ->
-            streamResumable(output, endpointUrl, streamPath, token, chunkSize, isCancelled, onConn, onProgress)
-        } ?: throw IllegalStateException("mediastore_output_stream_null")
+        val initialOut = resolver.openOutputStream(itemUri)
+            ?: throw IllegalStateException("mediastore_output_stream_null")
+        val total = streamResumable(
+            initialOut,
+            { resolver.openOutputStream(itemUri, "wt") ?: throw IllegalStateException("mediastore_reopen_null") },
+            endpointUrl, streamPath, token, chunkSize, isCancelled, onConn, onProgress
+        )
         if (isCancelled()) throw IOException("cancelled")
         val doneValues = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
         resolver.update(itemUri, doneValues, null, null)
         return total
     }
 
-    fun resolveLegacyDownloadFile(context: android.content.Context, fileName: String): File {
-        val baseDir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "AeroDrive")
-        val dir = if (baseDir.exists() || baseDir.mkdirs()) baseDir else (context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir)
+    fun resolveLegacyDownloadFile(@Suppress("UNUSED_PARAMETER") context: Context, fileName: String): File {
+        @Suppress("DEPRECATION")
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AeroDrive")
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw IOException("storage_permission_denied")
+        }
         val safeName = SafFolderHelper.sanitizeName(fileName)
         var target = File(dir, safeName)
         var idx = 1
@@ -63,13 +70,16 @@ object SafDownloadHelper {
         onConn: (HttpURLConnection?) -> Unit,
         onProgress: (bytesDone: Long, bytesTotal: Long, speedBps: Long, phase: String) -> Unit
     ): Long {
-        return FileOutputStream(targetFile).use { output ->
-            streamResumable(output, endpointUrl, streamPath, token, chunkSize, isCancelled, onConn, onProgress)
-        }
+        return streamResumable(
+            FileOutputStream(targetFile),
+            { FileOutputStream(targetFile, false) },
+            endpointUrl, streamPath, token, chunkSize, isCancelled, onConn, onProgress
+        )
     }
 
     private fun streamResumable(
-        output: OutputStream,
+        initialOutput: OutputStream,
+        truncateAndReopen: () -> OutputStream,
         endpointUrl: String,
         streamPath: String,
         token: String,
@@ -78,6 +88,7 @@ object SafDownloadHelper {
         onConn: (HttpURLConnection?) -> Unit,
         onProgress: (bytesDone: Long, bytesTotal: Long, speedBps: Long, phase: String) -> Unit
     ): Long {
+        var output = initialOutput
         var totalWritten = 0L
         var expectedTotal = -1L
         var retries = 0
@@ -85,6 +96,7 @@ object SafDownloadHelper {
         var lastEmitMs = startMs
         val buf = ByteArray(chunkSize)
 
+        try {
         while (!isCancelled()) {
             var conn: HttpURLConnection? = null
             try {
@@ -107,7 +119,14 @@ object SafDownloadHelper {
 
                 val code = conn.responseCode
                 if (totalWritten > 0L && code == 200) {
-                    throw IOException("range_not_supported_http_200")
+                    retries++
+                    if (retries > MAX_RETRIES) {
+                        throw IOException("download_restart_limit_exceeded")
+                    }
+                    try { output.close() } catch (_: Exception) {}
+                    output = truncateAndReopen()
+                    totalWritten = 0L
+                    expectedTotal = -1L
                 }
                 val okCode = if (totalWritten == 0L) code == 200 else (code == 206)
                 if (!okCode) {
@@ -153,21 +172,28 @@ object SafDownloadHelper {
             } catch (e: IOException) {
                 if (isCancelled()) throw e
                 val msg = e.message ?: ""
-                if (msg.startsWith("download_failed_http_4") || msg == "range_not_supported_http_200" || retries >= MAX_RETRIES) {
+                if (msg.startsWith("download_failed_http_4") || msg == "download_restart_limit_exceeded" || retries >= MAX_RETRIES) {
                     throw e
                 }
                 retries++
                 onProgress(totalWritten, expectedTotal.coerceAtLeast(0L), 0L, "waiting_network")
                 val waitMs = (retries * 2000L).coerceAtMost(10_000L)
-                try {
-                    Thread.sleep(waitMs)
-                } catch (_: InterruptedException) {
-                    throw IOException("cancelled")
+                val deadline = System.currentTimeMillis() + waitMs
+                while (System.currentTimeMillis() < deadline) {
+                    if (isCancelled()) throw IOException("cancelled")
+                    try {
+                        Thread.sleep(100L)
+                    } catch (_: InterruptedException) {
+                        throw IOException("cancelled")
+                    }
                 }
             } finally {
                 onConn(null)
                 try { conn?.disconnect() } catch (_: Exception) {}
             }
+        }
+        } finally {
+            try { output.close() } catch (_: Exception) {}
         }
 
         if (isCancelled()) throw IOException("cancelled")
@@ -232,7 +258,12 @@ object SafDownloadHelper {
         val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AeroDrive")
         if (!dir.exists()) dir.mkdirs()
         val outFile = File(dir, safeName)
-        FileOutputStream(outFile).use { it.write(bytes) }
+        try {
+            FileOutputStream(outFile).use { it.write(bytes) }
+        } catch (e: Exception) {
+            outFile.delete()
+            throw e
+        }
         return safeName
     }
 }

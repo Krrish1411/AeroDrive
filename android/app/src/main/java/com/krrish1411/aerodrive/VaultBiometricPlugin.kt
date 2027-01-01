@@ -67,8 +67,7 @@ class VaultBiometricPlugin : Plugin() {
             return
         }
         if (pendingCall.get() != null) {
-            call.reject("auth_already_in_progress")
-            return
+            clearPendingAuth("superseded")
         }
         val secretBytes = try {
             Base64.decode(secretB64, Base64.NO_WRAP)
@@ -91,6 +90,11 @@ class VaultBiometricPlugin : Plugin() {
 
         pendingCall.set(call)
         act.runOnUiThread {
+            if (pendingCall.get() !== call) {
+                deleteKeyStoreAlias(pendingAlias)
+                secretBytes.fill(0)
+                return@runOnUiThread
+            }
             val prompt = buildPrompt(act, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     val active = pendingCall.getAndSet(null) ?: run {
@@ -142,8 +146,7 @@ class VaultBiometricPlugin : Plugin() {
             return
         }
         if (pendingCall.get() != null) {
-            call.reject("auth_already_in_progress")
-            return
+            clearPendingAuth("superseded")
         }
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val blobB64 = prefs.getString(PREF_BLOB_B64, null)
@@ -169,6 +172,9 @@ class VaultBiometricPlugin : Plugin() {
 
         pendingCall.set(call)
         act.runOnUiThread {
+            if (pendingCall.get() !== call) {
+                return@runOnUiThread
+            }
             val prompt = buildPrompt(act, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     val active = pendingCall.getAndSet(null) ?: return

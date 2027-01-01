@@ -42,10 +42,12 @@ class AeroDriveService : Service() {
         private val endpointRef = AtomicReference<EngineEndpoint?>(null)
         private val lastErrorRef = AtomicReference<String?>(null)
         private val processRef = AtomicReference<Process?>(null)
+        val foregroundActiveRef = AtomicBoolean(false)
 
         fun currentEndpoint(): EngineEndpoint? = endpointRef.get()
         fun lastError(): String? = lastErrorRef.get()
         fun isEngineAlive(): Boolean = processRef.get()?.isAlive == true && endpointRef.get() != null
+        fun isForegroundActive(): Boolean = foregroundActiveRef.get()
 
         fun openNotificationChannelSettings(context: Context, channelId: String = CHANNEL_TRANSFERS) {
             val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -66,13 +68,10 @@ class AeroDriveService : Service() {
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val starting = AtomicBoolean(false)
-    private var process: Process? = null
-    private var isForegroundActive = false
 
     private val demoteRunnable = Runnable {
-        if (!isForegroundActive) return@Runnable
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        isForegroundActive = false
+        if (!foregroundActiveRef.compareAndSet(true, false)) return@Runnable
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
     }
 
     override fun onCreate() {
@@ -104,9 +103,9 @@ class AeroDriveService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        if (isForegroundActive) {
+        lastErrorRef.set("fgs_timeout")
+        if (foregroundActiveRef.compareAndSet(true, false)) {
             try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
-            isForegroundActive = false
         }
         stopSelf(startId)
     }
@@ -145,7 +144,6 @@ class AeroDriveService : Service() {
                     environment()["AERODRIVE_ANDROID_KEYSTORE_KEY"] = storageKeyB64
                 }
                 val proc = pb.start()
-                process = proc
                 processRef.set(proc)
                 Thread({
                     try { proc.waitFor() } catch (_: InterruptedException) {}
@@ -194,44 +192,39 @@ class AeroDriveService : Service() {
 
     private fun stopEngine() {
         endpointRef.set(null)
-        processRef.set(null)
-        val p = process
-        process = null
+        val p = processRef.getAndSet(null)
+        if (foregroundActiveRef.compareAndSet(true, false)) {
+            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+        }
         if (p != null) {
-            p.destroy()
-            try {
-                if (!p.waitFor(2, TimeUnit.SECONDS)) {
+            Thread({
+                p.destroy()
+                try {
+                    if (!p.waitFor(12, TimeUnit.SECONDS)) {
+                        p.destroyForcibly()
+                    }
+                } catch (_: InterruptedException) {
                     p.destroyForcibly()
                 }
-            } catch (_: InterruptedException) {
-                p.destroyForcibly()
-            }
-        }
-        if (isForegroundActive) {
-            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
-            isForegroundActive = false
+            }, "aerodrive-stop").apply { isDaemon = true; start() }
         }
     }
 
     private fun updateForegroundState(active: Boolean) {
         if (active) {
             mainHandler.removeCallbacks(demoteRunnable)
-            if (!isForegroundActive) {
+            if (!foregroundActiveRef.get()) {
                 val notification = buildTransferNotification()
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        startForeground(
-                            NOTIF_ID,
-                            notification,
-                            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                        )
+                        startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
                     } else {
                         startForeground(NOTIF_ID, notification)
                     }
-                    isForegroundActive = true
+                    foregroundActiveRef.set(true)
                 } catch (e: Exception) {
                     lastErrorRef.set("fgs_start_blocked: ${e.message}")
-                    isForegroundActive = false
+                    foregroundActiveRef.set(false)
                 }
             }
         } else {
