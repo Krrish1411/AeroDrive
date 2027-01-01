@@ -179,7 +179,7 @@ export default function SettingsView() {
       <div>
         <div
           ref={containerRef}
-          className="relative grid grid-cols-2 sm:inline-flex items-center p-1 rounded-xl bg-elevated border border-[var(--border-subtle)] gap-1 w-full sm:w-auto"
+          className="relative flex overflow-x-auto no-scrollbar sm:inline-flex items-center p-1 rounded-xl bg-elevated border border-[var(--border-subtle)] gap-1 max-w-full sm:w-auto"
         >
           <div
             style={indicatorStyle}
@@ -191,7 +191,7 @@ export default function SettingsView() {
               ref={registerItem(t.id)}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`relative z-10 min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap text-center ${
+              className={`relative z-10 shrink-0 min-h-[44px] sm:min-h-[34px] px-3 rounded-lg text-xs font-medium whitespace-nowrap text-center ${
                 tab === t.id ? 'text-drive bg-[var(--accent-drive-soft)] sm:bg-transparent' : 'text-ink-2 hover:text-ink'
               }`}
             >

@@ -129,7 +129,7 @@ export default function TrashAndRepackView() {
           <button
             type="button"
             onClick={() => setTab('trash')}
-            className={`min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${
+            className={`min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${
               tab === 'trash' ? 'bg-elevated text-ink' : 'text-ink-2'
             }`}
           >
@@ -138,7 +138,7 @@ export default function TrashAndRepackView() {
           <button
             type="button"
             onClick={() => setTab('repack')}
-            className={`min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${
+            className={`min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${
               tab === 'repack' ? 'bg-elevated text-drive' : 'text-ink-2'
             }`}
           >
@@ -153,7 +153,7 @@ export default function TrashAndRepackView() {
                 type="button"
                 aria-label="Grid view"
                 onClick={() => setViewMode('grid')}
-                className={`p-1.5 rounded-md ${viewMode === 'grid' ? 'bg-elevated text-drive' : 'text-ink-2'}`}
+                className={`min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 p-1.5 rounded-md inline-flex items-center justify-center ${viewMode === 'grid' ? 'bg-elevated text-drive' : 'text-ink-2'}`}
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
               </button>
@@ -161,7 +161,7 @@ export default function TrashAndRepackView() {
                 type="button"
                 aria-label="List view"
                 onClick={() => setViewMode('list')}
-                className={`p-1.5 rounded-md ${viewMode === 'list' ? 'bg-elevated text-drive' : 'text-ink-2'}`}
+                className={`min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 p-1.5 rounded-md inline-flex items-center justify-center ${viewMode === 'list' ? 'bg-elevated text-drive' : 'text-ink-2'}`}
               >
                 <List className="w-3.5 h-3.5" />
               </button>
@@ -267,7 +267,7 @@ export default function TrashAndRepackView() {
                   type="button"
                   disabled={repackingId === c.blob_id}
                   onClick={() => void handleRepack(c.blob_id)}
-                  className="min-h-[34px] px-3 rounded-lg bg-drive text-canvas text-xs font-semibold shrink-0 disabled:opacity-50 aero-press"
+                  className="min-h-[44px] md:min-h-[34px] px-3 rounded-lg bg-drive text-canvas text-xs font-semibold shrink-0 disabled:opacity-50 aero-press"
                 >
                   {repackingId === c.blob_id ? 'Cleaning...' : 'Clean Up Now'}
                 </button>

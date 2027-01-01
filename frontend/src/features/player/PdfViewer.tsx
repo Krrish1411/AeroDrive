@@ -166,7 +166,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
             value={pageInput}
             onChange={(e) => setPageInput(e.target.value)}
             onBlur={() => jumpToPage(pageInput)}
-            className="w-11 min-h-[30px] px-1.5 text-center rounded-md bg-elevated border border-[var(--border-subtle)] text-xs text-ink"
+            className="w-11 min-h-[44px] md:min-h-[30px] px-1.5 text-center rounded-md bg-elevated border border-[var(--border-subtle)] text-xs text-ink"
           />
           <span className="text-ink-2">/ {totalPages || '–'}</span>
         </form>
@@ -176,14 +176,14 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
             type="button"
             aria-label="Zoom out"
             onClick={() => setZoomFactor((z) => Math.max(0.75, +(z - 0.25).toFixed(2)))}
-            className="min-h-[32px] min-w-[32px] rounded-lg bg-elevated hover:bg-hover inline-flex items-center justify-center text-ink"
+            className="min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px] rounded-lg bg-elevated hover:bg-hover inline-flex items-center justify-center text-ink"
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={() => setZoomFactor(1)}
-            className="min-h-[32px] px-2 rounded-lg bg-elevated hover:bg-hover text-[11px] font-mono tabular-nums text-ink inline-flex items-center gap-1"
+            className="min-h-[44px] md:min-h-[32px] px-2 rounded-lg bg-elevated hover:bg-hover text-[11px] font-mono tabular-nums text-ink inline-flex items-center gap-1"
           >
             <Maximize2 className="w-3 h-3" /> {zoomFactor === 1 ? 'Fit' : `${Math.round(zoomFactor * 100)}%`}
           </button>
@@ -191,14 +191,14 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
             type="button"
             aria-label="Zoom in"
             onClick={() => setZoomFactor((z) => Math.min(4.0, +(z + 0.25).toFixed(2)))}
-            className="min-h-[32px] min-w-[32px] rounded-lg bg-elevated hover:bg-hover inline-flex items-center justify-center text-ink"
+            className="min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px] rounded-lg bg-elevated hover:bg-hover inline-flex items-center justify-center text-ink"
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={() => setInvert((v) => !v)}
-            className={`min-h-[32px] px-2.5 rounded-lg text-xs inline-flex items-center gap-1 ${
+            className={`min-h-[44px] md:min-h-[32px] px-2.5 rounded-lg text-xs inline-flex items-center gap-1 ${
               invert ? 'bg-drive text-canvas font-semibold' : 'bg-elevated text-ink hover:bg-hover'
             }`}
           >

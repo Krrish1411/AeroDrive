@@ -133,7 +133,7 @@ export function FileCardListRow({
           const syn = { ...e, clientX: rect.right, clientY: rect.bottom + 6 } as React.MouseEvent<HTMLElement>;
           onOpenMenu?.(node, syn);
         }}
-        className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0"
+        className="min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0"
       >
         <MoreVertical className="w-4 h-4" />
       </button>

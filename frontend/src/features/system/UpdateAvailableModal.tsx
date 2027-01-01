@@ -74,8 +74,16 @@ export function UpdateAvailableModal({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
+    const onCloseOverlays = (e: Event) => {
+      e.preventDefault();
+      onClose();
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('aerodrive:close-local-overlays', onCloseOverlays);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('aerodrive:close-local-overlays', onCloseOverlays);
+    };
   }, [open, onClose]);
 
   if (!open || !info) return null;
@@ -98,7 +106,7 @@ export function UpdateAvailableModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-[3px] p-4"
+      className="aero-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="update-modal-title"
@@ -106,7 +114,7 @@ export function UpdateAvailableModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="aero-modal w-full max-w-lg rounded-2xl p-5 bg-surface border border-[var(--border-strong)] shadow-2xl"
+        className="aero-modal w-full max-w-lg max-h-[96%] overflow-y-auto overscroll-contain rounded-2xl p-5 bg-surface border border-[var(--border-strong)] shadow-2xl"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">

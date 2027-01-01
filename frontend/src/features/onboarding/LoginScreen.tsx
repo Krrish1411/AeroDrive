@@ -96,22 +96,24 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   }, [hasCredentials, tab, qrDataUrl, onAuthenticated]);
 
   useEffect(() => {
+    const cancelQr = () => {
+      void apiRequest('/api/v1/auth/qr/cancel', { method: 'POST' }).catch(() => undefined);
+      useUiStore.getState().setQrUri(''); setQrDataUrl(null);
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (twoFactorOpen) {
-        twoFactorDismissedRef.current = true;
-        setTwoFactorOpen(false);
-        setHint('');
-      }
-      if (qrDataUrl || qrUri) {
-        void apiRequest('/api/v1/auth/qr/cancel', { method: 'POST' }).catch(() => undefined);
-        useUiStore.getState().setQrUri('');
-        setQrDataUrl(null);
-      }
+      if (twoFactorOpen) { twoFactorDismissedRef.current = true; setTwoFactorOpen(false); setHint(''); }
+      if (qrDataUrl || qrUri) cancelQr();
+    };
+    const onCloseOverlays = (e: Event) => {
+      if (twoFactorOpen) { e.preventDefault(); twoFactorDismissedRef.current = true; setTwoFactorOpen(false); setHint(''); return; }
+      if (guideOpen) { e.preventDefault(); setGuideOpen(false); return; }
+      if (qrDataUrl || qrUri) { e.preventDefault(); cancelQr(); }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [twoFactorOpen, qrDataUrl, qrUri]);
+    window.addEventListener('aerodrive:close-local-overlays', onCloseOverlays);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:close-local-overlays', onCloseOverlays); };
+  }, [twoFactorOpen, guideOpen, qrDataUrl, qrUri]);
 
   useEffect(() => {
     if (!qrUri) return;

@@ -128,6 +128,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
               maxLength={7}
               onChange={(e) => setHexDraft(e.target.value)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter' && validHexDraft) {
                   e.preventDefault();
                   update('accent_color', hexDraft.trim().toLowerCase());

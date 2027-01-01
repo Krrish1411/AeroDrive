@@ -46,7 +46,7 @@ export function MobileUploadFab({
         />
       )}
 
-      <div className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 flex flex-col items-end gap-2.5 pointer-events-none">
+      <div className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] right-4 z-40 flex flex-col items-end gap-2.5 pointer-events-none">
         {open && (
           <div
             className="pointer-events-auto origin-bottom-right rounded-2xl bg-surface border border-[var(--border-subtle)] shadow-2xl p-1.5 min-w-[180px] aero-enter"

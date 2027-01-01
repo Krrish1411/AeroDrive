@@ -208,7 +208,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
               <button
                 type="button"
                 onClick={() => void handleDownload()}
-                className="min-h-[40px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5"
+                className="min-h-[44px] md:min-h-[40px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5"
               >
                 <Download className="w-4 h-4" /> Download
               </button>

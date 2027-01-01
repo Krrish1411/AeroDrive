@@ -36,11 +36,13 @@ export function FolderColorPicker({ value, onChange, compact }: FolderColorPicke
               aria-label={c.label}
               title={c.label}
               onClick={() => onChange(c.id)}
-              className={`w-6 h-6 rounded-full ${c.swatch} inline-flex items-center justify-center transition-transform duration-150 hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink ${
-                active ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface' : ''
-              }`}
+              className="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 inline-flex items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ink"
             >
-              {active && <Check className="w-3 h-3 text-black/80 stroke-[3]" />}
+              <span className={`w-6 h-6 rounded-full ${c.swatch} inline-flex items-center justify-center transition-transform duration-150 hover:scale-110 ${
+                active ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface' : ''
+              }`}>
+                {active && <Check className="w-3 h-3 text-black/80 stroke-[3]" />}
+              </span>
             </button>
           );
         })}
@@ -58,6 +60,7 @@ export function FolderColorPicker({ value, onChange, compact }: FolderColorPicke
           value={hexDraft}
           onChange={(e) => setHexDraft(e.target.value)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
             if (e.key === 'Enter') {
               e.preventDefault();
               applyHex();
@@ -65,13 +68,13 @@ export function FolderColorPicker({ value, onChange, compact }: FolderColorPicke
           }}
           placeholder="#22d3ee"
           maxLength={7}
-          className={`${compact ? 'w-20' : 'flex-1 min-w-0'} min-h-[28px] px-2 rounded-lg bg-elevated border border-[var(--border-subtle)] text-[11px] font-mono text-ink focus:outline-none focus:border-drive`}
+          className={`${compact ? 'w-20' : 'flex-1 min-w-0'} min-h-[44px] md:min-h-[28px] px-2 rounded-lg bg-elevated border border-[var(--border-subtle)] text-[11px] font-mono text-ink focus:outline-none focus:border-drive`}
         />
         <button
           type="button"
           onClick={applyHex}
           disabled={!/^#[0-9a-fA-F]{6}$/.test(hexDraft.trim())}
-          className="min-h-[28px] px-2 rounded-lg bg-elevated border border-[var(--border-subtle)] text-[11px] font-medium text-ink-2 hover:bg-hover disabled:opacity-40 shrink-0"
+          className="min-h-[44px] md:min-h-[28px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-[11px] font-medium text-ink-2 hover:bg-hover disabled:opacity-40 shrink-0"
         >
           Apply
         </button>

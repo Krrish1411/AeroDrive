@@ -85,7 +85,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (moving) return;
+      if (moving || e.isComposing || e.keyCode === 229) return;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         setFocusedIdx((i) => (folders.length === 0 ? -1 : Math.min(folders.length - 1, i + 1)));

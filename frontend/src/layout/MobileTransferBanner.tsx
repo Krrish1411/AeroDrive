@@ -55,7 +55,7 @@ export function MobileTransferBanner() {
     : (currentRunning?.name ?? '');
 
   return (
-    <div className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-3 right-20 z-30 flex items-center gap-2 px-3 py-2 rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] backdrop-blur-md shadow-xl aero-enter motion-reduce:transition-none">
+    <div className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] left-3 right-20 z-30 flex items-center gap-2 px-3 py-2 rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] shadow-xl aero-enter motion-reduce:transition-none">
       {isFailed ? (
         <AlertCircle className="w-4 h-4 text-danger shrink-0" />
       ) : isDone ? (

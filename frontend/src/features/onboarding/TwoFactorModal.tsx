@@ -86,7 +86,7 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
             onClick={onClose}
             disabled={busy}
             aria-label="Close"
-            className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-ink-2 hover:bg-hover disabled:opacity-50"
+            className="min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] rounded-lg flex items-center justify-center text-ink-2 hover:bg-hover disabled:opacity-50"
           >
             <X className="w-4 h-4" />
           </button>
@@ -114,7 +114,7 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
               type="button"
               onClick={() => setShowPw((v) => !v)}
               aria-label={showPw ? 'Hide password' : 'Show password'}
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-ink-2 hover:text-ink"
+              className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 p-1.5 inline-flex items-center justify-center text-ink-2 hover:text-ink"
             >
               {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>

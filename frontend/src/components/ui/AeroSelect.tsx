@@ -52,7 +52,7 @@ export function AeroSelect<T extends string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="w-full min-h-[40px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink flex items-center justify-between gap-2 aero-press focus:outline-none focus:border-drive"
+        className="w-full min-h-[44px] md:min-h-[40px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink flex items-center justify-between gap-2 aero-press focus:outline-none focus:border-drive"
       >
         <span className="truncate font-medium">{selected?.label}</span>
         <ChevronDown
@@ -79,7 +79,7 @@ export function AeroSelect<T extends string>({
                   onChange(opt.value);
                   setOpen(false);
                 }}
-                className={`w-full min-h-[36px] px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center justify-between gap-2 ${
+                className={`w-full min-h-[44px] md:min-h-[36px] px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center justify-between gap-2 ${
                   active
                     ? 'bg-[var(--accent-drive-soft)] text-drive font-medium'
                     : 'text-ink hover:bg-hover'

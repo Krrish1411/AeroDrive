@@ -4,12 +4,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/toolti
 const CommandPalette = lazy(() =>
   import('../features/drive/CommandPalette').then((m) => ({ default: m.CommandPalette }))
 );
-import { FolderPlus, Grid3X3, List, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, WifiOff } from 'lucide-react';
-import { apiRequest } from '../lib/api';
+import { FolderPlus, Grid3X3, List, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, WifiOff, X } from 'lucide-react';
 import { isDesktopPlatform } from '../lib/platform';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useTransferStore } from '../stores/useTransferStore';
 import { useUiStore } from '../stores/useUiStore';
+import { SyncDiagnosticsPopover } from './SyncDiagnosticsPopover';
 
 interface TopCommandBarProps {
   onCreateFolder: () => void;
@@ -33,6 +33,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   const syncRef = useRef<HTMLDivElement | null>(null);
   const [syncOpen, setSyncOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
 
@@ -44,22 +45,30 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
       } else if (e.key === 'Escape') {
         setCmdOpen(false);
         setSyncOpen(false);
+        setMobileSearchOpen(false);
       }
+    };
+    const onCloseOverlays = (e: Event) => {
+      if (cmdOpen) { e.preventDefault(); setCmdOpen(false); return; }
+      if (syncOpen) { e.preventDefault(); setSyncOpen(false); return; }
+      if (mobileSearchOpen) { e.preventDefault(); setMobileSearchOpen(false); }
     };
     const onPointerDown = (e: PointerEvent) => {
       if (syncRef.current && !syncRef.current.contains(e.target as Node)) setSyncOpen(false);
     };
     const onPopState = () => setSyncOpen(false);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('aerodrive:close-local-overlays', onCloseOverlays);
     document.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('popstate', onPopState);
     return () => {
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('aerodrive:close-local-overlays', onCloseOverlays);
       document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('popstate', onPopState);
       if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
     };
-  }, []);
+  }, [cmdOpen, syncOpen, mobileSearchOpen]);
 
   return (
     <header className="sticky top-0 z-20 flex flex-nowrap items-center gap-2 sm:gap-2.5 px-3 md:px-5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] pb-2.5 bg-surface/90 border-b border-[var(--border-subtle)] overflow-x-clip">
@@ -72,7 +81,17 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
       >
         {sidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
       </button>
-      <div className="relative flex-1 min-w-0">
+      {!mobileSearchOpen && (
+        <button
+          type="button"
+          onClick={() => { setMobileSearchOpen(true); window.setTimeout(() => searchRef.current?.focus(), 0); }}
+          aria-label="Search files"
+          className="sm:hidden min-h-[44px] min-w-[44px] rounded-xl bg-elevated border border-[var(--border-subtle)] inline-flex items-center justify-center text-ink-2 shrink-0"
+        >
+          <Search className="w-4 h-4" />
+        </button>
+      )}
+      <div className={`relative flex-1 min-w-0 ${mobileSearchOpen ? 'block' : 'hidden sm:block'}`}>
         <Search className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           ref={searchRef}
@@ -87,8 +106,21 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
             }, 200);
           }}
           placeholder={isDesktopPlatform() ? 'Search files... (Ctrl+K)' : 'Search files...'}
-          className="w-full min-h-[40px] pl-9 pr-9 sm:pr-16 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-drive"
+          className="w-full min-h-[44px] sm:min-h-[40px] pl-9 pr-11 sm:pr-16 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-drive"
         />
+        {mobileSearchOpen && (
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSearchOpen(false);
+              if (searchQuery) { setSearchQuery(''); void fetchNodes(); }
+            }}
+            aria-label="Close search"
+            className="sm:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-ink-2 absolute right-0 top-1/2 -translate-y-1/2"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setCmdOpen(true)}
@@ -103,6 +135,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
         <span>RAM {ramUsedMB} / {ramCapMB} MB</span>
       </div>
 
+      <div className={`${mobileSearchOpen ? 'hidden sm:flex' : 'flex'} items-center gap-2 sm:gap-2.5 shrink-0`}>
       {offline ? (
         <div className="inline-flex items-center gap-1.5 px-2.5 min-h-[34px] rounded-full bg-[var(--status-danger-soft)] text-[11px] font-medium text-danger shrink-0">
           <WifiOff className="w-3.5 h-3.5" /> Offline Read-Only
@@ -131,53 +164,13 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
             <RefreshCw className={`w-3 h-3 ${syncState === 'syncing' || syncState === 'pulling' ? 'animate-spin' : ''}`} />
           </button>
           {syncOpen && (
-            <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-64 max-w-[calc(100vw-24px)] rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl p-3 space-y-2.5 z-40 origin-top-left sm:origin-top-right aero-enter">
-              <div className="flex items-center justify-between text-xs font-semibold text-ink">
-                <span>Sync Diagnostics</span>
-                <span className="text-[10px] font-mono text-ink-muted">{syncState}</span>
-              </div>
-              <div className="text-[11px] font-mono text-ink-2 space-y-1">
-                <div>Last sync: {lastSyncAt ? new Date(lastSyncAt * 1000).toLocaleTimeString() : '—'}</div>
-                <div>Sync Checkpoint: {lastVfsMsgId ?? '—'}</div>
-                {syncError && <div className="text-danger break-words">Error: {syncError}</div>}
-              </div>
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSyncOpen(false);
-                    useUiStore.getState().setSyncState('syncing');
-                    void apiRequest<{ restored_nodes?: number }>('/api/v1/sync/pull', { method: 'POST' })
-                      .then(async (res) => {
-                        await Promise.all([fetchNodes(), useDriveStore.getState().fetchStats()]);
-                        useUiStore.getState().setSyncMeta({ state: 'synced', error: null, lastSyncAt: Math.floor(Date.now() / 1000) });
-                        const n = res.restored_nodes ?? 0;
-                        useUiStore.getState().showToast(n > 0 ? `Synced ${n} items from Telegram` : 'Drive is up to date');
-                      })
-                      .catch((err) => useUiStore.getState().setSyncMeta({ state: 'error', error: err instanceof Error ? err.message : 'Pull failed' }));
-                  }}
-                  className="flex-1 min-h-[44px] md:min-h-[32px] rounded-xl bg-drive text-canvas text-[11px] font-semibold hover:opacity-90"
-                >
-                  Pull Now
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSyncOpen(false);
-                    useUiStore.getState().setSyncState('syncing');
-                    void apiRequest('/api/v1/sync/push', { method: 'POST' })
-                      .then(() => {
-                        useUiStore.getState().setSyncMeta({ state: 'synced', error: null, lastSyncAt: Math.floor(Date.now() / 1000) });
-                        useUiStore.getState().showToast('Synced file list to Telegram');
-                      })
-                      .catch((err) => useUiStore.getState().setSyncMeta({ state: 'error', error: err instanceof Error ? err.message : 'Push failed' }));
-                  }}
-                  className="flex-1 min-h-[44px] md:min-h-[32px] rounded-xl bg-elevated border border-[var(--border-subtle)] text-[11px] font-semibold text-ink hover:bg-hover"
-                >
-                  Sync to Cloud
-                </button>
-              </div>
-            </div>
+            <SyncDiagnosticsPopover
+              syncState={syncState}
+              syncError={syncError}
+              lastSyncAt={lastSyncAt}
+              lastVfsMsgId={lastVfsMsgId}
+              onClose={() => setSyncOpen(false)}
+            />
           )}
         </div>
       )}
@@ -228,6 +221,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
           } />
           <TooltipContent>List View</TooltipContent>
         </Tooltip>
+      </div>
       </div>
       {cmdOpen && (
         <Suspense fallback={null}>

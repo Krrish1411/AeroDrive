@@ -5,7 +5,6 @@ import { apiRequest } from '../../lib/api';
 import { acquireSecureScreen, releaseSecureScreen } from '../../lib/secureScreen';
 import { useVaultStore } from '../../stores/useVaultStore';
 import { useDriveStore } from '../../stores/useDriveStore';
-import { useUiStore } from '../../stores/useUiStore';
 
 interface VaultSetupWizardProps {
   onClose: () => void;
@@ -23,6 +22,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   const clipClearTimerRef = useRef<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   useEffect(() => {
     acquireSecureScreen('vault-setup-wizard');
@@ -38,18 +38,17 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
 
   const markUnlocked = useVaultStore((s) => s.markUnlocked);
   const autoLockSec = useVaultStore((s) => s.autoLockSec);
-  const showToast = useUiStore((s) => s.showToast);
 
   useEffect(() => {
     const onBack = (e: Event) => {
       if (step === 'mnemonic' || step === 'verify') {
         e.preventDefault();
-        showToast('Save and verify your 24 recovery words before closing.');
+        setConfirmCancel(true);
       }
     };
     window.addEventListener('aerodrive:close-local-overlays', onBack);
     return () => window.removeEventListener('aerodrive:close-local-overlays', onBack);
-  }, [step, showToast]);
+  }, [step]);
 
   const rules = useMemo(
     () => [
@@ -123,17 +122,35 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
             <ShieldCheck className="w-5 h-5 text-vault" />
             <h2 className="text-base font-semibold">Vault Setup Wizard</h2>
           </div>
-          {step === 'password' && (
+          {step === 'password' ? (
             <button
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="min-h-[40px] min-w-[40px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
+              className="min-h-[44px] min-w-[44px] md:min-h-[40px] md:min-w-[40px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
             >
               <X className="w-4 h-4" />
             </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmCancel(true)}
+              className="min-h-[44px] md:min-h-[34px] px-2.5 rounded-lg hover:bg-hover text-xs font-medium text-ink-2"
+            >
+              Cancel Setup
+            </button>
           )}
         </div>
+
+        {confirmCancel && (step === 'mnemonic' || step === 'verify') && (
+          <div className="mx-5 mt-4 p-3 rounded-xl border border-danger/30 bg-[var(--status-danger-soft)] space-y-2 text-xs">
+            <p className="text-danger font-medium">Discard Vault setup? Your recovery words won&apos;t be saved.</p>
+            <div className="flex items-center justify-end gap-2">
+              <button type="button" onClick={() => setConfirmCancel(false)} className="min-h-[44px] md:min-h-[32px] px-3 rounded-lg bg-surface border border-[var(--border-subtle)] text-ink font-medium">Keep Setup</button>
+              <button type="button" onClick={onClose} className="min-h-[44px] md:min-h-[32px] px-3 rounded-lg bg-danger text-white font-semibold">Discard</button>
+            </div>
+          </div>
+        )}
 
         <div className="p-5 space-y-4">
           {step === 'password' && (
