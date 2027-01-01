@@ -32,6 +32,7 @@ const ITEM_CLS =
 export function CommandPalette({ open, onClose, onNewFolder }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Array<{ node: NodeDTO; drive: 'normal' | 'vault' }>>([]);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const drive = useDriveStore((s) => s.drive);
   const vaultUnlocked = useVaultStore((s) => s.unlocked);
   const items = useDriveStore((s) => s.items);
@@ -50,13 +51,16 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
     if (!open) {
       setQuery('');
       setResults([]);
+      setSearchError(null);
       return;
     }
     const q = query.trim();
     if (!q) {
+      setSearchError(null);
       setResults(items.slice(0, 8).map((node) => ({ node, drive })));
       return;
     }
+    setSearchError(null);
     const controller = new AbortController();
     const reqId = ++searchSeqRef.current;
     const drives: Array<'normal' | 'vault'> = vaultUnlocked ? ['normal', 'vault'] : ['normal'];
@@ -71,10 +75,14 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
       )
         .then((lists) => {
           if (controller.signal.aborted || reqId !== searchSeqRef.current) return;
+          setSearchError(null);
           setResults(lists.flat());
         })
-        .catch(() => {
-          if (!controller.signal.aborted && reqId === searchSeqRef.current) setResults([]);
+        .catch((err: unknown) => {
+          if (!controller.signal.aborted && reqId === searchSeqRef.current) {
+            setResults([]);
+            setSearchError(err instanceof Error ? err.message : 'Search failed.');
+          }
         });
     }, 180);
     return () => {
@@ -118,6 +126,11 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
             </kbd>
           </div>
           <Command.List className="flex-1 max-h-[55vh] overflow-y-auto p-2 space-y-2">
+            {searchError && (
+              <p className="px-3 py-2 rounded-lg bg-danger/10 border border-danger/30 text-xs text-danger">
+                {searchError}
+              </p>
+            )}
             <Command.Empty className="py-6 text-center text-xs text-ink-muted">
               No matching files or commands.
             </Command.Empty>

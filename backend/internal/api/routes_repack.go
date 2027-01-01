@@ -23,9 +23,14 @@ func (s *Server) handleRepackCandidates(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	threshold := 0
+	s.cfgMu.RLock()
+	threshold := s.cfg.RepackDeadThresholdPct
+	s.cfgMu.RUnlock()
+	if threshold <= 0 {
+		threshold = 30
+	}
 	if raw := r.URL.Query().Get("threshold"); raw != "" {
-		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed >= 0 {
 			threshold = parsed
 		}
 	}

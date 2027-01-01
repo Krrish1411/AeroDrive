@@ -73,7 +73,7 @@ func (f *fuseFileNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, u
 			return nil, 0, syscall.EFBIG
 		}
 		if f.mgr.adapter != nil {
-			if err := f.mgr.adapter.CheckInPlaceEdit(vfs.Node{Name: name, SizeBytes: existingSize}); err != nil {
+			if err := f.mgr.adapter.CheckInPlaceEdit(vfs.Node{ID: f.nodeID, Name: name, SizeBytes: existingSize}); err != nil {
 				return nil, 0, syscall.EFBIG
 			}
 		}
@@ -86,46 +86,9 @@ func (f *fuseFileNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, u
 			fileNode: f,
 		}
 		if flags&syscall.O_TRUNC == 0 && existingSize > 0 {
-			node, nErr := vfs.GetNode(ctx, db, f.nodeID)
-			if nErr != nil {
-				return nil, 0, syscall.ENOENT
-			}
-			var masterKey []byte
-			if f.drive == "vault" {
-				mk, err := f.mgr.vaultHolder.CopyKey()
-				if err != nil {
-					return nil, 0, syscall.EACCES
-				}
-				masterKey = mk
-				defer clear(masterKey)
-			}
-			fetcher := f.mgr.getBlobFetcher()
-			if fetcher == nil {
-				return nil, 0, syscall.ENODEV
-			}
-			for off := int64(0); off < existingSize; {
-				length := int64(engine.ChunkSize)
-				if existingSize-off < length {
-					length = existingSize - off
-				}
-				chunk, rErr := engine.ReadNodeRangeDB(ctx, db, node, fetcher, masterKey, off, length)
-				if rErr != nil {
-					_ = wfh.Release(ctx)
-					log.Printf("aerodrive.fuse: open %s/%s failed: %v", f.drive, f.nodeID, rErr)
-					return nil, 0, syscall.EIO
-				}
-				if _, wErr := wfh.Write(ctx, chunk, off); wErr != 0 {
-					clear(chunk)
-					_ = wfh.Release(ctx)
-					return nil, 0, wErr
-				}
-				n := int64(len(chunk))
-				clear(chunk)
-				if n == 0 {
-					break
-				}
-				off += n
-			}
+			// Lazy O_RDWR hydration: avoid downloading the entire file until the first Write/Truncate.
+			wfh.needsHydrate = true
+			wfh.existingSize = existingSize
 			wfh.dirty = false
 			wfh.flushed = true
 		} else if flags&syscall.O_TRUNC != 0 {

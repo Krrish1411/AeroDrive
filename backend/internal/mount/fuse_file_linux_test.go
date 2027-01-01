@@ -280,10 +280,10 @@ func TestFuseNoDuplicateRowsOnRepeatedSave(t *testing.T) {
 	db := normalDB.DB()
 	now := time.Now().Unix()
 
-	if err := upsertFuseUploadedNode(ctx, db, "n-1", vfs.NormalRootID, "doc.pdf", "application/pdf", "doc", "b-1", "individual", 1, 0, 10, 128, "hash-a", 0, now); err != nil {
+	if _, err := upsertFuseUploadedNode(ctx, db, "n-1", vfs.NormalRootID, "doc.pdf", "application/pdf", "doc", "b-1", "individual", 1, 0, 10, 128, "hash-a", 0, now); err != nil {
 		t.Fatalf("first upsert: %v", err)
 	}
-	if err := upsertFuseUploadedNode(ctx, db, "n-2", vfs.NormalRootID, "doc.pdf", "application/pdf", "doc", "b-2", "individual", 1, 0, 11, 140, "hash-b", 0, now+1); err != nil {
+	if _, err := upsertFuseUploadedNode(ctx, db, "n-2", vfs.NormalRootID, "doc.pdf", "application/pdf", "doc", "b-2", "individual", 1, 0, 11, 140, "hash-b", 0, now+1); err != nil {
 		t.Fatalf("second upsert: %v", err)
 	}
 	if _, hit, err := commitFuseDedupInPlace(ctx, db, "n-3", vfs.NormalRootID, "doc.pdf", "application/pdf", "doc", "hash-b"); err != nil || !hit {

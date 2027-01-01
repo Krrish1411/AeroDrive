@@ -146,7 +146,12 @@ func (fw *FolderWatcher) RemoveFolder(ctx context.Context, id string) error {
 	onRemoved := fw.onFolderRemoved
 	fw.mu.Unlock()
 	if removedPath != "" && fw.watcher != nil {
-		_ = fw.watcher.Remove(removedPath)
+		prefix := removedPath + string(filepath.Separator)
+		for _, wp := range fw.watcher.WatchList() {
+			if wp == removedPath || strings.HasPrefix(wp, prefix) {
+				_ = fw.watcher.Remove(wp)
+			}
+		}
 	}
 	if onRemoved != nil {
 		onRemoved(id)

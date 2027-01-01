@@ -9,8 +9,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -25,8 +23,9 @@ import (
 // Manager controls the Linux Pure-Go FUSE mount via hanwen/go-fuse/v2 (CGO_ENABLED=0).
 type Manager struct {
 	mu          sync.Mutex
-	server      *fuse.Server
-	mountPoint  string
+	server          *fuse.Server
+	mountPoint      string
+	createdMountDir bool
 	normalDB    *vfs.NormalDB
 	vaultDB     *vfs.VaultDB
 	vaultHolder *crypto.VaultKeyHolder
@@ -122,18 +121,21 @@ func (m *Manager) Mount(mountPoint string) error {
 	if m.server != nil {
 		return nil
 	}
-	if mountPoint == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return fmt.Errorf("mount.linux: home dir: %w", err)
+	mp, err := validateSafeMountPoint(mountPoint)
+	if err != nil {
+		return err
+	}
+	mountPoint = mp
+	if isPathMountedInProcMounts(mountPoint) {
+		_ = forceLazyUnmount(mountPoint)
+	}
+	createdDir := false
+	if _, statErr := os.Stat(mountPoint); statErr != nil {
+		if os.IsNotExist(statErr) {
+			createdDir = true
+		} else {
+			_ = forceLazyUnmount(mountPoint)
 		}
-		mountPoint = filepath.Join(home, "AeroDrive")
-	}
-	if raw, rErr := os.ReadFile("/proc/mounts"); rErr == nil && strings.Contains(string(raw), " "+mountPoint+" ") {
-		_ = forceLazyUnmount(mountPoint)
-	}
-	if _, statErr := os.Stat(mountPoint); statErr != nil && !os.IsNotExist(statErr) {
-		_ = forceLazyUnmount(mountPoint)
 	}
 	if err := os.MkdirAll(mountPoint, 0o700); err != nil {
 		return fmt.Errorf("mount.linux: mkdir: %w", err)
@@ -154,14 +156,15 @@ func (m *Manager) Mount(mountPoint string) error {
 	}
 	m.server = srv
 	m.mountPoint = mountPoint
+	m.createdMountDir = createdDir
 	return nil
 }
 
 // Unmount cleanly detaches the FUSE mount (falling back to lazy unmount on timeout/EBUSY).
 func (m *Manager) Unmount() error {
 	m.mu.Lock()
-	srv, mp, cache := m.server, m.mountPoint, m.cache
-	m.server, m.mountPoint = nil, ""
+	srv, mp, createdDir, cache := m.server, m.mountPoint, m.createdMountDir, m.cache
+	m.server, m.mountPoint, m.createdMountDir = nil, "", false
 	m.mu.Unlock()
 	if cache != nil {
 		cache.Close()
@@ -183,7 +186,7 @@ func (m *Manager) Unmount() error {
 	case <-time.After(700 * time.Millisecond):
 		unmountErr = forceLazyUnmount(mp)
 	}
-	if mp != "" {
+	if mp != "" && createdDir {
 		_ = os.Remove(mp)
 	}
 	return unmountErr

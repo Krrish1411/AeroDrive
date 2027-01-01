@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Drawer } from 'vaul';
-import { useDriveStore } from '../../stores/useDriveStore';
 import {
   ClipboardPaste,
   Copy,
@@ -15,9 +14,9 @@ import {
 } from 'lucide-react';
 import { FolderColorPicker } from '../../components/ui/FolderColorPicker';
 import { useIsMobile } from '../../components/ui/ResponsiveSheet';
-import { apiRequest } from '../../lib/api';
 import { downloadDriveFile } from '../../lib/download';
 import { DownloadChoiceModal } from './DownloadChoiceModal';
+import { OptimizeFolderModal } from './OptimizeFolderModal';
 import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
@@ -56,6 +55,7 @@ export function FileActionMenu({
 }: FileActionMenuProps) {
   const isFolder = node.node_type === 'folder' || node.node_type === 'zip_folder';
   const [showDownloadChoice, setShowDownloadChoice] = useState(false);
+  const [showOptimizeModal, setShowOptimizeModal] = useState(false);
   const isMobile = useIsMobile();
   const menuW = 216;
   const menuH = 360;
@@ -105,20 +105,7 @@ export function FileActionMenu({
       {node.node_type === 'zip_folder' && (
         <button
           type="button"
-          onClick={() => {
-            onClose();
-            useUiStore.getState().showToast(`Optimizing "${node.name}" (trashed files inside will be permanently removed)...`);
-            void apiRequest(`/api/v1/repack/folder/${encodeURIComponent(node.id)}?drive=${drive}`, {
-              method: 'POST',
-            })
-              .then(() => {
-                useUiStore.getState().showToast(`Finished optimizing "${node.name}".`);
-                void Promise.all([useDriveStore.getState().fetchNodes({ silent: true }), useDriveStore.getState().fetchStats()]);
-              })
-              .catch((err) =>
-                useUiStore.getState().showToast(err instanceof Error ? err.message : 'Optimization failed')
-              );
-          }}
+          onClick={() => setShowOptimizeModal(true)}
           className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover"
         >
           <PackageCheck className="w-4 h-4 text-drive" /> Optimize Folder Storage
@@ -221,6 +208,15 @@ export function FileActionMenu({
             onClose();
           }}
         />
+        <OptimizeFolderModal
+          open={showOptimizeModal}
+          node={node}
+          drive={drive}
+          onClose={() => {
+            setShowOptimizeModal(false);
+            onClose();
+          }}
+        />
       </>
     );
   }
@@ -228,7 +224,7 @@ export function FileActionMenu({
   return createPortal(
     <div
       className="fixed inset-0 z-50 bg-transparent aero-backdrop-in"
-      onClick={onClose}
+      onClick={() => { if (!showDownloadChoice && !showOptimizeModal) onClose(); }}
       role="presentation"
     >
       <div
@@ -246,6 +242,15 @@ export function FileActionMenu({
         label={node.name}
         onClose={() => {
           setShowDownloadChoice(false);
+          onClose();
+        }}
+      />
+      <OptimizeFolderModal
+        open={showOptimizeModal}
+        node={node}
+        drive={drive}
+        onClose={() => {
+          setShowOptimizeModal(false);
           onClose();
         }}
       />

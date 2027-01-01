@@ -75,6 +75,9 @@ func (c *IdleFreeingLRUCache) Get(key string) ([]byte, bool) {
 func (c *IdleFreeingLRUCache) Put(key string, data []byte, sensitive bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.closed {
+		return
+	}
 	if el, ok := c.index[key]; ok {
 		old := el.Value.(*cacheEntry)
 		c.usedBytes -= int64(len(old.data))
@@ -168,11 +171,15 @@ func (c *IdleFreeingLRUCache) Close() {
 		return
 	}
 	c.closed = true
+	stopCh := c.stopCh
+	c.stopCh = nil
 	for c.order.Len() > 0 {
 		c.evictElementLocked(c.order.Back())
 	}
 	c.mu.Unlock()
-	close(c.stopCh)
+	if stopCh != nil {
+		close(stopCh)
+	}
 }
 
 func (c *IdleFreeingLRUCache) sweepLoop(stopCh <-chan struct{}, interval time.Duration) {

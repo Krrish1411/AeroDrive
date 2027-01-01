@@ -82,6 +82,7 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' A
 	go func(f pcsync.SyncFolder, mode string) {
 		_, _ = s.pcSync.ScanNow(s.baseCtx)
 		if mode == pcsync.SyncModeInitialBundle && s.pcSyncUploader != nil && s.blobFetcher != nil && s.commitVol != nil {
+			s.pcSync.WaitSettleIdle(s.baseCtx)
 			s.pcSyncUploader.WaitIdle(s.baseCtx)
 			packed, rErr := pcsync.RepackFolderToBundle(
 				s.baseCtx, s.normalDB.DB(), f.RemoteFolderID, s.blobFetcher,

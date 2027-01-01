@@ -36,12 +36,13 @@ type FolderWatcher struct {
 	onRootMissing   func(folder SyncFolder)
 	onFolderRemoved func(folderID string)
 
-	mu           sync.Mutex
-	timers       map[string]*time.Timer
-	removeTimers map[string]*time.Timer
-	folders      []SyncFolder
-	closed       bool
-	stopCh       chan struct{}
+	mu                sync.Mutex
+	timers            map[string]*time.Timer
+	removeTimers      map[string]*time.Timer
+	inFlightCallbacks int
+	folders           []SyncFolder
+	closed            bool
+	stopCh            chan struct{}
 }
 
 // NewFolderWatcher constructs a FolderWatcher backed by normal_vfs.db sync_folders.

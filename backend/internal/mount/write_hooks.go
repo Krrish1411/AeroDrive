@@ -15,4 +15,5 @@ type WriteHooks struct {
 	ReportTransfer func(payload map[string]any)
 	EnqueueThumb   func(drive, nodeID string)
 	DeleteMessages func(ctx context.Context, channelID int64, msgIDs []int) error
+	QueueDelete    func(chID, msgID int64)
 }

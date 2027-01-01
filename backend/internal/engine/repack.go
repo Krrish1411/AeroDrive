@@ -233,10 +233,11 @@ ORDER BY zip_offset ASC`, oldBlobID)
 
 	now := time.Now().Unix()
 	for _, v := range vols {
+		refCnt := max(1, len(v.Entries))
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, ref_count, dead_bytes, is_encrypted, created_at)
-VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
-			v.BlobID, oldRef.Kind, v.ChannelID, v.TopicID, v.MessageID, v.BlobSize, isEncrypted, now); err != nil {
+VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+			v.BlobID, oldRef.Kind, v.ChannelID, v.TopicID, v.MessageID, v.BlobSize, refCnt, isEncrypted, now); err != nil {
 			return RepackResult{}, fmt.Errorf("engine.repack: insert new blob: %w", err)
 		}
 		for i, e := range v.Entries {

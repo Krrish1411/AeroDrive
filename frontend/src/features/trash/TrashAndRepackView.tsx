@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ChevronRight, LayoutGrid, List, PackageCheck, Trash2 } from 'lucide-react';
 import { apiRequest, formatBytes } from '../../lib/api';
+import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { HoldToConfirmButton } from '../../components/HoldToConfirmButton';
 import type { NodeDTO, RepackCandidateDTO } from '../../lib/types';
@@ -17,6 +18,7 @@ export default function TrashAndRepackView() {
   const [candidates, setCandidates] = useState<RepackCandidateDTO[]>([]);
   const [repackingId, setRepackingId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const activeDrive = useDriveStore((s) => s.drive);
   const showToast = useUiStore((s) => s.showToast);
 
   const loadData = useCallback(async () => {
@@ -24,7 +26,7 @@ export default function TrashAndRepackView() {
     try {
       const [items, rRes] = await Promise.all([
         fetchAllNodesPaginated('/api/v1/nodes?drive=normal&trashed=true'),
-        apiRequest<{ candidates: RepackCandidateDTO[] }>('/api/v1/repack/candidates?drive=normal'),
+        apiRequest<{ candidates: RepackCandidateDTO[] }>(`/api/v1/repack/candidates?drive=${activeDrive}`),
       ]);
       setTrashed(items);
       setCandidates(rRes.candidates ?? []);
@@ -35,7 +37,7 @@ export default function TrashAndRepackView() {
       setCurrentFolderId(null);
       setLoadError(err instanceof Error ? err.message : 'Unable to load Trash right now.');
     }
-  }, []);
+  }, [activeDrive]);
 
   useEffect(() => {
     setCurrentFolderId(null);
@@ -80,7 +82,7 @@ export default function TrashAndRepackView() {
   const handleRepack = async (blobId: string, purgeTrashed = false) => {
     setRepackingId(blobId);
     try {
-      const qs = purgeTrashed ? 'drive=normal&purge_trashed=true' : 'drive=normal';
+      const qs = purgeTrashed ? `drive=${activeDrive}&purge_trashed=true` : `drive=${activeDrive}`;
       const res = await apiRequest<{ reclaimed_bytes: number }>(
         `/api/v1/repack/${encodeURIComponent(blobId)}?${qs}`,
         { method: 'POST' }

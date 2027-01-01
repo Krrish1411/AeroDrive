@@ -4,14 +4,11 @@ package mount
 
 import (
 	"fmt"
-	"syscall"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
-
-const winFspDownloadURL = "https://winfsp.dev"
 
 // Manager probes WinFsp dynamically on Windows without requiring CGO.
 type Manager struct {
@@ -36,24 +33,13 @@ func (m *Manager) SetBlobFetcher(_ engine.BlobRangeFetcher) {}
 // SetWriteHooks is a no-op on Windows until WinFsp write callbacks are mounted.
 func (m *Manager) SetWriteHooks(_ WriteHooks) {}
 
-// Status reports whether winfsp-x64.dll is installed on the host.
+// Status reports that native Windows WinFsp mounting is not yet implemented.
 func (m *Manager) Status() Status {
-	dll := syscall.NewLazyDLL("winfsp-x64.dll")
-	if err := dll.Load(); err != nil {
-		return Status{
-			Available:   false,
-			Mounted:     false,
-			Driver:      "winfsp",
-			Reason:      "winfsp_missing",
-			DownloadURL: winFspDownloadURL,
-		}
-	}
 	return Status{
-		Available:   false,
-		Mounted:     false,
-		Driver:      "winfsp",
-		Reason:      "windows_mount_not_implemented",
-		DownloadURL: winFspDownloadURL,
+		Available: false,
+		Mounted:   false,
+		Driver:    "winfsp",
+		Reason:    "windows_mount_not_implemented",
 	}
 }
 

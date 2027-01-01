@@ -180,10 +180,11 @@ WHERE id = ?`, now, folderID); err != nil {
 	defer func() { _ = tx.Rollback() }()
 	looseDec := make(map[string]int)
 	for _, v := range vols {
+		refCnt := max(1, len(v.Entries))
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, ref_count, dead_bytes, is_encrypted, created_at)
-VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
-			v.BlobID, kind, v.ChannelID, v.TopicID, v.MessageID, v.BlobSize, isEncrypted, now); err != nil {
+VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+			v.BlobID, kind, v.ChannelID, v.TopicID, v.MessageID, v.BlobSize, refCnt, isEncrypted, now); err != nil {
 			return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: insert new blob: %w", err)
 		}
 		for i, e := range v.Entries {

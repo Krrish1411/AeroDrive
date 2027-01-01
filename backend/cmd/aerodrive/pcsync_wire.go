@@ -129,7 +129,7 @@ SELECT id, COALESCE(blob_id, '') FROM nodes WHERE parent_id = ? AND name = ? AND
 			notify("transfer.progress", map[string]any{"job_id": jobID, "name": fileName, "drive": "normal", "direction": "upload", "bytes_done": done, "bytes_total": size, "parts_done": 0, "parts_total": partsTotal, "phase": "uploading", "status": "running"})
 		}
 		if size > pcSyncPartSize {
-			nodeID, mpErr := uploadAndCommitPCSyncMultipart(ctx, db, blobStore, f, parentID, fileName, mimeType, cat, existingNodeID, existingBlobID, size, onProgress)
+			nodeID, mpErr := uploadAndCommitPCSyncMultipart(ctx, db, localDB.DB(), blobStore, f, parentID, fileName, mimeType, cat, existingNodeID, existingBlobID, size, onProgress)
 			if mpErr != nil { notify("transfer.progress", map[string]any{"job_id": jobID, "name": fileName, "drive": "normal", "direction": "upload", "bytes_done": 0, "bytes_total": size, "phase": "failed", "status": "failed", "error": mpErr.Error()}); return "", false, mpErr }
 			if cloudSync != nil { cloudSync.MarkDirty("normal") }
 			notify("transfer.progress", map[string]any{"job_id": jobID, "name": fileName, "drive": "normal", "direction": "upload", "bytes_done": size, "bytes_total": size, "parts_done": partsTotal, "parts_total": partsTotal, "phase": "completed", "status": "completed"})
@@ -146,42 +146,28 @@ SELECT id, COALESCE(blob_id, '') FROM nodes WHERE parent_id = ? AND name = ? AND
 			return "", false, upErr
 		}
 
+		committedTx := false
+		defer func() {
+			if !committedTx && chatID != 0 && msgID > 0 { rollbackTelegramUpload(blobStore, localDB.DB(), chatID, msgID) }
+		}()
 		now := time.Now().Unix()
 		nodeID := uuid.NewString()
-		if existingNodeID != "" {
-			nodeID = existingNodeID
-		}
+		if existingNodeID != "" { nodeID = existingNodeID }
 		tx, txErr := db.BeginTx(ctx, nil)
-		if txErr != nil {
-			return "", false, txErr
-		}
+		if txErr != nil { return "", false, txErr }
 		defer func() { _ = tx.Rollback() }()
-		if _, bErr := tx.ExecContext(ctx, `
-INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
-VALUES (?, 'individual', ?, ?, ?, ?, ?, 1, 0, 0, ?)`,
-			blobID, chatID, topicID, msgID, size, hashHex, now); bErr != nil {
-			return "", false, bErr
-		}
+		if _, bErr := tx.ExecContext(ctx, `INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at) VALUES (?, 'individual', ?, ?, ?, ?, ?, 1, 0, 0, ?)`, blobID, chatID, topicID, msgID, size, hashHex, now); bErr != nil { return "", false, bErr }
 		if existingNodeID != "" {
-			if _, nErr := tx.ExecContext(ctx, `
-UPDATE nodes SET blob_id = ?, size_bytes = ?, mime_type = ?, category = ?, updated_at = ? WHERE id = ?`,
-				blobID, size, mimeType, cat, now, existingNodeID); nErr != nil {
-				return "", false, nErr
-			}
+			if _, nErr := tx.ExecContext(ctx, `UPDATE nodes SET blob_id = ?, size_bytes = ?, mime_type = ?, category = ?, updated_at = ? WHERE id = ?`, blobID, size, mimeType, cat, now, existingNodeID); nErr != nil { return "", false, nErr }
 			if existingBlobID != "" && existingBlobID != blobID {
 				_, _ = tx.ExecContext(ctx, `UPDATE blobs SET ref_count = (SELECT COUNT(*) FROM nodes WHERE blob_id = ?) WHERE id = ?`, existingBlobID, existingBlobID)
 			}
 		} else {
-			if _, nErr := tx.ExecContext(ctx, `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
-				nodeID, parentID, fileName, mimeType, cat, size, blobID, now, now); nErr != nil {
-				return "", false, nErr
-			}
+			if _, nErr := tx.ExecContext(ctx, `INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at) VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`, nodeID, parentID, fileName, mimeType, cat, size, blobID, now, now); nErr != nil { return "", false, nErr }
 		}
-		if err := tx.Commit(); err != nil {
-			return "", false, err
-		}
+		if err := tx.Commit(); err != nil { return "", false, err }
+		committedTx = true
+		if existingBlobID != "" && existingBlobID != blobID { enqueueOrphanOrSupersededBlob(ctx, db, localDB.DB(), existingBlobID) }
 		if cloudSync != nil {
 			cloudSync.MarkDirty("normal")
 		}

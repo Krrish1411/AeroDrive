@@ -1,6 +1,7 @@
 package pcsync
 
 import (
+	"context"
 	"os"
 	"time"
 )
@@ -43,10 +44,38 @@ func (fw *FolderWatcher) scheduleSettle(folder SyncFolder, filePath string) {
 			return
 		}
 		if fn != nil {
+			fw.mu.Lock()
+			fw.inFlightCallbacks++
+			fw.mu.Unlock()
+			defer func() {
+				fw.mu.Lock()
+				fw.inFlightCallbacks--
+				fw.mu.Unlock()
+			}()
 			fn(folder, filePath)
 		}
 	})
 	fw.mu.Unlock()
+}
+
+// WaitSettleIdle blocks until all pending debounce settle timers and their callbacks finish.
+func (fw *FolderWatcher) WaitSettleIdle(ctx context.Context) {
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		fw.mu.Lock()
+		pending := len(fw.timers) + fw.inFlightCallbacks
+		closed := fw.closed
+		fw.mu.Unlock()
+		if closed || pending == 0 {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func (fw *FolderWatcher) scheduleRemove(folder SyncFolder, removedPath string) {

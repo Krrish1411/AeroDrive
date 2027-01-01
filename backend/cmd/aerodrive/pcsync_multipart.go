@@ -32,6 +32,7 @@ type pcSyncUploadedPart struct {
 func uploadAndCommitPCSyncMultipart(
 	ctx context.Context,
 	db *sql.DB,
+	localDB *sql.DB,
 	blobStore *tg.GotdBlobStore,
 	f *os.File,
 	parentID, fileName, mimeType, cat, existingNodeID, existingBlobID string,
@@ -110,7 +111,23 @@ VALUES (?, 'file_part', ?, ?, ?, ?, ?, 1, 0, 0, ?)`,
 			return "", err
 		}
 	}
+	var supersededBlobs []string
 	if existingNodeID != "" {
+		if bRows, bErr := tx.QueryContext(ctx, `
+SELECT COALESCE(blob_id, '') FROM nodes
+WHERE part_group_id IN (SELECT part_group_id FROM nodes WHERE id = ? AND part_group_id IS NOT NULL AND part_group_id != '') AND id != ?`,
+			existingNodeID, existingNodeID); bErr == nil {
+			for bRows.Next() {
+				var bid string
+				if bRows.Scan(&bid) == nil && bid != "" {
+					supersededBlobs = append(supersededBlobs, bid)
+				}
+			}
+			_ = bRows.Close()
+		}
+		if existingBlobID != "" {
+			supersededBlobs = append(supersededBlobs, existingBlobID)
+		}
 		if _, err := tx.ExecContext(ctx, `
 DELETE FROM nodes WHERE part_group_id IN (SELECT part_group_id FROM nodes WHERE id = ? AND part_group_id IS NOT NULL AND part_group_id != '') AND id != ?`,
 			existingNodeID, existingNodeID); err != nil {
@@ -120,9 +137,6 @@ DELETE FROM nodes WHERE part_group_id IN (SELECT part_group_id FROM nodes WHERE 
 		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, existingNodeID); err != nil {
 			rollback()
 			return "", err
-		}
-		if existingBlobID != "" {
-			_, _ = tx.ExecContext(ctx, `UPDATE blobs SET ref_count = (SELECT COUNT(*) FROM nodes WHERE blob_id = ?) WHERE id = ?`, existingBlobID, existingBlobID)
 		}
 	}
 	p0 := parts[0]
@@ -145,6 +159,10 @@ VALUES (?, ?, ?, 'file_part', ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 	if err := tx.Commit(); err != nil {
 		rollback()
 		return "", err
+	}
+	for _, bid := range supersededBlobs {
+		_, _ = db.ExecContext(ctx, `UPDATE blobs SET ref_count = (SELECT COUNT(*) FROM nodes WHERE blob_id = ?) WHERE id = ?`, bid, bid)
+		enqueueOrphanOrSupersededBlob(ctx, db, localDB, bid)
 	}
 	return primaryNodeID, nil
 }

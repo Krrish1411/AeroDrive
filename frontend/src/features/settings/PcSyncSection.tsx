@@ -38,6 +38,13 @@ export function PcSyncSection() {
 
   useEffect(() => {
     void loadFolders();
+    const onRefresh = () => { void loadFolders(); };
+    window.addEventListener('focus', onRefresh);
+    window.addEventListener('aerodrive:drive-refresh', onRefresh);
+    return () => {
+      window.removeEventListener('focus', onRefresh);
+      window.removeEventListener('aerodrive:drive-refresh', onRefresh);
+    };
   }, [loadFolders]);
 
   const handleAdd = async () => {

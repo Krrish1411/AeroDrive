@@ -130,6 +130,11 @@ DELETE FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'file' AND is
 	return sizeBytes, true, nil
 }
 
+type fusePendingDelete struct {
+	chID  int64
+	msgID int64
+}
+
 func upsertFuseUploadedNode(
 	ctx context.Context,
 	db *sql.DB,
@@ -138,28 +143,65 @@ func upsertFuseUploadedNode(
 	hashVal any,
 	isEnc int,
 	now int64,
-) error {
+) ([]fusePendingDelete, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+
+	superseded := make(map[string]struct{})
+	var oldSelf sql.NullString
+	if tx.QueryRowContext(ctx, `SELECT blob_id FROM nodes WHERE id = ?`, nodeID).Scan(&oldSelf) == nil && oldSelf.Valid && oldSelf.String != "" && oldSelf.String != blobID {
+		superseded[oldSelf.String] = struct{}{}
+	}
+	if sRows, sErr := tx.QueryContext(ctx, `
+SELECT COALESCE(blob_id, '') FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'file' AND is_trashed = 0 AND id != ?`,
+		parentID, name, nodeID); sErr == nil {
+		for sRows.Next() {
+			var bid string
+			if sRows.Scan(&bid) == nil && bid != "" && bid != blobID {
+				superseded[bid] = struct{}{}
+			}
+		}
+		_ = sRows.Close()
+	}
+
 	if _, err := tx.ExecContext(ctx, `
 INSERT OR IGNORE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 		blobID, kind, chID, topicID, msgID, size, hashVal, isEnc, now); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `
 INSERT OR REPLACE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 		nodeID, parentID, name, mimeType, cat, size, blobID, now, now); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `
 DELETE FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'file' AND is_trashed = 0 AND id != ?`,
 		parentID, name, nodeID); err != nil {
-		return err
+		return nil, err
 	}
-	return tx.Commit()
+	var orphans []fusePendingDelete
+	for oldID := range superseded {
+		var refs int
+		if tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ?`, oldID).Scan(&refs) != nil {
+			continue
+		}
+		if refs <= 0 {
+			var och, omsg int64
+			if tx.QueryRowContext(ctx, `SELECT channel_id, message_id FROM blobs WHERE id = ?`, oldID).Scan(&och, &omsg) == nil && och != 0 && omsg > 0 {
+				orphans = append(orphans, fusePendingDelete{chID: och, msgID: omsg})
+			}
+			_, _ = tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, oldID)
+		} else {
+			_, _ = tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ? WHERE id = ?`, refs, oldID)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return orphans, nil
 }

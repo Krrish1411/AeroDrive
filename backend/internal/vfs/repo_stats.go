@@ -80,7 +80,7 @@ FROM (
     FROM nodes n
     JOIN blobs b ON b.id = n.blob_id
     WHERE n.is_trashed = 0
-      AND n.node_type IN ('file','file_part')
+      AND n.node_type = 'file'
       AND b.kind = 'individual'
     GROUP BY b.id
     HAVING COUNT(n.id) > 1

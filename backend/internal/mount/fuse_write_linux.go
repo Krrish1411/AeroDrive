@@ -106,46 +106,31 @@ func (d *fuseDirNode) Unlink(ctx context.Context, name string) syscall.Errno {
 }
 
 func (d *fuseDirNode) Rmdir(ctx context.Context, name string) syscall.Errno {
-	if d.drive == "vault" && !d.mgr.isVaultUnlocked() {
-		return syscall.EACCES
-	}
+	if d.drive == "vault" && !d.mgr.isVaultUnlocked() { return syscall.EACCES }
 	db := d.mgr.driveDB(d.drive)
-	if db == nil {
-		return syscall.EACCES
-	}
+	if db == nil { return syscall.EACCES }
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil { return syscall.EIO }
+	defer func() { _ = tx.Rollback() }()
 	var id, nodeType string
-	if err := db.QueryRowContext(ctx, `SELECT id, node_type FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id, &nodeType); err != nil {
-		return syscall.ENOENT
-	}
-	if nodeType != "folder" && nodeType != "zip_folder" {
-		return syscall.ENOTDIR
-	}
+	if err := tx.QueryRowContext(ctx, `SELECT id, node_type FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id, &nodeType); err != nil { return syscall.ENOENT }
+	if nodeType != "folder" && nodeType != "zip_folder" { return syscall.ENOTDIR }
 	var hasChild int
-	if err := db.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE parent_id = ? AND is_trashed = 0 LIMIT 1`, id).Scan(&hasChild); err == nil && hasChild == 1 {
-		return syscall.ENOTEMPTY
-	}
-	if _, err := db.ExecContext(ctx, `UPDATE nodes SET is_trashed = 1, trashed_at = ?, updated_at = ? WHERE id = ?`, time.Now().Unix(), time.Now().Unix(), id); err != nil {
-		return syscall.EIO
-	}
+	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE parent_id = ? AND is_trashed = 0 LIMIT 1`, id).Scan(&hasChild); err == nil && hasChild == 1 { return syscall.ENOTEMPTY }
+	if _, err := tx.ExecContext(ctx, `UPDATE nodes SET is_trashed = 1, trashed_at = ?, updated_at = ? WHERE id = ?`, time.Now().Unix(), time.Now().Unix(), id); err != nil { return syscall.EIO }
+	if err := tx.Commit(); err != nil { return syscall.EIO }
 	d.mgr.notifyChanged(ctx, d.drive)
 	return 0
 }
 
 func (d *fuseDirNode) trashChild(ctx context.Context, name string) syscall.Errno {
-	if d.drive == "vault" && !d.mgr.isVaultUnlocked() {
-		return syscall.EACCES
-	}
+	if d.drive == "vault" && !d.mgr.isVaultUnlocked() { return syscall.EACCES }
 	db := d.mgr.driveDB(d.drive)
-	if db == nil {
-		return syscall.EACCES
-	}
+	if db == nil { return syscall.EACCES }
 	var id string
-	if err := db.QueryRowContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id); err != nil {
-		return syscall.ENOENT
-	}
-	if _, err := db.ExecContext(ctx, `UPDATE nodes SET is_trashed = 1, trashed_at = ?, updated_at = ? WHERE id = ?`, time.Now().Unix(), time.Now().Unix(), id); err != nil {
-		return syscall.EIO
-	}
+	if err := db.QueryRowContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id); err != nil { return syscall.ENOENT }
+	if _, err := db.ExecContext(ctx, `UPDATE nodes SET is_trashed = 1, trashed_at = ?, updated_at = ? WHERE id = ?`, time.Now().Unix(), time.Now().Unix(), id); err != nil { return syscall.EIO }
+	if d.mgr.cache != nil { d.mgr.cache.InvalidatePrefix(d.drive + ":" + id + ":") }
 	d.mgr.notifyChanged(ctx, d.drive)
 	return 0
 }

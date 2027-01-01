@@ -83,9 +83,9 @@ func uniqueChildNameQ(ctx context.Context, q queryRower, parentID, desiredName s
 		err  error
 	)
 	if excludeID != "" {
-		rows, err = q.QueryContext(ctx, `SELECT name FROM nodes WHERE parent_id = ? AND is_trashed = 0 AND id != ?`, parentID, excludeID)
+		rows, err = q.QueryContext(ctx, `SELECT name FROM nodes WHERE parent_id = ? AND is_trashed = 0 AND node_type != 'file_part' AND id != ?`, parentID, excludeID)
 	} else {
-		rows, err = q.QueryContext(ctx, `SELECT name FROM nodes WHERE parent_id = ? AND is_trashed = 0`, parentID)
+		rows, err = q.QueryContext(ctx, `SELECT name FROM nodes WHERE parent_id = ? AND is_trashed = 0 AND node_type != 'file_part'`, parentID)
 	}
 	if err != nil {
 		return "", fmt.Errorf("vfs.uniqueChildName: query siblings: %w", err)

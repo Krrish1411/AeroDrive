@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
-import { HardDrive, ExternalLink } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { HardDrive } from 'lucide-react';
 import { AeroToggle } from '../../components/ui/AeroToggle';
 import { apiRequest } from '../../lib/api';
-import { openExternalUrl } from '../../lib/externalLink';
 import type { AppConfigDTO } from '../../lib/types';
 
 interface MountStatusDTO {
@@ -20,7 +19,7 @@ export function MountStatusSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
+  const fetchStatus = useCallback(() => {
     void apiRequest<MountStatusDTO>('/api/v1/mount/status')
       .then(setStatus)
       .catch(() => setStatus(null));
@@ -28,6 +27,16 @@ export function MountStatusSection() {
       .then((c) => setAutoMount(Boolean(c.auto_mount_on_startup)))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    fetchStatus();
+    window.addEventListener('focus', fetchStatus);
+    window.addEventListener('aerodrive:drive-refresh', fetchStatus);
+    return () => {
+      window.removeEventListener('focus', fetchStatus);
+      window.removeEventListener('aerodrive:drive-refresh', fetchStatus);
+    };
+  }, [fetchStatus]);
 
   const toggleAutoMount = async (next: boolean) => {
     setAutoMount(next);
@@ -87,15 +96,10 @@ export function MountStatusSection() {
         </div>
 
         <div className="flex items-center gap-2">
-          {!status.available && status.reason === 'winfsp_missing' && status.download_url && (
-            <button
-              type="button"
-              onClick={() => void openExternalUrl(status.download_url!)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] px-3 text-xs text-[var(--accent-drive)] hover:bg-[var(--bg-surface-elevated)]"
-            >
-              Install WinFsp
-              <ExternalLink size={12} />
-            </button>
+          {!status.available && (status.reason === 'windows_mount_not_implemented' || status.reason === 'winfsp_missing') && (
+            <span className="inline-flex min-h-[28px] items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2.5 text-[11px] font-medium text-[var(--text-muted)]">
+              Coming Soon on Windows
+            </span>
           )}
           <button
             type="button"

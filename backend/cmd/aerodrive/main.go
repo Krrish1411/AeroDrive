@@ -220,7 +220,7 @@ func run() error {
 		pcSync.SetOnFolderRemoved(func(id string) { pcUploader.CancelFolder(id); pcUploader.ClearFolderState(context.Background(), id) })
 		pcSync.SetOnRootMissing(func(f pcsync.SyncFolder) { pcUploader.CancelFolder(f.ID); log.Printf("pcsync: watched root missing: %s", f.LocalPath) })
 		_ = pcSync.LoadAndWatch(ctx)
-		pcSync.Start()
+		pcSync.Start(); go func() { _, _ = pcSync.ScanNow(ctx) }()
 	} else {
 		log.Printf("aerodrive: pcsync disabled: %v", pcErr)
 	}
@@ -254,7 +254,7 @@ func run() error {
 		RefreshUI:      func(d string) { srv.Hub().Broadcast("drive.refresh", map[string]any{"drive": d}) },
 		ReportTransfer: func(p map[string]any) { srv.Hub().Broadcast("transfer.progress", p) },
 		EnqueueThumb:   makeFuseThumbHook(ctx, normalDB, vaultDB, vaultHolder, blobStore, thumbCache, thumbSyncer, func() *api.Server { return srv }),
-		DeleteMessages: blobStore.DeleteMessages,
+		DeleteMessages: blobStore.DeleteMessages, QueueDelete: func(chID, msgID int64) { _, _ = localDB.DB().Exec(`INSERT OR IGNORE INTO pending_tg_deletes (channel_id, message_id, created_at) VALUES (?, ?, ?)`, chID, msgID, time.Now().Unix()) },
 	})
 
 	addr, err := srv.Start(*port)
