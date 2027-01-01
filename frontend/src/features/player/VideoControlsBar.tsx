@@ -71,11 +71,11 @@ export function VideoControlsBar({
       }`}
     >
       <div className="relative h-5 flex items-center group">
-        <div className="absolute inset-x-0 h-1 group-hover:h-1.5 transition-all rounded-full bg-white/25 overflow-hidden pointer-events-none">
+        <div className="absolute inset-x-0 h-1 group-hover:h-1.5 transition-[height] rounded-full bg-white/25 overflow-hidden pointer-events-none">
           <div className="h-full bg-white/40" style={{ width: `${bufferedPct}%` }} />
         </div>
         <div
-          className="absolute left-0 h-1 group-hover:h-1.5 transition-all rounded-full bg-drive pointer-events-none"
+          className="absolute left-0 h-1 group-hover:h-1.5 transition-[height] rounded-full bg-drive pointer-events-none"
           style={{ width: `${playedPct}%` }}
         />
         <div

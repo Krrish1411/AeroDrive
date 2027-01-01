@@ -75,7 +75,7 @@ export function MobileTransferBanner() {
           setVisible(false);
           setActiveView('transfers');
         }}
-        className="shrink-0 min-h-[30px] px-2.5 rounded-lg bg-drive/15 text-drive text-[11px] font-semibold"
+        className="shrink-0 min-h-[44px] px-3 rounded-lg bg-drive/15 text-drive text-[11px] font-semibold"
       >
         View
       </button>
@@ -86,7 +86,7 @@ export function MobileTransferBanner() {
           setDismissedSig(sig);
           setVisible(false);
         }}
-        className="shrink-0 min-h-[28px] min-w-[28px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
+        className="shrink-0 min-h-[44px] min-w-[44px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
       >
         <X className="w-3.5 h-3.5" />
       </button>
