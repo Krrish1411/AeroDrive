@@ -20,6 +20,9 @@ func (s *Server) startRAMTelemetryTicker(ctx context.Context, ramCapMB int) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				if s.hub.ClientCount() == 0 {
+					continue
+				}
 				var m runtime.MemStats
 				runtime.ReadMemStats(&m)
 				s.hub.Broadcast("system.ram", map[string]any{
