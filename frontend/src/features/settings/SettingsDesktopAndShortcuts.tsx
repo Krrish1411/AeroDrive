@@ -33,6 +33,11 @@ const DEFAULT_SHORTCUTS: { id: string; keys: string; label: string }[] = [
   { id: 'refresh', keys: 'R', label: 'Refresh / Sync' },
 ];
 
+const RESERVED_COMBOS = new Set([
+  'escape', 'tab', 'enter', 'backspace', 'delete', 'space',
+  'ctrl+c', 'ctrl+x', 'ctrl+v', 'ctrl+a', 'ctrl+k',
+]);
+
 function formatCombo(e: KeyboardEvent): string | null {
   if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return null;
   const parts: string[] = [];
@@ -77,12 +82,24 @@ export function SettingsDesktopAndShortcuts({ cfg, update }: SettingsDesktopAndS
       }
       const combo = formatCombo(e);
       if (!combo) return;
+      const norm = combo.toLowerCase();
+      if (RESERVED_COMBOS.has(norm)) {
+        showToast(`"${combo}" is reserved by AeroDrive and cannot be reassigned.`);
+        return;
+      }
+      const conflict = DEFAULT_SHORTCUTS.find(
+        (s) => s.id !== recordingId && (custom[s.id] ?? s.keys).toLowerCase() === norm
+      );
+      if (conflict) {
+        showToast(`"${combo}" is already assigned to "${conflict.label}".`);
+        return;
+      }
       update('custom_shortcuts', { ...custom, [recordingId]: combo });
       setRecordingId(null);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [recordingId, custom, update]);
+  }, [recordingId, custom, update, showToast]);
 
   if (!isDesktopPlatform()) return null;
 
@@ -113,10 +130,12 @@ export function SettingsDesktopAndShortcuts({ cfg, update }: SettingsDesktopAndS
           description="Starts AeroDrive silently in the background when you log in to your desktop."
           checked={Boolean(cfg.launch_on_system_startup)}
           onChange={(v) => {
+            const prev = Boolean(cfg.launch_on_system_startup);
             update('launch_on_system_startup', v);
             const setAutostart = getDesktopBridge()?.SetAutostart;
             if (setAutostart) {
               void setAutostart(v).catch((err) => {
+                update('launch_on_system_startup', prev);
                 showToast(err instanceof Error ? `Startup setting failed: ${err.message}` : 'Failed to update startup setting.');
               });
             }

@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { apiRequest } from '../lib/api';
+import type { DriveClipboard } from '../features/drive/drivePaste';
+import { useUiStore } from './useUiStore';
 import type { DriveType, FileCategory, NodeDTO, StorageStatsDTO } from '../lib/types';
 
 export interface BreadcrumbItem {
@@ -24,8 +26,13 @@ interface DriveState {
   loadingMore: boolean;
   error: string | null;
   selectedIds: string[];
+  clipboard: DriveClipboard | null;
+  scrollOffsets: Record<string, number>;
   setSelectedIds: (next: string[] | ((prev: string[]) => string[])) => void;
+  selectAllLoaded: () => void;
   clearSelection: () => void;
+  setClipboard: (next: DriveClipboard | null) => void;
+  setScrollOffset: (key: string, top: number) => void;
   setDrive: (drive: DriveType) => void;
   setCategory: (category: FileCategory) => void;
   setSearchQuery: (q: string) => void;
@@ -60,14 +67,34 @@ export const useDriveStore = create<DriveState>((set, get) => ({
   loadingMore: false,
   error: null,
   selectedIds: [],
+  clipboard: null,
+  scrollOffsets: {},
 
   setSelectedIds: (next) =>
     set((s) => ({ selectedIds: typeof next === 'function' ? next(s.selectedIds) : next })),
+  selectAllLoaded: () => {
+    const { items, totalCount, hasMore } = get();
+    set({ selectedIds: items.map((n) => n.id) });
+    if (hasMore && totalCount > items.length) {
+      useUiStore.getState().showToast(
+        `Selected ${items.length.toLocaleString()} loaded items of ${totalCount.toLocaleString()} — scroll down to load more before bulk actions.`
+      );
+    }
+  },
   clearSelection: () => set({ selectedIds: [] }),
+  setClipboard: (clipboard) => set({ clipboard }),
+  setScrollOffset: (key, top) =>
+    set((s) => {
+      const next = { ...s.scrollOffsets, [key]: top };
+      const keys = Object.keys(next);
+      if (keys.length > 50) delete next[keys[0]];
+      return { scrollOffsets: next };
+    }),
 
   setDrive: (drive) => {
+    const prevDrive = get().drive;
     const root = rootFor(drive);
-    set({
+    set((s) => ({
       drive,
       parentId: root.id,
       breadcrumbs: [root],
@@ -76,7 +103,8 @@ export const useDriveStore = create<DriveState>((set, get) => ({
       hasMore: false,
       error: null,
       selectedIds: [],
-    });
+      clipboard: prevDrive === 'vault' && drive !== 'vault' && s.clipboard?.drive === 'vault' ? null : s.clipboard,
+    }));
   },
 
   setCategory: (category) => set({ category, selectedIds: [] }),

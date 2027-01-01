@@ -15,6 +15,7 @@ interface PasteOpts {
   clearSelection: () => void;
   showToast: (msg: string) => void;
   refresh: () => Promise<void>;
+  onProgress?: (done: number, total: number) => void;
 }
 
 /**
@@ -26,6 +27,7 @@ export async function pasteClipboardNodes({
   clearSelection,
   showToast,
   refresh,
+  onProgress,
 }: PasteOpts): Promise<void> {
   if (!clipboard || clipboard.ids.length === 0) return;
 
@@ -71,10 +73,15 @@ export async function pasteClipboardNodes({
     let invalidMoveHit = false;
     let lastError = '';
 
-    for (const id of candidates) {
+    for (let i = 0; i < candidates.length; i++) {
+      const id = candidates[i];
       if (id === targetParentId) {
         invalidMoveHit = true;
         continue;
+      }
+      if (candidates.length > 3 && (i === 0 || (i + 1) % 5 === 0)) {
+        onProgress?.(i + 1, candidates.length);
+        showToast(`Moving ${i + 1} / ${candidates.length}...`);
       }
       try {
         await apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, {
@@ -114,5 +121,29 @@ export async function pasteClipboardNodes({
     }
   } catch (err) {
     showToast(err instanceof Error ? err.message : 'Paste failed');
+  }
+}
+
+export async function moveDroppedNodes(
+  drive: DriveType,
+  target: { id: string; name: string },
+  ids: string[],
+  clearSelection: () => void,
+  refresh: () => Promise<void>,
+  showToast: (msg: string) => void
+): Promise<void> {
+  const filtered = ids.filter((id) => id !== target.id);
+  if (!filtered.length) return;
+  const results = await Promise.allSettled(
+    filtered.map((id) => apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ drive, parent_id: target.id }) }))
+  );
+  const movedCount = results.filter((r) => r.status === 'fulfilled').length;
+  const failedCount = results.length - movedCount;
+  if (movedCount > 0) { clearSelection(); await refresh(); }
+  if (failedCount === 0) showToast(`Moved ${movedCount} item${movedCount === 1 ? '' : 's'} to "${target.name}"`);
+  else if (movedCount > 0) showToast(`Moved ${movedCount} of ${results.length} items to "${target.name}" (${failedCount} failed)`);
+  else {
+    const firstErr = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason;
+    showToast(firstErr instanceof Error ? firstErr.message : 'Move failed');
   }
 }

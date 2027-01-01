@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Drawer } from 'vaul';
 import {
@@ -57,6 +57,26 @@ export function FileActionMenu({
   const [showDownloadChoice, setShowDownloadChoice] = useState(false);
   const [showOptimizeModal, setShowOptimizeModal] = useState(false);
   const isMobile = useIsMobile();
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (isMobile || showDownloadChoice || showOptimizeModal) return;
+    const getItems = () =>
+      Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not([disabled])') ?? []);
+    const raf = requestAnimationFrame(() => { getItems()[0]?.focus(); });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return; }
+      const list = getItems();
+      if (list.length === 0) return;
+      const idx = list.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); list[(idx + 1) % list.length]?.focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); list[(idx - 1 + list.length) % list.length]?.focus(); }
+      else if (e.key === 'Home') { e.preventDefault(); list[0]?.focus(); }
+      else if (e.key === 'End') { e.preventDefault(); list[list.length - 1]?.focus(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', onKey); };
+  }, [isMobile, showDownloadChoice, showOptimizeModal, onClose]);
   const menuW = 216;
   const menuH = 360;
   const computedLeft =
@@ -228,6 +248,7 @@ export function FileActionMenu({
       role="presentation"
     >
       <div
+        ref={menuRef}
         className="fixed rounded-xl bg-surface border border-[var(--border-subtle)] shadow-2xl overflow-hidden aero-dropdown"
         style={menuStyle}
         onClick={(e) => e.stopPropagation()}

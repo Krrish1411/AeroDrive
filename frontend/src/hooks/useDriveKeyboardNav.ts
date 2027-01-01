@@ -3,6 +3,9 @@ import type { NodeDTO } from '../lib/types';
 
 interface UseDriveKeyboardNavOpts {
   nodes: NodeDTO[];
+  scopeKey: string;
+  cols: number;
+  scrollToNodeIndex?: (nodeIndex: number) => void;
   focusedId: string | null;
   setFocusedId: (id: string | null) => void;
   selectedIds: string[];
@@ -29,6 +32,9 @@ function measureGridColumns(container: HTMLElement | null, isListView: boolean):
 
 export function useDriveKeyboardNav({
   nodes,
+  scopeKey,
+  cols: propCols,
+  scrollToNodeIndex,
   focusedId,
   setFocusedId,
   selectedIds,
@@ -43,7 +49,7 @@ export function useDriveKeyboardNav({
 
   useEffect(() => {
     anchorIdxRef.current = null;
-  }, [nodes]);
+  }, [scopeKey]);
 
   useEffect(() => {
     if (selectedIds.length === 0) anchorIdxRef.current = null;
@@ -84,7 +90,7 @@ export function useDriveKeyboardNav({
       e.preventDefault();
 
       const curIdx = focusedId ? nodes.findIndex((n) => n.id === focusedId) : -1;
-      const cols = measureGridColumns(containerRef.current, isListView);
+      const cols = propCols >= 1 ? propCols : measureGridColumns(containerRef.current, isListView);
       let nextIdx = curIdx;
 
       if (curIdx < 0) {
@@ -113,13 +119,18 @@ export function useDriveKeyboardNav({
         setSelectedIds([nextNode.id]);
       }
 
-      const cardEl = containerRef.current?.querySelector<HTMLElement>(
-        `[data-file-card="true"][data-node-id="${CSS.escape(nextNode.id)}"]`
-      );
-      cardEl?.scrollIntoView({ block: 'nearest' });
+      if (scrollToNodeIndex) {
+        scrollToNodeIndex(nextIdx);
+      }
+      requestAnimationFrame(() => {
+        const cardEl = containerRef.current?.querySelector<HTMLElement>(
+          `[data-file-card="true"][data-node-id="${CSS.escape(nextNode.id)}"]`
+        );
+        cardEl?.scrollIntoView({ block: 'nearest' });
+      });
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [nodes, focusedId, setFocusedId, selectedIds, setSelectedIds, onOpenNode, onGoUp, canGoUp, containerRef, isListView]);
+  }, [nodes, scopeKey, propCols, scrollToNodeIndex, focusedId, setFocusedId, selectedIds, setSelectedIds, onOpenNode, onGoUp, canGoUp, containerRef, isListView]);
 }

@@ -25,7 +25,10 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
   const [folders, setFolders] = useState<NodeDTO[]>([]);
   const [focusedIdx, setFocusedIdx] = useState(-1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [moving, setMoving] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
   const current = pathStack[pathStack.length - 1];
   const excluded = new Set(nodeIds);
@@ -33,6 +36,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setLoadError(null);
     setFocusedIdx(-1);
     fetchAllNodesPaginated(`/api/v1/nodes?drive=${drive}&parent_id=${encodeURIComponent(current.id)}`)
       .then((items) => {
@@ -42,8 +46,11 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
         );
         setFolders(list);
       })
-      .catch(() => {
-        if (active) setFolders([]);
+      .catch((err: unknown) => {
+        if (active) {
+          setFolders([]);
+          setLoadError(err instanceof Error ? err.message : 'Could not load folders');
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -52,10 +59,11 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drive, current.id]);
+  }, [drive, current.id, reloadTick]);
 
   const handleMove = async () => {
     setMoving(true);
+    setProgress({ done: 0, total: nodeIds.length });
     let movedCount = 0;
     let failedCount = 0;
     let lastErr = '';
@@ -71,6 +79,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
           failedCount++;
           lastErr = err instanceof Error ? err.message : 'Move failed';
         }
+        setProgress({ done: movedCount + failedCount, total: nodeIds.length });
       }
       if (movedCount > 0) onMoved();
       if (failedCount > 0) {
@@ -80,6 +89,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
       }
     } finally {
       setMoving(false);
+      setProgress(null);
     }
   };
 
@@ -153,6 +163,17 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
         <div className="max-h-60 overflow-y-auto space-y-1">
           {loading ? (
             <p className="text-xs text-ink-muted py-6 text-center">Loading folders...</p>
+          ) : loadError ? (
+            <div className="py-6 px-3 text-center space-y-2">
+              <p className="text-xs text-danger">{loadError}</p>
+              <button
+                type="button"
+                onClick={() => setReloadTick((t) => t + 1)}
+                className="min-h-[44px] md:min-h-[34px] px-3.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink hover:bg-hover"
+              >
+                Retry
+              </button>
+            </div>
           ) : folders.length === 0 ? (
             <p className="text-xs text-ink-muted py-6 px-2 text-center break-words">
               No subfolders here — move directly into &ldquo;{current.name}&rdquo;.
@@ -193,7 +214,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
             onClick={() => void handleMove()}
             className="min-h-[40px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold disabled:opacity-50 aero-press min-w-0 max-w-full truncate"
           >
-            {moving ? 'Moving...' : `Move to "${current.name}"`}
+            {moving ? (progress ? `Moving ${progress.done} / ${progress.total}...` : 'Moving...') : `Move to "${current.name}"`}
           </button>
         </div>
       </div>

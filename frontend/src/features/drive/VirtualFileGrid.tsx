@@ -9,7 +9,8 @@ import { useTouchDrag } from '../../hooks/useTouchDrag';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { NodeDTO } from '../../lib/types';
-import { pasteClipboardNodes, type DriveClipboard } from './drivePaste';
+import { moveDroppedNodes, pasteClipboardNodes } from './drivePaste';
+import { useDriveGridShortcuts } from './useDriveGridShortcuts';
 import { FileActionMenu } from './FileActionMenu';
 import { DriveGridHeader } from './DriveGridHeader';
 import { EmptyFolderState } from './EmptyFolderState';
@@ -37,10 +38,11 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const [renameTarget, setRenameTarget] = useState<NodeDTO | null>(null);
   const [moveTargets, setMoveTargets] = useState<string[] | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
-  const [clipboard, setClipboard] = useState<DriveClipboard | null>(null);
-  const clipboardRef = useRef<DriveClipboard | null>(null);
-  clipboardRef.current = clipboard;
   const lastClickedIdxRef = useRef<number | null>(null);
+  const clipboard = useDriveStore((s) => s.clipboard);
+  const setClipboard = useDriveStore((s) => s.setClipboard);
+  const setScrollOffset = useDriveStore((s) => s.setScrollOffset);
+  const selectAllLoaded = useDriveStore((s) => s.selectAllLoaded);
 
   const selectedIds = useDriveStore((s) => s.selectedIds);
   const setSelectedIds = useDriveStore((s) => s.setSelectedIds);
@@ -73,7 +75,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
     } else setSelectedIds((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
     if (idx >= 0) lastClickedIdxRef.current = idx;
   };
-  const selectAll = () => setSelectedIds(items.map((n) => n.id));
+  const selectAll = () => selectAllLoaded();
   const marquee = useMarqueeSelect(setSelectedIds, scrollRef, () => useDriveStore.getState().selectedIds);
 
   useEffect(() => {
@@ -82,19 +84,13 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
     lastClickedIdxRef.current = null;
   }, [drive, currentParentId, searchQuery, category, setSelectedIds]);
 
+  const scrollKey = `${drive}:${currentParentId}:${category}:${searchQuery}`;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedIds([]); };
-    const onClose = (e: Event) => {
-      if (menuState) { e.preventDefault(); setMenuState(null); } else if (renameTarget) { e.preventDefault(); setRenameTarget(null); } else if (moveTargets) { e.preventDefault(); setMoveTargets(null); }
-    };
-    const onTrash = () => { const ids = useDriveStore.getState().selectedIds; if (ids.length > 0) void handleTrash(ids); };
-    const onRename = () => { const { selectedIds: ids, items: list } = useDriveStore.getState(); const t = ids.length === 1 ? list.find((n) => n.id === ids[0]) : undefined; if (t) setRenameTarget(t); };
-    const onCopyEv = () => { const ids = useDriveStore.getState().selectedIds; if (ids.length > 0) handleCopy(ids); };
-    const onCutEv = () => { const ids = useDriveStore.getState().selectedIds; if (ids.length > 0) handleCut(ids); };
-    const onPasteEv = () => { void handlePaste(); };
-    window.addEventListener('aerodrive:close-local-overlays', onClose); window.addEventListener('keydown', onKey); window.addEventListener('aerodrive:shortcut-trash', onTrash); window.addEventListener('aerodrive:shortcut-rename', onRename); window.addEventListener('aerodrive:shortcut-copy', onCopyEv); window.addEventListener('aerodrive:shortcut-cut', onCutEv); window.addEventListener('aerodrive:shortcut-paste', onPasteEv);
-    return () => { window.removeEventListener('aerodrive:close-local-overlays', onClose); window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:shortcut-trash', onTrash); window.removeEventListener('aerodrive:shortcut-rename', onRename); window.removeEventListener('aerodrive:shortcut-copy', onCopyEv); window.removeEventListener('aerodrive:shortcut-cut', onCutEv); window.removeEventListener('aerodrive:shortcut-paste', onPasteEv); };
-  }, [setSelectedIds, menuState, renameTarget, moveTargets, clipboard]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (items.length === 0) return;
+    const saved = useDriveStore.getState().scrollOffsets[scrollKey] ?? 0;
+    const raf = requestAnimationFrame(() => { if (scrollRef.current) scrollRef.current.scrollTop = saved; });
+    return () => cancelAnimationFrame(raf);
+  }, [scrollKey, items.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = scrollRef.current; if (!el) return;
@@ -137,7 +133,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
       clearSelection();
       showToast(`Moved ${ids.length} item${ids.length === 1 ? '' : 's'} to Trash`, {
         actionLabel: 'Undo',
-        onAction: () => { void apiRequest('/api/v1/nodes/restore', { method: 'POST', body: JSON.stringify({ drive, node_ids: ids }) }).then(() => Promise.all([fetchNodes(), fetchStats()])).then(() => showToast('Restored from Trash')); },
+        onAction: () => { void apiRequest('/api/v1/nodes/restore', { method: 'POST', body: JSON.stringify({ drive, node_ids: ids }) }).then(() => Promise.all([fetchNodes(), fetchStats()])).then(() => showToast('Restored from Trash')).catch((err) => showToast(err instanceof Error ? err.message : 'Failed to restore from Trash')); },
       });
       await Promise.all([fetchNodes(), fetchStats()]);
     } catch (err) { showToast(err instanceof Error ? err.message : 'Failed to trash item'); }
@@ -146,19 +142,27 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const handleCut = (ids: string[]) => { setClipboard({ mode: 'cut', ids, drive: useDriveStore.getState().drive, sourceParentId: useDriveStore.getState().parentId }); showToast(`Cut ${ids.length} item${ids.length === 1 ? '' : 's'} — open target folder to Paste`); };
   const handleCopy = (ids: string[]) => { setClipboard({ mode: 'copy', ids, drive: useDriveStore.getState().drive, sourceParentId: useDriveStore.getState().parentId }); showToast(`Copied ${ids.length} item${ids.length === 1 ? '' : 's'} — open target folder to Paste`); };
   const handlePaste = async () => {
-    const active = clipboardRef.current;
+    const active = useDriveStore.getState().clipboard;
     if (!active) return;
     await pasteClipboardNodes({ clipboard: active, clearClipboard: () => setClipboard(null), clearSelection, showToast, refresh: async () => { await Promise.all([fetchNodes(), fetchStats()]); } });
   };
-  useDriveKeyboardNav({ nodes: orderedNodes, focusedId, setFocusedId, selectedIds, setSelectedIds, onOpenNode: handleOpenNode, onGoUp: () => { navigateBreadcrumb(breadcrumbs.length - 2); void fetchNodes(); }, canGoUp: breadcrumbs.length > 1, containerRef: scrollRef, isListView: listMode });
+  useDriveGridShortcuts({ menuState, renameTarget, moveTargets, setMenuState, setRenameTarget, setMoveTargets, setSelectedIds, onTrash: (ids) => void handleTrash(ids), onCopy: handleCopy, onCut: handleCut, onPaste: () => void handlePaste() });
+  useDriveKeyboardNav({
+    nodes: orderedNodes, scopeKey: scrollKey, cols,
+    scrollToNodeIndex: (nodeIdx) => {
+      if (nodeIdx < folders.length) {
+        if (virtualizeFolders) folderVirtualizer.scrollToIndex(Math.floor(nodeIdx / folderCols), { align: 'auto' });
+      } else {
+        virtualizer.scrollToIndex(Math.floor((nodeIdx - folders.length) / cols), { align: 'auto' });
+      }
+    },
+    focusedId, setFocusedId, selectedIds, setSelectedIds, onOpenNode: handleOpenNode,
+    onGoUp: () => { navigateBreadcrumb(breadcrumbs.length - 2); void fetchNodes(); },
+    canGoUp: breadcrumbs.length > 1, containerRef: scrollRef, isListView: listMode,
+  });
 
   const handleDropSelectedHere = async (target: NodeDTO, overrideIds?: string[]) => {
-    const ids = (overrideIds ?? selectedIds).filter((id) => id !== target.id);
-    if (!ids.length) return;
-    try {
-      await Promise.all(ids.map((id) => apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ drive, parent_id: target.id }) })));
-      clearSelection(); showToast(`Moved ${ids.length} item(s) to "${target.name}"`); await Promise.all([fetchNodes(), fetchStats()]);
-    } catch (err) { showToast(err instanceof Error ? err.message : 'Move failed'); }
+    await moveDroppedNodes(drive, target, overrideIds ?? selectedIds, clearSelection, async () => { await Promise.all([fetchNodes(), fetchStats()]); }, showToast);
   };
 
   const touchDrag = useTouchDrag((folderId, ids) => {
@@ -199,6 +203,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
 
       <div
         ref={scrollRef}
+        onScroll={(e) => setScrollOffset(scrollKey, e.currentTarget.scrollTop)}
         onMouseDown={marquee.onMouseDown}
         onClick={(e) => { if (marquee.consumeJustDragged()) return; if ((e.target as HTMLElement).closest('[data-file-card]') === null && selectedIds.length > 0) clearSelection(); }}
         className={`flex-1 overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] px-3 md:px-5 pb-36 md:pb-8 ${touchDrag.drag.active ? 'touch-none select-none' : ''}`}

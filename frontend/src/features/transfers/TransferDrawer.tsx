@@ -57,6 +57,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
     }
     updateJobStatus(id, 'cancelled');
     void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/cancel`, { method: 'POST' }).catch((err) => {
+      if (prevStatus) updateJobStatus(id, prevStatus);
       useUiStore.getState().showToast(err instanceof Error ? err.message : 'Failed to cancel transfer');
     });
     if (job?.direction === 'download') {
@@ -88,6 +89,17 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
   );
   const [autoHidden, setAutoHidden] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    const syncPaused = () => {
+      void apiRequest<{ paused?: boolean }>('/api/v1/transfers/status')
+        .then((res) => { if (typeof res.paused === 'boolean') setQueuePaused(res.paused); })
+        .catch(() => undefined);
+    };
+    syncPaused();
+    window.addEventListener('focus', syncPaused);
+    return () => window.removeEventListener('focus', syncPaused);
+  }, [setQueuePaused]);
 
   useEffect(() => {
     if (activeCount > 0 || transferWidgetOpen) {
@@ -193,6 +205,23 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
             )
           )}
         </div>
+        {panel && (
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            {floodWaitSec > 0 ? (
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-warn/15 text-warn tabular-nums">
+                Rate limited — resuming in {floodWaitSec}s
+              </span>
+            ) : activeBotCount > 0 ? (
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent-vault-soft)] text-vault">
+                Bot Pool: {activeBotCount} Active
+              </span>
+            ) : (
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-elevated text-ink-2">
+                Single User
+              </span>
+            )}
+          </div>
+        )}
 
         {compact && (
           <div className="flex items-baseline justify-between">

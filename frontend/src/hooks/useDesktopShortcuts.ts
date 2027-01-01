@@ -43,29 +43,29 @@ export function useDesktopShortcuts({ onUpload, onNewFolder }: DesktopShortcutHa
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
           target.isContentEditable);
-      const modalOpen = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
+      const overlayOpen = Boolean(document.querySelector('[role="dialog"][aria-modal="true"], [role="menu"]'));
       const ui = useUiStore.getState();
       const drive = useDriveStore.getState();
       const bindings = { ...DEFAULT_BINDINGS, ...ui.customShortcuts };
 
-      if (!modalOpen && matchesCombo(e, bindings.upload)) {
+      if (!inField && !overlayOpen && matchesCombo(e, bindings.upload)) {
         e.preventDefault();
         onUpload();
         return;
       }
-      if (!modalOpen && matchesCombo(e, bindings.new_folder)) {
+      if (!inField && !overlayOpen && matchesCombo(e, bindings.new_folder)) {
         e.preventDefault();
         onNewFolder();
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && !inField && !modalOpen && (ui.activeView === 'drive' || ui.activeView === 'vault')) {
+      if ((e.metaKey || e.ctrlKey) && !inField && !overlayOpen && (ui.activeView === 'drive' || ui.activeView === 'vault')) {
         const key = e.key.toLowerCase();
-        if (key === 'a') { e.preventDefault(); drive.setSelectedIds(drive.items.map((n) => n.id)); return; }
+        if (key === 'a') { e.preventDefault(); drive.selectAllLoaded(); return; }
         if (key === 'c' && drive.selectedIds.length > 0) { e.preventDefault(); window.dispatchEvent(new CustomEvent('aerodrive:shortcut-copy')); return; }
         if (key === 'x' && drive.selectedIds.length > 0) { e.preventDefault(); window.dispatchEvent(new CustomEvent('aerodrive:shortcut-cut')); return; }
         if (key === 'v') { e.preventDefault(); window.dispatchEvent(new CustomEvent('aerodrive:shortcut-paste')); return; }
       }
-      if (inField || modalOpen) return;
+      if (inField || overlayOpen) return;
 
       if (e.key === 'Delete' && drive.selectedIds.length > 0) { window.dispatchEvent(new CustomEvent('aerodrive:shortcut-trash')); return; }
       if (e.key === 'F2' && drive.selectedIds.length === 1) { window.dispatchEvent(new CustomEvent('aerodrive:shortcut-rename')); return; }
