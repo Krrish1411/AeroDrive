@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Fingerprint, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import {
   enrollVaultBiometric,
   getVaultBiometricStatus,
@@ -54,7 +55,7 @@ export function VaultUnlockGate() {
       } else if (/cancel|password|dismiss|paused/i.test(msg)) {
         // User canceled or switched to password input; stay silent.
       } else if (msg) {
-        setError(msg);
+        setError(formatUserError(err, 'Biometric unlock failed'));
       }
     } finally {
       setBusy(false);
@@ -115,11 +116,11 @@ export function VaultUnlockGate() {
       setPassword('');
       setMnemonic('');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Invalid password or recovery phrase';
+      const msg = err instanceof Error ? err.message : '';
       if (/not been initialized|VAULT_NOT_INITIALIZED/i.test(msg)) {
         markInitialized(false);
       }
-      setError(msg);
+      setError(formatUserError(err, 'Invalid password or recovery phrase'));
       triggerShake();
     } finally {
       setBusy(false);

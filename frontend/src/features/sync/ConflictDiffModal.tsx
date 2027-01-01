@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GitMerge } from 'lucide-react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { apiRequest, formatBytes } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { useUiStore } from '../../stores/useUiStore';
 import type { ConflictDTO } from '../../lib/types';
 
@@ -62,7 +63,7 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
       removeConflict(conflict.id);
       showToast(`Conflict resolved (${choice.replace('_', ' ')}).`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to resolve conflict');
+      showToast(formatUserError(err, 'Failed to resolve conflict'));
     } finally {
       setBusy(false);
     }

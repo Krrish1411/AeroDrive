@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Check, CheckCircle2, QrCode, Smartphone } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { APP_VERSION } from '../../lib/version';
 import { useSlidingPill } from '../../hooks/useSlidingPill';
 import type { AuthStatusDTO } from '../../lib/types';
@@ -48,7 +49,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
       if (res.status === 'awaiting_2fa') { setTwoFactorOpen(true); return; }
       if (res.qr_uri) useUiStore.getState().setQrUri(res.qr_uri);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to start QR login');
+      setError(formatUserError(err, 'Unable to start QR login'));
     } finally {
       setBusy(false);
     }
@@ -66,7 +67,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
         else if (st.status === 'awaiting_2fa') { setHint(st.hint ?? ''); setTwoFactorOpen(true); }
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Engine unreachable');
+        if (active) setError(formatUserError(err, 'Engine unreachable'));
       })
       .finally(() => {
         if (active) setCheckingCreds(false);
@@ -142,7 +143,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
         else onAuthenticated();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication step failed');
+      setError(formatUserError(err, 'Authentication step failed'));
     } finally {
       setBusy(false);
     }
@@ -257,7 +258,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                   setBusy(true);
                   setError(null);
                   void apiRequest('/api/v1/auth/phone', { method: 'POST', body: JSON.stringify({ phone }) })
-                    .catch((err) => setError(err instanceof Error ? err.message : 'Failed to resend code'))
+                    .catch((err) => setError(formatUserError(err, 'Failed to resend code')))
                     .finally(() => setBusy(false));
                 }}
               />

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { QrCode, RotateCcw, Save } from 'lucide-react';
 import { useSlidingPill } from '../../hooks/useSlidingPill';
 import { apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { isDesktopPlatform } from '../../lib/platform';
 import { useUiStore } from '../../stores/useUiStore';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -56,7 +57,7 @@ export default function SettingsView() {
         if (c.custom_shortcuts) setCustomShortcuts(c.custom_shortcuts);
       })
       .catch((err) => {
-        setConfigError(err instanceof Error ? err.message : 'Failed to load settings');
+        setConfigError(formatUserError(err, 'Failed to load settings'));
       });
   }, [setAccentColor, setCustomShortcuts, setViewMode]);
 
@@ -133,7 +134,7 @@ export default function SettingsView() {
       setSavedSnapshot(JSON.stringify(saved));
       showToast('Settings saved.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to save settings');
+      showToast(formatUserError(err, 'Failed to save settings'));
     } finally {
       setSaving(false);
     }

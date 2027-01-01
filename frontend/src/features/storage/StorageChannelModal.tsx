@@ -2,6 +2,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useRef, useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, Database, Plus, Radio, RefreshCw, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -52,7 +53,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
       setShowCreateForm(!sorted.some((c) => c.is_aerodrive));
       if (res.suggested_title) setNewTitle(res.suggested_title);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to fetch Telegram channels.');
+      setError(formatUserError(err, 'Unable to fetch Telegram channels.'));
     } finally {
       setLoading(false);
     }
@@ -82,7 +83,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
       }
       onConnected(res.restored_nodes && res.restored_nodes > 0 ? `${label} (${res.restored_nodes} items restored)` : label);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to link channel.');
+      setError(formatUserError(err, 'Unable to link channel.'));
     } finally {
       setBusyId(null);
     }
@@ -104,7 +105,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
       }
       onConnected(res.title || title);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to create channel.');
+      setError(formatUserError(err, 'Unable to create channel.'));
     } finally {
       setBusyId(null);
     }

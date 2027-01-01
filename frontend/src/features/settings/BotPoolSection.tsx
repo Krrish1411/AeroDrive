@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bot, CheckCircle2, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { BotInfoDTO } from '../../lib/types';
@@ -20,7 +21,7 @@ export function BotPoolSection() {
       setBots(list);
       setActiveBotCount(list.filter((b) => b.enabled && !b.degraded).length);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load worker bots.');
+      setError(formatUserError(err, 'Failed to load worker bots.'));
     }
   };
 
@@ -45,7 +46,7 @@ export function BotPoolSection() {
       setToken('');
       await loadBots();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add bot');
+      setError(formatUserError(err, 'Failed to add bot'));
     } finally {
       setAdding(false);
     }
@@ -59,7 +60,7 @@ export function BotPoolSection() {
       useUiStore.getState().showToast('Worker bot connection verified.');
       await loadBots();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Bot test failed');
+      setError(formatUserError(err, 'Bot test failed'));
     } finally {
       setTestingId(null);
     }
@@ -70,7 +71,7 @@ export function BotPoolSection() {
       await apiRequest(`/api/v1/bots/${encodeURIComponent(id)}`, { method: 'DELETE' });
       await loadBots();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove bot');
+      setError(formatUserError(err, 'Failed to remove bot'));
     }
   };
 
@@ -128,7 +129,7 @@ export function BotPoolSection() {
               <span className="font-medium truncate">{b.label}</span>
               <span className="text-ink-muted font-mono truncate">@{b.username}</span>
               {b.degraded && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-400 shrink-0">
+                <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-medium text-warn shrink-0">
                   <AlertTriangle className="w-3 h-3" /> Degraded
                 </span>
               )}

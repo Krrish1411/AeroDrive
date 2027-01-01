@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, KeyRound, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { acquireSecureScreen, releaseSecureScreen } from '../../lib/secureScreen';
 import { wipeVaultBiometric } from '../../lib/vaultBiometric';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
@@ -73,7 +74,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
       setConfirmPassword('');
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to change vault password');
+      setError(formatUserError(err, 'Failed to change vault password'));
     } finally {
       setBusy(false);
     }

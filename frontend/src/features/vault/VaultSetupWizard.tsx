@@ -2,6 +2,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useRef, useMemo, useState, useEffect } from 'react';
 import { Check, Copy, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { acquireSecureScreen, releaseSecureScreen } from '../../lib/secureScreen';
 import { useVaultStore } from '../../stores/useVaultStore';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -91,7 +92,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
       setWords(res.mnemonic_24.trim().split(/\s+/));
       setStep('mnemonic');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Vault setup failed');
+      setError(formatUserError(err, 'Vault setup failed'));
     } finally {
       submittingRef.current = false;
       setBusy(false);
@@ -118,7 +119,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
       void Promise.all([useDriveStore.getState().fetchNodes(), useDriveStore.getState().fetchStats()]);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Vault setup commit failed');
+      setError(formatUserError(err, 'Vault setup commit failed'));
     } finally {
       submittingRef.current = false;
       setBusy(false);
@@ -158,7 +159,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
             <p className="text-danger font-medium">Discard Vault setup? Your recovery words won&apos;t be saved.</p>
             <div className="flex items-center justify-end gap-2">
               <button type="button" onClick={() => setConfirmCancel(false)} className="min-h-[44px] md:min-h-[32px] px-3 rounded-lg bg-surface border border-[var(--border-subtle)] text-ink font-medium">Keep Setup</button>
-              <button type="button" onClick={onClose} className="min-h-[44px] md:min-h-[32px] px-3 rounded-lg bg-danger text-white font-semibold">Discard</button>
+              <button type="button" onClick={onClose} className="min-h-[44px] md:min-h-[32px] px-3 rounded-lg bg-danger-bg text-white font-semibold">Discard</button>
             </div>
           </div>
         )}

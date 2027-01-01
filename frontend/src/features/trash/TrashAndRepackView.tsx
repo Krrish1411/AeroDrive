@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ChevronRight, LayoutGrid, List, PackageCheck, Trash2 } from 'lucide-react';
 import { ApiError, apiRequest, formatBytes } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
+import { useVaultStore } from '../../stores/useVaultStore';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { HoldToConfirmButton } from '../../components/HoldToConfirmButton';
 import type { NodeDTO, RepackCandidateDTO } from '../../lib/types';
@@ -19,27 +21,36 @@ export default function TrashAndRepackView() {
   const [candidates, setCandidates] = useState<RepackCandidateDTO[]>([]);
   const [repackingId, setRepackingId] = useState<string | null>(null);
   const [repackConfirm, setRepackConfirm] = useState<{ blobId: string; folderName: string } | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [trashError, setTrashError] = useState<string | null>(null);
+  const [repackError, setRepackError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const activeDrive = useDriveStore((s) => s.drive);
+  const vaultUnlocked = useVaultStore((s) => s.unlocked);
   const showToast = useUiStore((s) => s.showToast);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const [items, rRes] = await Promise.all([
-        fetchAllNodesPaginated('/api/v1/nodes?drive=normal&trashed=true'),
-        apiRequest<{ candidates: RepackCandidateDTO[] }>(`/api/v1/repack/candidates?drive=${activeDrive}`),
-      ]);
-      setTrashed(items);
-      setCandidates(rRes.candidates ?? []);
-      setCurrentFolderId((cur) => (cur && items.some((n) => n.id === cur) ? cur : null));
-    } catch (err) {
-      setTrashed([]); setCandidates([]); setCurrentFolderId(null);
-      setLoadError(err instanceof Error ? err.message : 'Unable to load Trash right now.');
-    } finally { setLoading(false); }
-  }, [activeDrive]);
+    setLoading(true); setTrashError(null); setRepackError(null);
+    const skipVaultRepack = activeDrive === 'vault' && !vaultUnlocked;
+    const [trashRes, rRes] = await Promise.allSettled([
+      fetchAllNodesPaginated('/api/v1/nodes?drive=normal&trashed=true'),
+      skipVaultRepack ? Promise.resolve(null) : apiRequest<{ candidates: RepackCandidateDTO[] }>(`/api/v1/repack/candidates?drive=${activeDrive}`),
+    ]);
+    if (trashRes.status === 'fulfilled') {
+      setTrashed(trashRes.value);
+      setCurrentFolderId((cur) => (cur && trashRes.value.some((n) => n.id === cur) ? cur : null));
+    } else {
+      setTrashed([]); setCurrentFolderId(null);
+      setTrashError(formatUserError(trashRes.reason, 'Unable to load Trash right now.'));
+    }
+    if (rRes.status === 'fulfilled') {
+      setCandidates(rRes.value?.candidates ?? []);
+      if (skipVaultRepack) setRepackError('Unlock your Encrypted Vault to scan Vault storage.');
+    } else {
+      setCandidates([]);
+      setRepackError(formatUserError(rRes.reason, 'Unable to scan repack candidates right now.'));
+    }
+    setLoading(false);
+  }, [activeDrive, vaultUnlocked]);
 
   useEffect(() => {
     setCurrentFolderId(null);
@@ -57,50 +68,31 @@ export default function TrashAndRepackView() {
 
   const deleteSingle = async (id: string, name: string) => {
     try {
-      await apiRequest('/api/v1/nodes/delete', {
-        method: 'POST',
-        body: JSON.stringify({ drive: 'normal', node_ids: [id] }),
-      });
-      showToast(`Permanently deleted "${name}".`);
-      await loadData();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Permanent delete failed');
-    }
+      await apiRequest('/api/v1/nodes/delete', { method: 'POST', body: JSON.stringify({ drive: 'normal', node_ids: [id] }) });
+      showToast(`Permanently deleted "${name}".`); await loadData();
+    } catch (err) { showToast(formatUserError(err, 'Permanent delete failed')); }
   };
 
   const restore = async (id: string) => {
     try {
-      await apiRequest('/api/v1/nodes/restore', {
-        method: 'POST',
-        body: JSON.stringify({ drive: 'normal', node_ids: [id] }),
-      });
-      showToast('Restored from Trash.');
-      await loadData();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Restore failed');
-    }
+      await apiRequest('/api/v1/nodes/restore', { method: 'POST', body: JSON.stringify({ drive: 'normal', node_ids: [id] }) });
+      showToast('Restored from Trash.'); await loadData();
+    } catch (err) { showToast(formatUserError(err, 'Restore failed')); }
   };
 
   const handleRepack = async (blobId: string, folderName: string, purgeTrashed = false) => {
     setRepackingId(blobId);
     try {
       const qs = purgeTrashed ? `drive=${activeDrive}&purge_trashed=true` : `drive=${activeDrive}`;
-      const res = await apiRequest<{ reclaimed_bytes: number }>(
-        `/api/v1/repack/${encodeURIComponent(blobId)}?${qs}`,
-        { method: 'POST' }
-      );
-      showToast(`Cleaned "${folderName || 'folder'}" (saved ${formatBytes(res.reclaimed_bytes ?? 0)}).`);
-      await loadData();
+      const res = await apiRequest<{ reclaimed_bytes: number }>(`/api/v1/repack/${encodeURIComponent(blobId)}?${qs}`, { method: 'POST' });
+      showToast(`Cleaned "${folderName || 'folder'}" (saved ${formatBytes(res.reclaimed_bytes ?? 0)}).`); await loadData();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Repack failed';
+      const msg = err instanceof Error ? err.message : '';
       if (!purgeTrashed && ((err instanceof ApiError && err.code === 'REPACK_HAS_TRASHED') || msg.includes('REPACK_HAS_TRASHED'))) {
-        setRepackConfirm({ blobId, folderName });
-        return;
+        setRepackConfirm({ blobId, folderName }); return;
       }
-      showToast(msg);
-    } finally {
-      setRepackingId(null);
-    }
+      showToast(formatUserError(err, 'Repack failed'));
+    } finally { setRepackingId(null); }
   };
 
   const { topLevelTrashed, childrenByParent, breadcrumbs } = useMemo(
@@ -117,7 +109,7 @@ export default function TrashAndRepackView() {
       setCurrentFolderId(null);
       showToast('Trash permanently emptied.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to empty Trash');
+      showToast(formatUserError(err, 'Failed to empty Trash'));
     }
     await loadData();
   };
@@ -212,8 +204,8 @@ export default function TrashAndRepackView() {
             </div>
           )}
 
-          {loadError ? (
-            <p className="text-xs text-danger py-10 text-center">{loadError}</p>
+          {trashError ? (
+            <div className="py-10 text-center space-y-2"><p className="text-xs text-danger">{trashError}</p><button type="button" onClick={() => void loadData()} className="min-h-[38px] px-3.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink">Retry</button></div>
           ) : loading && visibleItems.length === 0 ? (
             <div aria-busy="true" className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3' : 'space-y-2'}><span className="sr-only">Loading...</span>{Array.from({ length: 4 }, (_, i) => (<div key={i} className={viewMode === 'grid' ? 'h-32 rounded-xl aero-skeleton' : 'h-14 rounded-xl aero-skeleton'} />))}</div>
           ) : visibleItems.length === 0 ? (
@@ -246,7 +238,9 @@ export default function TrashAndRepackView() {
           <p className="text-[11px] text-ink-2">
             Optimize Folder Storage downloads active files, removes deleted bloat, and uploads a clean archive (uses internet bandwidth).
           </p>
-          {loading && candidates.length === 0 ? (
+          {repackError ? (
+            <div className="py-10 text-center space-y-2"><p className="text-xs text-danger">{repackError}</p><button type="button" onClick={() => void loadData()} className="min-h-[38px] px-3.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink">Retry</button></div>
+          ) : loading && candidates.length === 0 ? (
             <div aria-busy="true" className="space-y-2"><span className="sr-only">Loading...</span>{Array.from({ length: 3 }, (_, i) => (<div key={i} className="h-14 rounded-xl aero-skeleton" />))}</div>
           ) : candidates.length === 0 ? (
             <p className="text-xs text-ink-muted py-12 text-center">

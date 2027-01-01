@@ -9,15 +9,15 @@ export interface FolderColorPreset {
 
 export const FOLDER_COLORS: FolderColorPreset[] = [
   { id: '', label: 'Default', swatch: 'bg-drive', iconClass: 'text-drive' },
-  { id: 'cyan', label: 'Cyan', swatch: 'bg-cyan-400', iconClass: 'text-cyan-400' },
-  { id: 'emerald', label: 'Emerald', swatch: 'bg-emerald-400', iconClass: 'text-emerald-400' },
-  { id: 'violet', label: 'Violet', swatch: 'bg-violet-400', iconClass: 'text-violet-400' },
-  { id: 'amber', label: 'Amber', swatch: 'bg-amber-400', iconClass: 'text-amber-400' },
-  { id: 'rose', label: 'Rose', swatch: 'bg-rose-400', iconClass: 'text-rose-400' },
-  { id: 'indigo', label: 'Indigo', swatch: 'bg-indigo-400', iconClass: 'text-indigo-400' },
-  { id: 'slate', label: 'Slate', swatch: 'bg-slate-400', iconClass: 'text-slate-400' },
-  { id: 'teal', label: 'Teal', swatch: 'bg-teal-400', iconClass: 'text-teal-400' },
-  { id: 'coral', label: 'Coral', swatch: 'bg-orange-400', iconClass: 'text-orange-400' },
+  { id: 'cyan', label: 'Cyan', swatch: 'bg-cyan-500', iconClass: 'text-cyan-700 dark:text-cyan-400' },
+  { id: 'emerald', label: 'Emerald', swatch: 'bg-emerald-500', iconClass: 'text-emerald-700 dark:text-emerald-400' },
+  { id: 'violet', label: 'Violet', swatch: 'bg-violet-500', iconClass: 'text-violet-700 dark:text-violet-400' },
+  { id: 'amber', label: 'Amber', swatch: 'bg-amber-500', iconClass: 'text-amber-700 dark:text-amber-400' },
+  { id: 'rose', label: 'Rose', swatch: 'bg-rose-500', iconClass: 'text-rose-700 dark:text-rose-400' },
+  { id: 'indigo', label: 'Indigo', swatch: 'bg-indigo-500', iconClass: 'text-indigo-700 dark:text-indigo-400' },
+  { id: 'slate', label: 'Slate', swatch: 'bg-slate-500', iconClass: 'text-slate-600 dark:text-slate-400' },
+  { id: 'teal', label: 'Teal', swatch: 'bg-teal-500', iconClass: 'text-teal-700 dark:text-teal-400' },
+  { id: 'coral', label: 'Coral', swatch: 'bg-orange-500', iconClass: 'text-orange-700 dark:text-orange-400' },
 ];
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;

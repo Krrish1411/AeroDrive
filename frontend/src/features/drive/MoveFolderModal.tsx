@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, Folder, HardDrive, Lock } from 'lucide-react';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { fetchAllNodesPaginated } from '../trash/trashHelpers';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
@@ -49,7 +50,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
       .catch((err: unknown) => {
         if (active) {
           setFolders([]);
-          setLoadError(err instanceof Error ? err.message : 'Could not load folders');
+          setLoadError(formatUserError(err, 'Could not load folders'));
         }
       })
       .finally(() => {
@@ -77,7 +78,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
           movedCount++;
         } catch (err) {
           failedCount++;
-          lastErr = err instanceof Error ? err.message : 'Move failed';
+          lastErr = formatUserError(err, 'Move failed');
         }
         setProgress({ done: movedCount + failedCount, total: nodeIds.length });
       }

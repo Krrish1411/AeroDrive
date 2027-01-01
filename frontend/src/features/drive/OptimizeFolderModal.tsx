@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, PackageCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
@@ -36,12 +37,12 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
       ]);
       onClose();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Optimization failed';
+      const msg = err instanceof Error ? err.message : '';
       if (!purgeTrashed && msg.includes('REPACK_HAS_TRASHED')) {
         setStep('purge_trashed');
         return;
       }
-      setError(msg);
+      setError(formatUserError(err, 'Optimization failed'));
     } finally {
       setBusy(false);
     }
@@ -104,7 +105,7 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
             disabled={busy}
             onClick={() => void runOptimize(step === 'purge_trashed')}
             className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold disabled:opacity-50 ${
-              step === 'purge_trashed' ? 'bg-danger text-white' : 'bg-drive text-canvas'
+              step === 'purge_trashed' ? 'bg-danger-bg text-white' : 'bg-drive text-canvas'
             }`}
           >
             {busy ? 'Optimizing...' : step === 'purge_trashed' ? 'Remove & Optimize' : 'Optimize Now'}
