@@ -152,7 +152,8 @@ export function formatBytes(bytes: number): string {
 }
 
 export function formatDuration(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
+  if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
+  const s = Math.floor(seconds);
   const m = Math.floor(s / 60);
   const rem = s % 60;
   return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;

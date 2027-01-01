@@ -65,6 +65,11 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if node.SizeBytes == 0 && r.Header.Get("Range") != "" {
+		w.Header().Set("Content-Range", "bytes */0")
+		writeError(w, http.StatusRequestedRangeNotSatisfiable, "INVALID_RANGE", "range start out of bounds")
+		return
+	}
 	start, end, isPartial, err := parseHTTPRange(r.Header.Get("Range"), node.SizeBytes)
 	if err != nil {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", node.SizeBytes))
@@ -123,7 +128,7 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		firstLen := min(totalLen, blockSz)
 		var readErr error
 		firstChunk, readErr = readAligned(streamCtx, start, firstLen)
-		if (readErr != nil || len(firstChunk) == 0) && !errors.Is(readErr, tg.ErrSessionExpired) && streamCtx.Err() == nil {
+		if (readErr != nil || len(firstChunk) == 0) && !errors.Is(readErr, tg.ErrSessionExpired) && !errors.Is(readErr, crypto.ErrVaultLocked) && streamCtx.Err() == nil {
 			select {
 			case <-time.After(250 * time.Millisecond):
 				firstChunk, readErr = readAligned(streamCtx, start, firstLen)
@@ -132,6 +137,10 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if readErr != nil || len(firstChunk) == 0 {
+			if errors.Is(readErr, crypto.ErrVaultLocked) {
+				writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
+				return
+			}
 			if errors.Is(readErr, tg.ErrSessionExpired) {
 				writeError(w, http.StatusUnauthorized, "SESSION_EXPIRED", "Telegram session expired. Please sign in again.")
 				return

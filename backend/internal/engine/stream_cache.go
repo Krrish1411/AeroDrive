@@ -5,6 +5,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 )
 
 const (
@@ -111,6 +113,9 @@ func (c *StreamChunkCache) GetOrFetch(
 
 	c.mu.Lock()
 	fl.data = data
+	if staleVault {
+		err = crypto.ErrVaultLocked
+	}
 	fl.err = err
 	delete(c.inflight, key)
 	close(fl.done)
@@ -118,9 +123,6 @@ func (c *StreamChunkCache) GetOrFetch(
 
 	if err != nil {
 		return nil, err
-	}
-	if staleVault {
-		return nil, nil
 	}
 	cp := make([]byte, len(data))
 	copy(cp, data)
@@ -226,6 +228,7 @@ func (c *StreamChunkCache) WipeVault() {
 func (c *StreamChunkCache) ClearAll() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.vaultGen++
 	for el := c.ll.Front(); el != nil; el = el.Next() {
 		ent := el.Value.(*chunkEntry)
 		if ent.isVault {

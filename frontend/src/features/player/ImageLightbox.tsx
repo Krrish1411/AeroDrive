@@ -35,7 +35,7 @@ export function ImageLightbox({
   const imgRef = useRef<HTMLImageElement | null>(null);
   const baseUrl = streamUrl || buildStreamUrl(drive, node.id);
   const { src: thumbSrc } = useAuthedMediaUrl(buildThumbUrl(drive, node.id), 0);
-  const { src: imgSrc, failed: fetchFailed } = useAuthedMediaUrl(isTicketReady ? baseUrl : null, retryKey, { ephemeral: true });
+  const { src: imgSrc, failed: fetchFailed } = useAuthedMediaUrl(isTicketReady ? baseUrl : null, retryKey, { ephemeral: drive === 'vault' });
   const g = usePhotoGestures({ onPrev, onNext, onClose, onToggleHud });
 
   useEffect(() => {

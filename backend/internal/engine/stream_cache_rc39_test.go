@@ -2,7 +2,10 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"testing"
+
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 )
 
 func TestStreamChunkCacheWipeVaultRejectsInflightFetch(t *testing.T) {
@@ -17,8 +20,8 @@ func TestStreamChunkCacheWipeVaultRejectsInflightFetch(t *testing.T) {
 			<-release
 			return []byte("TOP_SECRET_VAULT_PLAINTEXT"), nil
 		})
-		if err != nil {
-			t.Errorf("unexpected GetOrFetch error: %v", err)
+		if !errors.Is(err, crypto.ErrVaultLocked) {
+			t.Errorf("expected ErrVaultLocked, got: %v", err)
 		}
 		done <- data
 	}()

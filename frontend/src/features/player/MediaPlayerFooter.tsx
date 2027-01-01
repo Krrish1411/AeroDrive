@@ -1,0 +1,71 @@
+import { Check, Copy, Download, ExternalLink, RotateCw, Trash2 } from 'lucide-react';
+
+interface MediaPlayerFooterProps {
+  isVideo: boolean;
+  isAudio: boolean;
+  isImage: boolean;
+  hudVisible: boolean;
+  copied: boolean;
+  onDownload: () => void;
+  onCopyLink: () => void;
+  onRotate: () => void;
+  onOpenExternal: () => void;
+  onTrash: () => void;
+}
+
+export function MediaPlayerFooter({
+  isVideo,
+  isAudio,
+  isImage,
+  hudVisible,
+  copied,
+  onDownload,
+  onCopyLink,
+  onRotate,
+  onOpenExternal,
+  onTrash,
+}: MediaPlayerFooterProps) {
+  const btnCls = isVideo
+    ? 'min-h-[44px] px-3 rounded-full bg-elevated hover:bg-hover text-ink border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5'
+    : 'min-h-[44px] px-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-medium inline-flex items-center gap-1.5';
+  const delCls = isVideo
+    ? 'min-h-[44px] px-3 rounded-full bg-elevated hover:bg-danger/15 hover:text-danger text-ink border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5'
+    : 'min-h-[44px] px-3 rounded-full bg-white/15 hover:bg-danger/80 text-white text-xs font-medium inline-flex items-center gap-1.5';
+
+  return (
+    <div
+      className={`${
+        isVideo
+          ? 'shrink-0 bg-surface/95 border-t border-[var(--border-subtle)] pt-2 pb-[calc(0.65rem+env(safe-area-inset-bottom,0px))]'
+          : `absolute bottom-0 inset-x-0 z-20 pt-6 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-black/80 to-transparent transition-opacity duration-200 ${
+              hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            }`
+      } flex items-center justify-center gap-2 sm:gap-4 px-4`}
+    >
+      <button type="button" onClick={onDownload} className={btnCls}>
+        <Download className="w-4 h-4" /> <span className="hidden sm:inline">Download</span>
+      </button>
+      <button type="button" onClick={onCopyLink} className={btnCls}>
+        {copied ? <Check className="w-4 h-4 text-vault" /> : <Copy className="w-4 h-4" />}
+        <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy Link'}</span>
+      </button>
+      {isImage && (
+        <button type="button" onClick={onRotate} className={btnCls}>
+          <RotateCw className="w-4 h-4" /> <span className="hidden sm:inline">Rotate</span>
+        </button>
+      )}
+      {(isVideo || isAudio) && (
+        <button
+          type="button"
+          onClick={onOpenExternal}
+          className="min-h-[44px] px-3 rounded-full bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5"
+        >
+          <ExternalLink className="w-4 h-4" /> Play in VLC
+        </button>
+      )}
+      <button type="button" onClick={onTrash} className={delCls}>
+        <Trash2 className="w-4 h-4" /> <span className="hidden sm:inline">Delete</span>
+      </button>
+    </div>
+  );
+}

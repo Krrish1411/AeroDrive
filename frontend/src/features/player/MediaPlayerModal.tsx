@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Music, RotateCw, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, Music } from 'lucide-react';
 import { apiRequest, buildStreamUrl, formatBytes } from '../../lib/api';
 import { buildTicketedStreamUrl, fetchStreamTicket } from '../../lib/streamTickets';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -9,6 +9,7 @@ import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { VideoPlayer } from './VideoPlayer';
 import { PdfViewer } from './PdfViewer';
+import { MediaPlayerFooter } from './MediaPlayerFooter';
 import { ImageLightbox } from './ImageLightbox';
 
 const VIDEO_EXT_RE = /\.(mp4|m4v|mov|webm|mkv|avi|3gp|ogv)$/i;
@@ -273,27 +274,18 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
         </button>
       )}
 
-      <div className={`${isVideo ? 'shrink-0 bg-surface/95 border-t border-[var(--border-subtle)] pt-2 pb-[calc(0.65rem+env(safe-area-inset-bottom,0px))]' : `absolute bottom-0 inset-x-0 z-20 pt-6 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-black/80 to-transparent transition-opacity duration-200 ${hudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'}`} flex items-center justify-center gap-2 sm:gap-4 px-4`}>
-        <button type="button" onClick={() => void handleDownload()} className="min-h-[40px] px-3 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5">
-          <Download className="w-4 h-4" /> <span className="hidden sm:inline">Download</span>
-        </button>
-        <button type="button" onClick={() => void copyLink()} className="min-h-[40px] px-3 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5">
-          {copied ? <Check className="w-4 h-4 text-vault" /> : <Copy className="w-4 h-4" />} <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy Link'}</span>
-        </button>
-        {isImage && (
-          <button type="button" onClick={() => setRotation((r) => (r + 90) % 360)} className="min-h-[40px] px-3 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5">
-            <RotateCw className="w-4 h-4" /> <span className="hidden sm:inline">Rotate</span>
-          </button>
-        )}
-        {(isVideo || isAudio) && (
-          <button type="button" onClick={() => void handleOpenExternal()} className="min-h-[40px] px-3 rounded-full bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5">
-            <ExternalLink className="w-4 h-4" /> Play in VLC
-          </button>
-        )}
-        <button type="button" onClick={() => void handleTrash()} className="min-h-[40px] px-3 rounded-full bg-white/10 hover:bg-danger/80 text-white text-xs font-medium inline-flex items-center gap-1.5">
-          <Trash2 className="w-4 h-4" /> <span className="hidden sm:inline">Delete</span>
-        </button>
-      </div>
+      <MediaPlayerFooter
+        isVideo={isVideo}
+        isAudio={isAudio}
+        isImage={isImage}
+        hudVisible={hudVisible}
+        copied={copied}
+        onDownload={() => void handleDownload()}
+        onCopyLink={() => void copyLink()}
+        onRotate={() => setRotation((r) => (r + 90) % 360)}
+        onOpenExternal={() => void handleOpenExternal()}
+        onTrash={() => void handleTrash()}
+      />
     </div>
   );
 }

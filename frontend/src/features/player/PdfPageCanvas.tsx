@@ -85,20 +85,25 @@ export function PdfPageCanvas({
         const canvas = canvasRef.current;
         if (!canvas || cancelled) return;
         const offscreen = document.createElement('canvas');
-        offscreen.width = Math.max(1, Math.floor(drawVp.width));
-        offscreen.height = Math.max(1, Math.floor(drawVp.height));
-        const offCtx = offscreen.getContext('2d');
-        if (!offCtx) return;
+        try {
+          offscreen.width = Math.max(1, Math.floor(drawVp.width));
+          offscreen.height = Math.max(1, Math.floor(drawVp.height));
+          const offCtx = offscreen.getContext('2d');
+          if (!offCtx) return;
 
-        renderTask = page.render({ canvas: offscreen, canvasContext: offCtx, viewport: drawVp, intent: 'display' });
-        await renderTask.promise;
-        if (cancelled || !canvasRef.current) return;
-        const liveCanvas = canvasRef.current;
-        const liveCtx = liveCanvas.getContext('2d');
-        if (liveCtx) {
-          liveCanvas.width = offscreen.width;
-          liveCanvas.height = offscreen.height;
-          liveCtx.drawImage(offscreen, 0, 0);
+          renderTask = page.render({ canvas: offscreen, canvasContext: offCtx, viewport: drawVp, intent: 'display' });
+          await renderTask.promise;
+          if (cancelled || !canvasRef.current) return;
+          const liveCanvas = canvasRef.current;
+          const liveCtx = liveCanvas.getContext('2d');
+          if (liveCtx) {
+            liveCanvas.width = offscreen.width;
+            liveCanvas.height = offscreen.height;
+            liveCtx.drawImage(offscreen, 0, 0);
+          }
+        } finally {
+          offscreen.width = 0;
+          offscreen.height = 0;
         }
         if (!cancelled && textLayerRef.current) {
           const pdfjs = await import('pdfjs-dist');
