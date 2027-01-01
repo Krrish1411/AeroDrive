@@ -3,6 +3,7 @@
 package main
 
 import (
+	"log"
 	"net/http"
 	"os/exec"
 	"syscall"
@@ -12,7 +13,7 @@ import (
 
 const (
 	jobObjectLimitKillOnJobClose = 0x00002000
-	processAllAccess             = 0x001F0FFF
+	jobAssignAccess              = 0x0100 | 0x0001 // PROCESS_SET_QUOTA | PROCESS_TERMINATE
 )
 
 var (
@@ -62,18 +63,26 @@ func assignJobObject(cmd *exec.Cmd) uintptr {
 	if cmd == nil || cmd.Process == nil {
 		return 0
 	}
-	job, _, _ := procCreateJobObjectW.Call(0, 0)
+	job, _, err := procCreateJobObjectW.Call(0, 0)
 	if job == 0 {
+		log.Printf("aerodrive-desktop: CreateJobObjectW failed: %v", err)
 		return 0
 	}
 	info := jobExtendedLimitInfo{
 		BasicLimitInfo: jobBasicLimitInfo{LimitFlags: jobObjectLimitKillOnJobClose},
 	}
-	_, _, _ = procSetInfoJobObject.Call(job, 9, uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Sizeof(info)))
-	if h, err := syscall.OpenProcess(processAllAccess, false, uint32(cmd.Process.Pid)); err == nil {
-		_, _, _ = procAssignProcToJobObj.Call(job, uintptr(h))
-		_ = syscall.CloseHandle(h)
+	if ok, _, sErr := procSetInfoJobObject.Call(job, 9, uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Sizeof(info))); ok == 0 {
+		log.Printf("aerodrive-desktop: SetInformationJobObject failed: %v", sErr)
 	}
+	h, oErr := syscall.OpenProcess(jobAssignAccess, false, uint32(cmd.Process.Pid))
+	if oErr != nil {
+		log.Printf("aerodrive-desktop: OpenProcess for job object failed: %v", oErr)
+		return job
+	}
+	if ok, _, aErr := procAssignProcToJobObj.Call(job, uintptr(h)); ok == 0 {
+		log.Printf("aerodrive-desktop: AssignProcessToJobObject failed: %v", aErr)
+	}
+	_ = syscall.CloseHandle(h)
 	return job
 }
 

@@ -3,12 +3,36 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"syscall"
 	"time"
 )
+
+func readSafeGPUConfig() bool {
+	cfgHome := os.Getenv("XDG_CONFIG_HOME")
+	if cfgHome == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return false
+		}
+		cfgHome = filepath.Join(home, ".config")
+	}
+	raw, err := os.ReadFile(filepath.Join(cfgHome, "aerodrive", "config.json"))
+	if err != nil {
+		return false
+	}
+	var cfg struct {
+		SafeGPUFallback bool `json:"safe_gpu_fallback"`
+	}
+	if json.Unmarshal(raw, &cfg) != nil {
+		return false
+	}
+	return cfg.SafeGPUFallback
+}
 
 func init() {
 	if runtime.GOOS != "linux" {
@@ -17,11 +41,21 @@ func init() {
 	if os.Getenv("AERODRIVE_ENABLE_DMABUF") == "1" {
 		return
 	}
+	safeGPU := false
+	for _, arg := range os.Args[1:] {
+		if arg == "--safe-gpu" {
+			safeGPU = true
+			break
+		}
+	}
+	if !safeGPU {
+		safeGPU = readSafeGPUConfig()
+	}
 	if _, exists := os.LookupEnv("WEBKIT_DISABLE_DMABUF_RENDERER"); !exists {
 		_, driErr := os.Stat("/dev/dri/renderD128")
 		_, nvErr := os.Stat("/proc/driver/nvidia/version")
 		nvidiaWayland := os.Getenv("XDG_SESSION_TYPE") == "wayland" && nvErr == nil
-		if os.Getenv("AERODRIVE_SAFE_GPU") == "1" || driErr != nil || nvidiaWayland {
+		if safeGPU || os.Getenv("AERODRIVE_SAFE_GPU") == "1" || driErr != nil || nvidiaWayland {
 			_ = os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 		}
 	}

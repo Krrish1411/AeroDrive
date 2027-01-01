@@ -58,6 +58,11 @@ if [ -f website/src/hooks/useGitHubRelease.ts ]; then
   check_eq "website/src/hooks/useGitHubRelease.ts" "$WEB_VER"
 fi
 
+if [ -f .github/workflows/release.yml ]; then
+  REL_VER="$(grep -oE 'default:\s*v[0-9]+\.[0-9]+\.[0-9]+[^[:space:]]*' .github/workflows/release.yml | sed -E 's/.*default:\s*v//' | head -n1 || true)"
+  check_eq ".github/workflows/release.yml" "$REL_VER"
+fi
+
 if [ "$FAIL" -ne 0 ]; then
   echo "Version parity check FAILED."
   exit 1

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os"
@@ -8,6 +9,13 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"time"
+)
+
+var (
+	gstProbeOnce sync.Once
+	gstHasH264   bool
 )
 
 func findWindowsExternalPlayer() (path string, name string) {
@@ -75,7 +83,11 @@ func (b *DesktopBridge) OpenExternalPlayer(streamURL string) error {
 	if cmd == nil {
 		return fmt.Errorf("desktop.openExternalPlayer: no external player found (install vlc or mpv)")
 	}
-	return cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func(c *exec.Cmd) { _ = c.Wait() }(cmd)
+	return nil
 }
 
 // MediaSupportInfo reports desktop media decoder and external player availability.
@@ -99,9 +111,19 @@ func (b *DesktopBridge) ProbeMediaSupport() MediaSupportInfo {
 			}
 		}
 		if gst, err := exec.LookPath("gst-inspect-1.0"); err == nil {
-			ok := exec.Command(gst, "avdec_h264").Run() == nil || exec.Command(gst, "openh264dec").Run() == nil
-			info.HasInlineH264 = ok
-			if !ok {
+			gstProbeOnce.Do(func() {
+				c1, cancel1 := context.WithTimeout(context.Background(), 3*time.Second)
+				ok := exec.CommandContext(c1, gst, "avdec_h264").Run() == nil
+				cancel1()
+				if !ok {
+					c2, cancel2 := context.WithTimeout(context.Background(), 3*time.Second)
+					ok = exec.CommandContext(c2, gst, "openh264dec").Run() == nil
+					cancel2()
+				}
+				gstHasH264 = ok
+			})
+			info.HasInlineH264 = gstHasH264
+			if !gstHasH264 {
 				extName := info.ExternalPlayer
 				if extName == "" {
 					extName = "an external player"

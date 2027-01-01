@@ -87,6 +87,7 @@ func startEngineProcess(extraArgs []string) (*EngineProcess, error) {
 	errCh := make(chan error, 1)
 	go func() {
 		scanner := bufio.NewScanner(stdout)
+		scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 		for scanner.Scan() {
 			line := strings.TrimSpace(scanner.Text())
 			if strings.HasPrefix(line, "{") && strings.Contains(line, "AERODRIVE_READY") {

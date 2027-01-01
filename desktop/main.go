@@ -158,9 +158,18 @@ func run() error {
 				var hErr error
 				if rp := readyPtr.Load(); rp != nil {
 					hc := &http.Client{Timeout: 300 * time.Millisecond}
-					if resp, pErr := hc.Get(rp.URL + "/api/v1/health"); pErr == nil { _ = resp.Body.Close() } else {
-						hErr = pErr
-						log.Printf("aerodrive-desktop: second-instance health probe failed: %v", pErr)
+					req, reqErr := http.NewRequest(http.MethodGet, rp.URL+"/api/v1/health", nil)
+					if reqErr == nil {
+						req.Header.Set("Authorization", "Bearer "+rp.Token)
+						if resp, pErr := hc.Do(req); pErr == nil {
+							_ = resp.Body.Close()
+							if resp.StatusCode != http.StatusOK {
+								hErr = fmt.Errorf("health status %d", resp.StatusCode)
+							}
+						} else {
+							hErr = pErr
+							log.Printf("aerodrive-desktop: second-instance health probe failed: %v", pErr)
+						}
 					}
 				}
 				wailsruntime.WindowShow(bridge.ctx)
@@ -185,10 +194,23 @@ func run() error {
 				return
 			}
 			var crashCount atomic.Int32
+			var engineStartedAt atomic.Int64
+			engineStartedAt.Store(time.Now().Unix())
 			var attachCrashHandler func(e *EngineProcess)
 			attachCrashHandler = func(e *EngineProcess) {
 				e.SetOnCrash(func() {
-					if forceQuit.Load() || crashCount.Add(1) > 3 {
+					if forceQuit.Load() {
+						return
+					}
+					if prev := engineStartedAt.Load(); prev > 0 && time.Since(time.Unix(prev, 0)) >= 5*time.Minute {
+						crashCount.Store(0)
+					}
+					if crashCount.Add(1) > 3 {
+						_, _ = wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
+							Type:    wailsruntime.ErrorDialog,
+							Title:   "AeroDrive Engine Stopped",
+							Message: "The AeroDrive background engine stopped unexpectedly multiple times. Please relaunch AeroDrive.",
+						})
 						return
 					}
 					time.Sleep(2 * time.Second)
@@ -196,10 +218,12 @@ func run() error {
 						return
 					}
 					if next, err := startEngineProcess(engineArgs); err == nil {
+						engineStartedAt.Store(time.Now().Unix())
 						attachCrashHandler(next)
 						nr := next.Ready()
 						enginePtr.Store(next)
 						readyPtr.Store(&nr)
+						resyncTray(nr)
 						wailsruntime.WindowReloadApp(ctx)
 					}
 				})
@@ -234,7 +258,8 @@ func run() error {
 				if shouldShowTrayHintToday() && runtime.GOOS == "linux" {
 					go func() {
 						if bin, err := exec.LookPath("notify-send"); err == nil {
-							_ = exec.Command(bin, "-a", "AeroDrive", "AeroDrive is running in the System Tray", "Click the tray icon to reopen, or right-click → Quit to exit completely.").Start()
+							c := exec.Command(bin, "-a", "AeroDrive", "AeroDrive is running in the System Tray", "Click the tray icon to reopen, or right-click → Quit to exit completely.")
+							if c.Start() == nil { go func(cmd *exec.Cmd) { _ = cmd.Wait() }(c) }
 						}
 					}()
 				}

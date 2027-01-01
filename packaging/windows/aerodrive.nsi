@@ -21,6 +21,8 @@ UninstPage uninstConfirm
 UninstPage instfiles
 
 Section "Install"
+  nsExec::ExecToLog 'taskkill /IM "${EXEC_NAME}"'
+  Sleep 2000
   nsExec::ExecToLog 'taskkill /F /IM "${EXEC_NAME}" /T'
   nsExec::ExecToLog 'taskkill /F /IM "${SERVER_NAME}" /T'
 
@@ -54,6 +56,8 @@ Section "Install"
 SectionEnd
 
 Section "Uninstall"
+  nsExec::ExecToLog 'taskkill /IM "${EXEC_NAME}"'
+  Sleep 2000
   nsExec::ExecToLog 'taskkill /F /IM "${EXEC_NAME}" /T'
   nsExec::ExecToLog 'taskkill /F /IM "${SERVER_NAME}" /T'
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "AeroDrive"

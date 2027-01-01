@@ -13,6 +13,7 @@ import (
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
 	"github.com/gotd/td/tgerr"
+	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 )
 
@@ -56,7 +57,7 @@ func AeroDriveDeviceConfig() telegram.DeviceConfig {
 	return telegram.DeviceConfig{
 		DeviceModel:    "AeroDrive " + runtime.GOOS,
 		SystemVersion:  runtime.GOOS + "/" + runtime.GOARCH,
-		AppVersion:     "0.9.0",
+		AppVersion:     config.AppVersion,
 		SystemLangCode: "en",
 		LangCode:       "en",
 	}

@@ -35,10 +35,21 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Backend vet & race tests
         working-directory: backend
-        run: go vet ./... && go test -race ./...
+        run: go vet ./... && GOOS=windows go vet ./... && go test -race ./...
       - name: Frontend typecheck, lint & tests
         working-directory: frontend
         run: npm ci && npx tsc -b --noEmit && npm run lint && npm test
+      - name: Static security & invariant checks
+        run: |
+          set -euo pipefail
+          if grep -rnE 'dangerouslySetInnerHTML|allowMixedContent:\s*true|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_' frontend/src frontend/capacitor.config.ts android/app/src 2>/dev/null | grep -v 'WRITE_EXTERNAL_STORAGE.*maxSdkVersion="28"' | grep -v 'SafTransferPlugin\.kt:.*WRITE_EXTERNAL_STORAGE'; then
+            echo "::error::Forbidden security or permission pattern detected"
+            exit 1
+          fi
+          if grep -rnE 'os\.CreateTemp|ioutil\.TempFile' backend/internal/engine backend/internal/crypto backend/internal/thumbs 2>/dev/null; then
+            echo "::error::Temp file creation forbidden in zero-SSD transfer paths"
+            exit 1
+          fi
       - name: Version parity, topic guardrail & 300-line cap
         run: |
           TAG="${{ github.event_name == 'workflow_dispatch' && github.event.inputs.version || github.ref_name }}"
@@ -225,7 +236,6 @@ jobs:
           cd desktop
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags "desktop,production" -ldflags="-s -w -H windowsgui" -o ../win-pkg/aerodrive-desktop.exe .
           cd ..
-          cp -r frontend/dist win-pkg/dist
           powershell -Command "Compress-Archive -Path 'win-pkg/*' -DestinationPath 'dist-release/AeroDrive-${VER}-windows-amd64-portable.zip' -Force"
           MAKENSIS="$(command -v makensis || echo '/c/Program Files (x86)/NSIS/makensis.exe')"
           "$MAKENSIS" -DVERSION="${VER}" packaging/windows/aerodrive.nsi
@@ -430,7 +440,7 @@ jobs:
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Existing release ${TAG} found — updating notes and assets in place..."
-            gh release edit "$TAG" --title "AeroDrive ${TAG}" --notes-file /tmp/release-notes.md
+            gh release edit "$TAG" --title "AeroDrive ${TAG}" --notes-file /tmp/release-notes.md "$RELEASE_FLAG"
             gh release upload "$TAG" release-assets/* --clobber
           else
             gh release create "$TAG" release-assets/* \
