@@ -162,6 +162,12 @@ func (s *Server) runIndividualDownloadFile(j individualDownloadJob, db *sql.DB, 
 			lastEmit = now
 		}
 	}
+	if sErr := f.Sync(); sErr != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		emit(off, 0, "failed", sErr.Error())
+		return
+	}
 	if cErr := f.Close(); cErr != nil {
 		_ = os.Remove(tmp)
 		emit(off, 0, "failed", cErr.Error())

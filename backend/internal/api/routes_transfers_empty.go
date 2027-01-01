@@ -1,0 +1,101 @@
+package api
+
+import (
+	"bufio"
+	"context"
+	"database/sql"
+	"errors"
+	"io"
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+)
+
+func (s *Server) handleEmptyOrLargeStreamUpload(
+	w http.ResponseWriter,
+	ctx context.Context,
+	db *sql.DB,
+	drive, parentID, fileName, jobID string,
+	hintTotal int64,
+	part io.Reader,
+	vaultMK, thumbWebP []byte,
+) bool {
+	if s.commitVol == nil {
+		return false
+	}
+	if hintTotal == 0 {
+		s.commitEmptyFileNode(w, ctx, db, drive, parentID, fileName, jobID)
+		return true
+	}
+	var src io.Reader = part
+	if hintTotal < 0 {
+		br := bufio.NewReaderSize(part, 64*1024)
+		if _, peekErr := br.Peek(1); errors.Is(peekErr, io.EOF) {
+			s.commitEmptyFileNode(w, ctx, db, drive, parentID, fileName, jobID)
+			return true
+		}
+		src = br
+	} else if hintTotal <= splitPartBytes {
+		return false
+	}
+	nodeID, mpErr := s.uploadMultiPartStream(ctx, multiPartUploadReq{
+		drive: drive, parentID: parentID, fileName: fileName,
+		mimeType: inferMimeType(fileName), cat: inferCategory(fileName),
+		jobID: jobID, totalSize: hintTotal, db: db, src: src,
+		vaultMK: vaultMK, thumbWebP: thumbWebP,
+	})
+	if mpErr != nil {
+		writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", mpErr.Error())
+		return true
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"node_id": nodeID, "deduped": false})
+	return true
+}
+
+func (s *Server) commitEmptyFileNode(
+	w http.ResponseWriter,
+	ctx context.Context,
+	db *sql.DB,
+	drive, parentID, fileName, jobID string,
+) {
+	mimeType := inferMimeType(fileName)
+	cat := inferCategory(fileName)
+	nodeID := uuid.NewString()
+	now := time.Now().Unix()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "DB_TX_FAILED", err.Error())
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	if uName, uErr := vfs.UniqueChildNameTx(ctx, tx, parentID, fileName, false); uErr == nil {
+		fileName = uName
+	}
+	if _, err := tx.ExecContext(ctx, `
+INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
+VALUES (?, ?, ?, 'file', ?, ?, 0, NULL, 0, ?, ?)`,
+		nodeID, parentID, fileName, mimeType, cat, now, now); err != nil {
+		writeError(w, http.StatusInternalServerError, "NODE_INSERT_FAILED", err.Error())
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		writeError(w, http.StatusInternalServerError, "DB_COMMIT_FAILED", err.Error())
+		return
+	}
+	if drive == "vault" {
+		s.persistVaultIfUnlocked(ctx)
+	}
+	s.markDriveDirty(drive)
+	s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})
+	if jobID == "" {
+		jobID = nodeID
+	}
+	s.hub.Broadcast("transfer.progress", map[string]any{
+		"job_id": jobID, "name": fileName, "drive": drive, "direction": "upload",
+		"bytes_done": 0, "bytes_total": 0, "parts_done": 1, "parts_total": 1,
+		"phase": "completed", "status": "completed",
+	})
+	writeJSON(w, http.StatusCreated, map[string]any{"node_id": nodeID, "deduped": false})
+}

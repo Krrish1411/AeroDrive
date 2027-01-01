@@ -146,24 +146,24 @@ export const useTransferStore = create<TransferState>((set) => ({
   updateJobStatus: (id, status, errorMsg) => {
     if (status === 'cancelled') markUploadJobCancelled(id);
     set((state) => {
-      const jobs = state.jobs.map((j) =>
-        j.id === id
-          ? {
-              ...j,
-              status,
-              error_msg: errorMsg ?? (status === 'failed' ? j.error_msg : undefined),
-              speed_bps: status === 'running' ? j.speed_bps : 0,
-              bytes_done:
-                status === 'completed' || status === 'deduped'
-                  ? j.bytes_total
-                  : status === 'cancelled'
-                    ? Math.max(j.bytes_done, 0)
-                    : j.bytes_done,
-              parts_done: status === 'completed' || status === 'deduped' ? Math.max(1, j.parts_total) : j.parts_done,
-              updated_at: Date.now(),
-            }
-          : j
-      );
+      const jobs = state.jobs.map((j) => {
+        if (j.id !== id) return j;
+        if (j.status === 'cancelled' && status !== 'cancelled') return j;
+        return {
+          ...j,
+          status,
+          error_msg: errorMsg ?? (status === 'failed' ? j.error_msg : undefined),
+          speed_bps: status === 'running' ? j.speed_bps : 0,
+          bytes_done:
+            status === 'completed' || status === 'deduped'
+              ? j.bytes_total
+              : status === 'cancelled'
+                ? Math.max(j.bytes_done, 0)
+                : j.bytes_done,
+          parts_done: status === 'completed' || status === 'deduped' ? Math.max(1, j.parts_total) : j.parts_done,
+          updated_at: Date.now(),
+        };
+      });
       const totalSpeedBps = jobs.filter((j) => j.status === 'running').reduce((acc, j) => acc + j.speed_bps, 0);
       return { jobs, totalSpeedBps };
     });

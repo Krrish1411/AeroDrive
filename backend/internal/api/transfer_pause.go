@@ -181,7 +181,7 @@ func (s *Server) handlePauseTransfer(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleResumeTransfer(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	s.pauseGate.ResumeJob(id)
-	s.hub.Broadcast("transfer.progress", map[string]any{"job_id": id, "status": "running", "phase": "uploading"})
+	s.hub.Broadcast("transfer.progress", map[string]any{"job_id": id, "status": "running"})
 	writeJSON(w, http.StatusOK, map[string]any{"paused": false, "job_id": id})
 }
 

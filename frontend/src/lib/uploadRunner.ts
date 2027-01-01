@@ -6,15 +6,15 @@ import { useTransferStore } from '../stores/useTransferStore';
 
 const activeUploadJobIds = new Set<string>();
 const cancelledUploadJobIds = new Set<string>();
-const activeUploadControllers = new Map<string, AbortController>();
+const uploadAbortControllers = new Map<string, AbortController>();
 
 export function markUploadJobCancelled(id: string): void {
   if (!id) return;
   cancelledUploadJobIds.add(id);
-  const ctrl = activeUploadControllers.get(id);
+  const ctrl = uploadAbortControllers.get(id);
   if (ctrl) {
     ctrl.abort();
-    activeUploadControllers.delete(id);
+    uploadAbortControllers.delete(id);
   }
 }
 
@@ -64,6 +64,8 @@ export async function runUploadBatch({
       status: 'running',
     });
     activeUploadJobIds.add(jobId);
+    const zipAbortCtrl = new AbortController();
+    uploadAbortControllers.set(jobId, zipAbortCtrl);
     try {
       const form = new FormData();
       files.forEach((f) => {
@@ -74,16 +76,20 @@ export async function runUploadBatch({
       });
       await apiRequest(
         `/api/v1/transfers/upload-zip?${new URLSearchParams({ drive, parent_id: parentId, bundle_name: bundleName, client_job_id: jobId }).toString()}`,
-        { method: 'POST', body: form }
+        { method: 'POST', body: form, signal: zipAbortCtrl.signal }
       );
-      useTransferStore.getState().updateJobStatus(jobId, 'completed');
+      if (!cancelledUploadJobIds.has(jobId)) {
+        useTransferStore.getState().updateJobStatus(jobId, 'completed');
+      }
     } catch (err) {
-      if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status !== 'cancelled') {
+      if (!cancelledUploadJobIds.has(jobId) && useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status !== 'cancelled') {
         const msg = err instanceof Error ? err.message : 'Bundle upload failed';
         useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
         showToast(msg);
       }
     } finally {
+      uploadAbortControllers.delete(jobId);
+      cancelledUploadJobIds.delete(jobId);
       activeUploadJobIds.delete(jobId);
     }
     await refreshAfter();
@@ -161,7 +167,7 @@ export async function runUploadBatch({
     const targetParentId = rel.includes('/') ? await ensureSubfolders(rel) : parentId;
     activeUploadJobIds.add(jobId);
     const abortCtrl = new AbortController();
-    activeUploadControllers.set(jobId, abortCtrl);
+    uploadAbortControllers.set(jobId, abortCtrl);
     useTransferStore.getState().updateJobStatus(jobId, 'running');
     try {
       // 2-step zero-bandwidth pre-upload dedup (Normal Drive only, <= 50 MB).
@@ -176,11 +182,14 @@ export async function runUploadBatch({
               name: file.name,
               size_bytes: file.size,
             }),
+            signal: abortCtrl.signal,
           }
         ).catch(() => ({ size_match: false }));
 
+        if (cancelledUploadJobIds.has(jobId)) continue;
         if (sizeProbe.size_match) {
           const blake3Hash = await computeFileBlake3Hex(file);
+          if (cancelledUploadJobIds.has(jobId)) continue;
           const hashRes = await apiRequest<{ deduped?: boolean }>(
             '/api/v1/transfers/check-dedup',
             {
@@ -193,12 +202,16 @@ export async function runUploadBatch({
                 size_bytes: file.size,
                 blake3_hash: blake3Hash,
               }),
+              signal: abortCtrl.signal,
             }
           ).catch(() => ({ deduped: false }));
+          if (cancelledUploadJobIds.has(jobId)) continue;
           if (hashRes.deduped) {
-            useTransferStore.getState().updateJobStatus(jobId, 'deduped');
-            showToast(`Saved ${formatBytes(file.size)} — instant dedup (zero upload)`);
-            await refreshAfter();
+            if (!cancelledUploadJobIds.has(jobId)) {
+              useTransferStore.getState().updateJobStatus(jobId, 'deduped');
+              showToast(`Saved ${formatBytes(file.size)} — instant dedup (zero upload)`);
+              await refreshAfter();
+            }
             continue;
           }
         }
@@ -234,7 +247,9 @@ export async function runUploadBatch({
         `/api/v1/transfers/upload?${qs.toString()}`,
         { method: 'POST', body: form, signal: abortCtrl.signal }
       );
-      useTransferStore.getState().updateJobStatus(jobId, res.deduped ? 'deduped' : 'completed');
+      if (!cancelledUploadJobIds.has(jobId)) {
+        useTransferStore.getState().updateJobStatus(jobId, res.deduped ? 'deduped' : 'completed');
+      }
     } catch (err) {
       const cur = useTransferStore.getState().jobs.find((j) => j.id === jobId);
       if (cur && cur.status !== 'cancelled' && !cancelledUploadJobIds.has(jobId)) {
@@ -244,7 +259,7 @@ export async function runUploadBatch({
       }
       cancelledUploadJobIds.delete(jobId);
     } finally {
-      activeUploadControllers.delete(jobId);
+      uploadAbortControllers.delete(jobId);
       cancelledUploadJobIds.delete(jobId);
       activeUploadJobIds.delete(jobId);
     }

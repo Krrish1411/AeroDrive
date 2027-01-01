@@ -225,6 +225,12 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 			emit(filepath.Base(target), len(items), "failed", cErr.Error())
 			return
 		}
+		if sErr := f.Sync(); sErr != nil {
+			_ = f.Close()
+			_ = os.Remove(tmpPath)
+			emit(filepath.Base(target), len(items), "failed", sErr.Error())
+			return
+		}
 		if cErr := f.Close(); cErr != nil {
 			_ = os.Remove(tmpPath)
 			emit(filepath.Base(target), len(items), "failed", cErr.Error())

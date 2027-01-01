@@ -3,7 +3,6 @@ package api
 import (
 	"archive/zip"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -41,6 +40,11 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	bundleName = strings.TrimSuffix(bundleName, ".ZIP")
 	if bundleName == "" {
 		bundleName = fmt.Sprintf("Folder_%s", time.Now().Format("20060102_150405"))
+	} else if clean, sErr := vfs.SanitizeNodeName(bundleName); sErr != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_FILENAME", sErr.Error())
+		return
+	} else {
+		bundleName = clean
 	}
 	jobID := q.Get("client_job_id")
 	if jobID == "" {
@@ -153,6 +157,11 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		written, cpErr := io.Copy(fw, ctxCancelReader{ctx: zipCtx, r: part})
 		_ = part.Close()
 		if cpErr != nil {
+			if zipCtx.Err() != nil || errors.Is(cpErr, context.Canceled) {
+				s.emitZipStatus(jobID, bundleName, drive, "cancelled")
+				writeError(w, 499, "UPLOAD_CANCELLED", "Upload cancelled.")
+				return
+			}
 			writeError(w, http.StatusInternalServerError, "ZIP_WRITE_FAILED", cpErr.Error())
 			return
 		}
@@ -225,6 +234,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		if cErr != nil || s.abortIfCancelledWithOrphanCleanup(zipCtx, chatID, msgID) {
 			if cErr == nil || errors.Is(cErr, context.Canceled) || zipCtx.Err() == context.Canceled {
 				s.emitZipStatus(jobID, bundleName, drive, "cancelled")
+				writeError(w, 499, "UPLOAD_CANCELLED", "Upload cancelled.")
 				return
 			}
 			writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", cErr.Error())
@@ -232,68 +242,10 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	rollbackBlob := func() {
-		if chatID != 0 && msgID > 0 {
-			s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: chatID, MessageID: msgID}})
-		}
-	}
-	tx, err := db.BeginTx(r.Context(), nil)
-	if err != nil {
-		rollbackBlob()
-		writeError(w, http.StatusInternalServerError, "TX_BEGIN_FAILED", err.Error())
-		return
-	}
-	defer func() { _ = tx.Rollback() }()
-	if uName, uErr := vfs.UniqueChildNameTx(r.Context(), tx, parentID, bundleName, true); uErr == nil {
-		bundleName = uName
-	}
-	now := time.Now().Unix()
-	var nullableBlob sql.NullString
-	if blobID != "" {
-		if _, err := tx.ExecContext(r.Context(), `
-INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
-VALUES (?, ?, ?, ?, ?, ?, NULL, 1, 0, ?, ?)`,
-			blobID, blobKind, chatID, topicID, msgID, zipBytes, isEnc, now); err != nil {
-			rollbackBlob()
-			writeError(w, http.StatusInternalServerError, "BLOB_INSERT_FAILED", err.Error())
-			return
-		}
-		nullableBlob = sql.NullString{String: blobID, Valid: true}
-	}
-	if _, err := tx.ExecContext(r.Context(), `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, 'zip_folder', 'application/zip', 'other', ?, ?, 0, ?, ?)`,
-		zipFolderID, parentID, bundleName, totalSize, nullableBlob, now, now); err != nil {
-		rollbackBlob()
-		writeError(w, http.StatusInternalServerError, "ZIP_FOLDER_INSERT_FAILED", err.Error())
-		return
-	}
-	if err := insertNestedZipEntries(r.Context(), tx, zipFolderID, nullableBlob, entries, now); err != nil {
-		rollbackBlob()
-		writeError(w, http.StatusInternalServerError, "ZIP_ENTRY_INSERT_FAILED", err.Error())
-		return
-	}
-	if len(emptyDirs) > 0 {
-		if err := insertEmptySubfolders(r.Context(), tx, zipFolderID, emptyDirs, now); err != nil {
-			rollbackBlob()
-			writeError(w, http.StatusInternalServerError, "ZIP_EMPTY_DIR_FAILED", err.Error())
-			return
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		rollbackBlob()
-		writeError(w, http.StatusInternalServerError, "TX_COMMIT_FAILED", err.Error())
-		return
-	}
-	if drive == "vault" {
-		s.persistVaultIfUnlocked(r.Context())
-	}
-	s.markDriveDirty(drive)
-
-	s.hub.Broadcast("transfer.progress", map[string]any{
-		"job_id": jobID, "name": bundleName, "drive": drive, "direction": "upload",
-		"bytes_done": totalSize, "bytes_total": totalSize, "parts_done": 1, "parts_total": 1,
-		"phase": "completed", "status": "completed",
+	s.commitZipBundleUpload(w, zipBundleCommitParams{
+		ctx: zipCtx, db: db, drive: drive, jobID: jobID, parentID: parentID,
+		zipFolderID: zipFolderID, bundleName: bundleName, blobID: blobID, blobKind: blobKind,
+		chatID: chatID, topicID: topicID, msgID: msgID, zipBytes: zipBytes,
+		totalSize: totalSize, isEnc: isEnc, entries: entries, emptyDirs: emptyDirs,
 	})
-	writeJSON(w, http.StatusCreated, map[string]any{"node_id": zipFolderID, "entries": len(entries)})
 }

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/krrish1411/aerodrive/backend/internal/pcsync"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -119,6 +120,12 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			if wErr != nil || p == dirPath {
 				return nil
 			}
+			if pcsync.ShouldIgnorePath(p) {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
 			if d.IsDir() {
 				allDirs = append(allDirs, p)
 				return nil
@@ -166,6 +173,12 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 		if wErr != nil || p == dirPath {
 			return nil
 		}
+		if pcsync.ShouldIgnorePath(p) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		if d.IsDir() {
 			pID := folderIDs[filepath.Dir(p)]
 			if pID == "" {
@@ -197,10 +210,15 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 	}
 	s.emitMkdirTreeAsync(drive, treeFolders)
 
+	batchJobID := "batch-" + uuid.NewString()
 	go func() {
 		defer clear(vaultMK)
 		batchCtx, batchCancel := context.WithCancel(s.baseCtx)
-		defer batchCancel()
+		s.registerDriveTransferCancel(batchJobID, drive, batchCancel)
+		defer func() {
+			batchCancel()
+			s.unregisterTransferCancel(batchJobID)
+		}()
 		uploadedAny := false
 		uploadedCount := 0
 		dedupedCount := 0
@@ -230,12 +248,16 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			mime := inferMimeType(name)
 			cat := inferCategory(name)
 
-			if s.uploadSingleDirFile(batchCtx, dirFileUploadParams{
+			if up, deduped := s.uploadSingleDirFile(batchCtx, dirFileUploadParams{
 				drive: drive, db: db, fp: fp, fi: fi, pID: pID, name: name,
 				mime: mime, cat: cat, jobID: jobID, vaultMK: vaultMK, reportFail: reportFail,
-			}) {
+			}); up {
 				uploadedAny = true
-				uploadedCount++
+				if deduped {
+					dedupedCount++
+				} else {
+					uploadedCount++
+				}
 			}
 		}
 		if len(failedFiles) > 0 || uploadedCount > 0 || dedupedCount > 0 {
@@ -258,6 +280,7 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"ok":             true,
+		"batch_job_id":   batchJobID,
 		"root_folder_id": rootID,
 		"queued_files":   len(filePaths),
 	})

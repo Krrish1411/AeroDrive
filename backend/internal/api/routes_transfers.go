@@ -130,19 +130,8 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, "INVALID_FILENAME", sErr.Error())
 				return
 			}
-			if s.commitVol != nil && (hintTotal > splitPartBytes || hintTotal <= 0) {
-				nodeID, mpErr := s.uploadMultiPartStream(upCtxBase, multiPartUploadReq{
-					drive: drive, parentID: parentID, fileName: fileName,
-					mimeType: inferMimeType(fileName), cat: inferCategory(fileName),
-					jobID: jobID, totalSize: hintTotal, db: db, src: part,
-					vaultMK: vaultMK, thumbWebP: thumbWebP,
-				})
+			if s.handleEmptyOrLargeStreamUpload(w, upCtxBase, db, drive, parentID, fileName, jobID, hintTotal, part, vaultMK, thumbWebP) {
 				_ = part.Close()
-				if mpErr != nil {
-					writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", mpErr.Error())
-					return
-				}
-				writeJSON(w, http.StatusCreated, map[string]any{"node_id": nodeID, "deduped": false})
 				return
 			}
 			if s.commitVol != nil {

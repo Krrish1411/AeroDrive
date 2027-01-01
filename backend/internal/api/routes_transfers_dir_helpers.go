@@ -69,7 +69,7 @@ type dirFileUploadParams struct {
 	reportFail func(jobID, name string, size int64, reason string)
 }
 
-func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadParams) bool {
+func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadParams) (bool, bool) {
 	drive, db, fp, fi := p.drive, p.db, p.fp, p.fi
 	pID, name, mime, cat := p.pID, p.name, p.mime, p.cat
 	jobID, vaultMK, reportFail := p.jobID, p.vaultMK, p.reportFail
@@ -77,7 +77,7 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 		name = uName
 	}
 	if fi.Size() > splitPartBytes {
-		return s.uploadLargeLocalFile(batchCtx, p)
+		return s.uploadLargeLocalFile(batchCtx, p), false
 	}
 	var preHash string
 	if drive != "vault" {
@@ -99,7 +99,7 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 						"direction": "upload", "bytes_done": fi.Size(), "bytes_total": fi.Size(),
 						"parts_done": 1, "parts_total": 1, "phase": "deduped", "status": "deduped", "deduped": true,
 					})
-					return true
+					return true, true
 				}
 			}
 		}
@@ -112,7 +112,7 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 			if openErr != nil {
 				log.Printf("aerodrive: uploadLocalDir open %s: %v", logLabel, openErr)
 				reportFail(jobID, name, fi.Size(), openErr.Error())
-				return false
+				return false, false
 			}
 			var readerSrc io.Reader = f
 			var h hash.Hash
@@ -137,7 +137,7 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 					_ = f.Close()
 					log.Printf("aerodrive: uploadLocalDir encrypt %s: %v", logLabel, encErr)
 					reportFail(jobID, name, fi.Size(), encErr.Error())
-					return false
+					return false, false
 				}
 				uploadSrc = encReader
 			}
@@ -152,17 +152,19 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				NodeID: nodeID, ParentID: pID, Name: name, NodeType: "file", MimeType: mime, Size: fi.Size(),
 			})
 			blobID, chatID, topicID, msgID, upErr := s.commitVol(upCtx, blobKind, uploadSrc)
-			fileCancel()
-			s.unregisterTransferCancel(jobID)
+			defer func() {
+				fileCancel()
+				s.unregisterTransferCancel(jobID)
+			}()
 			_ = f.Close()
-			if upErr != nil || blobID == "" {
+			if upErr != nil || blobID == "" || s.abortIfCancelledWithOrphanCleanup(fileCtx, chatID, msgID) {
 				errMsg := "Upload failed"
 				if upErr != nil {
 					errMsg = upErr.Error()
 				}
 				log.Printf("aerodrive: uploadLocalDir upload %s: %v", logLabel, upErr)
 				reportFail(jobID, name, fi.Size(), errMsg)
-				return false
+				return false, false
 			}
 			var hashVal any
 			if drive != "vault" {
@@ -173,11 +175,11 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				}
 			}
 			ts := time.Now().Unix()
-			tx, txErr := db.BeginTx(batchCtx, nil)
+			tx, txErr := db.BeginTx(fileCtx, nil)
 			if txErr != nil {
 				log.Printf("aerodrive: uploadLocalDir begin tx %s: %v", logLabel, txErr)
 				reportFail(jobID, name, fi.Size(), txErr.Error())
-				return false
+				return false, false
 			}
 			committed := false
 			reused := false
@@ -187,7 +189,7 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				}
 			}()
 			resolvedBlobID := blobID
-			bRes, bErr := tx.ExecContext(batchCtx, `
+			bRes, bErr := tx.ExecContext(fileCtx, `
 INSERT OR IGNORE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 				blobID, blobKind, chatID, topicID, msgID, fi.Size(), hashVal, isEnc, ts)
@@ -195,34 +197,34 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 				_ = tx.Rollback()
 				log.Printf("aerodrive: uploadLocalDir insert blob %s: %v", logLabel, bErr)
 				reportFail(jobID, name, fi.Size(), bErr.Error())
-				return false
+				return false, false
 			}
 			if rowsAff, _ := bRes.RowsAffected(); rowsAff == 0 && drive != "vault" && hashVal != nil {
 				var existingID string
-				if tx.QueryRowContext(batchCtx, `SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? AND channel_id != 0 AND message_id > 0 AND size_bytes > 0 AND ref_count > 0 LIMIT 1`, hashVal).Scan(&existingID) == nil && existingID != "" {
+				if tx.QueryRowContext(fileCtx, `SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? AND channel_id != 0 AND message_id > 0 AND size_bytes > 0 AND ref_count > 0 LIMIT 1`, hashVal).Scan(&existingID) == nil && existingID != "" {
 					resolvedBlobID = existingID
 					reused = true
-					if _, rErr := tx.ExecContext(batchCtx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID); rErr != nil {
+					if _, rErr := tx.ExecContext(fileCtx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID); rErr != nil {
 						_ = tx.Rollback()
 						log.Printf("aerodrive: uploadLocalDir bump ref_count %s: %v", logLabel, rErr)
 						reportFail(jobID, name, fi.Size(), rErr.Error())
-						return false
+						return false, false
 					}
 				}
 			}
-			if _, nErr := tx.ExecContext(batchCtx, `
+			if _, nErr := tx.ExecContext(fileCtx, `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 				nodeID, pID, name, mime, cat, fi.Size(), resolvedBlobID, ts, ts); nErr != nil {
 				_ = tx.Rollback()
 				log.Printf("aerodrive: uploadLocalDir insert node %s: %v", logLabel, nErr)
 				reportFail(jobID, name, fi.Size(), nErr.Error())
-				return false
+				return false, false
 			}
 			if cErr := tx.Commit(); cErr != nil {
 				log.Printf("aerodrive: uploadLocalDir commit %s: %v", logLabel, cErr)
 				reportFail(jobID, name, fi.Size(), cErr.Error())
-				return false
+				return false, false
 			}
 			committed = true
 			if drive == "vault" {
@@ -264,7 +266,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 				"direction": "upload", "bytes_done": fi.Size(), "bytes_total": fi.Size(),
 				"parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed",
 			})
-	return true
+	return true, false
 }
 
 func (s *Server) markAsyncThumbReady(drive, nodeID string, thumbLen int) {

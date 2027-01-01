@@ -125,6 +125,11 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 	emitProgress(0, "zipping_download", "running")
 	hadErr := false
 	for idx, item := range items {
+		if ctx.Err() != nil {
+			emitProgress(idx, "cancelled", "cancelled")
+			runtime.GC()
+			return
+		}
 		hdr := &zip.FileHeader{
 			Name:     filepath.ToSlash(item.relPath),
 			Method:   zipMethodForCategory(item.node.Category),

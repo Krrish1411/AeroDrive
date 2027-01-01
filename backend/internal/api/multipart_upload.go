@@ -176,7 +176,12 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 			})
 			bID, cID, tID, mID, cErr = s.commitVol(upCtx, blobKind, partSrc)
 			stopWD()
-			if cErr == nil || ctx.Err() != nil || counter.n > 0 || attempt == 2 {
+			if cErr != nil && cID != 0 && mID > 0 {
+				s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: cID, MessageID: mID}})
+				cID, mID = 0, 0
+			}
+			// Never retry a non-seekable stream after any bytes were read or Vault ADVC started encrypting.
+			if cErr == nil || ctx.Err() != nil || counter.n > 0 || req.drive == "vault" || attempt == 2 {
 				break
 			}
 			time.Sleep(time.Duration(attempt+1) * 2 * time.Second)

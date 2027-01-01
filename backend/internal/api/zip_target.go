@@ -11,15 +11,30 @@ import (
 )
 
 type cappedRAMZipBuf struct {
-	buf bytes.Buffer
-	max int64
+	data []byte
+	max  int64
 }
 
 func (b *cappedRAMZipBuf) Write(p []byte) (int, error) {
-	if int64(b.buf.Len())+int64(len(p)) > b.max {
+	needed := int64(len(b.data)) + int64(len(p))
+	if needed > b.max {
 		return 0, fmt.Errorf("vault ZIP bundle exceeds RAM budget (%d MB); upload individual files instead", b.max>>20)
 	}
-	return b.buf.Write(p)
+	if needed > int64(cap(b.data)) {
+		nextCap := int64(cap(b.data)) * 2
+		if nextCap < needed {
+			nextCap = needed
+		}
+		if nextCap > b.max {
+			nextCap = b.max
+		}
+		grown := make([]byte, len(b.data), nextCap)
+		copy(grown, b.data)
+		clear(b.data)
+		b.data = grown
+	}
+	b.data = append(b.data, p...)
+	return len(p), nil
 }
 
 type zipSpoolTarget struct {
@@ -46,13 +61,12 @@ func newZipSpoolTarget(drive, pattern string, ramCapMB int) (*zipSpoolTarget, er
 			writer: rb,
 			ramBuf: rb,
 			closeFn: func() {
-				clear(rb.buf.Bytes())
-				rb.buf.Reset()
+				clear(rb.data)
+				rb.data = nil
 			},
 			readerFn: func() (io.ReaderAt, int64, io.ReadSeeker, error) {
-				b := rb.buf.Bytes()
-				r := bytes.NewReader(b)
-				return r, int64(len(b)), r, nil
+				r := bytes.NewReader(rb.data)
+				return r, int64(len(rb.data)), r, nil
 			},
 		}, nil
 	}
@@ -113,14 +127,15 @@ func readSpoolZipEntries(spool *zipSpoolTarget, skipName string, prior ...[]zipE
 	if err != nil {
 		return nil, zipFileSize, nil, err
 	}
-	idByName := make(map[string]string)
+	idByName := make(map[string][]string)
 	if len(prior) > 0 {
 		for _, p := range prior[0] {
 			if p.name != "" && p.nodeID != "" {
-				idByName[p.name] = p.nodeID
+				idByName[p.name] = append(idByName[p.name], p.nodeID)
 			}
 		}
 	}
+	seenNames := make(map[string]int, len(zr.File))
 	entries := make([]zipEntryMeta, 0, len(zr.File))
 	for _, zf := range zr.File {
 		if skipName != "" && zf.Name == skipName {
@@ -130,13 +145,22 @@ func readSpoolZipEntries(spool *zipSpoolTarget, skipName string, prior ...[]zipE
 		if oErr != nil {
 			return nil, zipFileSize, nil, oErr
 		}
-		nodeID := idByName[zf.Name]
+		var nodeID string
+		if queue := idByName[zf.Name]; len(queue) > 0 {
+			nodeID = queue[0]
+			idByName[zf.Name] = queue[1:]
+		}
 		if nodeID == "" {
 			nodeID = uuid.NewString()
 		}
+		entryName := zf.Name
+		if n := seenNames[entryName]; n > 0 {
+			entryName = fmt.Sprintf("%s_%d", entryName, n+1)
+		}
+		seenNames[zf.Name]++
 		entries = append(entries, zipEntryMeta{
 			nodeID: nodeID,
-			name:   zf.Name,
+			name:   entryName,
 			size:   int64(zf.CompressedSize64),
 			offset: off,
 			method: zf.Method,

@@ -79,6 +79,25 @@ func (s *Server) runLocalDirZipUpload(
 	s.cfgMu.RLock()
 	ramCap := s.cfg.RAMCapMB
 	s.cfgMu.RUnlock()
+	if drive == "vault" {
+		capMB := ramCap
+		if capMB < 32 {
+			capMB = 32
+		}
+		if capMB > 128 {
+			capMB = 128
+		}
+		var estTotal int64
+		for _, fp := range filePaths {
+			if fi, stErr := os.Stat(fp); stErr == nil && !fi.IsDir() {
+				estTotal += fi.Size()
+			}
+		}
+		if estTotal > int64(capMB)<<20 {
+			fail(estTotal, fmt.Sprintf("vault ZIP bundle exceeds RAM budget (%d MB); upload individual files instead", capMB))
+			return
+		}
+	}
 	spool, err := newZipSpoolTarget(drive, "aerodrive-dirzip-*.zip", ramCap)
 	if err != nil {
 		fail(0, "create temp zip: "+err.Error())
@@ -106,7 +125,14 @@ func (s *Server) runLocalDirZipUpload(
 		if relErr != nil || strings.HasPrefix(rel, "..") {
 			rel = filepath.Base(fp)
 		}
-		rel = filepath.ToSlash(rel)
+		rel = sanitizeZipRelPath(filepath.ToSlash(rel))
+		if rel == "" {
+			clean, sErr := vfs.SanitizeNodeName(filepath.Base(fp))
+			if sErr != nil {
+				continue
+			}
+			rel = clean
+		}
 		relToPath[rel] = fp
 		f, oErr := os.Open(fp)
 		if oErr != nil {
@@ -194,7 +220,11 @@ func (s *Server) runLocalDirZipUpload(
 		NodeID: zipNodeID, ParentID: parentID, Name: bundleName, NodeType: "zip_folder", MimeType: "application/zip", Size: totalRawSize,
 	})
 	blobID, chatID, topicID, msgID, upErr := s.commitVol(upCtx, blobKind, uploadSrc)
-	if upErr != nil {
+	if upErr != nil || s.abortIfCancelledWithOrphanCleanup(ctx, chatID, msgID) {
+		if ctx.Err() != nil {
+			broadcast("cancelled", "cancelled", 0, zipFileSize, 0, "cancelled")
+			return
+		}
 		fail(zipFileSize, "telegram upload: "+upErr.Error())
 		return
 	}
@@ -219,53 +249,4 @@ func (s *Server) runLocalDirZipUpload(
 	s.markDriveDirty(drive)
 	broadcast("completed", "completed", zipFileSize, zipFileSize, 0, "")
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})
-}
-
-type localDirZipCommit struct {
-	zipNodeID, parentID, bundleName string
-	blobID, blobKind                string
-	chatID, topicID, msgID          int64
-	zipBytes, totalSize             int64
-	isEnc                           int
-	entries                         []zipEntryMeta
-	emptyDirs                       []string
-}
-
-func commitLocalDirZipTx(ctx context.Context, db *sql.DB, c localDirZipCommit) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	now := time.Now().Unix()
-	var nullableBlob sql.NullString
-	if c.blobID != "" {
-		if _, err := tx.ExecContext(ctx, `
-INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
-VALUES (?, ?, ?, ?, ?, ?, NULL, 1, 0, ?, ?)`,
-			c.blobID, c.blobKind, c.chatID, c.topicID, c.msgID, c.zipBytes, c.isEnc, now); err != nil {
-			return fmt.Errorf("insert blob: %w", err)
-		}
-		nullableBlob = sql.NullString{String: c.blobID, Valid: true}
-	}
-	nodeType := "zip_folder"
-	mimeType := "application/zip"
-	if c.blobID == "" {
-		nodeType = "folder"
-		mimeType = "inode/directory"
-	}
-	if _, err := tx.ExecContext(ctx, `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, 'other', ?, ?, 0, ?, ?)`,
-		c.zipNodeID, c.parentID, c.bundleName, nodeType, mimeType, c.totalSize, nullableBlob, now, now); err != nil {
-		return fmt.Errorf("insert zip_folder: %w", err)
-	}
-	if err := insertNestedZipEntries(ctx, tx, c.zipNodeID, nullableBlob, c.entries, now); err != nil {
-		return fmt.Errorf("insert nested zip entries: %w", err)
-	}
-	if err := insertEmptySubfolders(ctx, tx, c.zipNodeID, c.emptyDirs, now); err != nil {
-		return fmt.Errorf("insert empty subfolders: %w", err)
-	}
-	return tx.Commit()
 }

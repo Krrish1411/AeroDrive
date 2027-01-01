@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/pcsync"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -170,10 +171,15 @@ func (s *Server) handleUploadLocalPaths(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	batchJobID := "batch-" + uuid.NewString()
 	go func() {
 		defer clear(vaultMK)
 		batchCtx, batchCancel := context.WithCancel(s.baseCtx)
-		defer batchCancel()
+		s.registerDriveTransferCancel(batchJobID, drive, batchCancel)
+		defer func() {
+			batchCancel()
+			s.unregisterTransferCancel(batchJobID)
+		}()
 		uploadedAny := false
 		reportFail := func(jobID, name string, size int64, reason string) {
 			s.hub.Broadcast("transfer.progress", map[string]any{
@@ -187,11 +193,11 @@ func (s *Server) handleUploadLocalPaths(w http.ResponseWriter, r *http.Request) 
 			if batchCtx.Err() != nil {
 				return
 			}
-			if s.uploadSingleDirFile(batchCtx, dirFileUploadParams{
+			if up, _ := s.uploadSingleDirFile(batchCtx, dirFileUploadParams{
 				drive: drive, db: db, fp: item.fp, fi: item.fi, pID: item.pID,
 				name: item.name, mime: inferMimeType(item.name), cat: inferCategory(item.name),
 				jobID: item.jobID, vaultMK: vaultMK, reportFail: reportFail,
-			}) {
+			}); up {
 				uploadedAny = true
 			}
 		}
@@ -204,5 +210,5 @@ func (s *Server) handleUploadLocalPaths(w http.ResponseWriter, r *http.Request) 
 		}
 	}()
 
-	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "queued_files": len(files)})
+	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "batch_job_id": batchJobID, "queued_files": len(files)})
 }
