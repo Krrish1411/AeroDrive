@@ -72,22 +72,42 @@ func (v *VaultDB) Unlock(ctx context.Context, masterKey []byte) error {
 	}
 
 	var rawSnapshot []byte
+	decodeBlob := func(enc []byte) ([]byte, error) {
+		zstdBytes, decErr := decryptVaultBlob(enc, masterKey)
+		if decErr != nil {
+			return nil, fmt.Errorf("vfs.vaultUnlock: %w", decErr)
+		}
+		defer clear(zstdBytes)
+		snap, dErr := DecompressSnapshot(zstdBytes)
+		if dErr != nil {
+			return nil, fmt.Errorf("vfs.vaultUnlock: decompress: %w", dErr)
+		}
+		return snap, nil
+	}
 	enc, err := os.ReadFile(v.vdbPath)
 	switch {
 	case err == nil:
-		zstdBytes, decErr := decryptVaultBlob(enc, masterKey)
-		if decErr != nil {
-			return fmt.Errorf("vfs.vaultUnlock: %w", decErr)
-		}
-		defer clear(zstdBytes)
-
-		rawSnapshot, err = DecompressSnapshot(zstdBytes)
+		rawSnapshot, err = decodeBlob(enc)
 		if err != nil {
-			return fmt.Errorf("vfs.vaultUnlock: decompress: %w", err)
+			if bakEnc, bakErr := os.ReadFile(v.vdbPath + ".bak"); bakErr == nil && len(bakEnc) > 0 {
+				if snap, bDecErr := decodeBlob(bakEnc); bDecErr == nil {
+					rawSnapshot = snap
+					err = nil
+				}
+			}
+			if err != nil {
+				return err
+			}
 		}
 		defer clear(rawSnapshot)
 	case errors.Is(err, os.ErrNotExist):
-		rawSnapshot = nil
+		if bakEnc, bakErr := os.ReadFile(v.vdbPath + ".bak"); bakErr == nil && len(bakEnc) > 0 {
+			snap, bDecErr := decodeBlob(bakEnc)
+			if bDecErr == nil {
+				rawSnapshot = snap
+				defer clear(rawSnapshot)
+			}
+		}
 	default:
 		return fmt.Errorf("vfs.vaultUnlock: read vdb: %w", err)
 	}

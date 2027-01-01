@@ -14,7 +14,21 @@ import (
 type stagedVaultSetup struct {
 	hdr       crypto.VaultHeader
 	mk        []byte
+	nonce     string
 	expiresAt time.Time
+}
+
+func (s *Server) touchVaultActivity(drive string) {
+	if drive == "vault" && s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
+		s.vaultHolder.Touch()
+	}
+}
+
+func (s *Server) handleVaultKeepalive(w http.ResponseWriter, _ *http.Request) {
+	if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
+		s.vaultHolder.Touch()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) handleVaultSetupCommit(w http.ResponseWriter, r *http.Request) {
@@ -22,22 +36,47 @@ func (s *Server) handleVaultSetupCommit(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusServiceUnavailable, "VAULT_NOT_CONFIGURED", "Vault key holder is not configured.")
 		return
 	}
+	var body struct {
+		SetupNonce string `json:"setup_nonce"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+
+	s.vaultSetupMu.Lock()
+	defer s.vaultSetupMu.Unlock()
+
 	s.stagedVaultMu.Lock()
 	st := s.stagedVault
-	s.stagedVault = nil
-	s.stagedVaultMu.Unlock()
 	if st == nil || time.Now().After(st.expiresAt) {
 		if st != nil {
 			clear(st.mk)
+			s.stagedVault = nil
 		}
+		s.stagedVaultMu.Unlock()
 		writeError(w, http.StatusBadRequest, "VAULT_SETUP_EXPIRED", "Vault setup session expired. Please start again.")
 		return
 	}
+	if body.SetupNonce == "" || st.nonce != body.SetupNonce {
+		s.stagedVaultMu.Unlock()
+		writeError(w, http.StatusConflict, "VAULT_SETUP_NONCE_MISMATCH", "Setup session changed. Please restart Vault setup.")
+		return
+	}
+	s.stagedVault = nil
+	s.stagedVaultMu.Unlock()
 	defer clear(st.mk)
 
 	hdrPath := s.vaultHeaderPath()
 	if _, err := os.Stat(hdrPath); err == nil {
 		writeError(w, http.StatusConflict, "VAULT_ALREADY_INITIALIZED", "Vault is already initialized.")
+		return
+	}
+	if _, err := os.Stat(s.paths.VaultDBPath()); err == nil {
+		writeError(w, http.StatusConflict, "VAULT_ALREADY_INITIALIZED", "An encrypted Vault index already exists for this group.")
+		return
+	}
+	if code, msg := s.checkRemoteVaultExists(r.Context()); code != 0 {
+		writeError(w, code, msg, "Vault already exists on Telegram or could not verify cloud state.")
 		return
 	}
 	if err := writeVaultHeaderAtomic(hdrPath, st.hdr); err != nil {
@@ -68,11 +107,11 @@ func (s *Server) handleVaultSetupCommit(w http.ResponseWriter, r *http.Request) 
 }
 
 // WipeVaultRuntimeState locks the in-memory Vault DB and zeroes all Vault RAM caches.
-// Safe to call from manual lock, auto-lock callback, logout, config import, and cache reset.
 func (s *Server) WipeVaultRuntimeState(reason string) {
 	s.stagedVaultMu.Lock()
 	if s.stagedVault != nil {
 		clear(s.stagedVault.mk)
+		s.stagedVault.nonce = ""
 		s.stagedVault = nil
 	}
 	s.stagedVaultMu.Unlock()
@@ -158,13 +197,11 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
-		s.vaultHolder.Lock("manual") // invokes onLock -> s.WipeVaultRuntimeState("manual") once
+		s.vaultHolder.Lock("manual")
 	}
 	if s.vaultDB != nil && s.vaultDB.IsUnlocked() {
 		s.WipeVaultRuntimeState("manual")
 	}
-	// Finding #4: If the Vault had unsent changes persisted right before locking,
-	// trigger an immediate background flush of the encrypted vault.vdb so changes are never lost.
 	if s.normalDB != nil && s.normalDB.DB() != nil && s.cloudSync != nil {
 		var dirty string
 		if s.normalDB.DB().QueryRow(`SELECT value FROM meta WHERE key = 'dirty_vault'`).Scan(&dirty) == nil && dirty == "1" {

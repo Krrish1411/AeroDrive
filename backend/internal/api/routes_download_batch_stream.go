@@ -27,6 +27,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 	if drive == "" {
 		drive = "normal"
 	}
+	s.touchVaultActivity(drive)
 	rawIDs := strings.TrimSpace(q.Get("ids"))
 	if rawIDs == "" {
 		writeError(w, http.StatusBadRequest, "MISSING_NODES", "ids query parameter is required.")
@@ -188,6 +189,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 			rem -= n
 			doneBytes += n
 			if time.Since(lastEmit) >= 250*time.Millisecond {
+				s.touchVaultActivity(drive)
 				emitProgress(idx, "zipping_download", "running")
 				lastEmit = time.Now()
 			}

@@ -20,6 +20,8 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   const [quizInput, setQuizInput] = useState<Record<number, string>>({});
   const [copiedWords, setCopiedWords] = useState(false);
   const clipClearTimerRef = useRef<number | null>(null);
+  const submittingRef = useRef(false);
+  const [setupNonce, setSetupNonce] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -76,40 +78,49 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   }, [words]);
 
   const handleCreate = async () => {
+    if (submittingRef.current || busy) return;
+    submittingRef.current = true;
     setBusy(true);
     setError(null);
     try {
-      const res = await apiRequest<{ mnemonic_24: string }>('/api/v1/vault/setup', {
+      const res = await apiRequest<{ mnemonic_24: string; setup_nonce?: string }>('/api/v1/vault/setup', {
         method: 'POST',
         body: JSON.stringify({ password, stage_only: true }),
       });
+      setSetupNonce(res.setup_nonce ?? '');
       setWords(res.mnemonic_24.trim().split(/\s+/));
       setStep('mnemonic');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Vault setup failed');
     } finally {
+      submittingRef.current = false;
       setBusy(false);
     }
   };
 
   const handleVerify = async () => {
-    if (busy) return;
+    if (submittingRef.current || busy) return;
     for (const idx of quizIndices) {
       if ((quizInput[idx] ?? '').trim().toLowerCase() !== (words[idx] ?? '').toLowerCase()) {
         setError(`Word #${idx + 1} does not match. Check your backup carefully.`);
         return;
       }
     }
+    submittingRef.current = true;
     setBusy(true);
     setError(null);
     try {
-      await apiRequest('/api/v1/vault/setup/commit', { method: 'POST' });
+      await apiRequest('/api/v1/vault/setup/commit', {
+        method: 'POST',
+        body: JSON.stringify({ setup_nonce: setupNonce }),
+      });
       markUnlocked(autoLockSec);
       void Promise.all([useDriveStore.getState().fetchNodes(), useDriveStore.getState().fetchStats()]);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Vault setup commit failed');
     } finally {
+      submittingRef.current = false;
       setBusy(false);
     }
   };

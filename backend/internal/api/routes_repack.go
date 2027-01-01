@@ -78,6 +78,7 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.ramPurger.Touch()
+	s.touchVaultActivity(drive)
 	defer s.ramPurger.PurgeNow(false)
 
 	purgeTrashed := r.URL.Query().Get("purge_trashed") == "true"
@@ -123,6 +124,7 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.ramPurger.Touch()
+	s.touchVaultActivity(drive)
 	defer s.ramPurger.PurgeNow(false)
 
 	var nodeType string

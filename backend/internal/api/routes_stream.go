@@ -46,9 +46,7 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		}
 		defer clear(masterKey)
 		startEpoch = s.VaultEpoch()
-		if s.vaultHolder != nil {
-			s.vaultHolder.Touch()
-		}
+		s.touchVaultActivity(drive)
 	}
 	db, ok := s.resolveDriveDB(w, drive)
 	if !ok {

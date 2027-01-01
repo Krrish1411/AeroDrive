@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"math"
 
 	"golang.org/x/crypto/hkdf"
 )
@@ -23,9 +24,7 @@ const (
 	advcHKDFInfo       = "aerodrive-advc-v2"
 )
 
-// ADVC0002 wire-format invariant: AAD binds file salt, nonce prefix, and block index.
-// Binding Header.Flags and isFinal into AAD is intentionally deferred to a future
-// dual-reader ADVC0003 revision to avoid breaking existing encrypted Vault volumes.
+// ADVC0002 wire-format invariant: AAD binds advcMagic + blockIdx; FileSalt is bound via HKDF key derivation and NoncePrefix via AES-GCM nonce. Binding Header.Flags and isFinal into AAD is deferred to dual-reader ADVC0003.
 var advcMagic = []byte("ADVC0002")
 
 // ADVCHeader is the parsed 64-byte header at the start of every .vault file.
@@ -159,6 +158,9 @@ func (r *advcEncryptReader) Read(p []byte) (int, error) {
 		r.eof = true
 	}
 
+	if r.blockIndex > math.MaxUint32 {
+		return 0, fmt.Errorf("crypto.advc: block index overflow")
+	}
 	nonce := makeBlockNonce(r.noncePref, uint32(r.blockIndex))
 	aad := makeBlockAAD(r.blockIndex)
 	r.pending = r.aead.Seal(nil, nonce, r.plainBuf[:nRead], aad)

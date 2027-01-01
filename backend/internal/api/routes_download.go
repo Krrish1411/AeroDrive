@@ -67,6 +67,7 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 	if body.Drive == "" {
 		body.Drive = "normal"
 	}
+	s.touchVaultActivity(body.Drive)
 	jobID := strings.TrimSpace(body.JobID)
 	if jobID == "" {
 		jobID = "dl-" + uuid.NewString()
@@ -217,6 +218,7 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 			offset += n
 			remaining -= n
 			if now := time.Now(); remaining == 0 || now.Sub(lastEmit) >= 250*time.Millisecond {
+				s.touchVaultActivity(body.Drive)
 				elapsed := now.Sub(startTime).Seconds()
 				var speed int64
 				if elapsed > 0.05 {

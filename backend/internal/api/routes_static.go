@@ -33,6 +33,10 @@ func wrapStaticHandler(uiDir string, apiHandler http.Handler) http.Handler {
 			apiHandler.ServeHTTP(w, r)
 			return
 		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:*; media-src 'self' blob: http://127.0.0.1:*; connect-src 'self' ws://127.0.0.1:* http://127.0.0.1:*; worker-src 'self' blob:; frame-ancestors 'none'")
 		cleaned := filepath.Clean(strings.TrimPrefix(r.URL.Path, "/"))
 		candidate := filepath.Join(absUI, cleaned)
 		prefix := absUI + string(filepath.Separator)

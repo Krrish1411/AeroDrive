@@ -40,6 +40,7 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 	if body.Drive == "" {
 		body.Drive = "normal"
 	}
+	s.touchVaultActivity(body.Drive)
 	if body.Mode != "individual" {
 		body.Mode = "zip"
 	}
@@ -214,6 +215,7 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 				rem -= n
 				bytesDone += n
 				if now := time.Now(); now.Sub(lastEmit) >= 250*time.Millisecond {
+					s.touchVaultActivity(body.Drive)
 					emit(filepath.Base(target), i, "running", "")
 					lastEmit = now
 				}

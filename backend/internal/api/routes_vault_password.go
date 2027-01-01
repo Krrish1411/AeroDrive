@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 )
@@ -26,7 +28,7 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid password change payload.")
 		return
 	}
-	if len(body.NewPassword) < crypto.MinPasswordLength {
+	if utf8.RuneCountInString(body.NewPassword) < crypto.MinPasswordLength {
 		writeError(w, http.StatusBadRequest, "WEAK_PASSWORD", "New password must be at least 10 characters.")
 		return
 	}
@@ -88,17 +90,34 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 	resetVaultRateLimit()
 	vaultKdfMu.Unlock()
 
+	prevHdr := hdr
 	if err := writeVaultHeaderAtomic(s.vaultHeaderPath(), updatedHdr); err != nil {
 		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_WRITE_FAILED", err.Error())
 		return
 	}
-	s.BumpVaultEpoch()
 	if s.normalDB != nil && s.normalDB.DB() != nil {
 		_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_vault_header', '1')`)
 	}
 	s.markDriveDirty("vault")
-	if s.cloudSync != nil {
-		go s.cloudSync.FlushNow("vault")
+	if s.cloudSync != nil && !s.IsOffline() {
+		syncDone := make(chan error, 1)
+		go func() { syncDone <- s.cloudSync.FlushNow("vault") }()
+		var syncErr error
+		select {
+		case syncErr = <-syncDone:
+		case <-time.After(20 * time.Second):
+			syncErr = errors.New("cloud sync timed out")
+		}
+		if syncErr != nil {
+			_ = writeVaultHeaderAtomic(s.vaultHeaderPath(), prevHdr)
+			if strings.Contains(syncErr.Error(), "ERR_VAULT_REMOTE_CONFLICT") {
+				writeError(w, http.StatusConflict, "VAULT_PASSWORD_SYNC_CONFLICT", "Another device updated the Vault password. Synced state rolled back: "+syncErr.Error())
+				return
+			}
+			writeError(w, http.StatusBadGateway, "VAULT_PASSWORD_SYNC_FAILED", "Could not sync new Vault password to Telegram. Local password was rolled back: "+syncErr.Error())
+			return
+		}
 	}
+	s.BumpVaultEpoch()
 	writeJSON(w, http.StatusOK, map[string]any{"changed": true})
 }

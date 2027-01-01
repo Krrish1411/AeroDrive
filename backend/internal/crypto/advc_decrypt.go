@@ -5,6 +5,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"fmt"
+	"math"
 )
 
 // DecryptRange performs O(1) random-access decryption of [plainOffset, plainOffset+plainLen)
@@ -87,6 +88,10 @@ func DecryptRangeWithHeader(
 			relEnd = int64(len(cipherBytes))
 		}
 		ct := cipherBytes[relStart:relEnd]
+		if b > math.MaxUint32 {
+			clear(out)
+			return nil, fmt.Errorf("crypto.advc.decryptRange: block index overflow")
+		}
 		nonce := makeBlockNonce(hdr.NoncePrefix, uint32(b))
 		aad := makeBlockAAD(b)
 

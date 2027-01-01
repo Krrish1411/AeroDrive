@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
@@ -13,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 )
 
@@ -54,29 +57,38 @@ func (s *Server) handleVaultStatus(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) checkRemoteVaultExists(ctx context.Context) (int, string) {
+	if !s.IsOffline() && s.syncPullFn != nil {
+		if _, pErr := s.syncPullFn(ctx); pErr != nil {
+			return http.StatusServiceUnavailable, "VAULT_SYNC_CHECK_FAILED"
+		}
+	}
+	if _, err := os.Stat(s.vaultHeaderPath()); err == nil {
+		return http.StatusConflict, "VAULT_ALREADY_INITIALIZED"
+	}
+	if _, err := os.Stat(s.paths.VaultDBPath()); err == nil {
+		return http.StatusConflict, "VAULT_ALREADY_INITIALIZED"
+	}
+	return 0, ""
+}
+
 func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 	if s.vaultHolder == nil {
 		writeError(w, http.StatusServiceUnavailable, "VAULT_NOT_CONFIGURED", "Vault key holder is not configured.")
 		return
 	}
+	s.vaultSetupMu.Lock()
+	defer s.vaultSetupMu.Unlock()
 	if _, err := os.Stat(s.vaultHeaderPath()); err == nil {
 		writeError(w, http.StatusConflict, "VAULT_ALREADY_INITIALIZED", "Vault is already initialized.")
 		return
 	}
-	// Finding #2: Check Telegram cloud before creating a brand-new Vault so a second device
-	// never overwrites or orphans an existing Vault in the same Telegram group.
-	if !s.IsOffline() && s.syncPullFn != nil {
-		if _, pErr := s.syncPullFn(r.Context()); pErr != nil {
-			writeError(w, http.StatusServiceUnavailable, "VAULT_SYNC_CHECK_FAILED", "Could not verify whether a Vault already exists on Telegram. Check your connection and retry.")
-			return
+	if code, errCode := s.checkRemoteVaultExists(r.Context()); code != 0 {
+		msg := "A Vault already exists in this Telegram group. Unlock it with your password or 24 recovery words."
+		if errCode == "VAULT_SYNC_CHECK_FAILED" {
+			msg = "Could not verify whether a Vault already exists on Telegram. Check your connection and retry."
 		}
-	}
-	if _, err := os.Stat(s.vaultHeaderPath()); err == nil {
-		writeError(w, http.StatusConflict, "VAULT_ALREADY_INITIALIZED", "A Vault already exists in this Telegram group. Unlock it with your password or 24 recovery words.")
-		return
-	}
-	if _, err := os.Stat(s.paths.VaultDBPath()); err == nil {
-		writeError(w, http.StatusConflict, "VAULT_ALREADY_INITIALIZED", "An encrypted Vault index already exists for this group. Restore vault_header.json or unlock it instead of creating a new Vault.")
+		writeError(w, code, errCode, msg)
 		return
 	}
 
@@ -99,10 +111,14 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.StageOnly {
-		st := &stagedVaultSetup{hdr: hdr, mk: mk, expiresAt: time.Now().Add(10 * time.Minute)}
+		var nonceBuf [16]byte
+		_, _ = rand.Read(nonceBuf[:])
+		nonce := hex.EncodeToString(nonceBuf[:])
+		st := &stagedVaultSetup{hdr: hdr, mk: mk, nonce: nonce, expiresAt: time.Now().Add(10 * time.Minute)}
 		s.stagedVaultMu.Lock()
 		if s.stagedVault != nil {
 			clear(s.stagedVault.mk)
+			s.stagedVault.nonce = ""
 		}
 		s.stagedVault = st
 		s.stagedVaultMu.Unlock()
@@ -110,11 +126,12 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 			s.stagedVaultMu.Lock()
 			if s.stagedVault == st {
 				clear(s.stagedVault.mk)
+				s.stagedVault.nonce = ""
 				s.stagedVault = nil
 			}
 			s.stagedVaultMu.Unlock()
 		})
-		writeJSON(w, http.StatusOK, map[string]any{"mnemonic_24": mnemonic, "staged": true})
+		writeJSON(w, http.StatusOK, map[string]any{"mnemonic_24": mnemonic, "staged": true, "setup_nonce": nonce})
 		return
 	}
 	defer clear(mk)
@@ -165,12 +182,12 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	raw, err := os.ReadFile(s.vaultHeaderPath())
+	raw, err := config.ReadFileWithBackupFallback(s.vaultHeaderPath())
 	if err != nil && errors.Is(err, os.ErrNotExist) && !s.IsOffline() && s.syncPullFn != nil {
 		pCtx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 		_, _ = s.syncPullFn(pCtx)
 		cancel()
-		raw, err = os.ReadFile(s.vaultHeaderPath())
+		raw, err = config.ReadFileWithBackupFallback(s.vaultHeaderPath())
 	}
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -183,8 +200,12 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 
 	var hdr crypto.VaultHeader
 	if err := json.Unmarshal(raw, &hdr); err != nil {
-		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_CORRUPT", "Vault header is corrupted.")
-		return
+		if bakRaw, bakErr := os.ReadFile(s.vaultHeaderPath() + ".bak"); bakErr == nil && json.Unmarshal(bakRaw, &hdr) == nil {
+			log.Printf("aerodrive: recovered vault_header.json from .bak")
+		} else {
+			writeError(w, http.StatusInternalServerError, "VAULT_HEADER_CORRUPT", "Vault header is corrupted.")
+			return
+		}
 	}
 
 	setVaultLockoutDataDir(s.paths.DataDir)

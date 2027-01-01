@@ -110,6 +110,7 @@ type Server struct {
 	shutdownTrigger func()
 	vaultEpoch      atomic.Uint64
 	authEpoch       atomic.Uint64
+	vaultSetupMu    sync.Mutex
 	stagedVaultMu   sync.Mutex
 	stagedVault     *stagedVaultSetup
 	pauseGate       *transferPauseGate

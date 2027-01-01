@@ -40,6 +40,8 @@ func setVaultLockoutDataDir(dataDir string) {
 		return
 	}
 	vaultLockoutPath = p
+	vaultFailCount = 0
+	vaultLockoutUntil = time.Time{}
 	raw, err := os.ReadFile(p)
 	if err != nil {
 		return
@@ -48,9 +50,14 @@ func setVaultLockoutDataDir(dataDir string) {
 	if json.Unmarshal(raw, &st) == nil {
 		vaultFailCount = st.FailCount
 		if st.LockoutUntil > 0 {
-			vaultLockoutUntil = time.Unix(st.LockoutUntil, 0)
-		} else {
-			vaultLockoutUntil = time.Time{}
+			remaining := time.Until(time.Unix(st.LockoutUntil, 0))
+			maxDur := maxVaultLockoutSec * time.Second
+			if remaining > maxDur {
+				remaining = maxDur
+			}
+			if remaining > 0 {
+				vaultLockoutUntil = time.Now().Add(remaining)
+			}
 		}
 	}
 }

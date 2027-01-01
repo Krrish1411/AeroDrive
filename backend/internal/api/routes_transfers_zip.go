@@ -56,6 +56,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	zipCtx, zipCancel := context.WithCancel(r.Context())
 	s.registerDriveTransferCancel(jobID, drive, zipCancel)
 	s.ramPurger.Touch()
+	s.touchVaultActivity(drive)
 	defer func() { zipCancel(); s.unregisterTransferCancel(jobID); s.ramPurger.PurgeNow(false) }()
 
 	var vaultMK []byte
@@ -207,6 +208,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			r:          seekR,
 			waitPaused: s.pauseWaitFunc(zipCtx, jobID, bundleName, drive, "upload", zipBytes),
 			onTick: func(done int64, speedBps int64) {
+				s.touchVaultActivity(drive)
 				var ms runtime.MemStats
 				runtime.ReadMemStats(&ms)
 				s.hub.Broadcast("transfer.progress", map[string]any{

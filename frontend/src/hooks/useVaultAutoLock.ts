@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { apiRequest } from '../lib/api';
+import { isExternalVaultMediaActive } from '../features/player/openExternalMedia';
 import { useTransferStore } from '../stores/useTransferStore';
 import { useVaultStore } from '../stores/useVaultStore';
 
@@ -17,18 +18,29 @@ export function useVaultAutoLock(): void {
   const tickCountdown = useVaultStore((s) => s.tickCountdown);
   const setAutoLockSec = useVaultStore((s) => s.setAutoLockSec);
   const hasActiveVaultTransfer = useTransferStore((s) =>
-    s.jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused'))
+    s.jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued'))
   );
+
+  useEffect(() => {
+    if (!unlocked || (!hasActiveVaultTransfer && !isExternalVaultMediaActive())) return;
+    const sendKeepalive = () => {
+      if (!hasActiveVaultTransfer && !isExternalVaultMediaActive()) return;
+      void apiRequest('/api/v1/vault/keepalive', { method: 'POST' }).catch(() => undefined);
+    };
+    sendKeepalive();
+    const id = window.setInterval(sendKeepalive, 45_000);
+    return () => window.clearInterval(id);
+  }, [unlocked, hasActiveVaultTransfer]);
 
   useEffect(() => {
     if (!unlocked || autoLockSec <= 0 || hasActiveVaultTransfer) return;
     let lastMediaTouch = 0;
     const id = window.setInterval(() => {
-      if (isMediaActivelyPlaying()) {
+      if (isMediaActivelyPlaying() || isExternalVaultMediaActive()) {
         const now = Date.now();
-        if (now - lastMediaTouch >= 30_000) {
+        if (now - lastMediaTouch >= 45_000) {
           lastMediaTouch = now;
-          void apiRequest('/api/v1/vault/touch', { method: 'POST' }).catch(() => undefined);
+          void apiRequest('/api/v1/vault/keepalive', { method: 'POST' }).catch(() => undefined);
         }
         return;
       }

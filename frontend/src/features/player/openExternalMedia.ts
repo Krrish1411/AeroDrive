@@ -9,13 +9,27 @@ interface OpenExternalOptions {
 }
 
 const EXTERNAL_PLAYER_BLUR_GRACE_MS = 120_000;
+const EXTERNAL_VAULT_KEEPALIVE_MS = 2 * 60 * 60 * 1000; // matches 2h+ ticket window
+
+let externalVaultMediaUntilMs = 0;
+
+export function markExternalVaultMediaActive(untilMs: number = Date.now() + EXTERNAL_VAULT_KEEPALIVE_MS): void {
+  externalVaultMediaUntilMs = Math.max(externalVaultMediaUntilMs, untilMs);
+}
+
+export function isExternalVaultMediaActive(): boolean {
+  return externalVaultMediaUntilMs > Date.now();
+}
 
 export async function openExternalMedia({ drive, url, mime, showToast }: OpenExternalOptions): Promise<void> {
   const closePicker = () => {
     if (drive === 'vault') useVaultStore.getState().markFilePickerClosed();
   };
   const grantBlurGrace = () => {
-    if (drive === 'vault') useVaultStore.getState().suppressBlurFor(EXTERNAL_PLAYER_BLUR_GRACE_MS);
+    if (drive === 'vault') {
+      useVaultStore.getState().suppressBlurFor(EXTERNAL_PLAYER_BLUR_GRACE_MS);
+      markExternalVaultMediaActive();
+    }
   };
   if (drive === 'vault') useVaultStore.getState().markFilePickerOpened();
 

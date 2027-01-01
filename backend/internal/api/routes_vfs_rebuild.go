@@ -27,6 +27,7 @@ func (s *Server) registerStorageAndVFSRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/vault/unlock", s.handleVaultUnlock)
 	mux.HandleFunc("POST /api/v1/vault/lock", s.handleVaultLock)
 	mux.HandleFunc("POST /api/v1/vault/touch", s.handleVaultTouch)
+	mux.HandleFunc("POST /api/v1/vault/keepalive", s.handleVaultKeepalive)
 	mux.HandleFunc("POST /api/v1/vault/change-password", s.handleVaultChangePassword)
 	mux.HandleFunc("POST /api/v1/config/export", s.handleConfigExport)
 	mux.HandleFunc("POST /api/v1/config/import", s.handleConfigImport)

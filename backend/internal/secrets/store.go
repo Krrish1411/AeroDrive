@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -119,18 +120,33 @@ func (s *Store) Seal(payload SecretsPayload) error {
 	return nil
 }
 
-// Unseal reads and decrypts secrets.enc. Corrupted files are preserved on disk.
+// Unseal reads and decrypts secrets.enc, falling back to secrets.enc.bak if missing or corrupt.
 func (s *Store) Unseal() (SecretsPayload, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	raw, err := config.ReadFileWithBackupFallback(s.path)
+	raw, err := os.ReadFile(s.path)
+	if err == nil && len(raw) > 0 {
+		if payload, uErr := s.unsealRaw(raw); uErr == nil {
+			return payload, nil
+		}
+	}
+	bakRaw, bakErr := os.ReadFile(s.path + ".bak")
+	if bakErr == nil && len(bakRaw) > 0 {
+		if payload, uErr := s.unsealRaw(bakRaw); uErr == nil {
+			log.Printf("secrets.unseal: recovered store from %s.bak", s.path)
+			return payload, nil
+		}
+	}
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, os.ErrNotExist) && (bakErr == nil || errors.Is(bakErr, os.ErrNotExist)) {
 			return SecretsPayload{}, fmt.Errorf("secrets.unseal: %w", ErrNotFound)
 		}
 		return SecretsPayload{}, fmt.Errorf("secrets.unseal: read: %w", err)
 	}
+	return s.unsealRaw(raw)
+}
 
+func (s *Store) unsealRaw(raw []byte) (SecretsPayload, error) {
 	headerLen := len(secretsMagic) + gcmNonceSize
 	if len(raw) <= headerLen || !bytes.Equal(raw[:len(secretsMagic)], secretsMagic) {
 		return SecretsPayload{}, fmt.Errorf("secrets.unseal: bad header: %w", ErrCorruptedStore)
