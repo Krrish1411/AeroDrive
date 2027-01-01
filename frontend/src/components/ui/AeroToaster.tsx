@@ -31,15 +31,13 @@ export function AeroToaster() {
 
   return (
     <Toaster
-      position={isMobile ? 'bottom-center' : 'bottom-right'}
+      position={isMobile ? 'top-center' : 'bottom-right'}
       offset={
         isMobile
-          ? {
-              bottom: hasActiveTransfer
-                ? 'calc(8.5rem + env(safe-area-inset-bottom, 0px))'
-                : 'calc(5rem + env(safe-area-inset-bottom, 0px))',
-            }
-          : { bottom: 16, right: 16 }
+          ? { top: 'calc(4rem + env(safe-area-inset-top, 0px))' }
+          : hasActiveTransfer
+            ? { bottom: 16, right: 16 }
+            : { bottom: 16, right: 16 }
       }
       swipeDirections={['right', 'left', 'bottom']}
       visibleToasts={3}

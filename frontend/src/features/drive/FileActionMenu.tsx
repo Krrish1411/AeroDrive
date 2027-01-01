@@ -103,7 +103,7 @@ export function FileActionMenu({
           onOpen(node);
           onClose();
         }}
-        className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
+        className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
       >
         <ExternalLink className="w-4 h-4 text-ink-2" /> Open
       </button>
@@ -119,7 +119,7 @@ export function FileActionMenu({
             .then((msg) => useUiStore.getState().showToast(msg))
             .catch((err) => useUiStore.getState().showToast(err instanceof Error ? err.message : 'Download failed'));
         }}
-        className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
+        className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
       >
         <Download className="w-4 h-4 text-ink-2" /> Download
       </button>
@@ -138,7 +138,7 @@ export function FileActionMenu({
           onRename(node);
           onClose();
         }}
-        className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
+        className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
       >
         <Pencil className="w-4 h-4 text-ink-2" /> Rename
       </button>
@@ -148,7 +148,7 @@ export function FileActionMenu({
           onMove([node.id]);
           onClose();
         }}
-        className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
+        className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
       >
         <FolderInput className="w-4 h-4 text-ink-2" /> Move to Folder
       </button>
@@ -158,7 +158,7 @@ export function FileActionMenu({
           onCut([node.id]);
           onClose();
         }}
-        className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
+        className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
       >
         <Scissors className="w-4 h-4 text-ink-2" /> Cut
       </button>
@@ -168,7 +168,7 @@ export function FileActionMenu({
           onCopy([node.id]);
           onClose();
         }}
-        className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
+        className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
       >
         <Copy className="w-4 h-4 text-ink-2" /> Copy
       </button>

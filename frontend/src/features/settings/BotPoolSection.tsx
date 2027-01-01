@@ -139,7 +139,7 @@ export function BotPoolSection() {
                 type="button"
                 disabled={testingId === b.id}
                 onClick={() => void handleTest(b.id)}
-                className="min-h-[36px] px-2.5 rounded-lg bg-elevated hover:bg-hover text-xs text-drive active:scale-[0.97] disabled:opacity-50"
+                className="min-h-[44px] md:min-h-[36px] px-2.5 rounded-lg bg-elevated hover:bg-hover text-xs text-drive active:scale-[0.97] disabled:opacity-50"
               >
                 {testingId === b.id ? 'Testing...' : 'Test'}
               </button>
@@ -147,7 +147,7 @@ export function BotPoolSection() {
                 type="button"
                 onClick={() => void handleRemove(b.id)}
                 aria-label={`Remove ${b.label}`}
-                className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover text-danger inline-flex items-center justify-center active:scale-[0.97]"
+                className="min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] rounded-lg hover:bg-hover text-danger inline-flex items-center justify-center active:scale-[0.97]"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>

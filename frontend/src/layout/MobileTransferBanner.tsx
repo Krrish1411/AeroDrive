@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
 import { AnimatedCounter } from '../components/ui/AnimatedCounter';
+import { useDriveStore } from '../stores/useDriveStore';
 import { useTransferStore } from '../stores/useTransferStore';
 import { useUiStore } from '../stores/useUiStore';
 
 export function MobileTransferBanner() {
   const activeView = useUiStore((s) => s.activeView);
   const setActiveView = useUiStore((s) => s.setActiveView);
+  const hasSelection = useDriveStore((s) => s.selectedIds.length > 0);
   const jobs = useTransferStore((s) => s.jobs);
   const [visible, setVisible] = useState(false);
   const [dismissedSig, setDismissedSig] = useState('');
@@ -55,7 +57,7 @@ export function MobileTransferBanner() {
     : (currentRunning?.name ?? '');
 
   return (
-    <div className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] left-3 right-20 z-30 flex items-center gap-2 px-3 py-2 rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] shadow-xl aero-enter motion-reduce:transition-none">
+    <div className={`md:hidden fixed ${hasSelection ? 'bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))]' : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'} left-3 right-20 z-30 flex items-center gap-2 px-3 py-2 rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] shadow-xl aero-enter motion-reduce:transition-none`}>
       {isFailed ? (
         <AlertCircle className="w-4 h-4 text-danger shrink-0" />
       ) : isDone ? (

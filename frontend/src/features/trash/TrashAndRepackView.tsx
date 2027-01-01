@@ -62,9 +62,14 @@ export default function TrashAndRepackView() {
 
   useEffect(() => {
     const onRefresh = () => { void loadData(); };
+    const onBack = (e: Event) => {
+      if (repackConfirm) { e.preventDefault(); setRepackConfirm(null); return; }
+      if (currentFolderId) { e.preventDefault(); const prev = breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2].id : null; setCurrentFolderId(prev); }
+    };
     window.addEventListener('aerodrive:drive-refresh', onRefresh);
-    return () => window.removeEventListener('aerodrive:drive-refresh', onRefresh);
-  }, [loadData]);
+    window.addEventListener('aerodrive:close-local-overlays', onBack);
+    return () => { window.removeEventListener('aerodrive:drive-refresh', onRefresh); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
+  });
 
   const deleteSingle = async (id: string, name: string) => {
     try {

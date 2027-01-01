@@ -71,6 +71,7 @@ export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) 
           inputMode="numeric"
           value={apiId}
           onChange={(e) => setApiId(e.target.value)}
+          onFocus={(e) => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'center' })}
           placeholder="API ID (e.g. 12345678)"
           className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-drive"
         />
@@ -83,6 +84,7 @@ export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) 
           enterKeyHint="done"
           value={apiHash}
           onChange={(e) => setApiHash(e.target.value)}
+          onFocus={(e) => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'center' })}
           placeholder="API Hash (32 characters)"
           className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-drive"
         />

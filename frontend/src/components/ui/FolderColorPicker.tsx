@@ -26,7 +26,7 @@ export function FolderColorPicker({ value, onChange, compact }: FolderColorPicke
 
   return (
     <div className="space-y-2" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-      <div className={`grid gap-1.5 ${compact ? 'grid-cols-5' : 'grid-cols-10 sm:grid-cols-10'}`}>
+      <div className={`grid gap-1.5 ${compact ? 'grid-cols-5' : 'grid-cols-5 sm:grid-cols-10'}`}>
         {FOLDER_COLORS.map((c) => {
           const active = value === c.id;
           return (

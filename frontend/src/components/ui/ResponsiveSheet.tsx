@@ -36,6 +36,13 @@ export function ResponsiveSheet({
 }: ResponsiveSheetProps) {
   const isMobile = useIsMobile();
 
+  useEffect(() => {
+    if (!open) return;
+    const onBack = (e: Event) => { e.preventDefault(); onOpenChange(false); };
+    window.addEventListener('aerodrive:close-local-overlays', onBack);
+    return () => window.removeEventListener('aerodrive:close-local-overlays', onBack);
+  }, [open, onOpenChange]);
+
   if (isMobile) {
     return (
       <Drawer.Root open={open} onOpenChange={onOpenChange} repositionInputs={false}>

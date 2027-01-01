@@ -206,6 +206,13 @@ export default function SettingsView() {
         </div>
       </div>
 
+      {!cfg && !configError && (
+        <div aria-busy="true" className="space-y-4">
+          <span className="sr-only">Loading settings...</span>
+          <div className="h-32 rounded-xl aero-skeleton" />
+          <div className="h-44 rounded-xl aero-skeleton" />
+        </div>
+      )}
       {configError && !cfg && (
         <div className="rounded-2xl border border-danger/30 bg-[var(--status-danger-soft)] p-5 flex flex-wrap items-center justify-between gap-3 text-xs text-danger">
           <span>Unable to load settings: {configError}</span>

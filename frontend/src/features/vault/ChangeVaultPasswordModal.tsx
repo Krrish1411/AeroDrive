@@ -111,7 +111,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
             type="button"
             onClick={handleClose}
             aria-label="Close"
-            className="min-h-[32px] min-w-[32px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
+            className="min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
           >
             <X className="w-4 h-4" />
           </button>

@@ -207,8 +207,9 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
           document.body
         )}
         {error ? (
-          <div className="rounded-xl p-6 bg-[var(--status-danger-soft)] text-danger text-sm text-center">
-            {error}
+          <div className="rounded-xl p-6 bg-[var(--status-danger-soft)] text-danger text-sm text-center space-y-2.5">
+            <p>{error}</p>
+            <button type="button" onClick={() => void fetchNodes()} className="min-h-[44px] md:min-h-[34px] px-4 rounded-lg bg-surface border border-[var(--border-subtle)] text-xs font-medium text-ink hover:bg-hover">Retry</button>
           </div>
         ) : loading && items.length === 0 ? (
           <div aria-busy="true" className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 py-2">

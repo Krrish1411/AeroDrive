@@ -49,8 +49,17 @@ export function VaultTopBanner() {
       if (confirmLockOpen) setConfirmLockOpen(false);
       else if (!noticeDismissed) handleIgnoreNotice();
     };
+    const onBack = (e: Event) => {
+      e.preventDefault();
+      if (confirmLockOpen) setConfirmLockOpen(false);
+      else if (!noticeDismissed) handleIgnoreNotice();
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('aerodrive:close-local-overlays', onBack);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('aerodrive:close-local-overlays', onBack);
+    };
   }, [confirmLockOpen, noticeDismissed]);
 
   const handleLockClick = () => {

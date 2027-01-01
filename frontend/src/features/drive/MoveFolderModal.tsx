@@ -137,7 +137,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
               type="button"
               onClick={() => setPathStack((s) => s.slice(0, -1))}
               aria-label="Go back"
-              className="min-h-[30px] min-w-[30px] rounded-lg bg-elevated hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0 aero-press mr-0.5"
+              className="min-h-[44px] min-w-[44px] md:min-h-[30px] md:min-w-[30px] rounded-lg bg-elevated hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0 aero-press mr-0.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
             </button>

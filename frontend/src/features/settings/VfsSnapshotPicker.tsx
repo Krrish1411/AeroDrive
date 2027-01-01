@@ -94,7 +94,7 @@ export function VfsSnapshotPicker() {
                 key={d}
                 type="button"
                 onClick={() => setTab(d)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                className={`min-h-[44px] md:min-h-[28px] px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
                   tab === d ? 'bg-surface text-ink shadow-sm' : 'text-ink-2 hover:text-ink'
                 }`}
               >
@@ -106,7 +106,7 @@ export function VfsSnapshotPicker() {
             type="button"
             disabled={offline || loading}
             onClick={() => void loadSnapshots(tab)}
-            className="min-h-[28px] px-2 rounded-lg bg-elevated border border-[var(--border-subtle)] text-[11px] text-ink-2 hover:text-ink inline-flex items-center gap-1 disabled:opacity-40"
+            className="min-h-[44px] min-w-[44px] md:min-h-[28px] md:min-w-0 px-2 rounded-lg bg-elevated border border-[var(--border-subtle)] text-[11px] text-ink-2 hover:text-ink inline-flex items-center justify-center gap-1 disabled:opacity-40"
             aria-label="Refresh snapshots"
           >
             <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
@@ -144,7 +144,7 @@ export function VfsSnapshotPicker() {
                     type="button"
                     disabled={restoringId !== null}
                     onClick={() => void handleRestore(snap)}
-                    className="min-h-[28px] px-2.5 rounded-lg bg-drive text-canvas text-[11px] font-semibold disabled:opacity-50"
+                    className="min-h-[44px] md:min-h-[28px] px-2.5 rounded-lg bg-drive text-canvas text-[11px] font-semibold disabled:opacity-50"
                   >
                     {restoringId === snap.msg_id ? 'Restoring...' : 'Confirm'}
                   </button>
@@ -152,7 +152,7 @@ export function VfsSnapshotPicker() {
                     type="button"
                     disabled={restoringId !== null}
                     onClick={() => setConfirmMsgId(null)}
-                    className="min-h-[28px] px-2 rounded-lg bg-surface border border-[var(--border-subtle)] text-[11px] text-ink-2"
+                    className="min-h-[44px] md:min-h-[28px] px-2 rounded-lg bg-surface border border-[var(--border-subtle)] text-[11px] text-ink-2"
                   >
                     Cancel
                   </button>
@@ -166,7 +166,7 @@ export function VfsSnapshotPicker() {
                     type="button"
                     disabled={offline || restoringId !== null || (snap.drive === 'vault' && vaultUnlocked)}
                     onClick={() => setConfirmMsgId(snap.msg_id)}
-                    className="min-h-[28px] px-2.5 rounded-lg bg-surface border border-[var(--border-subtle)] text-[11px] font-medium text-ink hover:bg-hover shrink-0 disabled:opacity-40"
+                    className="min-h-[44px] md:min-h-[28px] px-2.5 rounded-lg bg-surface border border-[var(--border-subtle)] text-[11px] font-medium text-ink hover:bg-hover shrink-0 disabled:opacity-40"
                   >
                     Restore
                   </button>

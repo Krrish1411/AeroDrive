@@ -66,7 +66,7 @@ export function CategoryFilterDropdown() {
 
       <div
         role="menu"
-        className={`absolute right-0 top-[calc(100%+6px)] z-40 w-44 rounded-xl border border-[var(--border-subtle)] bg-surface/95 backdrop-blur-md shadow-xl p-1 origin-top-right transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+        className={`absolute right-0 top-[calc(100%+6px)] z-50 w-44 rounded-xl border border-[var(--border-subtle)] bg-surface/95 backdrop-blur-md shadow-xl p-1 origin-top-right transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
           open ? 'opacity-100 scale-100 pointer-events-auto' : 'opacity-0 scale-95 pointer-events-none'
         }`}
       >

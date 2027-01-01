@@ -27,7 +27,7 @@ export function TouchDragGhost({ active, x, y, label, count, isFolder }: TouchDr
       )}
       <span className="truncate">{label}</span>
       {count > 1 && (
-        <span className="shrink-0 rounded-full bg-drive px-1.5 py-0.5 text-[10px] font-semibold text-slate-950">
+        <span className="shrink-0 rounded-full bg-drive px-1.5 py-0.5 text-[10px] font-semibold text-canvas">
           {count}
         </span>
       )}

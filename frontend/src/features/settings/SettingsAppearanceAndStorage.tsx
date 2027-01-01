@@ -141,7 +141,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
               type="button"
               disabled={!validHexDraft}
               onClick={() => update('accent_color', hexDraft.trim().toLowerCase())}
-              className="min-h-[32px] px-3 rounded-lg bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink disabled:opacity-40"
+              className="min-h-[44px] md:min-h-[32px] px-3 rounded-lg bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink disabled:opacity-40"
             >
               Apply
             </button>
@@ -154,7 +154,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
             <button
               type="button"
               onClick={() => { update('default_view', 'grid'); setViewMode('grid'); }}
-              className={`min-h-[32px] rounded-lg text-xs font-medium aero-press ${
+              className={`min-h-[44px] md:min-h-[32px] rounded-lg text-xs font-medium aero-press ${
                 (cfg.default_view ?? viewMode) === 'grid' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
               }`}
             >
@@ -163,7 +163,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
             <button
               type="button"
               onClick={() => { update('default_view', 'list'); setViewMode('list'); }}
-              className={`min-h-[32px] rounded-lg text-xs font-medium aero-press ${
+              className={`min-h-[44px] md:min-h-[32px] rounded-lg text-xs font-medium aero-press ${
                 (cfg.default_view ?? viewMode) === 'list' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
               }`}
             >

@@ -149,17 +149,14 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     }
   };
 
-  if (checkingCreds) {
-    return (
-      <div className="min-h-screen bg-canvas text-ink-2 flex items-center justify-center p-4 text-xs">
-        Checking local credentials...
-      </div>
-    );
-  }
+  if (checkingCreds) return <div className="min-h-screen bg-canvas text-ink-2 flex items-center justify-center p-4 text-xs">Checking local credentials...</div>;
 
   return (
-    <div className="min-h-[100dvh] bg-canvas text-ink flex items-center justify-center px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))]">
-      <div className="aero-modal aero-modal-pop rounded-2xl w-full max-w-md p-6 space-y-5">
+    <div
+      style={{ paddingBottom: 'calc(1.5rem + max(env(safe-area-inset-bottom, 0px), var(--aero-kb-inset, 0px)))' }}
+      className="min-h-[100dvh] max-h-[100dvh] overflow-y-auto bg-canvas text-ink flex flex-col px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))]"
+    >
+      <div className="aero-modal aero-modal-pop rounded-2xl w-full max-w-md my-auto mx-auto p-6 space-y-5">
         <div className="text-center space-y-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-elevated text-xs font-mono text-drive">
             AeroDrive v{APP_VERSION}

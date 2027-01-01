@@ -170,7 +170,6 @@ export async function downloadDriveFile(
       }
       const msg = formatNativeTransferError(err, 'Download failed');
       useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
-      useUiStore.getState().showToast(msg);
       throw new Error(msg);
     } finally {
       if (dlListener) await dlListener.remove().catch(() => undefined);

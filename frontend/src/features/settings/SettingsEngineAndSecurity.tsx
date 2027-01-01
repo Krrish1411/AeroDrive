@@ -109,7 +109,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
                     key={mb}
                     type="button"
                     onClick={() => update('local_cache_cap_mb', mb)}
-                    className={`min-h-[28px] px-2.5 rounded-lg text-[11px] font-mono border transition-colors ${
+                    className={`min-h-[44px] md:min-h-[28px] px-2.5 rounded-lg text-[11px] font-mono border transition-colors ${
                       active
                         ? 'bg-[var(--accent-drive-soft)] border-[var(--accent-drive-border)] text-drive font-semibold'
                         : 'bg-elevated border-[var(--border-subtle)] text-ink-2 hover:bg-hover'
@@ -124,7 +124,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
               type="button"
               disabled={clearingThumbs}
               onClick={() => void handleClearThumbs()}
-              className="min-h-[30px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-[11px] font-medium text-drive inline-flex items-center gap-1.5 disabled:opacity-50"
+              className="min-h-[44px] md:min-h-[30px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-[11px] font-medium text-drive inline-flex items-center gap-1.5 disabled:opacity-50"
             >
               <ImageOff className="w-3.5 h-3.5" />
               {clearingThumbs ? 'Clearing...' : `Clear Thumbnail Cache (${formatBytes(cacheUsedBytes)})`}
@@ -209,7 +209,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
           <button
             type="button"
             onClick={() => setPwModalOpen(true)}
-            className="min-h-[36px] px-3 rounded-xl bg-[var(--accent-vault-soft)] border border-[var(--accent-vault-border)] text-vault text-xs font-medium inline-flex items-center gap-1.5 aero-press"
+            className="min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-[var(--accent-vault-soft)] border border-[var(--accent-vault-border)] text-vault text-xs font-medium inline-flex items-center gap-1.5 aero-press"
           >
             <KeyRound className="w-3.5 h-3.5" /> Change Vault Password
           </button>
@@ -220,7 +220,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
             <button
               type="button"
               onClick={() => void handleDisableBiometric()}
-              className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5 hover:bg-hover active:scale-[0.97]"
+              className="min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5 hover:bg-hover active:scale-[0.97]"
             >
               <Fingerprint className="w-3.5 h-3.5 text-vault" /> Disable Fingerprint Unlock
             </button>
@@ -232,7 +232,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
             <button
               type="button"
               onClick={() => setConfirmLogout(true)}
-              className="min-h-[36px] px-3 rounded-xl bg-[var(--status-danger-soft)] text-[var(--status-danger)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
+              className="min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-[var(--status-danger-soft)] text-[var(--status-danger)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
             >
               <LogOut className="w-3.5 h-3.5" /> Log Out
             </button>
@@ -241,14 +241,14 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
               <button
                 type="button"
                 onClick={() => setConfirmLogout(false)}
-                className="min-h-[34px] px-2.5 rounded-lg bg-elevated text-xs text-ink-2"
+                className="min-h-[44px] md:min-h-[34px] px-2.5 rounded-lg bg-elevated text-xs text-ink-2"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="min-h-[34px] px-3 rounded-lg bg-[var(--status-danger-bg)] text-white hover:opacity-95 text-xs font-semibold aero-press"
+                className="min-h-[44px] md:min-h-[34px] px-3 rounded-lg bg-[var(--status-danger-bg)] text-white hover:opacity-95 text-xs font-semibold aero-press"
               >
                 Confirm Logout
               </button>

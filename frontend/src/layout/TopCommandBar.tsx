@@ -148,8 +148,8 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
 
       <div className={`${mobileSearchOpen ? 'hidden sm:flex' : 'flex'} items-center gap-2 sm:gap-2.5 shrink-0`}>
       {offline ? (
-        <div className="inline-flex items-center gap-1.5 px-2.5 min-h-[34px] rounded-full bg-[var(--status-danger-soft)] text-[11px] font-medium text-danger shrink-0">
-          <WifiOff className="w-3.5 h-3.5" /> Offline Read-Only
+        <div className="inline-flex items-center gap-1.5 px-2.5 min-h-[44px] md:min-h-[34px] rounded-full bg-[var(--status-danger-soft)] text-[11px] font-medium text-danger shrink-0">
+          <WifiOff className="w-3.5 h-3.5" /> Offline<span className="hidden sm:inline"> Read-Only</span>
         </div>
       ) : (
         <div ref={syncRef} className="relative shrink-0">
@@ -163,15 +163,17 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
             }`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${syncError ? 'bg-danger' : 'bg-vault'}`} />
-            {syncError
-              ? 'Sync issue'
-              : syncState === 'synced'
-                ? 'Synced'
-                : syncState === 'syncing' || syncState === 'pulling'
-                  ? 'Syncing...'
-                  : syncState === 'dirty'
-                    ? 'Pending sync'
-                    : syncState}
+            {syncError ? (
+              <>Sync<span className="hidden sm:inline"> issue</span></>
+            ) : syncState === 'synced' ? (
+              'Synced'
+            ) : syncState === 'syncing' || syncState === 'pulling' ? (
+              'Syncing...'
+            ) : syncState === 'dirty' ? (
+              <>Pending<span className="hidden sm:inline"> sync</span></>
+            ) : (
+              syncState
+            )}
             <RefreshCw className={`w-3 h-3 ${syncState === 'syncing' || syncState === 'pulling' ? 'animate-spin' : ''}`} />
           </button>
           {syncOpen && (
@@ -201,7 +203,15 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
         <TooltipContent>New Folder</TooltipContent>
       </Tooltip>
 
-      <div className="inline-flex rounded-xl bg-elevated border border-[var(--border-subtle)] p-0.5 shrink-0">
+      <button
+        type="button"
+        onClick={() => setViewMode(viewMode === 'grid' ? 'list' : 'grid')}
+        aria-label={viewMode === 'grid' ? 'Switch to List View' : 'Switch to Grid View'}
+        className="sm:hidden min-h-[44px] min-w-[44px] rounded-xl bg-elevated border border-[var(--border-subtle)] text-drive inline-flex items-center justify-center shrink-0 aero-press"
+      >
+        {viewMode === 'grid' ? <List className="w-4 h-4" /> : <Grid3X3 className="w-4 h-4" />}
+      </button>
+      <div className="hidden sm:inline-flex rounded-xl bg-elevated border border-[var(--border-subtle)] p-0.5 shrink-0">
         <Tooltip>
           <TooltipTrigger render={
             <button
