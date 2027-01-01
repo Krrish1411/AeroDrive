@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { buildTicketedStreamUrl, fetchStreamTicket } from '../../lib/streamTickets';
 import type { DriveType } from '../../lib/types';
 
@@ -38,7 +39,7 @@ export function useMediaStreamTicket(drive: DriveType, nodeId: string): MediaStr
       })
       .catch((err) => {
         if (!active) return;
-        const message = err instanceof Error ? err.message : 'Unable to create secure stream link.';
+        const message = formatUserError(err, 'Unable to create secure stream link.');
         setErrorState({ nodeId: targetId, message });
       })
       .finally(() => {

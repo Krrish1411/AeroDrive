@@ -18,6 +18,7 @@ export interface SafTransferNative {
   }): Promise<{ saved_uri?: string; file_name?: string }>;
   cancelDownload(opts: { jobId: string }): Promise<{ cancelled: boolean }>;
   pickFolderWithSummary(): Promise<{ treeUri: string; name: string; fileCount: number; totalBytes: number }>;
+  releaseTreeUri(opts: { treeUri: string }): Promise<{ released: boolean }>;
   uploadFolderFromTreeUri(opts: {
     treeUri: string;
     drive: string;

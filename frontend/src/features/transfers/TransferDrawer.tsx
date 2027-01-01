@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { apiRequest, formatBytes } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { cancelNativeDownload } from '../../lib/download';
 import { activeBatchChildIds } from '../../lib/downloadBatch';
 import { wasUploadLocallyAborted } from '../../lib/uploadRunner';
@@ -45,7 +46,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
       updateJobStatus(id, 'paused');
       void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/pause`, { method: 'POST' }).catch((err) => {
         if (prevStatus) updateJobStatus(id, prevStatus);
-        useUiStore.getState().showToast(err instanceof Error ? err.message : 'Failed to pause transfer');
+        useUiStore.getState().showToast(formatUserError(err, 'Failed to pause transfer'));
       });
       return;
     }
@@ -53,15 +54,15 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
       updateJobStatus(id, 'running');
       void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/resume`, { method: 'POST' }).catch((err) => {
         if (prevStatus) updateJobStatus(id, prevStatus);
-        useUiStore.getState().showToast(err instanceof Error ? err.message : 'Failed to resume transfer');
+        useUiStore.getState().showToast(formatUserError(err, 'Failed to resume transfer'));
       });
       return;
     }
-    updateJobStatus(id, 'cancelled');
     const locallyAborted = wasUploadLocallyAborted(id);
+    updateJobStatus(id, 'cancelled');
     void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/cancel`, { method: 'POST' }).catch((err) => {
       if (prevStatus && !locallyAborted) updateJobStatus(id, prevStatus);
-      useUiStore.getState().showToast(err instanceof Error ? err.message : 'Failed to cancel transfer');
+      useUiStore.getState().showToast(formatUserError(err, 'Failed to cancel transfer'));
     });
     if (job?.direction === 'download') {
       void cancelNativeDownload(activeBatchChildIds.get(id) ?? id);
@@ -264,7 +265,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
                 setQueuePaused(nextPaused);
                 void apiRequest(nextPaused ? '/api/v1/transfers/pause-all' : '/api/v1/transfers/resume-all', { method: 'POST' }).catch((err) => {
                   setQueuePaused(!nextPaused);
-                  useUiStore.getState().showToast(err instanceof Error ? err.message : 'Could not update transfer queue');
+                  useUiStore.getState().showToast(formatUserError(err, 'Could not update transfer queue'));
                 }).finally(() => setPauseToggleBusy(false));
               }}
               className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-lg bg-elevated hover:bg-hover disabled:opacity-60 text-xs font-medium text-ink-2 inline-flex items-center justify-center gap-1"

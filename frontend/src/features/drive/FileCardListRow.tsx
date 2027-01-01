@@ -1,11 +1,25 @@
 import { memo } from 'react';
-import { Check, MoreVertical } from 'lucide-react';
+import { Archive, Check, File, FileText, Film, Folder, Image as ImageIcon, MoreVertical, Music } from 'lucide-react';
 import { formatBytes } from '../../lib/api';
+import { folderIconColorClass, folderIconStyle } from '../../lib/folderColors';
 import type { NodeDTO } from '../../lib/types';
+
+function RowNodeIcon({ node }: { node: NodeDTO }) {
+  if (node.node_type === 'folder' || node.node_type === 'zip_folder') {
+    return <Folder className={`w-6 h-6 ${folderIconColorClass(node.color)}`} style={folderIconStyle(node.color)} />;
+  }
+  switch (node.category) {
+    case 'photo': return <ImageIcon className="w-6 h-6 text-drive" />;
+    case 'video': return <Film className="w-6 h-6 text-drive" />;
+    case 'doc': return <FileText className="w-6 h-6 text-ink-2" />;
+    case 'audio': return <Music className="w-6 h-6 text-vault" />;
+    case 'archive': return <Archive className="w-6 h-6 text-warn" />;
+    default: return <File className="w-6 h-6 text-ink-2" />;
+  }
+}
 
 interface FileCardListRowProps {
   node: NodeDTO;
-  icon: React.ReactNode;
   listMode?: boolean;
   isZipFolder: boolean;
   isTouchDevice: boolean;
@@ -33,7 +47,6 @@ interface FileCardListRowProps {
 
 export const FileCardListRow = memo(function FileCardListRow({
   node,
-  icon,
   listMode,
   isZipFolder,
   isTouchDevice,
@@ -111,7 +124,7 @@ export const FileCardListRow = memo(function FileCardListRow({
           {selected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
         </span>
       )}
-      {icon}
+      <RowNodeIcon node={node} />
       <div className="min-w-0 flex-1" title={isZipFolder ? 'Packed cloud folder' : node.name}>
         <p className="line-clamp-2 break-words leading-snug text-sm font-medium text-[var(--text-primary)]">{node.name}</p>
       </div>

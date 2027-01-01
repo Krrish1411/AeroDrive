@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { Button } from '../../components/ui/button';
 import { FolderColorPicker } from '../../components/ui/FolderColorPicker';
 import { Input } from '../../components/ui/input';
@@ -43,7 +44,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
       setColor('');
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to create folder.');
+      setError(formatUserError(err, 'Unable to create folder.'));
     } finally {
       setSubmitting(false);
     }

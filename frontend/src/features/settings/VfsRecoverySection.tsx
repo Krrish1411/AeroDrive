@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { AlertTriangle, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -38,7 +39,7 @@ export function VfsRecoverySection() {
           : 'Normal Drive backup started (Vault is locked and was skipped).'
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to trigger index backup.');
+      showToast(formatUserError(err, 'Failed to trigger index backup.'));
     } finally {
       setBackingUp(false);
     }

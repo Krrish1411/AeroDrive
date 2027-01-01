@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, PackageCheck, X } from 'lucide-react';
+import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useRef } from 'react';
 import { apiRequest } from '../../lib/api';
@@ -33,7 +34,8 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
   }, [open, busy, onClose]);
 
-  if (!open) return null;
+  const { rendered, exiting } = useAnimatedPresence(open);
+  if (!rendered) return null;
 
   const runOptimize = async (purgeTrashed: boolean) => {
     setBusy(true);
@@ -50,7 +52,7 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
       ]);
       onClose();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
+      const msg = String((err as { message?: unknown } | null)?.message ?? err ?? '');
       if (!purgeTrashed && msg.includes('REPACK_HAS_TRASHED')) {
         setStep('purge_trashed');
         return;
@@ -63,7 +65,7 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-[3px] aero-backdrop-in"
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-[3px] ${exiting ? 'aero-exit pointer-events-none' : 'aero-backdrop-in'}`}
       onClick={() => { if (!busy) onClose(); }}
       role="presentation"
     >
@@ -73,7 +75,7 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
         aria-modal="true"
         aria-label="Optimize Folder Storage"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl p-5 space-y-4 aero-modal-pop"
+        className={`w-full max-w-md rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl p-5 space-y-4 ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -91,7 +93,7 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
             disabled={busy}
             aria-label="Close"
             onClick={onClose}
-            className="p-1 rounded-lg hover:bg-hover text-ink-2 disabled:opacity-50"
+            className="min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px] inline-flex items-center justify-center rounded-lg hover:bg-hover text-ink-2 disabled:opacity-50"
           >
             <X className="w-4 h-4" />
           </button>
@@ -110,7 +112,7 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
             type="button"
             disabled={busy}
             onClick={onClose}
-            className="min-h-[36px] px-3 rounded-lg border border-[var(--border-subtle)] bg-elevated text-xs font-medium text-ink disabled:opacity-50"
+            className="min-h-[44px] md:min-h-[36px] px-3 rounded-lg border border-[var(--border-subtle)] bg-elevated text-xs font-medium text-ink disabled:opacity-50"
           >
             Cancel
           </button>
@@ -118,7 +120,7 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
             type="button"
             disabled={busy}
             onClick={() => void runOptimize(step === 'purge_trashed')}
-            className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold disabled:opacity-50 ${
+            className={`min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-semibold disabled:opacity-50 ${
               step === 'purge_trashed' ? 'bg-danger-bg text-white' : 'bg-drive text-canvas'
             }`}
           >

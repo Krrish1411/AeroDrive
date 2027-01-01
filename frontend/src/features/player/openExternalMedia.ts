@@ -1,4 +1,5 @@
 import { useVaultStore } from '../../stores/useVaultStore';
+import { formatUserError } from '../../lib/formatUserError';
 import type { DriveType } from '../../lib/types';
 
 interface OpenExternalOptions {
@@ -45,7 +46,7 @@ export async function openExternalMedia({ drive, url, mime, showToast }: OpenExt
       grantBlurGrace();
       showToast('Opened in external player');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No external player found (install VLC or mpv)');
+      showToast(formatUserError(err, 'No external player found (install VLC or mpv)'));
     } finally {
       closePicker();
     }
@@ -69,7 +70,7 @@ export async function openExternalMedia({ drive, url, mime, showToast }: OpenExt
       await capEB({ url, mime: mime || 'video/*' });
       grantBlurGrace();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No external video player installed');
+      showToast(formatUserError(err, 'No external video player installed'));
     } finally {
       closePicker();
     }

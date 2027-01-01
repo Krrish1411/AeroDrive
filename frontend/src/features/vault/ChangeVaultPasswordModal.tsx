@@ -4,6 +4,7 @@ import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
 import { acquireSecureScreen, releaseSecureScreen } from '../../lib/secureScreen';
 import { wipeVaultBiometric } from '../../lib/vaultBiometric';
+import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useUiStore } from '../../stores/useUiStore';
 
@@ -56,7 +57,8 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
   );
   const allRulesOk = rules.every((r) => r.ok);
 
-  if (!open) return null;
+  const { rendered, exiting } = useAnimatedPresence(open);
+  if (!rendered) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,13 +96,13 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
   };
 
   return (
-    <div className="aero-modal-backdrop">
+    <div className={`aero-modal-backdrop ${exiting ? 'aero-exit pointer-events-none' : ''}`}>
       <div
         ref={containerRef}
         role="dialog"
         aria-modal="true"
         aria-label="Change Vault Password"
-        className="aero-modal aero-modal-pop w-full max-w-md max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-4"
+        className={`aero-modal w-full max-w-md max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-4 ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -109,9 +111,10 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
           </div>
           <button
             type="button"
+            disabled={busy}
             onClick={handleClose}
             aria-label="Close"
-            className="min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
+            className="min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 disabled:opacity-40"
           >
             <X className="w-4 h-4" />
           </button>
@@ -200,14 +203,14 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
             <button
               type="button"
               onClick={handleClose}
-              className="min-h-[40px] px-3.5 rounded-xl bg-elevated text-xs text-ink-2 hover:bg-hover"
+              className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-xl bg-elevated text-xs text-ink-2 hover:bg-hover"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="min-h-[40px] px-4 rounded-xl bg-vault text-canvas text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+              className="min-h-[44px] md:min-h-[36px] px-4 rounded-xl bg-vault text-canvas text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
             >
               <ShieldCheck className="w-4 h-4" />
               {busy ? 'Updating...' : 'Update Password'}

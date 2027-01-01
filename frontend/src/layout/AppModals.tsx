@@ -1,4 +1,5 @@
 import { Suspense, lazy } from 'react';
+import { SafTransfer } from '../lib/download';
 import { skipUpdateVersion } from '../lib/bootChecks';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useUiStore } from '../stores/useUiStore';
@@ -62,7 +63,15 @@ export function AppModals({
           localDir={pendingLocalDir}
           localDirs={pendingLocalDirs}
           looseFileCount={pendingLooseFiles.length}
-          onCancel={closeUploadModal}
+          onCancel={() => {
+            const dirs = pendingLocalDirs.length > 0 ? pendingLocalDirs : pendingLocalDir ? [pendingLocalDir] : [];
+            for (const d of dirs) {
+              if (d.path.startsWith('content://')) {
+                void SafTransfer.releaseTreeUri({ treeUri: d.path }).catch(() => undefined);
+              }
+            }
+            closeUploadModal();
+          }}
           onConfirm={(m) => void onConfirmUpload(m)}
         />
       )}

@@ -1,14 +1,10 @@
 import { useEffect } from 'react';
 import { Toaster, toast } from 'sonner';
 import { useIsMobile } from './ResponsiveSheet';
-import { useTransferStore } from '../../stores/useTransferStore';
 import { useUiStore } from '../../stores/useUiStore';
 
 export function AeroToaster() {
   const theme = useUiStore((s) => s.theme);
-  const hasActiveTransfer = useTransferStore((s) =>
-    s.jobs.some((j) => j.status === 'running' || j.status === 'paused')
-  );
   const isMobile = useIsMobile();
 
   useEffect(() => {
@@ -35,11 +31,9 @@ export function AeroToaster() {
       offset={
         isMobile
           ? { top: 'calc(4rem + env(safe-area-inset-top, 0px))' }
-          : hasActiveTransfer
-            ? { bottom: 16, right: 16 }
-            : { bottom: 16, right: 16 }
+          : { bottom: 16, right: 16 }
       }
-      swipeDirections={['right', 'left', 'bottom']}
+      swipeDirections={isMobile ? ['top', 'right', 'left'] : ['right', 'left', 'bottom']}
       visibleToasts={3}
       duration={2600}
       closeButton={true}

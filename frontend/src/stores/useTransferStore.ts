@@ -38,6 +38,10 @@ function pruneAndSummarize(jobs: TransferJobDTO[]) {
   let activeVaultCount = 0;
   let activeOrPausedCount = 0;
   let activeOrPausedVaultCount = 0;
+  let activeBytesTotal = 0;
+  let activeBytesDone = 0;
+  let firstRunning: TransferJobDTO | undefined;
+  let firstQueued: TransferJobDTO | undefined;
   for (const j of jobs) {
     if (j.status === 'running' || j.status === 'queued' || j.status === 'paused') {
       active.push(j);
@@ -46,6 +50,10 @@ function pruneAndSummarize(jobs: TransferJobDTO[]) {
       if (j.status === 'running' || j.status === 'queued') {
         activeCount++;
         if (j.drive === 'vault') activeVaultCount++;
+        activeBytesTotal += Math.max(0, j.bytes_total);
+        activeBytesDone += Math.max(0, j.bytes_done);
+        if (j.status === 'running' && !firstRunning) firstRunning = j;
+        if (j.status === 'queued' && !firstQueued) firstQueued = j;
       }
       if (j.status === 'running') totalSpeedBps += j.speed_bps;
     } else {
@@ -53,7 +61,23 @@ function pruneAndSummarize(jobs: TransferJobDTO[]) {
     }
   }
   const capped = terminal.length > MAX_TERMINAL_JOBS ? terminal.slice(0, MAX_TERMINAL_JOBS) : terminal;
-  return { jobs: [...active, ...capped], totalSpeedBps, activeCount, activeVaultCount, activeOrPausedCount, activeOrPausedVaultCount };
+  const merged = [...active, ...capped];
+  const banner = firstRunning ?? firstQueued ?? merged[0];
+  const activePct = activeCount > 1
+    ? (activeBytesTotal > 0 ? Math.min(100, Math.round((activeBytesDone / activeBytesTotal) * 100)) : 0)
+    : (banner && banner.bytes_total > 0 ? Math.min(100, Math.round((banner.bytes_done / banner.bytes_total) * 100)) : 0);
+  return {
+    jobs: merged,
+    totalSpeedBps,
+    activeCount,
+    activeVaultCount,
+    activeOrPausedCount,
+    activeOrPausedVaultCount,
+    activePct,
+    bannerJobId: banner?.id ?? '',
+    bannerJobStatus: banner?.status ?? '',
+    bannerJobName: banner?.name ?? '',
+  };
 }
 
 interface TransferState {
@@ -65,6 +89,10 @@ interface TransferState {
   activeVaultCount: number;
   activeOrPausedCount: number;
   activeOrPausedVaultCount: number;
+  activePct: number;
+  bannerJobId: string;
+  bannerJobStatus: string;
+  bannerJobName: string;
   activeBotCount: number;
   floodWaitSec: number;
   queuePaused: boolean;
@@ -135,6 +163,10 @@ export const useTransferStore = create<TransferState>((set) => {
   activeVaultCount: 0,
   activeOrPausedCount: 0,
   activeOrPausedVaultCount: 0,
+  activePct: 0,
+  bannerJobId: '',
+  bannerJobStatus: '',
+  bannerJobName: '',
   activeBotCount: 0,
   floodWaitSec: 0,
   queuePaused: false,
@@ -202,6 +234,6 @@ export const useTransferStore = create<TransferState>((set) => {
       );
     }),
 
-  clearAll: () => set({ jobs: [], totalSpeedBps: 0, activeCount: 0, activeVaultCount: 0, activeOrPausedCount: 0, activeOrPausedVaultCount: 0 }),
+  clearAll: () => set({ jobs: [], totalSpeedBps: 0, activeCount: 0, activeVaultCount: 0, activeOrPausedCount: 0, activeOrPausedVaultCount: 0, activePct: 0, bannerJobId: '', bannerJobStatus: '', bannerJobName: '' }),
   });
 });

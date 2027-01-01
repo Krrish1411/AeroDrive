@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { Archive, FolderDown } from 'lucide-react';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { downloadBatch } from '../../lib/download';
@@ -33,7 +34,7 @@ export function DownloadChoiceModal({
     void downloadBatch(drive, nodeIds, mode, label)
       .then((msg) => useUiStore.getState().showToast(msg))
       .catch((err) =>
-        useUiStore.getState().showToast(err instanceof Error ? err.message : 'Download failed')
+        useUiStore.getState().showToast(formatUserError(err, 'Download failed'))
       );
   };
 

@@ -60,6 +60,11 @@ export default function TrashAndRepackView() {
 
   useEffect(() => { setSelectedId(null); }, [currentFolderId]);
 
+  const { topLevelTrashed, childrenByParent, breadcrumbs } = useMemo(
+    () => buildTrashTree(trashed, currentFolderId),
+    [trashed, currentFolderId]
+  );
+
   useEffect(() => {
     const onRefresh = () => { void loadData(); };
     const onBack = (e: Event) => {
@@ -69,7 +74,7 @@ export default function TrashAndRepackView() {
     window.addEventListener('aerodrive:drive-refresh', onRefresh);
     window.addEventListener('aerodrive:close-local-overlays', onBack);
     return () => { window.removeEventListener('aerodrive:drive-refresh', onRefresh); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
-  });
+  }, [loadData, repackConfirm, currentFolderId, breadcrumbs]);
 
   const deleteSingle = async (id: string, name: string) => {
     try {
@@ -92,18 +97,13 @@ export default function TrashAndRepackView() {
       const res = await apiRequest<{ reclaimed_bytes: number }>(`/api/v1/repack/${encodeURIComponent(blobId)}?${qs}`, { method: 'POST' });
       showToast(`Cleaned "${folderName || 'folder'}" (saved ${formatBytes(res.reclaimed_bytes ?? 0)}).`); await loadData();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
+      const msg = String((err as { message?: unknown } | null)?.message ?? err ?? '');
       if (!purgeTrashed && ((err instanceof ApiError && err.code === 'REPACK_HAS_TRASHED') || msg.includes('REPACK_HAS_TRASHED'))) {
         setRepackConfirm({ blobId, folderName }); return;
       }
       showToast(formatUserError(err, 'Repack failed'));
     } finally { setRepackingId(null); }
   };
-
-  const { topLevelTrashed, childrenByParent, breadcrumbs } = useMemo(
-    () => buildTrashTree(trashed, currentFolderId),
-    [trashed, currentFolderId]
-  );
 
   const visibleItems = currentFolderId ? (childrenByParent.get(currentFolderId) ?? []) : topLevelTrashed;
 
@@ -181,7 +181,7 @@ export default function TrashAndRepackView() {
                   const parent = breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2].id : null;
                   setCurrentFolderId(parent);
                 }}
-                className="p-1.5 rounded-lg bg-elevated hover:bg-hover text-ink-2 shrink-0 sm:hidden"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg bg-elevated hover:bg-hover text-ink-2 shrink-0 sm:hidden"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
               </button>
@@ -210,7 +210,7 @@ export default function TrashAndRepackView() {
           )}
 
           {trashError ? (
-            <div className="py-10 text-center space-y-2"><p className="text-xs text-danger">{trashError}</p><button type="button" onClick={() => void loadData()} className="min-h-[38px] px-3.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink">Retry</button></div>
+            <div className="py-10 text-center space-y-2"><p className="text-xs text-danger">{trashError}</p><button type="button" onClick={() => void loadData()} className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink">Retry</button></div>
           ) : loading && visibleItems.length === 0 ? (
             <div aria-busy="true" className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3' : 'space-y-2'}><span className="sr-only">Loading...</span>{Array.from({ length: 4 }, (_, i) => (<div key={i} className={viewMode === 'grid' ? 'h-32 rounded-xl aero-skeleton' : 'h-14 rounded-xl aero-skeleton'} />))}</div>
           ) : visibleItems.length === 0 ? (
@@ -244,7 +244,7 @@ export default function TrashAndRepackView() {
             Optimize Folder Storage downloads active files, removes deleted bloat, and uploads a clean archive (uses internet bandwidth).
           </p>
           {repackError ? (
-            <div className="py-10 text-center space-y-2"><p className="text-xs text-danger">{repackError}</p><button type="button" onClick={() => void loadData()} className="min-h-[38px] px-3.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink">Retry</button></div>
+            <div className="py-10 text-center space-y-2"><p className="text-xs text-danger">{repackError}</p><button type="button" onClick={() => void loadData()} className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink">Retry</button></div>
           ) : loading && candidates.length === 0 ? (
             <div aria-busy="true" className="space-y-2"><span className="sr-only">Loading...</span>{Array.from({ length: 3 }, (_, i) => (<div key={i} className="h-14 rounded-xl aero-skeleton" />))}</div>
           ) : candidates.length === 0 ? (

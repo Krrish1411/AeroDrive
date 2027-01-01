@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { useDriveKeyboardNav } from '../../hooks/useDriveKeyboardNav';
 import { useLinuxWheelAccel } from '../../hooks/useLinuxWheelAccel';
 import { useMarqueeSelect } from '../../hooks/useMarqueeSelect';
@@ -127,10 +128,10 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
       clearSelection();
       showToast(`Moved ${ids.length} item${ids.length === 1 ? '' : 's'} to Trash`, {
         actionLabel: 'Undo',
-        onAction: () => { void apiRequest('/api/v1/nodes/restore', { method: 'POST', body: JSON.stringify({ drive, node_ids: ids }) }).then(() => Promise.all([fetchNodes(), fetchStats()])).then(() => showToast('Restored from Trash')).catch((err) => showToast(err instanceof Error ? err.message : 'Failed to restore from Trash')); },
+        onAction: () => { void apiRequest('/api/v1/nodes/restore', { method: 'POST', body: JSON.stringify({ drive, node_ids: ids }) }).then(() => Promise.all([fetchNodes(), fetchStats()])).then(() => showToast('Restored from Trash')).catch((err) => showToast(formatUserError(err, 'Failed to restore from Trash'))); },
       });
       await Promise.all([fetchNodes(), fetchStats()]);
-    } catch (err) { showToast(err instanceof Error ? err.message : 'Failed to trash item'); }
+    } catch (err) { showToast(formatUserError(err, 'Failed to trash item')); }
   };
 
   const handleCut = (ids: string[]) => { setClipboard({ mode: 'cut', ids, drive: useDriveStore.getState().drive, sourceParentId: useDriveStore.getState().parentId }); showToast(`Cut ${ids.length} item${ids.length === 1 ? '' : 's'} — open target folder to Paste`); };
@@ -163,13 +164,12 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const handleLongPress = useCallback((n: NodeDTO) => { try { navigator.vibrate?.(15); } catch { /* ignore */ } toggleSelect(n.id); }, [toggleSelect]);
   const handleOpenMenu = useCallback((n: NodeDTO, e: React.MouseEvent<HTMLElement>) => setMenuState({ node: n, x: e.clientX, y: e.clientY }), []);
   const touchDrag = useTouchDrag((folderId, ids) => { const target = items.find((n) => n.id === folderId); if (target) void handleDropSelectedHere(target, ids); }, scrollRef);
-  const cardTouch = (node: NodeDTO) => ({
-    onCardTouchStart: (e: React.TouchEvent) => { if (e.touches.length === 1 && selectedSet.has(node.id)) touchDrag.startPending(e.touches[0].clientX, e.touches[0].clientY, selectedIds, node.name); },
-    onCardTouchMove: (e: React.TouchEvent) => { if (e.touches.length === 1) touchDrag.move(e.touches[0].clientX, e.touches[0].clientY); },
-    onCardTouchEnd: touchDrag.end, onCardTouchCancel: touchDrag.cancel,
-  });
+  const selectedSetRef = useRef(selectedSet); selectedSetRef.current = selectedSet;
+  const selectedIdsRef = useRef(selectedIds); selectedIdsRef.current = selectedIds;
+  const handleCardTouchStart = useCallback((node: NodeDTO, e: React.TouchEvent) => { if (e.touches.length === 1 && selectedSetRef.current.has(node.id)) touchDrag.startPending(e.touches[0].clientX, e.touches[0].clientY, selectedIdsRef.current, node.name); }, [touchDrag]);
+  const handleCardTouchMove = useCallback((_node: NodeDTO, e: React.TouchEvent) => { if (e.touches.length === 1) touchDrag.move(e.touches[0].clientX, e.touches[0].clientY); }, [touchDrag]);
   const renderCard = (node: NodeDTO) => (
-    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedSet.has(node.id)} focused={focusedId === node.id} selectedCount={selectedIds.length} isCut={clipboard?.mode === 'cut' && clipboard.ids.includes(node.id)} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={touchDrag.drag.active && touchDrag.drag.ids.includes(node.id)} {...cardTouch(node)} onOpen={handleOpenNode} onSelectSingle={handleSelectSingle} onToggleSelect={toggleSelect} onLongPress={handleLongPress} onDropIdsOnFolder={handleDropIdsOnFolder} onOpenMenu={handleOpenMenu} />
+    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedSet.has(node.id)} focused={focusedId === node.id} selectedCount={selectedIds.length} isCut={clipboard?.mode === 'cut' && clipboard.ids.includes(node.id)} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={touchDrag.drag.active && touchDrag.drag.ids.includes(node.id)} onCardTouchStart={handleCardTouchStart} onCardTouchMove={handleCardTouchMove} onCardTouchEnd={touchDrag.end} onCardTouchCancel={touchDrag.cancel} onOpen={handleOpenNode} onSelectSingle={handleSelectSingle} onToggleSelect={toggleSelect} onLongPress={handleLongPress} onDropIdsOnFolder={handleDropIdsOnFolder} onOpenMenu={handleOpenMenu} />
   );
   const gridStyle = useMemo<React.CSSProperties>(() => ({ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }), [cols]);
 
@@ -277,7 +277,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
           onColorChange={(n, color) => {
             void apiRequest(`/api/v1/nodes/${encodeURIComponent(n.id)}`, { method: 'PATCH', body: JSON.stringify({ drive, color }) })
               .then(() => { showToast('Folder color updated'); return fetchNodes(); })
-              .catch((err) => showToast(err instanceof Error ? err.message : 'Color update failed'));
+              .catch((err) => showToast(formatUserError(err, 'Color update failed')));
           }}
           onTrash={(ids) => void handleTrash(ids)}
         />

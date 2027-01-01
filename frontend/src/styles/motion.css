@@ -163,9 +163,8 @@ button:not(:disabled),
 .aero-pill-indicator {
   transition:
     transform var(--dur-base) var(--ease-out-quart),
-    width var(--dur-base) var(--ease-out-quart),
     opacity var(--dur-base) var(--ease-out-quart);
-  will-change: transform, width, opacity;
+  will-change: transform, opacity;
 }
 
 @media (hover: hover) and (pointer: fine) {

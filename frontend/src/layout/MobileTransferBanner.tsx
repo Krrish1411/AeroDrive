@@ -10,28 +10,10 @@ export function MobileTransferBanner() {
   const setActiveView = useUiStore((s) => s.setActiveView);
   const hasSelection = useDriveStore((s) => s.selectedIds.length > 0);
   const activeCount = useTransferStore((s) => s.activeCount);
-  const latestId = useTransferStore((s) => {
-    const cur = s.jobs.find((j) => j.status === 'running') ?? s.jobs.find((j) => j.status === 'queued') ?? s.jobs[0];
-    return cur?.id ?? '';
-  });
-  const latestStatus = useTransferStore((s) => {
-    const cur = s.jobs.find((j) => j.status === 'running') ?? s.jobs.find((j) => j.status === 'queued') ?? s.jobs[0];
-    return cur?.status ?? '';
-  });
-  const latestName = useTransferStore((s) => {
-    const cur = s.jobs.find((j) => j.status === 'running') ?? s.jobs.find((j) => j.status === 'queued') ?? s.jobs[0];
-    return cur?.name ?? '';
-  });
-  const pct = useTransferStore((s) => {
-    const act = s.jobs.filter((j) => j.status === 'running' || j.status === 'queued');
-    const cur = act.find((j) => j.status === 'running') ?? act[0];
-    if (act.length > 1) {
-      const tot = act.reduce((acc, j) => acc + Math.max(0, j.bytes_total), 0);
-      const done = act.reduce((acc, j) => acc + Math.max(0, j.bytes_done), 0);
-      return tot > 0 ? Math.min(100, Math.round((done / tot) * 100)) : 0;
-    }
-    return cur && cur.bytes_total > 0 ? Math.min(100, Math.round((cur.bytes_done / cur.bytes_total) * 100)) : 0;
-  });
+  const latestId = useTransferStore((s) => s.bannerJobId);
+  const latestStatus = useTransferStore((s) => s.bannerJobStatus);
+  const latestName = useTransferStore((s) => s.bannerJobName);
+  const pct = useTransferStore((s) => s.activePct);
   const [visible, setVisible] = useState(false);
   const [dismissedSig, setDismissedSig] = useState('');
   const lastSigRef = useRef('');

@@ -132,7 +132,21 @@ export default function SettingsView() {
       });
       if ('launch_on_system_startup' in patch) {
         const setAutostart = (window as unknown as { go?: { main?: { DesktopBridge?: { SetAutostart?: (enabled: boolean) => Promise<void> } } } }).go?.main?.DesktopBridge?.SetAutostart;
-        if (setAutostart) await setAutostart(Boolean(saved.launch_on_system_startup));
+        if (setAutostart) {
+          try {
+            await setAutostart(Boolean(saved.launch_on_system_startup));
+          } catch (autoErr) {
+            const prevAuto = !saved.launch_on_system_startup;
+            const rolledBack = await apiRequest<AppConfigDTO>('/api/v1/config', {
+              method: 'PATCH',
+              body: JSON.stringify({ launch_on_system_startup: prevAuto }),
+            }).catch(() => ({ ...saved, launch_on_system_startup: prevAuto }));
+            setCfg(rolledBack);
+            setSavedSnapshot(JSON.stringify(rolledBack));
+            showToast(formatUserError(autoErr, 'Failed to update system startup setting'));
+            return;
+          }
+        }
       }
       setCfg(saved);
       setSavedSnapshot(JSON.stringify(saved));

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
 interface PdfPageCanvasProps {
@@ -120,7 +121,7 @@ export function PdfPageCanvas({
       } catch (err) {
         const name = (err as { name?: string } | null)?.name;
         if (!cancelled && name !== 'RenderingCancelledException') {
-          setPageError(err instanceof Error ? err.message : 'Unable to render page');
+          setPageError(formatUserError(err, 'Unable to render page'));
         }
       }
     };

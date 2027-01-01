@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { ChevronDown, Fingerprint, ImageOff, KeyRound, LogOut } from 'lucide-react';
 import { Badge } from '../../components/ui/badge';
 import { AeroSlider } from '../../components/ui/AeroSlider';
@@ -43,7 +44,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
       refreshCacheStats();
       useUiStore.getState().showToast('Thumbnail cache cleared — thumbnails will regenerate as you browse.');
     } catch (err) {
-      useUiStore.getState().showToast(err instanceof Error ? err.message : 'Failed to clear thumbnail cache.');
+      useUiStore.getState().showToast(formatUserError(err, 'Failed to clear thumbnail cache.'));
     } finally {
       setClearingThumbs(false);
     }
@@ -65,7 +66,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
         useUiStore.getState().showToast('Pending cloud sync could not finish. Retry logout once online, or force logout.');
         return;
       }
-      useUiStore.getState().showToast(err instanceof Error ? err.message : 'Logout failed.');
+      useUiStore.getState().showToast(formatUserError(err, 'Logout failed.'));
     }
   };
 

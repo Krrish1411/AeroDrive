@@ -205,7 +205,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
             type="button"
             disabled={moving}
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-xl bg-elevated text-xs font-medium text-ink-2 hover:bg-hover aero-press disabled:opacity-50"
+            className="min-h-[44px] md:min-h-[36px] px-4 rounded-xl bg-elevated text-xs font-medium text-ink-2 hover:bg-hover aero-press disabled:opacity-50"
           >
             Cancel
           </button>
@@ -214,7 +214,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
             disabled={moving}
             title={`Move to "${current.name}"`}
             onClick={() => void handleMove()}
-            className="min-h-[40px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold disabled:opacity-50 aero-press min-w-0 max-w-full truncate"
+            className="min-h-[44px] md:min-h-[36px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold disabled:opacity-50 aero-press min-w-0 max-w-full truncate"
           >
             {moving ? (progress ? `Moving ${progress.done} / ${progress.total}...` : 'Moving...') : `Move to "${current.name}"`}
           </button>

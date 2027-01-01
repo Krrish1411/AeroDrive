@@ -44,6 +44,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   const autoLockSec = useVaultStore((s) => s.autoLockSec);
 
   const discardAndClose = () => {
+    void apiRequest('/api/v1/vault/setup/cancel', { method: 'POST' }).catch(() => undefined);
     setPassword(''); setConfirmPassword(''); setWords([]); setQuizInput({}); setSetupNonce(''); setError(null);
     onClose();
   };

@@ -1,4 +1,5 @@
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { useRef, useEffect } from 'react';
 import { HardDrive, KeyRound, Lock, RefreshCw } from 'lucide-react';
 import { APP_VERSION } from '../../lib/version';
@@ -34,16 +35,17 @@ const NOTICE_ITEMS = [
 export function AppNoticeModal({ open, onClose }: AppNoticeModalProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, open);
+  const { rendered, exiting } = useAnimatedPresence(open);
   useEffect(() => {
     if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onBack = (e: Event) => { e.preventDefault(); onClose(); };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('aerodrive:close-local-overlays', onBack);
+    return () => { window.removeEventListener('keydown', onKeyDown); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   const isBeta = /-rc|-beta|-alpha/i.test(APP_VERSION);
 
@@ -58,7 +60,7 @@ export function AppNoticeModal({ open, onClose }: AppNoticeModalProps) {
 
   return (
     <div
-      className="aero-modal-backdrop"
+      className={`aero-modal-backdrop ${exiting ? 'aero-exit pointer-events-none' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="app-notice-title"
@@ -66,7 +68,7 @@ export function AppNoticeModal({ open, onClose }: AppNoticeModalProps) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        ref={dialogRef} className="aero-modal w-full max-w-md rounded-[14px] p-5"
+        ref={dialogRef} className={`aero-modal w-full max-w-md rounded-[14px] p-5 ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}
       >
         <div className="flex flex-wrap items-center gap-2">
           <h2 id="app-notice-title" className="text-sm font-semibold text-[var(--text-primary)]">

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, ShieldCheck, KeyRound, X } from 'lucide-react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 
 interface ApiGuideModalProps {
   initialApiId?: number;
@@ -21,10 +22,12 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
   useFocusTrap(dialogRef, true);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !saving) onClose(); };
+    const onBack = (e: Event) => { e.preventDefault(); if (!saving) onClose(); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    window.addEventListener('aerodrive:close-local-overlays', onBack);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
+  }, [onClose, saving]);
 
   const handleCopyUrl = () => {
     void navigator.clipboard?.writeText('https://my.telegram.org').then(() => {
@@ -51,7 +54,7 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
       const hashHint = '••••••••' + trimmedHash.slice(-4);
       onSaved(numericId, hashHint);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save credentials');
+      setError(formatUserError(err, 'Failed to save credentials'));
     } finally {
       setSaving(false);
     }

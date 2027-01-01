@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { ArrowLeft, ChevronDown, ChevronRight, Lock, Shield } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -67,7 +68,7 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
       showToast('Restored from Vault Trash.');
       await loadVaultTrash();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Vault restore failed');
+      showToast(formatUserError(err, 'Vault restore failed'));
     }
   };
 
@@ -80,7 +81,7 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
       showToast(`Permanently deleted "${name}" from Vault.`);
       await loadVaultTrash();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Vault permanent delete failed');
+      showToast(formatUserError(err, 'Vault permanent delete failed'));
     }
   };
 
@@ -92,7 +93,7 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
       showToast('Vault Trash permanently emptied.');
       await loadVaultTrash();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to empty Vault Trash');
+      showToast(formatUserError(err, 'Failed to empty Vault Trash'));
     } finally {
       setBusy(false);
     }

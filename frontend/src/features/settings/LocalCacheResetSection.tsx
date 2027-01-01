@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { Database, RotateCcw } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -21,7 +22,7 @@ export function LocalCacheResetSection() {
       setConfirming(false);
       showToast('Local drive cache cleared — Telegram login preserved.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to reset local drive cache.');
+      showToast(formatUserError(err, 'Failed to reset local drive cache.'));
     } finally {
       setBusy(false);
     }

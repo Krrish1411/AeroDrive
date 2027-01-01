@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { HelpCircle, KeyRound, Lock, QrCode, ShieldCheck, Zap } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import QrConfigTransferModal from '../settings/QrConfigTransferModal';
@@ -37,7 +38,7 @@ export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) 
       });
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save API credentials.');
+      setError(formatUserError(err, 'Unable to save API credentials.'));
     } finally {
       setBusy(false);
     }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { Copy, Download, FolderInput, MoreVertical, Pencil, Scissors, Trash2, X } from 'lucide-react';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
@@ -86,7 +87,7 @@ export function SelectionActionBar({
                 if (node && node.node_type !== 'folder' && node.node_type !== 'zip_folder') {
                   void downloadDriveFile(drive, node.id, node.name)
                     .then((msg) => useUiStore.getState().showToast(msg))
-                    .catch((err) => useUiStore.getState().showToast(err instanceof Error ? err.message : 'Download failed'));
+                    .catch((err) => useUiStore.getState().showToast(formatUserError(err, 'Download failed')));
                   return;
                 }
               }

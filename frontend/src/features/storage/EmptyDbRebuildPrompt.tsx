@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -24,7 +25,7 @@ export function EmptyDbRebuildPrompt({ title, hasNormal, hasVault, onDone, onErr
       await Promise.all([useDriveStore.getState().fetchNodes(), useDriveStore.getState().fetchStats()]);
       onDone(`${title} (rebuilt from Telegram)`);
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Unable to rebuild Normal Drive.');
+      onError(formatUserError(err, 'Unable to rebuild Normal Drive.'));
     } finally {
       setRebuilding(false);
     }

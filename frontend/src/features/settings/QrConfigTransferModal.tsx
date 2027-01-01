@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import QRCode from 'qrcode';
 import { Download, QrCode, Upload, X } from 'lucide-react';
@@ -85,7 +86,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
       setStatus('Local-only config QR generated (sessions strictly excluded).');
       setPassphrase('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Export failed');
+      setError(formatUserError(err, 'Export failed'));
     } finally {
       setBusy(false);
     }
@@ -111,7 +112,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
       useUiStore.getState().showToast(msg);
       setPassphrase('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'File export failed');
+      setError(formatUserError(err, 'File export failed'));
     } finally {
       setBusy(false);
     }
@@ -146,7 +147,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
     if (!passphrase.trim() || !pastedPayload.trim()) { setError('Enter both passphrase and pasted QR payload.'); return; }
     setBusy(true); setError(null);
     try { await applyImportedPayload(pastedPayload.trim()); }
-    catch (err) { setError(err instanceof Error ? err.message : 'Import failed'); }
+    catch (err) { setError(formatUserError(err, 'Import failed')); }
     finally { setBusy(false); }
   };
 
@@ -162,7 +163,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
       let bin = '';
       for (const byte of buf) bin += String.fromCharCode(byte);
       await applyImportedPayload(btoa(bin));
-    } catch (err) { setError(err instanceof Error ? err.message : 'Import failed'); }
+    } catch (err) { setError(formatUserError(err, 'Import failed')); }
     finally { e.target.value = ''; }
   };
 
@@ -178,7 +179,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
             type="button"
             onClick={handleClose}
             aria-label="Close"
-            className="min-h-[40px] min-w-[40px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
+            className="min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
           >
             <X className="w-4 h-4" />
           </button>
@@ -189,7 +190,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
             <button
               type="button"
               onClick={() => switchTab('export')}
-              className={`min-h-[38px] rounded-lg text-xs font-medium ${
+              className={`min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-medium ${
                 tab === 'export' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
               }`}
             >
@@ -198,7 +199,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
             <button
               type="button"
               onClick={() => switchTab('import')}
-              className={`min-h-[38px] rounded-lg text-xs font-medium ${
+              className={`min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-medium ${
                 tab === 'import' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
               }`}
             >
@@ -266,7 +267,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
                 type="button"
                 onClick={() => void handleImportPasted()}
                 disabled={busy || !pastedPayload.trim() || !passphrase.trim()}
-                className="w-full min-h-[42px] rounded-xl bg-drive text-canvas font-semibold text-xs disabled:opacity-40"
+                className="w-full min-h-[44px] md:min-h-[38px] rounded-xl bg-drive text-canvas font-semibold text-xs disabled:opacity-40"
               >
                 Import Pasted QR Payload
               </button>

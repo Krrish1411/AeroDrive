@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, X } from 'lucide-react';
+import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 
 interface TwoFactorModalProps {
   open: boolean;
@@ -35,7 +37,8 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
     };
   }, [open, busy, onClose]);
 
-  if (!open) return null;
+  const { rendered, exiting } = useAnimatedPresence(open);
+  if (!rendered) return null;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -52,7 +55,7 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
       });
       onSuccess();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Incorrect 2FA password.');
+      setError(formatUserError(err, 'Incorrect 2FA password.'));
     } finally {
       setBusy(false);
     }
@@ -60,7 +63,7 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
 
   return (
     <div
-      className="aero-modal-backdrop"
+      className={`aero-modal-backdrop ${exiting ? 'aero-exit pointer-events-none' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="twofa-modal-title"
@@ -69,7 +72,7 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
       <div
         ref={dialogRef}
         onClick={(e) => e.stopPropagation()}
-        className="aero-modal aero-modal-pop w-full max-w-sm max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-4"
+        className={`aero-modal w-full max-w-sm max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-4 ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">

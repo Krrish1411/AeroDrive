@@ -94,19 +94,19 @@ export function BotPoolSection() {
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           placeholder="Label (e.g. Bot 1)"
-          className="min-h-[40px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs focus:outline-none focus:border-drive"
+          className="min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs focus:outline-none focus:border-drive"
         />
         <input
           type="password"
           value={token}
           onChange={(e) => setToken(e.target.value)}
           placeholder="BotFather token"
-          className="min-h-[40px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:outline-none focus:border-drive"
+          className="min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:outline-none focus:border-drive"
         />
         <button
           type="submit"
           disabled={adding || bots.length >= 10}
-          className="min-h-[40px] px-3 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
+          className="min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
         >
           <Plus className="w-3.5 h-3.5" /> {adding ? 'Adding...' : 'Add Bot'}
         </button>

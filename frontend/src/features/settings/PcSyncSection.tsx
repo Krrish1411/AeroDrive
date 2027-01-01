@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { FolderPlus, FolderSync, RefreshCw, Trash2 } from 'lucide-react';
 import { AeroSelect } from '../../components/ui/AeroSelect';
 import { ApiError, apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
+import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 
 interface PCSyncFolderDTO {
@@ -32,7 +34,7 @@ export function PcSyncSection() {
         setAvailable(false);
         return;
       }
-      setLoadError(err instanceof Error ? err.message : 'Unable to load PC Sync folders.');
+      setLoadError(formatUserError(err, 'Unable to load PC Sync folders.'));
     }
   }, []);
 
@@ -61,11 +63,13 @@ export function PcSyncSection() {
     try {
       const dirPath = await wailsPick();
       if (!dirPath) return;
+      const driveState = useDriveStore.getState();
+      const targetRemoteFolderId = driveState.drive === 'normal' ? (driveState.parentId || 'root') : 'root';
       await apiRequest('/api/v1/pcsync/folders', {
         method: 'POST',
         body: JSON.stringify({
           local_path: dirPath,
-          remote_folder_id: 'root',
+          remote_folder_id: targetRemoteFolderId,
           drive: 'normal',
           sync_mode: syncMode,
         }),
@@ -73,7 +77,7 @@ export function PcSyncSection() {
       await loadFolders();
       showToast('Folder added — initial sync started.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to add sync folder');
+      showToast(formatUserError(err, 'Failed to add sync folder'));
     } finally {
       setAdding(false);
     }
@@ -90,7 +94,7 @@ export function PcSyncSection() {
         n > 0 ? `Queued ${n} file(s) for sync` : 'All watched folders are up to date'
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Folder scan failed');
+      showToast(formatUserError(err, 'Folder scan failed'));
     } finally {
       setScanning(false);
     }
@@ -104,7 +108,7 @@ export function PcSyncSection() {
       await loadFolders();
       showToast('Stopped watching folder.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to remove folder');
+      showToast(formatUserError(err, 'Failed to remove folder'));
     }
   };
 
@@ -121,7 +125,7 @@ export function PcSyncSection() {
           : 'Nothing to optimize right now.'
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Re-pack failed');
+      showToast(formatUserError(err, 'Re-pack failed'));
     } finally {
       setRepackingId(null);
     }

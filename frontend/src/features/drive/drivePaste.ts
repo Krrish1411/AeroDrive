@@ -1,4 +1,5 @@
 import { apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { useDriveStore } from '../../stores/useDriveStore';
 import type { DriveType } from '../../lib/types';
 
@@ -90,7 +91,7 @@ export async function pasteClipboardNodes({
         });
         movedCount++;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Move failed';
+        const msg = formatUserError(err, 'Move failed');
         if (msg.includes('ERR_INVALID_MOVE') || msg.toLowerCase().includes('itself') || msg.toLowerCase().includes('descendant')) {
           invalidMoveHit = true;
         } else {
@@ -120,7 +121,7 @@ export async function pasteClipboardNodes({
       showToast(lastError);
     }
   } catch (err) {
-    showToast(err instanceof Error ? err.message : 'Paste failed');
+    showToast(formatUserError(err, 'Paste failed'));
   }
 }
 
@@ -144,6 +145,6 @@ export async function moveDroppedNodes(
   else if (movedCount > 0) showToast(`Moved ${movedCount} of ${results.length} items to "${target.name}" (${failedCount} failed)`);
   else {
     const firstErr = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason;
-    showToast(firstErr instanceof Error ? firstErr.message : 'Move failed');
+    showToast(formatUserError(firstErr, 'Move failed'));
   }
 }

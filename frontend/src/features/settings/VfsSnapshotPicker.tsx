@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { History, RefreshCw } from 'lucide-react';
 import { apiRequest, formatBytes } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -46,7 +47,7 @@ export function VfsSnapshotPicker() {
       setSnapshots(res.snapshots ?? []);
     } catch (err) {
       setSnapshots([]);
-      showToast(err instanceof Error ? err.message : 'Unable to load cloud snapshots.');
+      showToast(formatUserError(err, 'Unable to load cloud snapshots.'));
     } finally {
       setLoading(false);
     }
@@ -74,7 +75,7 @@ export function VfsSnapshotPicker() {
       }
       setConfirmMsgId(null);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Snapshot restore failed.');
+      showToast(formatUserError(err, 'Snapshot restore failed.'));
     } finally {
       setRestoringId(null);
     }

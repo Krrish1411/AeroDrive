@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { createPortal } from 'react-dom';
 import { Drawer } from 'vaul';
 import {
@@ -117,7 +118,7 @@ export function FileActionMenu({
           onClose();
           void downloadDriveFile(drive, node.id, node.name)
             .then((msg) => useUiStore.getState().showToast(msg))
-            .catch((err) => useUiStore.getState().showToast(err instanceof Error ? err.message : 'Download failed'));
+            .catch((err) => useUiStore.getState().showToast(formatUserError(err, 'Download failed')));
         }}
         className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
       >
@@ -127,7 +128,7 @@ export function FileActionMenu({
         <button
           type="button"
           onClick={() => setShowOptimizeModal(true)}
-          className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover"
+          className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover"
         >
           <PackageCheck className="w-4 h-4 text-drive" /> Optimize Folder Storage
         </button>
@@ -179,7 +180,7 @@ export function FileActionMenu({
             onPaste();
             onClose();
           }}
-          className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover"
+          className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover"
         >
           <ClipboardPaste className="w-4 h-4 text-drive" /> Paste Here
         </button>
@@ -197,7 +198,7 @@ export function FileActionMenu({
           onTrash([node.id]);
           onClose();
         }}
-        className="w-full px-4 py-2.5 flex items-center gap-3 text-left text-danger hover:bg-[var(--status-danger-soft)]"
+        className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-danger hover:bg-[var(--status-danger-soft)]"
       >
         <Trash2 className="w-4 h-4 text-danger" /> Move to Trash
       </button>

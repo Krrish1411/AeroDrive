@@ -30,7 +30,7 @@ export function MediaPlayerFooter({
     : 'min-h-[44px] px-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-medium inline-flex items-center gap-1.5';
   const delCls = isVideo
     ? 'min-h-[44px] px-3 rounded-full bg-elevated hover:bg-danger/15 hover:text-danger text-ink border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5'
-    : 'min-h-[44px] px-3 rounded-full bg-white/15 hover:bg-danger/80 text-white text-xs font-medium inline-flex items-center gap-1.5';
+    : 'min-h-[44px] px-3 rounded-full bg-white/15 hover:bg-danger hover:text-white text-white text-xs font-medium inline-flex items-center gap-1.5';
 
   return (
     <div

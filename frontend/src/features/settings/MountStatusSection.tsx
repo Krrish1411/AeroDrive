@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { HardDrive } from 'lucide-react';
 import { AeroToggle } from '../../components/ui/AeroToggle';
 import { apiRequest } from '../../lib/api';
@@ -47,7 +48,7 @@ export function MountStatusSection() {
       });
     } catch (e) {
       setAutoMount(!next);
-      setError(e instanceof Error ? e.message : 'Failed to save auto-mount preference.');
+      setError(formatUserError(e, 'Failed to save auto-mount preference.'));
     }
   };
 
@@ -60,7 +61,7 @@ export function MountStatusSection() {
       const next = await apiRequest<MountStatusDTO>(path, { method: 'POST', body: '{}' });
       setStatus(next);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Mount operation failed.');
+      setError(formatUserError(e, 'Mount operation failed.'));
     } finally {
       setBusy(false);
     }

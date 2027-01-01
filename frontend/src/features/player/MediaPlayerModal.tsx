@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, Music, RefreshCw } from 'lucide-react';
 import { apiRequest, formatBytes } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -106,7 +107,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
       const url = await ticketState.ensureExternalUrl();
       await openExternalMedia({ drive, url, mime: node.mime_type, showToast });
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to create external stream link');
+      showToast(formatUserError(err, 'Unable to create external stream link'));
     }
   };
 
@@ -133,7 +134,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
       });
       await Promise.all([fetchNodes(), fetchStats()]);
       onClose();
-    } catch (err) { showToast(err instanceof Error ? err.message : 'Delete failed'); }
+    } catch (err) { showToast(formatUserError(err, 'Delete failed')); }
   };
 
   const handleDownload = async () => {
@@ -141,7 +142,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
       const msg = await downloadDriveFile(drive, node.id, node.name);
       showToast(msg);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Download failed');
+      showToast(formatUserError(err, 'Download failed'));
     }
   };
 

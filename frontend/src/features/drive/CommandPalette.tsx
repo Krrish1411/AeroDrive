@@ -14,6 +14,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
+import { formatUserError } from '../../lib/formatUserError';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -83,7 +85,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
           if (okLists.length === 0) {
             const firstErr = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason;
             setResults([]);
-            setSearchError(firstErr instanceof Error ? firstErr.message : 'Search failed.');
+            setSearchError(formatUserError(firstErr, 'Search failed.'));
             return;
           }
           setSearchError(null);
@@ -92,7 +94,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
         .catch((err: unknown) => {
           if (!controller.signal.aborted && reqId === searchSeqRef.current) {
             setResults([]);
-            setSearchError(err instanceof Error ? err.message : 'Search failed.');
+            setSearchError(formatUserError(err, 'Search failed.'));
           }
         });
     }, 180);
@@ -102,7 +104,8 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
     };
   }, [open, query, drive, items, vaultUnlocked]);
 
-  if (!open) return null;
+  const { rendered, exiting } = useAnimatedPresence(open);
+  if (!rendered) return null;
 
   const run = (fn: () => void) => {
     onClose();
@@ -111,7 +114,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[max(3rem,calc(12vh+env(safe-area-inset-top,0px)))] px-4 pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))] aero-modal-backdrop aero-backdrop-in"
+      className={`fixed inset-0 z-50 flex items-start justify-center pt-[max(3rem,calc(12vh+env(safe-area-inset-top,0px)))] px-4 pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))] aero-modal-backdrop ${exiting ? 'aero-exit pointer-events-none' : 'aero-backdrop-in'}`}
       onClick={onClose}
       role="presentation"
     >
@@ -121,7 +124,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
         aria-modal="true"
         aria-label="Command palette"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg max-h-full flex flex-col rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl overflow-hidden aero-modal-pop"
+        className={`w-full max-w-lg max-h-full flex flex-col rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl overflow-hidden ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}
       >
         <Command shouldFilter={false} className="w-full">
           <div className="flex items-center gap-2 px-3.5 border-b border-[var(--border-subtle)]">

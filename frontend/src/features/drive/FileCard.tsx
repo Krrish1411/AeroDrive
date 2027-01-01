@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Archive, Check, File, FileText, Film, Folder, Image as ImageIcon, MoreVertical, Music, Play } from 'lucide-react';
 import { buildThumbUrl, formatBytes } from '../../lib/api';
@@ -28,8 +28,8 @@ interface FileCardProps {
   isDropTarget?: boolean;
   isBeingDragged?: boolean;
   isCut?: boolean;
-  onCardTouchStart?: (e: React.TouchEvent) => void;
-  onCardTouchMove?: (e: React.TouchEvent) => void;
+  onCardTouchStart?: (node: NodeDTO, e: React.TouchEvent) => void;
+  onCardTouchMove?: (node: NodeDTO, e: React.TouchEvent) => void;
   onCardTouchEnd?: () => void;
   onCardTouchCancel?: () => void;
 }
@@ -179,8 +179,9 @@ export const FileCard = memo(function FileCard({
     onOpenMenu?.(node, e);
   };
 
-  const onTouchS = (e: React.TouchEvent) => { handleTouchStart(e); if (selected) onCardTouchStart?.(e); };
-  const onTouchM = (e: React.TouchEvent) => { handleTouchMove(e); if (selected) onCardTouchMove?.(e); };
+  const handleDragLeave = useCallback(() => setDragOver(false), []);
+  const onTouchS = (e: React.TouchEvent) => { handleTouchStart(e); if (selected) onCardTouchStart?.(node, e); };
+  const onTouchM = (e: React.TouchEvent) => { handleTouchMove(e); if (selected) onCardTouchMove?.(node, e); };
   const onTouchE = () => { clearPressTimer(); onCardTouchEnd?.(); };
   const onTouchC = () => { clearPressTimer(); onCardTouchCancel?.(); };
 
@@ -205,9 +206,9 @@ export const FileCard = memo(function FileCard({
   if (listMode || isFolder) {
     return (
       <FileCardListRow
-        node={node} icon={<NodeIcon node={node} />} listMode={listMode} isZipFolder={isZipFolder} isTouchDevice={isTouchDevice}
+        node={node} listMode={listMode} isZipFolder={isZipFolder} isTouchDevice={isTouchDevice}
         selected={selected} selectedCount={selectedCount} focused={focused} dragOver={dragOver} isDropTarget={isDropTarget} isCut={isCut}
-        onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragOver={handleDragOver} onDragLeave={() => setDragOver(false)} onDrop={handleDrop}
+        onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
         onClick={handleClick} onDoubleClick={handleDoubleClick} onOpen={onOpen} onOpenMenu={onOpenMenu}
         onTouchStart={onTouchS} onTouchMove={onTouchM} onTouchEnd={onTouchE} onTouchCancel={onTouchC} onContextMenu={handleContextMenu}
       />
@@ -225,7 +226,7 @@ export const FileCard = memo(function FileCard({
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
       onDragOver={handleDragOver}
-      onDragLeave={() => setDragOver(false)}
+      onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}

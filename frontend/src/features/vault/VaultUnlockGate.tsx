@@ -48,7 +48,7 @@ export function VaultUnlockGate() {
       markUnlocked(autoLockSec);
       void Promise.all([useDriveStore.getState().fetchNodes(), useDriveStore.getState().fetchStats()]);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
+      const msg = String((err as { message?: unknown } | null)?.message ?? err ?? '');
       if (msg.includes('biometric_invalidated') || /ERR_VAULT_INVALID_PASSWORD|Invalid password/i.test(msg)) {
         await wipeVaultBiometric();
         setBioEnrolled(false);
@@ -117,7 +117,7 @@ export function VaultUnlockGate() {
       setPassword('');
       setMnemonic('');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
+      const msg = String((err as { message?: unknown } | null)?.message ?? err ?? '');
       if (/not been initialized|VAULT_NOT_INITIALIZED/i.test(msg)) {
         markInitialized(false);
       }

@@ -1,4 +1,5 @@
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { useRef, useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, Database, Plus, Radio, RefreshCw, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
@@ -60,14 +61,17 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
   };
 
   useEffect(() => { if (open) void load(); }, [open]);
+  const { rendered, exiting } = useAnimatedPresence(open);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && busyId === null) onClose(); };
+    const onBack = (e: Event) => { e.preventDefault(); if (busyId === null) onClose(); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('aerodrive:close-local-overlays', onBack);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
   }, [open, onClose, busyId]);
 
-  if (!open) return null;
+  if (!rendered) return null;
   const selectChannel = async (ch: StorageChannelSummary) => {
     setBusyId(ch.id);
     setError(null);
@@ -111,8 +115,8 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
     }
   };
   return (
-    <div className="aero-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="storage-channel-title" onClick={() => { if (busyId === null) onClose(); }}>
-      <div onClick={(e) => e.stopPropagation()} ref={dialogRef} className="aero-modal aero-modal-pop w-full max-w-lg max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-5">
+    <div className={`aero-modal-backdrop ${exiting ? 'aero-exit pointer-events-none' : ''}`} role="dialog" aria-modal="true" aria-labelledby="storage-channel-title" onClick={() => { if (busyId === null) onClose(); }}>
+      <div onClick={(e) => e.stopPropagation()} ref={dialogRef} className={`aero-modal w-full max-w-lg max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-5 ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="rounded-lg bg-[var(--accent-drive-soft)] p-2 text-drive"><Database className="w-4 h-4" /></div>

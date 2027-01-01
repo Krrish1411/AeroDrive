@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { AlertTriangle } from 'lucide-react';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { apiRequest } from '../../lib/api';
@@ -62,7 +63,7 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
       onRenamed();
       onClose();
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Rename failed');
+      onError(formatUserError(err, 'Rename failed'));
     } finally {
       setSaving(false);
     }

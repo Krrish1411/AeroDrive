@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatUserError } from '../../lib/formatUserError';
 import { Check, Database, ShieldCheck, Trash2 } from 'lucide-react';
 import { ACCENT_PALETTES } from '../../lib/accentPalettes';
 import { apiRequest, formatBytes } from '../../lib/api';
@@ -53,7 +54,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
         useUiStore.getState().setChannelModalOpen(true);
       }
     } catch (err) {
-      useUiStore.getState().showToast(err instanceof Error ? err.message : 'Channel verification failed');
+      useUiStore.getState().showToast(formatUserError(err, 'Channel verification failed'));
     } finally {
       setVerifying(false);
     }
@@ -105,7 +106,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
                   title={p.label}
                   onClick={() => update('accent_color', p.id)}
                   style={{ backgroundColor: p.swatch }}
-                  className={`w-7 h-7 rounded-full inline-flex items-center justify-center transition-transform hover:scale-110 ${
+                  className={`min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-7 md:h-7 rounded-full inline-flex items-center justify-center transition-transform hover:scale-110 ${
                     active ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface' : ''
                   }`}
                 >
@@ -135,7 +136,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
                 }
               }}
               placeholder="#38bdf8"
-              className="w-28 min-h-[32px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-mono text-ink focus:outline-none focus:border-drive"
+              className="w-28 min-h-[44px] md:min-h-[32px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-mono text-ink focus:outline-none focus:border-drive"
             />
             <button
               type="button"
@@ -186,14 +187,14 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
                 type="button"
                 disabled={verifying}
                 onClick={() => void handleVerifyChannel()}
-                className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press disabled:opacity-50"
+                className="min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press disabled:opacity-50"
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-vault" /> {verifying ? 'Checking...' : 'Verify Channel'}
               </button>
               <button
                 type="button"
                 onClick={() => useUiStore.getState().setChannelModalOpen(true)}
-                className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
+                className="min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
               >
                 <Database className="w-3.5 h-3.5 text-drive" /> Switch / Manage Channel
               </button>
@@ -219,7 +220,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
         <button
           type="button"
           onClick={() => setActiveView('trash')}
-          className="self-start min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
+          className="self-start min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
         >
           <Trash2 className="w-3.5 h-3.5 text-warn" /> Open Trash &amp; Cleanup
         </button>

@@ -3,6 +3,7 @@ import { Contrast, Loader2, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { formatBytes } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { buildTicketedStreamUrl, fetchStreamTicket } from '../../lib/streamTickets';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { PdfPageCanvas } from './PdfPageCanvas';
@@ -50,7 +51,10 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     let loadingTask: { destroy: () => Promise<void> } | null = null;
     const ctrl = new AbortController();
     const zeroVaultBuf = () => {
-      if (vaultBufRef.current) { vaultBufRef.current.fill(0); vaultBufRef.current = null; }
+      if (vaultBufRef.current && vaultBufRef.current.byteLength > 0) {
+        vaultBufRef.current.fill(0);
+      }
+      vaultBufRef.current = null;
     };
     setError(null); setDoc(null); setLoadProgress(null); setCurrentPage(1); setPageInput('1');
     const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
@@ -83,7 +87,14 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
             } else { data = new Uint8Array(await resp.arrayBuffer()); }
             if (drive === 'vault') vaultBufRef.current = data;
             if (cancelled) { zeroVaultBuf(); throw new DOMException('Aborted', 'AbortError'); }
-            const task = pdfjs.getDocument({ data, useSystemFonts: true });
+            const workerData = drive === 'vault' ? data.slice() : data;
+            const task = pdfjs.getDocument({
+              data: workerData,
+              useSystemFonts: true,
+              disableAutoFetch: drive === 'vault',
+              disableStream: drive === 'vault',
+            });
+            if (drive === 'vault') zeroVaultBuf();
             loadingTask = task;
             return task.promise;
           }
@@ -102,7 +113,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
         activeDoc = loaded; setDoc(loaded); setTotalPages(loaded.numPages);
       } catch (err) {
         zeroVaultBuf();
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Unable to load PDF');
+        if (!cancelled) setError(formatUserError(err, 'Unable to load PDF'));
       }
     };
     void loadDoc();
