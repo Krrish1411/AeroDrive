@@ -124,9 +124,11 @@ export function disconnectWebSocket(): void {
     refreshDebounceTimer = null;
   }
   if (netListenersBound && typeof window !== 'undefined') {
-    window.removeEventListener('online', handleBrowserOnline);
-    window.removeEventListener('offline', handleBrowserOffline);
-    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.removeEventListener?.('online', handleBrowserOnline);
+    window.removeEventListener?.('offline', handleBrowserOffline);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener?.('visibilitychange', handleVisibilityChange);
+    }
     netListenersBound = false;
   }
   socket?.close();

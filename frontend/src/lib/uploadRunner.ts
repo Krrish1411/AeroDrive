@@ -1,6 +1,7 @@
 import { blake3 } from '@noble/hashes/blake3.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { apiRequest, formatBytes } from './api';
+import { formatUserError } from './formatUserError';
 import { extractImageThumbWebP, extractPdfThumbWebP, extractVideoThumbWebP } from './clientThumb';
 import { useTransferStore } from '../stores/useTransferStore';
 
@@ -88,7 +89,7 @@ export async function runUploadBatch({
       }
     } catch (err) {
       if (!cancelledUploadJobIds.has(jobId) && useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status !== 'cancelled') {
-        const msg = err instanceof Error ? err.message : 'Bundle upload failed';
+        const msg = formatUserError(err, 'Bundle upload failed');
         useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
         showToast(msg);
       }
@@ -260,7 +261,7 @@ export async function runUploadBatch({
     } catch (err) {
       const cur = useTransferStore.getState().jobs.find((j) => j.id === jobId);
       if (cur && cur.status !== 'cancelled' && !cancelledUploadJobIds.has(jobId)) {
-        const msg = err instanceof Error ? err.message : `Upload failed: ${file.name}`;
+        const msg = formatUserError(err, `Upload failed: ${file.name}`);
         useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
         showToast(msg);
       }

@@ -3,6 +3,7 @@ import { UploadCloud } from 'lucide-react';
 import { AeroToaster } from './components/ui/AeroToaster';
 import { TooltipProvider } from './components/ui/tooltip';
 import { formatNativeTransferError } from './lib/nativeErrorMap';
+import { formatUserError } from './lib/formatUserError';
 import { apiRequest } from './lib/api';
 import { useAppLifecycle } from './hooks/useAppLifecycle';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
@@ -168,7 +169,7 @@ export default function App() {
       markFilePickerOpened();
       void SafTransfer.pickFolderWithSummary()
         .then((res) => { if (res?.treeUri) openLocalDirUploadModal({ path: res.treeUri, name: res.name, fileCount: res.fileCount, totalBytes: res.totalBytes }); })
-        .catch((err) => { const m = err instanceof Error ? err.message : ''; if (!/cancel/i.test(m)) showToast(m || 'Folder pick failed'); })
+        .catch((err) => { const m = err instanceof Error ? err.message : ''; if (!/cancel/i.test(m)) showToast(formatUserError(err, 'Folder pick failed')); })
         .finally(() => closePickerSafely());
       return;
     }

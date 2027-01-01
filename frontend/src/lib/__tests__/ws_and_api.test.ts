@@ -96,6 +96,7 @@ describe('ws.ts connection guard & event handlers', () => {
       configurable: true,
       value: {
         addEventListener: noop,
+        removeEventListener: noop,
         dispatchEvent: noop,
         setInterval: () => 1,
         setTimeout: (fn: () => void) => { fn(); return 1; },
@@ -106,7 +107,7 @@ describe('ws.ts connection guard & event handlers', () => {
     });
     Object.defineProperty(globalThis, 'document', {
       configurable: true,
-      value: { visibilityState: 'visible', addEventListener: noop },
+      value: { visibilityState: 'visible', addEventListener: noop, removeEventListener: noop },
     });
     globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket;
 

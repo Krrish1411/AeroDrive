@@ -2,6 +2,7 @@ import { registerPlugin } from '@capacitor/core';
 import { apiRequest, buildStreamUrl, getLaunchToken } from './api';
 import { isAndroidNative, isDesktopPlatform } from './platform';
 import { formatNativeTransferError } from './nativeErrorMap';
+import { formatUserError } from './formatUserError';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useTransferStore } from '../stores/useTransferStore';
 import { useUiStore } from '../stores/useUiStore';
@@ -83,8 +84,9 @@ export async function runAndroidSafFolderUpload(
     await SafTransfer.uploadFolderFromTreeUri({ treeUri: dir.path, drive, parentId, mode, jobId });
     useTransferStore.getState().updateJobStatus(jobId, 'completed');
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Folder upload failed';
-    useTransferStore.getState().updateJobStatus(jobId, /cancel/i.test(msg) ? 'cancelled' : 'failed', /cancel/i.test(msg) ? undefined : msg);
+    const rawMsg = err instanceof Error ? err.message : '';
+    const isCancel = /cancel/i.test(rawMsg);
+    useTransferStore.getState().updateJobStatus(jobId, isCancel ? 'cancelled' : 'failed', isCancel ? undefined : formatUserError(err, 'Folder upload failed'));
     throw err;
   } finally {
     if (listener) await listener.remove().catch(() => undefined);
@@ -141,7 +143,7 @@ export async function downloadDriveFile(
         useTransferStore.getState().updateJobStatus(jobId, 'cancelled');
         return 'Download cancelled';
       }
-      const msg = err instanceof Error ? err.message : 'Download failed';
+      const msg = formatUserError(err, 'Download failed');
       useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
       throw err;
     }

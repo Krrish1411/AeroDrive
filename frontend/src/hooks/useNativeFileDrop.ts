@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../lib/api';
+import { formatUserError } from '../lib/formatUserError';
 import type { DriveType } from '../lib/types';
 
 interface UseNativeFileDropOpts {
@@ -188,7 +189,7 @@ export function useNativeFileDrop({
           refreshAfter();
         })
         .catch((err) => {
-          showToast(err instanceof Error ? err.message : 'Native file drop upload failed');
+          showToast(formatUserError(err, 'Native file drop upload failed'));
         });
     });
   }, [drive, parentId, canDrop, showToast, refreshAfter, onDropFolder, onDropFolders]);

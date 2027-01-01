@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { apiRequest } from '../lib/api';
+import { formatUserError } from '../lib/formatUserError';
 import { useTransferStore } from './useTransferStore';
 import { useUiStore } from './useUiStore';
 import { clearVaultPdfThumbFallbacks } from '../hooks/usePdfThumbFallback';
@@ -98,9 +99,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       clearVaultClientCaches();
       set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
       // Never fake-lock the UI when backend lock fails; stay in sync with RAM key state.
-      useUiStore.getState().showToast(msg || 'Could not lock Vault — please retry.');
+      useUiStore.getState().showToast(formatUserError(err, 'Could not lock Vault — please retry.'));
     }
   },
 }));

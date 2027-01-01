@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { apiRequest } from '../lib/api';
+import { formatUserError } from '../lib/formatUserError';
 import type { DriveClipboard } from '../features/drive/drivePaste';
 import { useUiStore } from './useUiStore';
 import type { DriveType, FileCategory, NodeDTO, StorageStatsDTO } from '../lib/types';
@@ -176,7 +177,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
       if (seq !== latestFetchSeq) return;
       set({
         loading: false,
-        error: err instanceof Error ? err.message : 'Failed to load files',
+        error: formatUserError(err, 'Failed to load files'),
       });
     }
   },

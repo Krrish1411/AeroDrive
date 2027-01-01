@@ -76,7 +76,7 @@ export function AppModals({
         />
       )}
 
-      {conflicts[0] && <ConflictDiffModal conflict={conflicts[0]} />}
+      {conflicts[0] && <ConflictDiffModal key={conflicts[0].id} conflict={conflicts[0]} />}
 
       {newFolderOpen && (
         <NewFolderModal open onClose={onCloseNewFolder} onSubmit={onCreateFolder} />
