@@ -71,17 +71,31 @@ func NewManager(
 func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	_, err := os.Stat("/dev/fuse")
+	_, devErr := os.Stat("/dev/fuse")
+	_, fm3Err := exec.LookPath("fusermount3")
+	_, fmErr := exec.LookPath("fusermount")
 	reason := ""
-	if err != nil {
+	available := true
+	if devErr != nil {
+		available = false
 		reason = "dev_fuse_unavailable"
+	} else if fm3Err != nil && fmErr != nil {
+		available = false
+		reason = "fusermount_missing"
 	}
 	return Status{
-		Available:  err == nil,
+		Available:  available,
 		Mounted:    m.server != nil,
 		MountPoint: m.mountPoint,
 		Driver:     "go-fuse-pure",
 		Reason:     reason,
+	}
+}
+
+// OnVaultLock immediately evicts all cached decrypted Vault chunks from RAM.
+func (m *Manager) OnVaultLock() {
+	if m != nil && m.cache != nil {
+		m.cache.InvalidatePrefix("vault:")
 	}
 }
 

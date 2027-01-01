@@ -14,6 +14,7 @@ interface PCSyncFolderDTO {
 export function PcSyncSection() {
   const [folders, setFolders] = useState<PCSyncFolderDTO[]>([]);
   const [available, setAvailable] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [adding, setAdding] = useState(false);
   const [syncMode, setSyncMode] = useState<'individual' | 'initial_bundle'>('individual');
@@ -24,13 +25,14 @@ export function PcSyncSection() {
     try {
       const res = await apiRequest<{ folders: PCSyncFolderDTO[] }>('/api/v1/pcsync/folders');
       setAvailable(true);
+      setLoadError(null);
       setFolders(res.folders ?? []);
     } catch (err) {
       if (err instanceof ApiError && err.status === 503 && err.code === 'PCSYNC_NOT_CONFIGURED') {
         setAvailable(false);
         return;
       }
-      // Keep UI quiet on transient fetch errors.
+      setLoadError(err instanceof Error ? err.message : 'Unable to load PC Sync folders.');
     }
   }, []);
 
@@ -162,7 +164,15 @@ export function PcSyncSection() {
         </div>
       </div>
 
-      {folders.length === 0 ? (
+      {loadError && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+          <span>{loadError}</span>
+          <button type="button" onClick={() => void loadFolders()} className="underline font-medium shrink-0">
+            Retry
+          </button>
+        </div>
+      )}
+      {!loadError && folders.length === 0 ? (
         <p className="text-xs text-ink-2">
           No folders watched yet. Add a local folder to auto-sync new files to your drive.
         </p>

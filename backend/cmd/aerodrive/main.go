@@ -76,6 +76,7 @@ func run() error {
 		return fmt.Errorf("main.run: save config: %w", err)
 	}
 	debug.SetMemoryLimit(int64(cfg.RAMCapMB) << 20)
+	sweepOrphanTempFiles()
 
 	dbs, err := openAppDatabases(ctx, paths)
 	if err != nil {
@@ -125,7 +126,7 @@ func run() error {
 			srv.Hub().Broadcast(eventType, payload)
 		}
 	})
-	mountCache := mount.NewIdleFreeingLRUCache(mount.DefaultLRUCacheMB, 0, 0)
+	mountCache := mount.NewIdleFreeingLRUCache(cfg.MountLRUCacheMB, 0, 0)
 	mountMgr := mount.NewManager(normalDB, vaultDB, vaultHolder, mountAdapter, mountCache)
 	blobStore := tg.NewGotdBlobStore(secretStore, storeMu, pool, normalDB.DB())
 	channelMgr := tg.NewChannelManager(secretStore, storeMu, normalDB.DB())

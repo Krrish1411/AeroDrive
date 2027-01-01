@@ -77,7 +77,11 @@ export function MountStatusSection() {
                     ? 'Native drive mount is currently available on Linux only.'
                     : status.reason === 'winfsp_missing'
                       ? 'WinFsp driver is required on Windows.'
-                      : `Unavailable (${status.reason || 'unsupported'})`}
+                      : status.reason === 'dev_fuse_unavailable'
+                        ? 'FUSE (/dev/fuse) is not available on this system. Install fuse3 or run with FUSE enabled.'
+                        : status.reason === 'fusermount_missing'
+                          ? 'fusermount3 / fusermount binary not found. Install the fuse3 package to mount AeroDrive.'
+                          : `Unavailable (${status.reason || 'unsupported'})`}
             </div>
           </div>
         </div>

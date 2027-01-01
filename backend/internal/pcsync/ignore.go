@@ -15,7 +15,7 @@ func ShouldIgnorePath(path string) bool {
 	}
 	base := filepath.Base(path)
 	lower := strings.ToLower(base)
-	if base == ".DS_Store" || base == "Thumbs.db" {
+	if lower == ".ds_store" || lower == "thumbs.db" || lower == "desktop.ini" {
 		return true
 	}
 	for _, prefix := range []string{".luciole", ".goutputstream-", ".fuse_hidden", ".~lock.", "._", "~$"} {

@@ -47,6 +47,13 @@ func NewAdapter(capMB int, showWarning bool, emit func(eventType string, payload
 	}
 }
 
+// CapMB returns the current in-place edit cap in MB.
+func (a *Adapter) CapMB() int {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.capMB
+}
+
 // SetPolicy updates the in-place edit cap (10–50 MB) and warning flag at runtime.
 func (a *Adapter) SetPolicy(capMB int, showWarning bool) {
 	if capMB < 10 {
