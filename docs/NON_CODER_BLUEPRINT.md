@@ -1,5 +1,6 @@
 # AeroDrive — Aasan Bhasha Mein Poora Deep-Dive Blueprint (Non-Coder Guide v2)
 
+> **Status:** `v0.9.0-rc41` (Android `vc 60`, **6 clean Topics**)
 > Ye guide tumhare liye (Founder / Product Owner) likhi gayi hai — bina confusing coding jargon ke, lekin har ek engineering decision ko **ekdum detail aur real-life examples** ke saath samjhaate hue. Isse tumhein 100% pata rahega ki **AeroDrive** andar se kaise chalta hai, har security rule kyun rakha gaya hai, aur AI (**Gemini Neon** + **Gemini Helium**) se step-by-step zero bugs ke saath app kaise banwana hai.
 
 ---

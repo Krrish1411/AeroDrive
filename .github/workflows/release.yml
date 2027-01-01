@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release version (e.g. v1.0.0)
+        description: Release version (e.g. v0.9.0-rc41)
         required: true
-        default: v1.0.0
+        default: v0.9.0-rc41
 
 permissions:
   contents: read
@@ -39,13 +39,17 @@ jobs:
       - name: Frontend typecheck, lint & tests
         working-directory: frontend
         run: npm ci && npx tsc -b --noEmit && npm run lint && npm test
-      - name: Version parity & 300-line cap
+      - name: Version parity, topic guardrail & 300-line cap
         run: |
           bash scripts/check-version-parity.sh
+          if grep -rn "VFS-Index-Backups" backend/; then
+            echo "::error::Forbidden legacy topic name VFS-Index-Backups found in backend/."
+            exit 1
+          fi
           python3 - << 'EOF'
           import pathlib, sys
           skip = {"node_modules", "dist", "build", ".git", "wailsjs"}
-          bad = [(str(p), len(p.read_text(errors="ignore").splitlines())) for p in pathlib.Path(".").rglob("*") if p.suffix in {".go",".ts",".tsx",".kt"} and not (skip & set(p.parts)) and p.is_file() and len(p.read_text(errors="ignore").splitlines()) > 300]
+          bad = [(str(p), len(p.read_text(errors="ignore").splitlines())) for p in pathlib.Path(".").rglob("*") if p.suffix in {".go",".ts",".tsx",".kt",".java",".css"} and not (skip & set(p.parts)) and p.is_file() and len(p.read_text(errors="ignore").splitlines()) > 300]
           print("OVER 300:", bad)
           sys.exit(1 if bad else 0)
           EOF

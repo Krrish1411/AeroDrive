@@ -11,16 +11,50 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/hkdf"
 )
 
-const linuxSaltFileName = "secrets.salt"
+const (
+	linuxSaltFileName     = "secrets.salt"
+	linuxHeadlessKeyName  = "headless.key"
+)
+
+var linuxHeadlessKeyWarnOnce sync.Once
+
+func loadOrCreateHeadlessKey(dataDir string) ([]byte, error) {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return nil, fmt.Errorf("secrets.headlessKey: mkdir: %w", err)
+	}
+	_ = os.Chmod(dataDir, 0o700)
+	keyPath := filepath.Join(dataDir, linuxHeadlessKeyName)
+	if raw, err := os.ReadFile(keyPath); err == nil {
+		if len(raw) == aesKeySize {
+			linuxHeadlessKeyWarnOnce.Do(func() {
+				log.Printf("aerodrive: warning: desktop keyring unavailable; using file-backed headless key (%s, 0600)", keyPath)
+			})
+			return raw, nil
+		}
+	}
+	key := make([]byte, aesKeySize)
+	if _, err := io.ReadFull(rand.Reader, key); err != nil {
+		return nil, fmt.Errorf("secrets.headlessKey: rand: %w", err)
+	}
+	if err := atomicWriteFile(keyPath, key, 0o600); err != nil {
+		return nil, fmt.Errorf("secrets.headlessKey: write: %w", err)
+	}
+	linuxHeadlessKeyWarnOnce.Do(func() {
+		log.Printf("aerodrive: warning: desktop keyring unavailable; created file-backed headless key (%s, 0600)", keyPath)
+	})
+	return key, nil
+}
 
 func trySecretServiceKey(dataDir string) ([]byte, bool, error) {
 	secretsPath := filepath.Join(dataDir, secretsFileName)
@@ -31,7 +65,8 @@ func trySecretServiceKey(dataDir string) ([]byte, bool, error) {
 
 	if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
 		if existingKeyringStore {
-			return nil, false, errors.New("secrets: desktop keyring session bus unavailable; refusing to downgrade to machine-id salt")
+			k, err := loadOrCreateHeadlessKey(dataDir)
+			return k, err == nil, err
 		}
 		return nil, false, nil
 	}

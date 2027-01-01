@@ -21,7 +21,7 @@ frontend/dist/
 frontend/node_modules/
 android/app/build/
 
-# Graphify local cache & large visual bundle (keep graph.json + GRAPH_REPORT.md committed)
-graphify-out/cache/
-graphify-out/graph.html
-graphify-out/.graphify_*
+# Local scratch & AI context (kept on disk, untracked from git)
+BLUEPRINT.md
+graphify-out/
+memory/
