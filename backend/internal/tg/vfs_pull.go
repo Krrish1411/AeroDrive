@@ -71,7 +71,7 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 	}
 	var normalCands, vaultCands, headerCands []snapCandidate
 	var res VFSPullResult
-	runErr := b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
+	runErr := b.runWithUserClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		ch, pErr := resolveInputChannelWithMeta(runCtx, client.API(), normalDB, chID)
 		if pErr != nil {
 			if isChannelDeletedErr(pErr) {

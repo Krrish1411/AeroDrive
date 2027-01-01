@@ -1,15 +1,8 @@
 package tg
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
 	"strings"
 	"unicode/utf8"
 )
@@ -199,96 +192,4 @@ func DecodeNormalCaption(caption string) (CaptionMeta, bool) {
 		return m, true
 	}
 	return CaptionMeta{}, false
-}
-
-func deriveVaultCaptionKey(masterKey []byte) ([]byte, error) {
-	if len(masterKey) != 32 {
-		return nil, fmt.Errorf("tg.vaultCaption: expected 32-byte master key, got %d", len(masterKey))
-	}
-	buf := make([]byte, 0, len("aerodrive-vault-caption-v1:")+len(masterKey))
-	buf = append(buf, "aerodrive-vault-caption-v1:"...)
-	buf = append(buf, masterKey...)
-	sum := sha256.Sum256(buf)
-	clear(buf)
-	return sum[:], nil
-}
-
-// EncodeVaultCaption encrypts CaptionMeta with AES-256-GCM using a key derived from masterKey.
-// Contains ZERO plaintext filenames, paths, or MIME types.
-func EncodeVaultCaption(m CaptionMeta, masterKey []byte) (string, error) {
-	subkey, err := deriveVaultCaptionKey(masterKey)
-	if err != nil {
-		return "", err
-	}
-	defer clear(subkey)
-
-	wire := m
-	wire.Version = 1
-	if wire.ParentPath == "" {
-		wire.ParentPath = extractParentDirPath(m.Path)
-	}
-	wire.ParentPath = clampParentPathSegments(wire.ParentPath, maxCaptionParentRunes)
-	wire.Path = ""
-	wire.Name = clampRunes(wire.Name, maxCaptionNameRunes)
-	plain, err := json.Marshal(wire)
-	if err != nil {
-		return "", fmt.Errorf("tg.encodeVaultCaption: marshal: %w", err)
-	}
-	defer clear(plain)
-
-	block, err := aes.NewCipher(subkey)
-	if err != nil {
-		return "", fmt.Errorf("tg.encodeVaultCaption: cipher: %w", err)
-	}
-	aead, err := cipher.NewGCM(block)
-	if err != nil {
-		return "", fmt.Errorf("tg.encodeVaultCaption: gcm: %w", err)
-	}
-	nonce := make([]byte, vaultCaptionNonceSize)
-	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		return "", fmt.Errorf("tg.encodeVaultCaption: nonce: %w", err)
-	}
-	sealed := aead.Seal(nonce, nonce, plain, []byte(VaultCaptionPrefix))
-	out := VaultCaptionPrefix + base64.RawURLEncoding.EncodeToString(sealed)
-	if utf8.RuneCountInString(out) > MaxTelegramCaptionRunes {
-		return "", errors.New("tg.encodeVaultCaption: encrypted caption exceeds 1024 runes")
-	}
-	return out, nil
-}
-
-// DecodeVaultCaption decrypts an ADV1:<ciphertext> caption using masterKey.
-func DecodeVaultCaption(caption string, masterKey []byte) (CaptionMeta, bool, error) {
-	trimmed := strings.TrimSpace(caption)
-	if !strings.HasPrefix(trimmed, VaultCaptionPrefix) {
-		return CaptionMeta{}, false, nil
-	}
-	subkey, err := deriveVaultCaptionKey(masterKey)
-	if err != nil {
-		return CaptionMeta{}, true, err
-	}
-	defer clear(subkey)
-
-	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(trimmed, VaultCaptionPrefix))
-	if err != nil || len(raw) <= vaultCaptionNonceSize {
-		return CaptionMeta{}, true, errors.New("tg.decodeVaultCaption: invalid ciphertext")
-	}
-	block, err := aes.NewCipher(subkey)
-	if err != nil {
-		return CaptionMeta{}, true, err
-	}
-	aead, err := cipher.NewGCM(block)
-	if err != nil {
-		return CaptionMeta{}, true, err
-	}
-	plain, err := aead.Open(nil, raw[:vaultCaptionNonceSize], raw[vaultCaptionNonceSize:], []byte(VaultCaptionPrefix))
-	if err != nil {
-		return CaptionMeta{}, true, fmt.Errorf("tg.decodeVaultCaption: decrypt: %w", err)
-	}
-	defer clear(plain)
-
-	var m CaptionMeta
-	if err := json.Unmarshal(plain, &m); err != nil {
-		return CaptionMeta{}, true, fmt.Errorf("tg.decodeVaultCaption: unmarshal: %w", err)
-	}
-	return m, true, nil
 }

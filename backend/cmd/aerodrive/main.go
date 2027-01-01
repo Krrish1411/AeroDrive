@@ -239,7 +239,7 @@ func run() error {
 		AuthMgr: authMgr, QRMgr: qrMgr, BotMgr: botMgr, BlobFetcher: blobStore,
 		CommitVol: blobStore.CommitVolume, DeleteMessages: blobStore.DeleteMessages,
 		PostOpsEvent: blobStore.PostOpsEvent, RebuildFromTG: blobStore.RebuildDriveFromTelegram,
-		ResetTGClient: userClient.Reset, SetTransferMode: pool.SetMode, CloudSync: cloudSync, PCSync: pcSync,
+		StartTGClient: userClient.Start, ResetTGClient: userClient.Reset, SetTransferMode: pool.SetMode, CloudSync: cloudSync, PCSync: pcSync,
 		MountMgr: mountMgr, ChannelMgr: channelMgr,
 	})
 	if err != nil {

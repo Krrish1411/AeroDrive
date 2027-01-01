@@ -121,7 +121,7 @@ func (b *GotdBlobStore) runWithClient(ctx context.Context, fn func(context.Conte
 		if w, rel, err := b.pool.PickWorker(); err == nil {
 			defer rel()
 			if w.IsBot && w.Client != nil {
-				bErr := w.Client.Run(ctx, fn)
+				bErr := w.Client.Run(WithWorkerScope(ctx, w.ID), fn)
 				if bErr == nil {
 					return nil
 				}

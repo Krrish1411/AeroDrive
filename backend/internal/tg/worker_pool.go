@@ -89,6 +89,44 @@ func (p *WorkerPool) Register(w *Worker) {
 	p.workers[w.ID] = w
 }
 
+// DrainAndClearBots disables all bot workers, waits until active chunks finish (or ctx expires),
+// then removes and closes them while preserving non-bot workers.
+func (p *WorkerPool) DrainAndClearBots(ctx context.Context) {
+	p.mu.RLock()
+	var bots []*Worker
+	for _, id := range p.order {
+		if w := p.workers[id]; w != nil && w.IsBot {
+			w.mu.Lock()
+			w.Enabled = false
+			w.mu.Unlock()
+			bots = append(bots, w)
+		}
+	}
+	p.mu.RUnlock()
+
+	if len(bots) > 0 && ctx != nil {
+		for {
+			active := false
+			for _, w := range bots {
+				if w.inFlight.Load() > 0 {
+					active = true
+					break
+				}
+			}
+			if !active {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				goto clearNow
+			case <-time.After(50 * time.Millisecond):
+			}
+		}
+	}
+clearNow:
+	p.ClearBots()
+}
+
 // ClearBots removes and closes all bot workers from the pool while keeping non-bot workers.
 func (p *WorkerPool) ClearBots() {
 	p.mu.Lock()

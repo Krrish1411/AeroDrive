@@ -19,8 +19,8 @@ export function BotPoolSection() {
       const list = res.bots ?? [];
       setBots(list);
       setActiveBotCount(list.filter((b) => b.enabled && !b.degraded).length);
-    } catch {
-      // Backend may be unconfigured in standalone preview.
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load worker bots.');
     }
   };
 
@@ -127,6 +127,11 @@ export function BotPoolSection() {
               )}
               <span className="font-medium truncate">{b.label}</span>
               <span className="text-ink-muted font-mono truncate">@{b.username}</span>
+              {b.degraded && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-400 shrink-0">
+                  <AlertTriangle className="w-3 h-3" /> Degraded
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <button

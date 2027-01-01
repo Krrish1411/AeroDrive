@@ -13,7 +13,7 @@ func (b *GotdBlobStore) DeleteMessages(ctx context.Context, channelID int64, msg
 	if len(msgIDs) == 0 {
 		return nil
 	}
-	runErr := b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
+	runErr := b.runWithUserClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		if channelID != 0 {
 			peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, channelID)
 			if pErr != nil {

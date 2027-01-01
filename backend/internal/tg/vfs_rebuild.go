@@ -47,7 +47,7 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 		skippedUntagged int
 	)
 
-	err := b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
+	err := b.runWithUserClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, chID)
 		if pErr != nil {
 			return pErr

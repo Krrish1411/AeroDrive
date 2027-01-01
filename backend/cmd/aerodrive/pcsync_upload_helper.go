@@ -20,11 +20,21 @@ const pcSyncPartSize = engine.DefaultZipVolumeMaxBytes
 var ErrFileExceedsSingleVolumeLimit = errors.New("ERR_FILE_EXCEEDS_SINGLE_VOLUME_LIMIT")
 
 type pcSyncProgressReader struct {
-	r        io.Reader
+	r        io.ReadSeeker
 	mu       sync.Mutex
 	done     int64
 	lastEmit time.Time
 	onTick   func(done int64)
+}
+
+func (p *pcSyncProgressReader) Seek(offset int64, whence int) (int64, error) {
+	pos, err := p.r.Seek(offset, whence)
+	if err == nil {
+		p.mu.Lock()
+		p.done = pos
+		p.mu.Unlock()
+	}
+	return pos, err
 }
 
 func (p *pcSyncProgressReader) Read(b []byte) (int, error) {

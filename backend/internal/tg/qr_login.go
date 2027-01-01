@@ -9,13 +9,17 @@ import (
 	"time"
 )
 
-const qrRefreshInterval = 15 * time.Second
+const (
+	qrRefreshInterval = 15 * time.Second
+	maxQRConsecErrors = 5
+)
 
 // QRState describes the active tg://login?token=... challenge.
 type QRState struct {
 	Status    string `json:"status"`
 	QRURI     string `json:"qr_uri,omitempty"`
 	ExpiresAt int64  `json:"expires_at,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 // QRLoginManager manages cancellable QR login token refresh and WS event emission.
@@ -104,14 +108,16 @@ func (q *QRLoginManager) Current() QRState {
 }
 
 func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash string) {
-	ticker := time.NewTicker(qrRefreshInterval)
-	defer ticker.Stop()
+	delay := qrRefreshInterval
+	consecErrors := 0
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-timer.C:
 			token, expiresAt, err := q.authMgr.backend.ExportQRToken(ctx, apiID, apiHash)
 			if err != nil {
 				if errors.Is(err, ErrQRAuthorized) {
@@ -139,8 +145,26 @@ func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash str
 				if ctx.Err() != nil {
 					return
 				}
+				consecErrors++
+				if consecErrors >= maxQRConsecErrors {
+					q.mu.Lock()
+					q.cancel = nil
+					q.state = QRState{Status: "error", Error: err.Error()}
+					q.mu.Unlock()
+					if q.emit != nil {
+						q.emit("auth.qr_error", map[string]any{"status": "error", "error": err.Error()})
+					}
+					return
+				}
+				delay = qrRefreshInterval * time.Duration(1<<consecErrors)
+				if delay > 60*time.Second {
+					delay = 60 * time.Second
+				}
+				timer.Reset(delay)
 				continue
 			}
+			consecErrors = 0
+			delay = qrRefreshInterval
 			next := QRState{
 				Status:    AuthStateQRPending,
 				QRURI:     formatQRLoginURI(token),
@@ -154,6 +178,7 @@ func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash str
 			q.state = next
 			q.mu.Unlock()
 			q.emitEvent(next)
+			timer.Reset(delay)
 		}
 	}
 }

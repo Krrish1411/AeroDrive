@@ -2,6 +2,7 @@ package tg
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/gotd/td/tg"
@@ -36,11 +37,16 @@ func isForcePull(ctx context.Context) bool {
 	return v
 }
 
-var floodWaitObserver func(time.Duration)
+var floodWaitObserver atomic.Pointer[func(time.Duration)]
 
 // SetFloodWaitObserver registers an optional hook called whenever Telegram returns FLOOD_WAIT.
 func SetFloodWaitObserver(fn func(time.Duration)) {
-	floodWaitObserver = fn
+	if fn == nil {
+		floodWaitObserver.Store(nil)
+		return
+	}
+	f := fn
+	floodWaitObserver.Store(&f)
 }
 
 func withFloodWaitRetry(ctx context.Context, fn func() error) error {
@@ -50,8 +56,10 @@ func withFloodWaitRetry(ctx context.Context, fn func() error) error {
 			return nil
 		}
 		wait, ok := tgerr.AsFloodWait(err)
-		if ok && wait > 0 && floodWaitObserver != nil {
-			floodWaitObserver(wait)
+		if ok && wait > 0 {
+			if ptr := floodWaitObserver.Load(); ptr != nil && *ptr != nil {
+				(*ptr)(wait)
+			}
 		}
 		if !ok || wait <= 0 || wait > 45*time.Second || attempt == 2 {
 			return err

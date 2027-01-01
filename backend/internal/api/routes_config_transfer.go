@@ -88,7 +88,7 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "ERR_EMPTY_PASSPHRASE", "Passphrase is required.")
 		return
 	}
-	if !allowConfigImportAttempt() {
+	if isConfigImportRateLimited() {
 		writeError(w, http.StatusTooManyRequests, "TOO_MANY_REQUESTS", "Too many config import attempts. Please wait 30 seconds.")
 		return
 	}
@@ -98,12 +98,14 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
+		recordConfigImportFailure()
 		writeError(w, http.StatusBadRequest, "ERR_INVALID_AEROCONFIG", "Invalid base64 envelope.")
 		return
 	}
 
 	imported, err := secrets.ImportAeroConfig(raw, body.Passphrase)
 	if err != nil {
+		recordConfigImportFailure()
 		if errors.Is(err, secrets.ErrInvalidPassphrase) {
 			writeError(w, http.StatusUnauthorized, "ERR_INVALID_PASSPHRASE", "Invalid passphrase.")
 			return
@@ -112,34 +114,66 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.cfgMu.Lock()
 	current, err := s.secrets.Unseal()
 	if err != nil && !errors.Is(err, secrets.ErrNotFound) {
-		s.cfgMu.Unlock()
 		writeError(w, http.StatusInternalServerError, "SECRETS_READ_FAILED", err.Error())
 		return
 	}
 	if imported.APIID <= 0 || len(strings.TrimSpace(imported.APIHash)) != 32 {
-		s.cfgMu.Unlock()
+		recordConfigImportFailure()
 		writeError(w, http.StatusBadRequest, "ERR_INVALID_AEROCONFIG", "Backup contains invalid Telegram API credentials.")
 		return
 	}
 	apiChanged := (current.APIID != 0 && current.APIID != imported.APIID) ||
 		(current.APIHash != "" && current.APIHash != imported.APIHash)
+
+	// Persist & lock Vault BEFORE wiping the Telegram session on API change.
+	if apiChanged {
+		if s.activeDriveTransferCount("vault") > 0 {
+			s.cancelDriveTransfers("vault")
+			deadline := time.Now().Add(800 * time.Millisecond)
+			for time.Now().Before(deadline) && s.activeDriveTransferCount("vault") > 0 {
+				time.Sleep(25 * time.Millisecond)
+			}
+		}
+		if s.vaultThumbFlush != nil {
+			fCtx, fCancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+			_ = s.vaultThumbFlush(fCtx)
+			fCancel()
+		}
+		pCtx, pCancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+		_ = s.persistVaultIfUnlocked(pCtx)
+		pCancel()
+		if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
+			s.vaultHolder.Lock("config_import")
+		} else {
+			s.WipeVaultRuntimeState("config_import")
+		}
+	}
+
+	s.cfgMu.Lock()
 	current.APIID = imported.APIID
 	current.APIHash = imported.APIHash
 	current.BotTokens = imported.BotTokens
 	if apiChanged {
 		current.UserSessionBlob = nil
 		current.AuthVerified = false
+		current.BotSessions = nil
+	} else if len(current.BotSessions) > 0 {
+		allowed := make(map[string]bool, len(imported.BotTokens))
+		for _, bt := range imported.BotTokens {
+			allowed[bt.ID] = true
+		}
+		for k := range current.BotSessions {
+			if !allowed[k] {
+				delete(current.BotSessions, k)
+			}
+		}
 	}
 	if err := s.secrets.Seal(current); err != nil {
 		s.cfgMu.Unlock()
 		writeError(w, http.StatusInternalServerError, "SECRETS_SAVE_FAILED", err.Error())
 		return
-	}
-	if s.botMgr != nil {
-		_ = s.botMgr.HydratePool()
 	}
 	if imported.Settings != nil {
 		if v, ok := imported.Settings["theme"].(string); ok && v != "" {
@@ -200,6 +234,9 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 	nextCfg := s.cfg
 	s.cfgMu.Unlock()
 
+	if s.botMgr != nil {
+		_ = s.botMgr.HydratePool()
+	}
 	debug.SetMemoryLimit(int64(nextCfg.RAMCapMB) << 20)
 	if s.thumbCache != nil && nextCfg.LocalCacheCapMB > 0 {
 		s.thumbCache.SetMaxDiskBytes(int64(nextCfg.LocalCacheCapMB) << 20)
@@ -213,31 +250,14 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 	if s.setMountPolicy != nil {
 		s.setMountPolicy(nextCfg.MountInPlaceCapMB, nextCfg.ShowMountEditWarning)
 	}
-	if apiChanged && s.resetTGClient != nil {
-		s.resetTGClient()
-	}
 	if apiChanged {
+		if s.authMgr != nil {
+			_ = s.authMgr.LogoutLocal()
+		}
+		if s.resetTGClient != nil {
+			s.resetTGClient()
+		}
 		s.BumpAuthEpoch()
-		if s.activeDriveTransferCount("vault") > 0 {
-			s.cancelDriveTransfers("vault")
-			deadline := time.Now().Add(800 * time.Millisecond)
-			for time.Now().Before(deadline) && s.activeDriveTransferCount("vault") > 0 {
-				time.Sleep(25 * time.Millisecond)
-			}
-		}
-		if s.vaultThumbFlush != nil {
-			fCtx, fCancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
-			_ = s.vaultThumbFlush(fCtx)
-			fCancel()
-		}
-		pCtx, pCancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
-		_ = s.persistVaultIfUnlocked(pCtx)
-		pCancel()
-		if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
-			s.vaultHolder.Lock("config_import")
-		} else {
-			s.WipeVaultRuntimeState("config_import")
-		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"imported": true, "session_reset": apiChanged, "settings": imported.Settings})
 }
@@ -247,7 +267,7 @@ var (
 	configImportTimes []time.Time
 )
 
-func allowConfigImportAttempt() bool {
+func isConfigImportRateLimited() bool {
 	configImportMu.Lock()
 	defer configImportMu.Unlock()
 	cutoff := time.Now().Add(-30 * time.Second)
@@ -257,10 +277,19 @@ func allowConfigImportAttempt() bool {
 			kept = append(kept, t)
 		}
 	}
-	if len(kept) >= 5 {
-		configImportTimes = kept
-		return false
+	configImportTimes = kept
+	return len(kept) >= 5
+}
+
+func recordConfigImportFailure() {
+	configImportMu.Lock()
+	defer configImportMu.Unlock()
+	cutoff := time.Now().Add(-30 * time.Second)
+	kept := configImportTimes[:0]
+	for _, t := range configImportTimes {
+		if t.After(cutoff) {
+			kept = append(kept, t)
+		}
 	}
 	configImportTimes = append(kept, time.Now())
-	return true
 }

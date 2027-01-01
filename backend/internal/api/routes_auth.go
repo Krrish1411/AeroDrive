@@ -73,6 +73,19 @@ var (
 
 const otpCooldown = 30 * time.Second
 
+func normalizePhoneCooldownKey(raw string) string {
+	var b strings.Builder
+	for _, r := range raw {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "+" + b.String()
+}
+
 func (s *Server) handleAuthPhone(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAuthMgr(w) {
 		return
@@ -84,14 +97,22 @@ func (s *Server) handleAuthPhone(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid phone payload.")
 		return
 	}
-	key := strings.TrimSpace(body.Phone)
+	key := normalizePhoneCooldownKey(body.Phone)
 	phoneAuthMu.Lock()
-	if last, ok := phoneAuthLastReq[key]; ok && time.Since(last) < otpCooldown {
-		phoneAuthMu.Unlock()
-		writeError(w, http.StatusTooManyRequests, "OTP_COOLDOWN", "Please wait 30 seconds before requesting another OTP code.")
-		return
+	now := time.Now()
+	for k, ts := range phoneAuthLastReq {
+		if now.Sub(ts) > 5*time.Minute {
+			delete(phoneAuthLastReq, k)
+		}
 	}
-	phoneAuthLastReq[key] = time.Now()
+	if key != "" {
+		if last, ok := phoneAuthLastReq[key]; ok && now.Sub(last) < otpCooldown {
+			phoneAuthMu.Unlock()
+			writeError(w, http.StatusTooManyRequests, "OTP_COOLDOWN", "Please wait 30 seconds before requesting another OTP code.")
+			return
+		}
+		phoneAuthLastReq[key] = now
+	}
 	phoneAuthMu.Unlock()
 	snap, err := s.authMgr.StartPhoneAuth(r.Context(), body.Phone)
 	if err != nil {
@@ -200,6 +221,9 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	if err := s.authMgr.Logout(r.Context()); err != nil {
 		writeError(w, http.StatusInternalServerError, "LOGOUT_FAILED", err.Error())
 		return
+	}
+	if s.resetTGClient != nil {
+		s.resetTGClient()
 	}
 	s.BumpAuthEpoch()
 	if s.normalDB != nil {

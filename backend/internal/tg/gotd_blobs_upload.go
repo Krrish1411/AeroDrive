@@ -1,6 +1,7 @@
 package tg
 
 import (
+	"bytes"
 	"context"
 	"io"
 
@@ -9,9 +10,11 @@ import (
 	"github.com/gotd/td/tg"
 )
 
+const maxSpoolRetryBytes = 8 << 20 // 8 MiB RAM spool for non-seekable FLOOD_WAIT retries
+
 // uploadFromReaderSafe uploads r via MTProto with 4 threads and 512 KB parts.
 // If r implements io.ReadSeeker, FLOOD_WAIT retries rewind r to its initial offset.
-// Non-seekable readers are attempted strictly once to prevent silent corruption/truncation.
+// Small non-seekable readers (<= 8 MiB) are spooled in RAM so they also get FLOOD_WAIT retry.
 func uploadFromReaderSafe(ctx context.Context, client *telegram.Client, fileName string, r io.Reader) (tg.InputFileClass, error) {
 	if rs, ok := r.(io.ReadSeeker); ok {
 		startPos, err := rs.Seek(0, io.SeekCurrent)
@@ -36,22 +39,34 @@ func uploadFromReaderSafe(ctx context.Context, client *telegram.Client, fileName
 		})
 		return inputFile, uErr
 	}
+	buf, err := io.ReadAll(io.LimitReader(r, maxSpoolRetryBytes+1))
+	if err != nil {
+		clear(buf)
+		return nil, err
+	}
+	if len(buf) <= maxSpoolRetryBytes {
+		defer clear(buf)
+		return uploadFromReaderSafe(ctx, client, fileName, bytes.NewReader(buf))
+	}
+	mr := io.MultiReader(bytes.NewReader(buf), r)
+	defer clear(buf)
 	return uploader.NewUploader(client.API()).
 		WithThreads(4).
 		WithPartSize(512 * 1024).
-		FromReader(ctx, fileName, r)
+		FromReader(ctx, fileName, mr)
 }
 
 func (b *GotdBlobStore) runWithUserClient(ctx context.Context, fn func(context.Context, *telegram.Client) error) error {
+	scopedCtx := WithWorkerScope(ctx, "user")
 	if b.userClient != nil {
-		return b.userClient.Run(ctx, fn)
+		return b.userClient.Run(scopedCtx, fn)
 	}
 	apiID, apiHash, err := b.sessionCreds()
 	if err != nil {
 		return err
 	}
 	c := b.newClient(apiID, apiHash)
-	return c.Run(ctx, func(runCtx context.Context) error { return fn(runCtx, c) })
+	return c.Run(scopedCtx, func(runCtx context.Context) error { return fn(WithWorkerScope(runCtx, "user"), c) })
 }
 
 // runWithUploadReader prevents bot->user fallback on non-seekable streams.
@@ -69,7 +84,7 @@ func (b *GotdBlobStore) runWithUploadReader(ctx context.Context, r io.Reader, fn
 		if w, rel, pErr := b.pool.PickWorker(); pErr == nil {
 			defer rel()
 			if w.IsBot && w.Client != nil {
-				bErr := w.Client.Run(ctx, fn)
+				bErr := w.Client.Run(WithWorkerScope(ctx, w.ID), fn)
 				if bErr == nil {
 					return nil
 				}

@@ -20,27 +20,30 @@ type cachedDoc struct {
 }
 
 var (
-	channelHashCache sync.Map // map[int64]int64 (channelID -> accessHash)
-	docCache         sync.Map // map[string]cachedDoc ("chatID:msgID" -> doc)
+	channelHashCache sync.Map // map["<workerID>:<channelID>"]int64
+	docCache         = newBoundedDocCache(maxDocCacheEntries)
 )
 
-// CacheChannelAccessHash stores a channel's access_hash in RAM for 0-RPC peer resolution.
+// CacheChannelAccessHash stores a user-session channel's access_hash in RAM for 0-RPC peer resolution.
 func CacheChannelAccessHash(channelID, accessHash int64) {
+	CacheChannelAccessHashForWorker("user", channelID, accessHash)
+}
+
+// CacheChannelAccessHashForWorker stores a session-scoped channel access_hash in RAM.
+func CacheChannelAccessHashForWorker(workerID string, channelID, accessHash int64) {
 	if channelID > 0 && accessHash != 0 {
-		channelHashCache.Store(channelID, accessHash)
+		channelHashCache.Store(channelHashCacheKey(workerID, channelID), accessHash)
 	}
 }
 
-func invalidateCachedDocument(chatID int64, msgID int) {
-	docCache.Delete(fmt.Sprintf("%d:%d", chatID, msgID))
+func invalidateCachedDocument(ctx context.Context, chatID int64, msgID int) {
+	docCache.Delete(docCacheKey(workerScopeFromCtx(ctx), chatID, msgID))
 }
 
 func resolveMessageDocumentWithMeta(ctx context.Context, api *tg.Client, metaDB *sql.DB, chatID int64, msgID int) (*tg.Document, error) {
-	cacheKey := fmt.Sprintf("%d:%d", chatID, msgID)
-	if v, ok := docCache.Load(cacheKey); ok {
-		if cd, ok2 := v.(cachedDoc); ok2 && cd.doc != nil && time.Now().Before(cd.expiresAt) {
-			return cd.doc, nil
-		}
+	cacheKey := docCacheKey(workerScopeFromCtx(ctx), chatID, msgID)
+	if doc, ok := docCache.Get(cacheKey); ok {
+		return doc, nil
 	}
 	idInput := []tg.InputMessageClass{&tg.InputMessageID{ID: msgID}}
 	var res tg.MessagesMessagesClass
@@ -73,7 +76,7 @@ func resolveMessageDocumentWithMeta(ctx context.Context, api *tg.Client, metaDB 
 		}
 		if md, ok := m.Media.(*tg.MessageMediaDocument); ok {
 			if doc, ok := md.Document.(*tg.Document); ok {
-				docCache.Store(cacheKey, cachedDoc{doc: doc, expiresAt: time.Now().Add(5 * time.Minute)})
+				docCache.Set(cacheKey, doc, 5*time.Minute)
 				return doc, nil
 			}
 		}
@@ -86,19 +89,21 @@ func resolveMessageDocument(ctx context.Context, api *tg.Client, chatID int64, m
 }
 
 func resolveInputChannelWithMeta(ctx context.Context, api *tg.Client, metaDB *sql.DB, channelID int64) (*tg.InputChannel, error) {
-	if v, ok := channelHashCache.Load(channelID); ok {
+	scope := workerScopeFromCtx(ctx)
+	hashKey := channelHashCacheKey(scope, channelID)
+	if v, ok := channelHashCache.Load(hashKey); ok {
 		if h, ok2 := v.(int64); ok2 && h != 0 {
 			return &tg.InputChannel{ChannelID: channelID, AccessHash: h}, nil
 		}
 	}
-	if metaDB != nil {
+	if scope == "user" && metaDB != nil {
 		var idRaw, hashRaw string
 		_ = metaDB.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, MetaStorageChannelID).Scan(&idRaw)
 		_ = metaDB.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'storage_channel_access_hash'`).Scan(&hashRaw)
 		storedID, _ := strconv.ParseInt(strings.TrimSpace(idRaw), 10, 64)
 		storedHash, _ := strconv.ParseInt(strings.TrimSpace(hashRaw), 10, 64)
 		if storedID == channelID && storedHash != 0 {
-			CacheChannelAccessHash(channelID, storedHash)
+			CacheChannelAccessHashForWorker(scope, channelID, storedHash)
 			return &tg.InputChannel{ChannelID: channelID, AccessHash: storedHash}, nil
 		}
 	}
@@ -106,8 +111,8 @@ func resolveInputChannelWithMeta(ctx context.Context, api *tg.Client, metaDB *sq
 	if err != nil {
 		return nil, err
 	}
-	CacheChannelAccessHash(ch.ID, ch.AccessHash)
-	if metaDB != nil {
+	CacheChannelAccessHashForWorker(scope, ch.ID, ch.AccessHash)
+	if scope == "user" && metaDB != nil {
 		_, _ = metaDB.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('storage_channel_access_hash', ?)`, strconv.FormatInt(ch.AccessHash, 10))
 	}
 	return &tg.InputChannel{ChannelID: ch.ID, AccessHash: ch.AccessHash}, nil

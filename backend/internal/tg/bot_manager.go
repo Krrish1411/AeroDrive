@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
@@ -93,7 +94,9 @@ func (m *BotManager) HydratePool() error {
 		}
 		return fmt.Errorf("tg.bots.hydrate: %w", err)
 	}
-	m.pool.ClearBots()
+	drainCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	m.pool.DrainAndClearBots(drainCtx)
+	cancel()
 	for _, b := range payload.BotTokens {
 		if !b.Enabled || strings.TrimSpace(b.Token) == "" {
 			continue

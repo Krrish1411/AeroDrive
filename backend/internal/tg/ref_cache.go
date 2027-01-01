@@ -12,7 +12,10 @@ import (
 )
 
 // DefaultRefCacheTTL is the lifetime of a cached session-scoped file reference.
-const DefaultRefCacheTTL = 20 * time.Minute
+const (
+	DefaultRefCacheTTL     = 20 * time.Minute
+	defaultRefCacheMaxSize = 4096
+)
 
 type refKey struct {
 	workerID  string
@@ -37,11 +40,12 @@ type ChunkFetcher interface {
 // WorkerRefCache maintains strictly per-worker MTProto file references in RAM with singleflight coalescing.
 // access_hash and file_reference are NEVER persisted in SQLite or shared across workers.
 type WorkerRefCache struct {
-	mu       sync.RWMutex
-	entries  map[refKey]cachedRef
-	group    singleflight.Group
-	ttl      time.Duration
-	resolver RefResolver
+	mu         sync.RWMutex
+	entries    map[refKey]cachedRef
+	group      singleflight.Group
+	ttl        time.Duration
+	maxEntries int
+	resolver   RefResolver
 }
 
 // NewWorkerRefCache creates a WorkerRefCache with the given TTL (default 20m).
@@ -50,9 +54,10 @@ func NewWorkerRefCache(ttl time.Duration, resolver RefResolver) *WorkerRefCache 
 		ttl = DefaultRefCacheTTL
 	}
 	return &WorkerRefCache{
-		entries:  make(map[refKey]cachedRef),
-		ttl:      ttl,
-		resolver: resolver,
+		entries:    make(map[refKey]cachedRef),
+		ttl:        ttl,
+		maxEntries: defaultRefCacheMaxSize,
+		resolver:   resolver,
 	}
 }
 
@@ -79,9 +84,32 @@ func (c *WorkerRefCache) GetLocation(ctx context.Context, workerID string, chann
 			return nil, fmt.Errorf("tg.refCache.resolve %s msg=%d: %w", workerID, messageID, err)
 		}
 		c.mu.Lock()
+		nowInsert := time.Now()
+		if len(c.entries) >= c.maxEntries {
+			for k, e := range c.entries {
+				if !nowInsert.Before(e.expiresAt) {
+					delete(c.entries, k)
+				}
+			}
+			if len(c.entries) >= c.maxEntries {
+				var oldestKey refKey
+				var oldestExp time.Time
+				first := true
+				for k, e := range c.entries {
+					if first || e.expiresAt.Before(oldestExp) {
+						oldestKey = k
+						oldestExp = e.expiresAt
+						first = false
+					}
+				}
+				if !first {
+					delete(c.entries, oldestKey)
+				}
+			}
+		}
 		c.entries[key] = cachedRef{
 			location:  cloneLocation(loc),
-			expiresAt: time.Now().Add(c.ttl),
+			expiresAt: nowInsert.Add(c.ttl),
 		}
 		c.mu.Unlock()
 		return cloneLocation(loc), nil

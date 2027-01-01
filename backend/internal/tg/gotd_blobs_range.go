@@ -18,14 +18,14 @@ func (b *GotdBlobStore) FetchBlobRange(ctx context.Context, blobID string, offse
 	if err != nil {
 		return nil, fmt.Errorf("tg.gotd.fetchBlobRange: %w", err)
 	}
-	apiID, apiHash, err := b.sessionCreds()
-	if err != nil {
+	if _, _, err := b.sessionCreds(); err != nil {
 		return nil, fmt.Errorf("tg.gotd.fetchBlobRange: %w", err)
 	}
 
 	out := make([]byte, 0, length)
 	wantLen := length
 	runFetch := func(runCtx context.Context, client *telegram.Client) error {
+		out = out[:0]
 		doc, dErr := resolveMessageDocumentWithMeta(runCtx, client.API(), b.metaDB, chatID, int(msgID))
 		if dErr != nil {
 			return dErr
@@ -47,7 +47,7 @@ func (b *GotdBlobStore) FetchBlobRange(ctx context.Context, blobID string, offse
 		for cur := aligned; cur < end; cur += gotdChunkAlign {
 			res, fErr := uploadGetFileWithMigrate(runCtx, client, loc, cur, int(gotdChunkAlign))
 			if fErr != nil && strings.Contains(fErr.Error(), "FILE_REFERENCE_EXPIRED") {
-				invalidateCachedDocument(chatID, int(msgID))
+				invalidateCachedDocument(runCtx, chatID, int(msgID))
 				if freshDoc, rErr := resolveMessageDocumentWithMeta(runCtx, client.API(), b.metaDB, chatID, int(msgID)); rErr == nil {
 					loc.FileReference = freshDoc.FileReference
 					res, fErr = uploadGetFileWithMigrate(runCtx, client, loc, cur, int(gotdChunkAlign))
@@ -72,11 +72,10 @@ func (b *GotdBlobStore) FetchBlobRange(ctx context.Context, blobID string, offse
 		return nil
 	}
 	var runErr error
-	if b.userClient != nil {
-		runErr = b.userClient.Run(ctx, runFetch)
+	if chatID != 0 && b.pool != nil {
+		runErr = b.runWithClient(ctx, runFetch)
 	} else {
-		client := b.newClient(apiID, apiHash)
-		runErr = client.Run(ctx, func(runCtx context.Context) error { return runFetch(runCtx, client) })
+		runErr = b.runWithUserClient(ctx, runFetch)
 	}
 	if runErr != nil {
 		return nil, fmt.Errorf("tg.gotd.fetchBlobRange: %w", runErr)

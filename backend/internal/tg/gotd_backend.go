@@ -50,22 +50,26 @@ func (b *GotdAuthBackend) newClient(apiID int, apiHash string) *telegram.Client 
 }
 
 func (b *GotdAuthBackend) creds() (int, string, error) {
+	if b.store != nil {
+		b.storeMu.Lock()
+		p, err := b.store.Unseal()
+		b.storeMu.Unlock()
+		if err == nil && p.APIID > 0 && p.APIHash != "" {
+			b.mu.Lock()
+			b.apiID = p.APIID
+			b.apiHash = p.APIHash
+			b.mu.Unlock()
+			return p.APIID, p.APIHash, nil
+		}
+		return 0, "", ErrInvalidAPICredentials
+	}
 	b.mu.Lock()
 	apiID, apiHash := b.apiID, b.apiHash
 	b.mu.Unlock()
 	if apiID > 0 && apiHash != "" {
 		return apiID, apiHash, nil
 	}
-	if b.store == nil {
-		return 0, "", ErrInvalidAPICredentials
-	}
-	b.storeMu.Lock()
-	p, err := b.store.Unseal()
-	b.storeMu.Unlock()
-	if err != nil || p.APIID <= 0 || p.APIHash == "" {
-		return 0, "", ErrInvalidAPICredentials
-	}
-	return p.APIID, p.APIHash, nil
+	return 0, "", ErrInvalidAPICredentials
 }
 
 func (b *GotdAuthBackend) clearUnverifiedSession() {

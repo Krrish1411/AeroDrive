@@ -216,7 +216,7 @@ func (b *GotdBlobStore) PostOpsEvent(ctx context.Context, drive string, text str
 		}
 	}
 	var msgID int64
-	err := b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
+	err := b.runWithUserClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, chID)
 		if pErr != nil {
 			return pErr

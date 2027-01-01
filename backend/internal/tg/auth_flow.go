@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"sync"
 
@@ -94,20 +93,25 @@ func (m *AuthManager) SaveCredentials(apiID int, apiHash string) error {
 	}
 
 	m.storeMu.Lock()
-	defer m.storeMu.Unlock()
-
 	payload, err := m.store.Unseal()
 	if err != nil && !errors.Is(err, secrets.ErrNotFound) {
+		m.storeMu.Unlock()
 		return fmt.Errorf("tg.auth.saveCreds: unseal: %w", err)
 	}
-	if payload.APIID != apiID || payload.APIHash != hash {
+	changed := payload.APIID != apiID || payload.APIHash != hash
+	if changed {
 		payload.AuthVerified = false
 		payload.UserSessionBlob = nil
 	}
 	payload.APIID = apiID
 	payload.APIHash = hash
-	if err := m.store.Seal(payload); err != nil {
-		return fmt.Errorf("tg.auth.saveCreds: seal: %w", err)
+	sealErr := m.store.Seal(payload)
+	m.storeMu.Unlock()
+	if sealErr != nil {
+		return fmt.Errorf("tg.auth.saveCreds: seal: %w", sealErr)
+	}
+	if changed {
+		m.resetInMemoryAuth()
 	}
 	return nil
 }
@@ -258,39 +262,4 @@ func (m *AuthManager) CompleteQRAuth() {
 // RequireQR2FA transitions an active QR login flow to awaiting_2fa so Submit2FA can complete it.
 func (m *AuthManager) RequireQR2FA(hint string) {
 	m.mu.Lock(); m.status = AuthStateAwaiting2FA; m.hint = hint; m.mu.Unlock()
-}
-
-// Logout cancels active QR polling, invokes best-effort remote auth.logOut (#21), and wipes local session.
-func (m *AuthManager) Logout(ctx context.Context) error {
-	if rl, ok := m.backend.(interface{ RemoteLogout(context.Context) error }); ok && ctx != nil {
-		if err := rl.RemoteLogout(ctx); err != nil {
-			log.Printf("aerodrive: best-effort remote Telegram logout skipped: %v", err)
-		}
-	}
-	return m.LogoutLocal()
-}
-
-// LogoutLocal clears local auth state and stored session blobs without calling remote auth.logOut.
-func (m *AuthManager) LogoutLocal() error {
-	m.mu.Lock()
-	qr := m.qrMgr
-	m.status, m.phone, m.phoneCodeHash, m.hint, m.user = AuthStateIdle, "", "", "", nil
-	m.mu.Unlock()
-	if qr != nil {
-		qr.Cancel()
-	}
-	m.storeMu.Lock()
-	defer m.storeMu.Unlock()
-	payload, err := m.store.Unseal()
-	if err != nil {
-		if errors.Is(err, secrets.ErrNotFound) {
-			return nil
-		}
-		return fmt.Errorf("tg.auth.logout: unseal: %w", err)
-	}
-	payload.AuthVerified, payload.UserSessionBlob = false, nil
-	if err := m.store.Seal(payload); err != nil {
-		return fmt.Errorf("tg.auth.logout: seal: %w", err)
-	}
-	return nil
 }

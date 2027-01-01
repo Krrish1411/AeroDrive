@@ -45,7 +45,7 @@ func (b *GotdBlobStore) ListRemoteSnapshots(ctx context.Context, drive string) (
 	}
 
 	var out []RemoteSnapshotInfo
-	err := b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
+	err := b.runWithUserClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, chID)
 		if pErr != nil {
 			return pErr
@@ -118,7 +118,7 @@ func (b *GotdBlobStore) RestoreRemoteSnapshotByMsgID(
 	}
 
 	var restored int
-	err := b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
+	err := b.runWithUserClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		ch, pErr := resolveInputChannelWithMeta(runCtx, client.API(), b.metaDB, chID)
 		if pErr != nil {
 			return pErr
@@ -237,7 +237,7 @@ func (b *GotdBlobStore) ProbeChannelHasFiles(ctx context.Context) (hasNormal boo
 	if chID <= 0 || (normalTopic <= 0 && vaultTopic <= 0) {
 		return false, false, nil
 	}
-	err = b.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
+	err = b.runWithUserClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, chID)
 		if pErr != nil {
 			return pErr

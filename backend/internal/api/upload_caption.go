@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"database/sql"
+	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -69,12 +70,20 @@ func buildUploadDisplayPath(ctx context.Context, db *sql.DB, parentID, name stri
 
 func attachNodeUploadCaption(ctx context.Context, db *sql.DB, drive string, vaultMK []byte, meta tg.CaptionMeta) context.Context {
 	if drive == "vault" {
-		if len(vaultMK) == 32 {
-			if capStr, err := tg.EncodeVaultCaption(meta, vaultMK); err == nil && capStr != "" {
-				return tg.WithUploadCaption(ctx, capStr)
-			}
+		if len(vaultMK) != 32 {
+			log.Printf("aerodrive.caption: missing 32-byte vault key for node=%s", meta.NodeID)
+			return tg.WithUploadCaption(ctx, "ADV1:fallback")
 		}
-		return ctx
+		capStr, err := tg.EncodeVaultCaption(meta, vaultMK)
+		if err == nil && capStr != "" {
+			return tg.WithUploadCaption(ctx, capStr)
+		}
+		log.Printf("aerodrive.caption: vault ADV1 encode failed for node=%s: %v", meta.NodeID, err)
+		minimal := tg.CaptionMeta{Version: 1, NodeID: meta.NodeID, NodeType: meta.NodeType, Size: meta.Size}
+		if capStr2, err2 := tg.EncodeVaultCaption(minimal, vaultMK); err2 == nil && capStr2 != "" {
+			return tg.WithUploadCaption(ctx, capStr2)
+		}
+		return tg.WithUploadCaption(ctx, "ADV1:fallback")
 	}
 	meta.Path = buildUploadDisplayPath(ctx, db, meta.ParentID, meta.Name)
 	capStr := tg.EncodeNormalCaption(meta)

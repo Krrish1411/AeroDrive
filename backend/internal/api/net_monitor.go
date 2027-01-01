@@ -92,6 +92,9 @@ func (s *Server) verifyAndPullOnOnline(ctx context.Context) {
 	if s.IsOffline() || s.channelMgr == nil {
 		return
 	}
+	if s.startTGClient != nil {
+		s.startTGClient(ctx)
+	}
 	tCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	activeID, _ := s.channelMgr.ActiveChannel(tCtx)
@@ -109,7 +112,27 @@ func (s *Server) verifyAndPullOnOnline(ctx context.Context) {
 		}
 		return
 	}
-	if exists && s.syncPullFn != nil {
-		_, _ = s.syncPullFn(tCtx)
+	if exists {
+		if s.syncPullFn != nil {
+			_, _ = s.syncPullFn(tCtx)
+		}
+		s.flushDirtyQueuesOnOnline(ctx)
 	}
+}
+
+func (s *Server) flushDirtyQueuesOnOnline(ctx context.Context) {
+	if s.cloudSync != nil && s.normalDB != nil && s.normalDB.DB() != nil {
+		for _, drive := range []string{"normal", "vault"} {
+			var dirty string
+			if s.normalDB.DB().QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, "dirty_"+drive).Scan(&dirty) == nil && dirty == "1" {
+				go s.cloudSync.FlushNow(drive)
+			}
+		}
+	}
+	pCtx, pCancel := context.WithTimeout(ctx, 30*time.Second)
+	s.PurgeExpiredTrashAll(pCtx)
+	pCancel()
+	dCtx, dCancel := context.WithTimeout(ctx, 30*time.Second)
+	s.DrainPendingTelegramDeletes(dCtx)
+	dCancel()
 }
