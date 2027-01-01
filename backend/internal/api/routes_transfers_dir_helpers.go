@@ -180,6 +180,13 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				reportFail(jobID, name, fi.Size(), txErr.Error())
 				return false
 			}
+			committed := false
+			reused := false
+			defer func() {
+				if (!committed || reused) && chatID != 0 && msgID > 0 {
+					s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: chatID, MessageID: msgID}})
+				}
+			}()
 			resolvedBlobID := blobID
 			bRes, bErr := tx.ExecContext(batchCtx, `
 INSERT OR IGNORE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
@@ -193,8 +200,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 			}
 			if rowsAff, _ := bRes.RowsAffected(); rowsAff == 0 && drive != "vault" && hashVal != nil {
 				var existingID string
-				if tx.QueryRowContext(batchCtx, `SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? LIMIT 1`, hashVal).Scan(&existingID) == nil && existingID != "" {
+				if tx.QueryRowContext(batchCtx, `SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? AND channel_id != 0 AND message_id > 0 AND size_bytes > 0 AND ref_count > 0 LIMIT 1`, hashVal).Scan(&existingID) == nil && existingID != "" {
 					resolvedBlobID = existingID
+					reused = true
 					if _, rErr := tx.ExecContext(batchCtx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID); rErr != nil {
 						_ = tx.Rollback()
 						log.Printf("aerodrive: uploadLocalDir bump ref_count %s: %v", logLabel, rErr)
@@ -217,6 +225,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 				reportFail(jobID, name, fi.Size(), cErr.Error())
 				return false
 			}
+			committed = true
 			if drive == "vault" {
 				s.persistVaultIfUnlocked(batchCtx)
 			}

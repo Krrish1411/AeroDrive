@@ -130,7 +130,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, "INVALID_FILENAME", sErr.Error())
 				return
 			}
-			if s.commitVol != nil && hintTotal > splitPartBytes {
+			if s.commitVol != nil && (hintTotal > splitPartBytes || hintTotal <= 0) {
 				nodeID, mpErr := s.uploadMultiPartStream(upCtxBase, multiPartUploadReq{
 					drive: drive, parentID: parentID, fileName: fileName,
 					mimeType: inferMimeType(fileName), cat: inferCategory(fileName),
