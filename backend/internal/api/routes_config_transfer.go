@@ -210,10 +210,11 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 	}
 	if apiChanged {
 		_ = s.persistVaultIfUnlocked(r.Context())
-		if s.vaultHolder != nil {
+		if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
 			s.vaultHolder.Lock("config_import")
+		} else {
+			s.WipeVaultRuntimeState("config_import")
 		}
-		s.WipeVaultRuntimeState("config_import")
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"imported": true, "session_reset": apiChanged, "settings": imported.Settings})
 }

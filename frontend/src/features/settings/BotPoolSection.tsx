@@ -104,10 +104,10 @@ export function BotPoolSection() {
         />
         <button
           type="submit"
-          disabled={bots.length >= 10}
+          disabled={adding || bots.length >= 10}
           className="min-h-[40px] px-3 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
         >
-          <Plus className="w-3.5 h-3.5" /> Add Bot
+          <Plus className="w-3.5 h-3.5" /> {adding ? 'Adding...' : 'Add Bot'}
         </button>
       </form>
 

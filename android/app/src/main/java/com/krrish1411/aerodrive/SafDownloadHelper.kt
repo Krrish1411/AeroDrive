@@ -2,8 +2,12 @@ package com.krrish1411.aerodrive
 
 import android.content.ContentResolver
 import android.content.ContentValues
+import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
+import android.util.Base64
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -193,5 +197,42 @@ object SafDownloadHelper {
         if (chunkExpected <= 0L && len > 0L) chunkExpected = len
         if (total <= 0L && len > 0L) total = offset + len
         return chunkExpected to total
+    }
+
+    fun saveBytesToDownloads(
+        context: Context,
+        base64Data: String,
+        fileName: String,
+        mimeType: String
+    ): String {
+        val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+        val safeName = SafFolderHelper.sanitizeName(fileName)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/AeroDrive")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("mediastore_insert_failed")
+            try {
+                resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: throw IllegalStateException("mediastore_open_failed")
+                val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                resolver.update(uri, done, null, null)
+            } catch (e: Exception) {
+                try { resolver.delete(uri, null, null) } catch (_: Exception) {}
+                throw e
+            }
+            return safeName
+        }
+        @Suppress("DEPRECATION")
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AeroDrive")
+        if (!dir.exists()) dir.mkdirs()
+        val outFile = File(dir, safeName)
+        FileOutputStream(outFile).use { it.write(bytes) }
+        return safeName
     }
 }

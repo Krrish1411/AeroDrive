@@ -30,6 +30,14 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid resolution payload.")
 		return
 	}
+	if body.Resolution == "keep_remote" && s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
+		for _, c := range s.cloudSync.ListConflicts() {
+			if c.ID == id && c.Drive == "vault" {
+				writeError(w, http.StatusConflict, "VAULT_LOCK_REQUIRED", "Lock Vault before applying remote Vault snapshot.")
+				return
+			}
+		}
+	}
 	resolved, err := s.cloudSync.Resolve(id, body.Resolution)
 	if err != nil {
 		if errors.Is(err, syncer.ErrConflictNotFound) {

@@ -219,10 +219,7 @@ class SafTransferPlugin : Plugin() {
         val fileName = call.getString("fileName")
         val mimeType = call.getString("mimeType") ?: "application/octet-stream"
         val jobId = call.getString("jobId") ?: UUID.randomUUID().toString()
-        if (streamPath.isNullOrBlank() || fileName.isNullOrBlank()) {
-            call.reject("streamPath_and_fileName_required")
-            return
-        }
+        if (streamPath.isNullOrBlank() || fileName.isNullOrBlank()) { call.reject("streamPath_and_fileName_required"); return }
         val endpoint = AeroDriveService.currentEndpoint() ?: run { call.reject("engine_not_ready"); return }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             ioPool.execute {
@@ -255,22 +252,13 @@ class SafTransferPlugin : Plugin() {
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            if (itemUri == null) {
-                activeDownloads.remove(jobId)
-                call.reject("mediastore_insert_failed")
-                return@execute
-            }
+            if (itemUri == null) { activeDownloads.remove(jobId); call.reject("mediastore_insert_failed"); return@execute }
             entry.itemUri = itemUri
             try {
                 val total = SafDownloadHelper.downloadResumableToMediaStore(
-                    resolver = resolver,
-                    itemUri = itemUri,
-                    endpointUrl = endpoint.url,
-                    streamPath = streamPath,
-                    token = endpoint.token,
-                    chunkSize = CHUNK_SIZE,
-                    isCancelled = { entry.cancelled },
-                    onConn = { entry.conn = it },
+                    resolver = resolver, itemUri = itemUri, endpointUrl = endpoint.url,
+                    streamPath = streamPath, token = endpoint.token, chunkSize = CHUNK_SIZE,
+                    isCancelled = { entry.cancelled }, onConn = { entry.conn = it },
                     onProgress = { done, totalBytes, speedBps, phase ->
                         notifyListeners("safDownloadProgress", JSObject().apply {
                             put("jobId", jobId); put("bytesDone", done)
@@ -279,11 +267,7 @@ class SafTransferPlugin : Plugin() {
                         })
                     }
                 )
-                call.resolve(JSObject().apply {
-                    put("uri", itemUri.toString())
-                    put("file_name", fileName)
-                    put("bytesWritten", total)
-                })
+                call.resolve(JSObject().apply { put("uri", itemUri.toString()); put("file_name", fileName); put("bytesWritten", total) })
             } catch (e: Exception) {
                 try { resolver.delete(itemUri, null, null) } catch (_: Exception) {}
                 if (entry.cancelled) call.reject("cancelled", "CANCELLED")
@@ -292,6 +276,19 @@ class SafTransferPlugin : Plugin() {
                 activeDownloads.remove(jobId)
                 try { entry.conn?.disconnect() } catch (_: Exception) {}
             }
+        }
+    }
+
+    @PluginMethod
+    fun saveBytesToDownloads(call: PluginCall) {
+        val b64 = call.getString("base64Data") ?: return call.reject("missing_base64")
+        val name = call.getString("fileName") ?: "aerodrive.aeroconfig"
+        val mime = call.getString("mimeType") ?: "application/octet-stream"
+        ioPool.execute {
+            try {
+                val saved = SafDownloadHelper.saveBytesToDownloads(context, b64, name, mime)
+                call.resolve(JSObject().apply { put("file_name", saved) })
+            } catch (e: Exception) { call.reject("save_failed: ${e.message}", e) }
         }
     }
 }

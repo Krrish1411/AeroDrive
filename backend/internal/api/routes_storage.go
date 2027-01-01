@@ -193,10 +193,11 @@ func (s *Server) handleResetStorageCache(w http.ResponseWriter, r *http.Request)
 	var vaultHeaderSynced string
 	_ = s.normalDB.DB().QueryRowContext(r.Context(), `SELECT value FROM meta WHERE key = 'last_pulled_vault_header_msg_id'`).Scan(&vaultHeaderSynced)
 
-	if s.vaultHolder != nil {
+	if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
 		s.vaultHolder.Lock("cache_reset")
+	} else {
+		s.WipeVaultRuntimeState("cache_reset")
 	}
-	s.WipeVaultRuntimeState("cache_reset")
 	if s.thumbCache != nil {
 		s.thumbCache.ClearDisk()
 	}

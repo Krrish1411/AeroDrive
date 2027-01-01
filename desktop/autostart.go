@@ -66,9 +66,6 @@ func (b *DesktopBridge) SetAutostart(enabled bool) error {
 func (b *DesktopBridge) GetAutostart() bool {
 	switch runtime.GOOS {
 	case "linux":
-		if appImg := strings.TrimSpace(os.Getenv("APPIMAGE")); appImg != "" {
-			exe = appImg
-		}
 		p, err := linuxAutostartPath()
 		if err != nil {
 			return false

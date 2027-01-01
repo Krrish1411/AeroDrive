@@ -147,10 +147,11 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "SYNC_FLUSH_FAILED", "Unsynced changes could not be flushed to Telegram before logout: "+err.Error())
 		return
 	}
-	if s.vaultHolder != nil {
+	if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
 		s.vaultHolder.Lock("logout")
+	} else {
+		s.WipeVaultRuntimeState("logout")
 	}
-	s.WipeVaultRuntimeState("logout")
 	if p := s.paths.VaultDBPath(); p != "" {
 		_ = os.Remove(p)
 	}
