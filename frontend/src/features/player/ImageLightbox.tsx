@@ -79,7 +79,7 @@ export function ImageLightbox({
           src={thumbSrc}
           alt=""
           aria-hidden="true"
-          style={g.transformStyle}
+          style={{ ...g.transformStyle, rotate: `${rotation}deg` }}
           className="absolute max-w-full max-h-full object-contain blur-md scale-105 opacity-70 pointer-events-none"
         />
       )}

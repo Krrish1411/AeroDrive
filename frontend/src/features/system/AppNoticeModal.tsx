@@ -58,7 +58,7 @@ export function AppNoticeModal({ open, onClose }: AppNoticeModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-[3px] p-4"
+      className="aero-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="app-notice-title"

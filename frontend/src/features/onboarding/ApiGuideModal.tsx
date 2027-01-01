@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, ShieldCheck, KeyRound, X } from 'lucide-react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { apiRequest } from '../../lib/api';
 
 interface ApiGuideModalProps {
@@ -16,6 +17,8 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const apiHashRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, true);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -56,7 +59,7 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
 
   return (
     <div className="aero-modal-backdrop">
-      <div role="dialog" aria-modal="true" aria-labelledby="api-guide-modal-title" className="aero-modal aero-modal-pop rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="api-guide-modal-title" className="aero-modal aero-modal-pop rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto">
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2.5">
             <KeyRound className="w-5 h-5 text-drive" />

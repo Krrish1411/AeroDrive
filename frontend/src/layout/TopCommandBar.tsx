@@ -40,6 +40,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (document.querySelector('[role="menu"]')) return;
         e.preventDefault();
         setCmdOpen((v) => !v);
       } else if (e.key === 'Escape') {
@@ -119,6 +120,16 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
             className="sm:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-ink-2 absolute right-0 top-1/2 -translate-y-1/2"
           >
             <X className="w-4 h-4" />
+          </button>
+        )}
+        {!mobileSearchOpen && searchQuery.length > 0 && (
+          <button
+            type="button"
+            onClick={() => { setSearchQuery(''); void fetchNodes(); searchRef.current?.focus(); }}
+            aria-label="Clear search"
+            className="hidden sm:inline-flex items-center justify-center w-6 h-6 rounded-md text-ink-muted hover:text-ink hover:bg-surface absolute right-14 top-1/2 -translate-y-1/2"
+          >
+            <X className="w-3.5 h-3.5" />
           </button>
         )}
         <button

@@ -114,7 +114,7 @@ export function VaultTopBanner() {
               setConfirmLockOpen(false);
               void lockNow(true);
             }}
-            className="min-h-[38px] px-3.5 rounded-xl bg-[var(--status-danger)] text-white text-xs font-semibold"
+            className="min-h-[38px] px-3.5 rounded-xl bg-[var(--status-danger-bg)] text-white hover:opacity-95 text-xs font-semibold"
           >
             Cancel Upload &amp; Lock Now
           </button>
@@ -137,7 +137,7 @@ export function VaultTopBanner() {
                 Beta
               </span>
               {pendingLockAfterTransfers && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/15 text-amber-500 border border-amber-500/30">
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-warn/15 text-warn border border-warn/35">
                   Locking after transfer...
                 </span>
               )}

@@ -16,7 +16,7 @@ export function MobileBottomNav() {
   const setActiveView = useUiStore((s) => s.setActiveView);
   const setDrive = useDriveStore((s) => s.setDrive);
   const fetchNodes = useDriveStore((s) => s.fetchNodes);
-  const activeTransfers = useTransferStore((s) => s.jobs.filter((j) => j.status === 'running').length);
+  const activeTransfers = useTransferStore((s) => s.activeCount);
 
   const onTap = (id: ActiveView) => {
     if (id === 'drive' || id === 'vault') {

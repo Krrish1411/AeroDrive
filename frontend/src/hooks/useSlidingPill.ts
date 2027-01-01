@@ -45,13 +45,9 @@ export function useSlidingPill<T extends HTMLElement = HTMLDivElement>(triggerKe
     return () => ro.disconnect();
   }, [triggerKey]);
 
-  const baseWidthRef = useRef(0);
-  if (rect.width > 0 && baseWidthRef.current === 0) baseWidthRef.current = rect.width;
-  const baseWidth = baseWidthRef.current || rect.width || 1;
   const indicatorStyle: React.CSSProperties = {
-    transform: `translate3d(${rect.x}px, ${rect.y}px, 0) scaleX(${rect.width / baseWidth})`,
-    transformOrigin: 'left center',
-    width: `${baseWidth}px`,
+    transform: `translate3d(${rect.x}px, ${rect.y}px, 0)`,
+    width: `${rect.width}px`,
     height: `${rect.height}px`,
     opacity: rect.visible ? 1 : 0,
   };

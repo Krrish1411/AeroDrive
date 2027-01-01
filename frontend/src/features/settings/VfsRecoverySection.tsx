@@ -102,7 +102,7 @@ export function VfsRecoverySection() {
       </div>
 
       {status?.read_only_locked && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 flex items-center gap-2 text-xs text-amber-600 dark:text-amber-300">
+        <div className="rounded-lg border border-warn/35 bg-warn/15 px-3 py-2 flex items-center gap-2 text-xs text-warn">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>Newer storage format detected — update AeroDrive before editing.</span>
         </div>

@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Check, MoreVertical } from 'lucide-react';
 import { formatBytes } from '../../lib/api';
 import type { NodeDTO } from '../../lib/types';
@@ -30,7 +31,7 @@ interface FileCardListRowProps {
   onContextMenu: (e: React.MouseEvent<HTMLElement>) => void;
 }
 
-export function FileCardListRow({
+export const FileCardListRow = memo(function FileCardListRow({
   node,
   icon,
   listMode,
@@ -139,4 +140,4 @@ export function FileCardListRow({
       </button>
     </div>
   );
-}
+});

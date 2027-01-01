@@ -50,7 +50,7 @@ export function AeroToaster() {
         className: 'cursor-pointer select-none',
         classNames: {
           toast:
-            'rounded-2xl bg-surface/95 backdrop-blur-md border border-[var(--border-subtle)] ring-1 ring-white/5 text-ink shadow-xl px-4 py-3 text-xs font-medium flex items-center gap-2.5 touch-pan-x cursor-pointer select-none active:scale-[0.98]',
+            'rounded-2xl bg-surface/95 backdrop-blur-md border border-[var(--border-subtle)] ring-1 ring-[var(--border-strong)] text-ink shadow-xl px-4 py-3 text-xs font-medium flex items-center gap-2.5 touch-pan-x cursor-pointer select-none active:scale-[0.98]',
           actionButton:
             'rounded-lg bg-drive text-canvas px-2.5 py-1 text-[11px] font-semibold shrink-0',
           cancelButton:

@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronRight, LayoutGrid, List, PackageCheck, Trash2 } from 
 import { apiRequest, formatBytes } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
+import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { HoldToConfirmButton } from '../../components/HoldToConfirmButton';
 import type { NodeDTO, RepackCandidateDTO } from '../../lib/types';
 import { TrashItemCard } from './TrashItemCard';
@@ -17,6 +18,7 @@ export default function TrashAndRepackView() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<RepackCandidateDTO[]>([]);
   const [repackingId, setRepackingId] = useState<string | null>(null);
+  const [repackConfirm, setRepackConfirm] = useState<{ blobId: string; folderName: string } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const activeDrive = useDriveStore((s) => s.drive);
   const showToast = useUiStore((s) => s.showToast);
@@ -79,7 +81,7 @@ export default function TrashAndRepackView() {
     }
   };
 
-  const handleRepack = async (blobId: string, purgeTrashed = false) => {
+  const handleRepack = async (blobId: string, folderName: string, purgeTrashed = false) => {
     setRepackingId(blobId);
     try {
       const qs = purgeTrashed ? `drive=${activeDrive}&purge_trashed=true` : `drive=${activeDrive}`;
@@ -87,14 +89,12 @@ export default function TrashAndRepackView() {
         `/api/v1/repack/${encodeURIComponent(blobId)}?${qs}`,
         { method: 'POST' }
       );
-      showToast(`Cleaned ${blobId} (saved ${formatBytes(res.reclaimed_bytes ?? 0)}).`);
+      showToast(`Cleaned "${folderName || 'folder'}" (saved ${formatBytes(res.reclaimed_bytes ?? 0)}).`);
       await loadData();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Repack failed';
       if (!purgeTrashed && msg.includes('REPACK_HAS_TRASHED')) {
-        if (window.confirm('This volume still contains trashed files. Permanently remove them and repack now?')) {
-          await handleRepack(blobId, true);
-        }
+        setRepackConfirm({ blobId, folderName });
         return;
       }
       showToast(msg);
@@ -266,7 +266,7 @@ export default function TrashAndRepackView() {
                 <button
                   type="button"
                   disabled={repackingId === c.blob_id}
-                  onClick={() => void handleRepack(c.blob_id)}
+                  onClick={() => void handleRepack(c.blob_id, c.folder_name || `Archive Bundle #${idx + 1}`)}
                   className="min-h-[44px] md:min-h-[34px] px-3 rounded-lg bg-drive text-canvas text-xs font-semibold shrink-0 disabled:opacity-50 aero-press"
                 >
                   {repackingId === c.blob_id ? 'Cleaning...' : 'Clean Up Now'}
@@ -276,6 +276,17 @@ export default function TrashAndRepackView() {
           )}
         </div>
       )}
+      <ResponsiveSheet open={repackConfirm !== null} onOpenChange={(v) => { if (!v) setRepackConfirm(null); }} title="Repack & Remove Trashed Files">
+        <div className="space-y-4 text-xs">
+          <p className="text-ink-2 leading-relaxed">
+            &ldquo;{repackConfirm?.folderName || 'This folder'}&rdquo; still contains trashed files. Permanently remove them and repack now?
+          </p>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setRepackConfirm(null)} className="min-h-[44px] md:min-h-[36px] px-3 rounded-lg bg-elevated border border-[var(--border-subtle)] text-ink font-medium">Cancel</button>
+            <button type="button" onClick={() => { if (!repackConfirm) return; const { blobId, folderName } = repackConfirm; setRepackConfirm(null); void handleRepack(blobId, folderName, true); }} className="min-h-[44px] md:min-h-[36px] px-3 rounded-lg bg-[var(--status-danger-bg)] text-white hover:opacity-95 font-semibold">Remove &amp; Repack</button>
+          </div>
+        </div>
+      </ResponsiveSheet>
     </div>
   );
 }

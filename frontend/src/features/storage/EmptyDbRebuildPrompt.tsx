@@ -31,8 +31,8 @@ export function EmptyDbRebuildPrompt({ title, hasNormal, hasVault, onDone, onErr
   };
 
   return (
-    <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 space-y-2.5 text-xs">
-      <div className="flex items-start gap-2 text-amber-500">
+    <div className="rounded-xl border border-warn/35 bg-warn/15 p-3.5 space-y-2.5 text-xs">
+      <div className="flex items-start gap-2 text-warn">
         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
         <div className="space-y-1">
           <p className="font-semibold text-ink">Existing Files Found in Telegram</p>

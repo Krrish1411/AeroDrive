@@ -77,8 +77,8 @@ export function TransferRow({ job, onAction }: TransferRowProps) {
 
       <div className="h-1.5 w-full rounded-full bg-surface overflow-hidden">
         <div
-          style={{ width: `${pct}%` }}
-          className={`h-full rounded-full transition-[width] duration-200 ${barColor}`}
+          style={{ transform: `scaleX(${Math.max(0, Math.min(1, pct / 100))})` }}
+          className={`h-full w-full origin-left rounded-full transition-transform duration-200 will-change-transform ${barColor}`}
         />
       </div>
 
@@ -103,7 +103,9 @@ export function TransferRow({ job, onAction }: TransferRowProps) {
         )}
       </div>
       {job.status === 'failed' && job.error_msg && (
-        <p className="text-[10px] font-mono text-danger break-words">{job.error_msg}</p>
+        <p className="text-[10px] font-mono text-danger break-words">
+          {/flood_wait/i.test(job.error_msg) ? `Rate limited by Telegram — ${job.error_msg}` : /context cancel/i.test(job.error_msg) ? 'Cancelled' : /\bEOF\b/i.test(job.error_msg) ? `Connection interrupted — ${job.error_msg}` : job.error_msg}
+        </p>
       )}
     </div>
   );

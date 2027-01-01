@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, X } from 'lucide-react';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { apiRequest } from '../../lib/api';
 
 interface TwoFactorModalProps {
@@ -14,6 +15,8 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, open);
 
   useEffect(() => {
     if (!open) return;
@@ -64,6 +67,7 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
       onClick={() => { if (!busy) onClose(); }}
     >
       <div
+        ref={dialogRef}
         onClick={(e) => e.stopPropagation()}
         className="aero-modal aero-modal-pop w-full max-w-sm max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-4"
       >

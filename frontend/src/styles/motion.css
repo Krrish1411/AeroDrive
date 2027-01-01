@@ -171,8 +171,9 @@ button:not(:disabled):active {
 .aero-pill-indicator {
   transition:
     transform var(--dur-base) var(--ease-out-quart),
+    width var(--dur-base) var(--ease-out-quart),
     opacity var(--dur-base) var(--ease-out-quart);
-  will-change: transform, opacity;
+  will-change: transform, width, opacity;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -187,7 +188,7 @@ button:not(:disabled):active {
     transform: translate3d(0, -2px, 0);
     background-color: var(--bg-surface-hover);
     border-color: var(--border-strong);
-    box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--shadow-lift);
   }
 }
 

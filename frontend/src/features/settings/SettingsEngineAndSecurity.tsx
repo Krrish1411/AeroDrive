@@ -246,7 +246,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="min-h-[34px] px-3 rounded-lg bg-[var(--status-danger)] text-white text-xs font-semibold aero-press"
+                className="min-h-[34px] px-3 rounded-lg bg-[var(--status-danger-bg)] text-white hover:opacity-95 text-xs font-semibold aero-press"
               >
                 Confirm Logout
               </button>

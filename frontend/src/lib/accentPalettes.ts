@@ -38,7 +38,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
     label: 'Emerald',
     swatch: '#34d399',
     dark: { drive: '#34d399', hover: '#6ee7b7', soft: 'rgba(52,211,153,0.14)', border: 'rgba(52,211,153,0.38)' },
-    light: { drive: '#047857', hover: '#065f46', soft: 'rgba(4,120,87,0.10)', border: 'rgba(4,120,87,0.32)' },
+    light: { drive: '#046c4e', hover: '#03543f', soft: 'rgba(4,108,78,0.10)', border: 'rgba(4,108,78,0.32)' },
     'high-contrast': { drive: '#34d399', hover: '#6ee7b7', soft: 'rgba(52,211,153,0.22)', border: '#34d399' },
   },
   {
@@ -62,7 +62,7 @@ export const ACCENT_PALETTES: AccentPalette[] = [
     label: 'Amber',
     swatch: '#fbbf24',
     dark: { drive: '#fbbf24', hover: '#fcd34d', soft: 'rgba(251,191,36,0.14)', border: 'rgba(251,191,36,0.38)' },
-    light: { drive: '#b45309', hover: '#92400e', soft: 'rgba(180,83,9,0.10)', border: 'rgba(180,83,9,0.32)' },
+    light: { drive: '#9a4407', hover: '#7c3605', soft: 'rgba(154,68,7,0.10)', border: 'rgba(154,68,7,0.32)' },
     'high-contrast': { drive: '#fcd34d', hover: '#fde68a', soft: 'rgba(251,191,36,0.24)', border: '#fcd34d' },
   },
 ];

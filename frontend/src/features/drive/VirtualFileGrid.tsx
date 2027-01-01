@@ -113,8 +113,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const cols = computeColumns(containerWidth, listMode);
   const rowCount = Math.ceil(files.length / cols);
   const estimatedRowH = listMode ? 60 : Math.ceil(((containerWidth - (cols - 1) * 12) / cols) * 0.625 + 60 + 12);
-  const hasSelection = selectedIds.length > 0;
-  useEffect(() => { setFilesOffsetTop(filesContainerRef.current?.offsetTop ?? 0); }, [folders.length, files.length, cols, listMode, containerWidth, hasSelection]);
+  useEffect(() => { setFilesOffsetTop(filesContainerRef.current?.offsetTop ?? 0); }, [folders.length, files.length, cols, listMode, containerWidth]);
   const virtualizer = useVirtualizer({ count: rowCount, getScrollElement: () => scrollRef.current, estimateSize: () => estimatedRowH, scrollMargin: filesOffsetTop, overscan: 4 });
   useEffect(() => { virtualizer.measure(); }, [cols, listMode, containerWidth, filesOffsetTop, virtualizer]);
 
@@ -217,7 +216,10 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
             {error}
           </div>
         ) : loading && items.length === 0 ? (
-          <div className="py-16 text-center text-sm text-ink-muted">Loading files...</div>
+          <div aria-busy="true" className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 py-2">
+            <span className="sr-only">Loading files...</span>
+            {Array.from({ length: 8 }, (_, i) => (<div key={i} className="rounded-xl border border-[var(--border-subtle)] bg-surface overflow-hidden"><div className="aspect-[16/10] aero-skeleton" /><div className="p-2.5 space-y-2"><div className="h-3 w-3/4 rounded aero-skeleton" /><div className="h-2.5 w-1/3 rounded aero-skeleton" /></div></div>))}
+          </div>
         ) : items.length === 0 ? (
           <EmptyFolderState searchQuery={searchQuery} onUploadFiles={onUploadFiles} onNewFolder={onNewFolder} />
         ) : (

@@ -20,6 +20,7 @@ function getExt(name: string): string {
 export function RenameModal({ node, drive, onClose, onRenamed, onError }: RenameModalProps) {
   const [name, setName] = useState(node.name);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const isFile = node.node_type !== 'folder' && node.node_type !== 'zip_folder';
   const origExt = isFile ? getExt(node.name) : '';
@@ -40,11 +41,17 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const trimmed = name.trim();
     if (!trimmed || trimmed === node.name) {
       onClose();
       return;
     }
+    if (/[<>:"/\\|?*\x00-\x1f]/.test(trimmed) || trimmed === '.' || trimmed === '..' || trimmed.length > 255) { // eslint-disable-line no-control-regex
+      setError('Invalid name — avoid \\ / : * ? " < > | and keep under 255 characters.');
+      return;
+    }
+    setError(null);
     setSaving(true);
     try {
       await apiRequest(`/api/v1/nodes/${encodeURIComponent(node.id)}`, {
@@ -72,14 +79,17 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
           ref={inputRef}
           type="text"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          maxLength={255}
+          onChange={(e) => { setName(e.target.value); if (error) setError(null); }}
           enterKeyHint="done"
           onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
           className="w-full min-h-[44px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:outline-none focus:border-drive"
         />
 
+        {error && <p className="text-xs text-danger">{error}</p>}
+
         {extChanged && (
-          <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 px-3 py-2 flex items-start gap-2 text-[11px] text-warn">
+          <div className="rounded-xl bg-warn/15 border border-warn/35 px-3 py-2 flex items-start gap-2 text-[11px] text-warn">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
               Changing the file extension ({origExt} &rarr; {newExt || 'none'}) may make the file unusable after download.

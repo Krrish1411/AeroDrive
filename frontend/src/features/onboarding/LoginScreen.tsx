@@ -126,6 +126,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
 
   const handlePhoneSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {

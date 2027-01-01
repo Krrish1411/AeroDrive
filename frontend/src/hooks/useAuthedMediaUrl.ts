@@ -3,8 +3,45 @@ import { Capacitor } from '@capacitor/core';
 import { getLaunchToken } from '../lib/api';
 
 const MAX_CACHE = 120;
+const MAX_CONCURRENT = 6;
 const blobCache = new Map<string, string>();
 const blobRefCounts = new Map<string, number>();
+let inFlightFetches = 0;
+const waitQueue: Array<{ resolve: () => void; reject: (err: Error) => void; signal: AbortSignal; onAbort: () => void }> = [];
+
+function acquireFetchSlot(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.reject(new Error('aborted'));
+  if (inFlightFetches < MAX_CONCURRENT) {
+    inFlightFetches++;
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve, reject) => {
+    const entry = {
+      resolve: () => { signal.removeEventListener('abort', onAbort); resolve(); },
+      reject: (err: Error) => { signal.removeEventListener('abort', onAbort); reject(err); },
+      signal,
+      onAbort: () => {},
+    };
+    const onAbort = () => {
+      const idx = waitQueue.indexOf(entry);
+      if (idx >= 0) waitQueue.splice(idx, 1);
+      reject(new Error('aborted'));
+    };
+    entry.onAbort = onAbort;
+    signal.addEventListener('abort', onAbort, { once: true });
+    waitQueue.push(entry);
+  });
+}
+
+function releaseFetchSlot() {
+  inFlightFetches = Math.max(0, inFlightFetches - 1);
+  while (inFlightFetches < MAX_CONCURRENT && waitQueue.length > 0) {
+    const next = waitQueue.shift()!;
+    if (next.signal.aborted) continue;
+    inFlightFetches++;
+    next.resolve();
+  }
+}
 
 function retainKey(key: string) {
   blobRefCounts.set(key, (blobRefCounts.get(key) ?? 0) + 1);
@@ -96,19 +133,23 @@ export function useAuthedMediaUrl(
     };
     if (ephemeral) document.addEventListener('visibilitychange', onVis);
 
-    void fetch(rawUrl, {
-      headers: { Authorization: `Bearer ${getLaunchToken()}` },
-      signal: ctrl.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const blob = await res.blob();
-        if (ctrl.signal.aborted) return;
-        const objUrl = URL.createObjectURL(blob);
-        if (ephemeral) createdObjUrl = objUrl;
-        else putCache(cacheKey, objUrl);
-        setState({ src: objUrl, failed: false });
-      })
+    void acquireFetchSlot(ctrl.signal)
+      .then(() =>
+        fetch(rawUrl, {
+          headers: { Authorization: `Bearer ${getLaunchToken()}` },
+          signal: ctrl.signal,
+        })
+          .then(async (res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const blob = await res.blob();
+            if (ctrl.signal.aborted) return;
+            const objUrl = URL.createObjectURL(blob);
+            if (ephemeral) createdObjUrl = objUrl;
+            else putCache(cacheKey, objUrl);
+            setState({ src: objUrl, failed: false });
+          })
+          .finally(() => releaseFetchSlot())
+      )
       .catch(() => {
         if (!ctrl.signal.aborted) setState({ src: null, failed: true });
       });

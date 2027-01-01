@@ -46,7 +46,7 @@ export function AeroSlider({
           backgroundRepeat: 'no-repeat',
           backgroundPosition: 'center',
         }}
-        className="w-full min-h-[44px] py-4 bg-transparent rounded-full appearance-none cursor-pointer accent-[var(--accent-drive)] focus:outline-none"
+        className="w-full min-h-[44px] py-4 bg-transparent rounded-full appearance-none cursor-pointer accent-[var(--accent-drive)] focus:outline-none focus-visible:ring-2 focus-visible:ring-drive focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
       />
 
       <div className="flex items-center justify-between text-xs font-mono text-ink-muted tabular-nums">

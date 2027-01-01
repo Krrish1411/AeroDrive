@@ -81,7 +81,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
           {!sidebarCollapsed && (
             <div className="leading-tight">
               <span className="font-semibold text-sm tracking-tight text-ink block">AeroDrive</span>
-              <span className="text-[10px] font-mono text-ink-muted">v{APP_VERSION}</span>
+              <span className="text-[10px] font-mono tabular-nums text-ink-muted">v{APP_VERSION}</span>
             </div>
           )}
         </div>

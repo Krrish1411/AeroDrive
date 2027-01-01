@@ -23,18 +23,40 @@ export function AeroSelect<T extends string>({
   className = '',
 }: AeroSelectProps<T>) {
   const [open, setOpen] = useState(false);
+  const [openUp, setOpenUp] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const selected = options.find((o) => o.value === value) ?? options[0];
+
+  const toggleOpen = () => {
+    setOpen((prev) => {
+      if (!prev && rootRef.current) {
+        const rect = rootRef.current.getBoundingClientRect();
+        setOpenUp(window.innerHeight - rect.bottom < 260 && rect.top > 260);
+        const cur = options.findIndex((o) => o.value === value);
+        setActiveIdx(cur >= 0 ? cur : 0);
+      }
+      return !prev;
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') { e.preventDefault(); setOpen(false); triggerRef.current?.focus(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIdx((i) => Math.min(options.length - 1, i + 1)); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveIdx((i) => Math.max(0, i - 1)); }
+      else if (e.key === 'Home') { e.preventDefault(); setActiveIdx(0); }
+      else if (e.key === 'End') { e.preventDefault(); setActiveIdx(Math.max(0, options.length - 1)); }
+      else if (e.key === 'Enter' || e.key === ' ') {
+        const opt = options[activeIdx];
+        if (opt) { e.preventDefault(); onChange(opt.value); setOpen(false); triggerRef.current?.focus(); }
+      }
     };
     window.addEventListener('mousedown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
@@ -42,16 +64,23 @@ export function AeroSelect<T extends string>({
       window.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [open, activeIdx, options, onChange]);
+
+  useEffect(() => {
+    if (!open || !listRef.current) return;
+    const el = listRef.current.querySelectorAll<HTMLElement>('[role="option"]')[activeIdx];
+    el?.scrollIntoView({ block: 'nearest' });
+  }, [open, activeIdx]);
 
   return (
     <div ref={rootRef} className={`relative ${className}`}>
       <button
+        ref={triggerRef}
         type="button"
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggleOpen}
         className="w-full min-h-[44px] md:min-h-[40px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink flex items-center justify-between gap-2 aero-press focus:outline-none focus:border-drive"
       >
         <span className="truncate font-medium">{selected?.label}</span>
@@ -64,25 +93,31 @@ export function AeroSelect<T extends string>({
 
       {open && (
         <div
+          ref={listRef}
           role="listbox"
-          className="aero-dropdown absolute right-0 left-0 mt-1.5 z-[70] rounded-xl bg-elevated border border-[var(--border-strong)] shadow-xl p-1 space-y-0.5"
+          className={`aero-dropdown absolute right-0 left-0 ${openUp ? 'bottom-full mb-1.5' : 'mt-1.5'} max-h-60 overflow-y-auto z-[70] rounded-xl bg-elevated border border-[var(--border-strong)] shadow-xl p-1 space-y-0.5`}
         >
-          {options.map((opt) => {
+          {options.map((opt, idx) => {
             const active = opt.value === value;
+            const highlighted = idx === activeIdx;
             return (
               <button
                 key={opt.value}
                 type="button"
                 role="option"
                 aria-selected={active}
+                onMouseEnter={() => setActiveIdx(idx)}
                 onClick={() => {
                   onChange(opt.value);
                   setOpen(false);
+                  triggerRef.current?.focus();
                 }}
                 className={`w-full min-h-[44px] md:min-h-[36px] px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center justify-between gap-2 ${
                   active
                     ? 'bg-[var(--accent-drive-soft)] text-drive font-medium'
-                    : 'text-ink hover:bg-hover'
+                    : highlighted
+                      ? 'bg-hover text-ink'
+                      : 'text-ink hover:bg-hover'
                 }`}
               >
                 <span className="min-w-0">

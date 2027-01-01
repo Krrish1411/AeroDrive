@@ -137,7 +137,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     if (!opts?.silent) {
       set({ loading: true, loadingMore: false, error: null });
     }
-    const keepLimit = opts?.silent ? Math.max(PAGE_SIZE, prevItems.length) : PAGE_SIZE;
+    const keepLimit = opts?.silent ? Math.min(Math.max(PAGE_SIZE, prevItems.length), PAGE_SIZE * 4) : PAGE_SIZE;
     try {
       const items: NodeDTO[] = [];
       let totalCount = 0;

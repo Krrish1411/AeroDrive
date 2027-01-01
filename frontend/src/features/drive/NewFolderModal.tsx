@@ -25,6 +25,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setError('Please enter a folder name.');

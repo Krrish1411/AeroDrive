@@ -57,7 +57,7 @@ export function LocalCacheResetSection() {
             type="button"
             disabled={busy}
             onClick={() => void handleResetCache()}
-            className="min-h-[40px] px-3.5 rounded-xl bg-[var(--status-danger)] text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-[40px] px-3.5 rounded-xl bg-[var(--status-danger-bg)] text-white hover:opacity-95 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             <RotateCcw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
             {busy ? 'Clearing cache...' : 'Confirm Reset (Keep Login)'}

@@ -90,7 +90,7 @@ export function HoldToConfirmButton({
           transform: holding || confirming ? 'scaleX(1)' : 'scaleX(0)',
           transitionDuration: holding ? `${holdMs}ms` : confirming ? '0ms' : '120ms',
         }}
-        className="absolute inset-0 bg-danger/35 origin-left transition-transform ease-linear pointer-events-none"
+        className="absolute inset-0 bg-danger/35 origin-left transition-transform ease-linear motion-reduce:transition-none pointer-events-none"
       />
       <span className="relative z-10 inline-flex items-center justify-center gap-1.5 whitespace-nowrap truncate max-w-full">
         {confirming && <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" />}

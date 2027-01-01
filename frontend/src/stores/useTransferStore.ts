@@ -2,11 +2,37 @@ import { create } from 'zustand';
 import { markUploadJobCancelled } from '../lib/uploadRunner';
 import type { TransferJobDTO } from '../lib/types';
 
+const MAX_TERMINAL_JOBS = 150;
+
+function pruneAndSummarize(jobs: TransferJobDTO[]) {
+  const active: TransferJobDTO[] = [];
+  const terminal: TransferJobDTO[] = [];
+  let totalSpeedBps = 0;
+  let activeCount = 0;
+  let activeVaultCount = 0;
+  for (const j of jobs) {
+    if (j.status === 'running' || j.status === 'queued' || j.status === 'paused') {
+      active.push(j);
+      if (j.status === 'running' || j.status === 'queued') {
+        activeCount++;
+        if (j.drive === 'vault') activeVaultCount++;
+      }
+      if (j.status === 'running') totalSpeedBps += j.speed_bps;
+    } else {
+      terminal.push(j);
+    }
+  }
+  const capped = terminal.length > MAX_TERMINAL_JOBS ? terminal.slice(0, MAX_TERMINAL_JOBS) : terminal;
+  return { jobs: [...active, ...capped], totalSpeedBps, activeCount, activeVaultCount };
+}
+
 interface TransferState {
   jobs: TransferJobDTO[];
   ramUsedMB: number;
   ramCapMB: number;
   totalSpeedBps: number;
+  activeCount: number;
+  activeVaultCount: number;
   activeBotCount: number;
   floodWaitSec: number;
   queuePaused: boolean;
@@ -27,6 +53,8 @@ export const useTransferStore = create<TransferState>((set) => ({
   ramUsedMB: 0,
   ramCapMB: 256,
   totalSpeedBps: 0,
+  activeCount: 0,
+  activeVaultCount: 0,
   activeBotCount: 0,
   floodWaitSec: 0,
   queuePaused: false,
@@ -125,22 +153,18 @@ export const useTransferStore = create<TransferState>((set) => ({
         ];
       }
 
-      const totalSpeedBps = nextJobs
-        .filter((j) => j.status === 'running')
-        .reduce((acc, j) => acc + j.speed_bps, 0);
-
       const ramUsedMB =
         typeof payload.ram_used_bytes === 'number'
           ? Math.round(payload.ram_used_bytes / (1024 * 1024))
           : state.ramUsedMB;
 
-      return { jobs: nextJobs, totalSpeedBps, ramUsedMB };
+      return { ...pruneAndSummarize(nextJobs), ramUsedMB };
     }),
 
   addJob: (job) =>
     set((state) => {
       if (state.jobs.some((j) => j.id === job.id)) return state;
-      return { jobs: [{ ...job, updated_at: job.updated_at ?? Date.now() }, ...state.jobs] };
+      return pruneAndSummarize([{ ...job, updated_at: job.updated_at ?? Date.now() }, ...state.jobs]);
     }),
 
   updateJobStatus: (id, status, errorMsg) => {
@@ -164,15 +188,16 @@ export const useTransferStore = create<TransferState>((set) => ({
           updated_at: Date.now(),
         };
       });
-      const totalSpeedBps = jobs.filter((j) => j.status === 'running').reduce((acc, j) => acc + j.speed_bps, 0);
-      return { jobs, totalSpeedBps };
+      return pruneAndSummarize(jobs);
     });
   },
 
   clearCompleted: () =>
-    set((state) => ({
-      jobs: state.jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused'),
-    })),
+    set((state) =>
+      pruneAndSummarize(
+        state.jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused')
+      )
+    ),
 
-  clearAll: () => set({ jobs: [], totalSpeedBps: 0 }),
+  clearAll: () => set({ jobs: [], totalSpeedBps: 0, activeCount: 0, activeVaultCount: 0 }),
 }));

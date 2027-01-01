@@ -17,6 +17,7 @@ export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) 
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     const idNum = Number.parseInt(apiId.trim(), 10);
     const hash = apiHash.trim();
     if (!Number.isInteger(idNum) || idNum <= 0) {

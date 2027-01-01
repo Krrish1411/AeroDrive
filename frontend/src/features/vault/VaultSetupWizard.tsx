@@ -177,8 +177,8 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
               )}
               <div className="h-1.5 rounded-full bg-elevated overflow-hidden">
                 <div
-                  style={{ width: `${(passedCount / rules.length) * 100}%` }}
-                  className="h-full bg-vault transition-[width] duration-200"
+                  style={{ transform: `scaleX(${passedCount / rules.length})` }}
+                  className="h-full w-full origin-left bg-vault transition-transform duration-200"
                 />
               </div>
               <ul className="space-y-1.5">

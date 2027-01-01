@@ -91,6 +91,7 @@ export function VaultUnlockGate() {
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     const trimmed = mode === 'password' ? password : mnemonic.trim();
     if (!trimmed) {
       setError(mode === 'password' ? 'Enter your Vault password.' : 'Enter your 24-word recovery phrase.');

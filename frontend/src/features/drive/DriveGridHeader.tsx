@@ -122,7 +122,8 @@ export function DriveGridHeader({
                       e.dataTransfer.dropEffect = 'move';
                     }}
                     onDrop={(e) => handleDrop(bc, e)}
-                    className={`px-2 py-1 rounded-md hover:bg-hover ${
+                    title={bc.name}
+                    className={`px-2 py-1 rounded-md hover:bg-hover max-w-[200px] truncate ${
                       idx === visibleCrumbs.length - 1 ? 'text-ink font-medium' : 'text-ink-2'
                     }`}
                   >

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/figtree/wght.css";
 @import "./tokens-themes.css";
 
 @custom-variant dark (&:is(.dark *, [data-theme="dark"] *, [data-theme="high-contrast"] *));
@@ -172,7 +172,7 @@ html.linux-desktop [class*="backdrop-blur"] {
 .aero-modal {
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
+  box-shadow: var(--shadow-modal);
 }
 
 :root,
