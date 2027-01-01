@@ -74,8 +74,17 @@ SELECT COALESCE(SUM(size_bytes), 0) FROM nodes WHERE is_trashed = 1 AND node_typ
 	}
 
 	if err := db.QueryRowContext(ctx, `
-SELECT COALESCE(SUM((ref_count - 1) * size_bytes), 0)
-FROM blobs WHERE kind = 'individual' AND ref_count > 1`).
+SELECT COALESCE(SUM((cnt - 1) * size_bytes), 0)
+FROM (
+    SELECT b.size_bytes, COUNT(n.id) AS cnt
+    FROM nodes n
+    JOIN blobs b ON b.id = n.blob_id
+    WHERE n.is_trashed = 0
+      AND n.node_type IN ('file','file_part')
+      AND b.kind = 'individual'
+    GROUP BY b.id
+    HAVING COUNT(n.id) > 1
+)`).
 		Scan(&stats.DedupSavedBytes); err != nil {
 		return stats, fmt.Errorf("vfs.getStorageStats: dedup saved: %w", err)
 	}

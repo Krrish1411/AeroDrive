@@ -107,6 +107,11 @@ func (s *Server) handleCopyNodes(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := vfs.ValidateLiveFolderTarget(r.Context(), tx, parentID); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_COPY_TARGET", err.Error())
+		return
+	}
+
 	copied := 0
 	for _, id := range body.NodeIDs {
 		if isDescendantOrSelf(r.Context(), tx, id, parentID) {
@@ -139,12 +144,14 @@ func isDescendantOrSelf(ctx context.Context, tx *sql.Tx, srcID, targetID string)
 		return true
 	}
 	cur := targetID
-	for depth := 0; depth <= maxCopyDepth && cur != "" && cur != vfs.NormalRootID && cur != vfs.VaultRootID; depth++ {
-		var parent sql.NullString
-		if err := tx.QueryRowContext(ctx, `SELECT parent_id FROM nodes WHERE id = ?`, cur).Scan(&parent); err != nil {
-			return false
+	visited := map[string]bool{}
+	for cur != "" && cur != vfs.NormalRootID && cur != vfs.VaultRootID {
+		if visited[cur] {
+			return true
 		}
-		if !parent.Valid || parent.String == "" {
+		visited[cur] = true
+		var parent sql.NullString
+		if err := tx.QueryRowContext(ctx, `SELECT parent_id FROM nodes WHERE id = ?`, cur).Scan(&parent); err != nil || !parent.Valid || parent.String == "" {
 			return false
 		}
 		if parent.String == srcID {
@@ -161,7 +168,7 @@ func copyNodeRecursive(ctx context.Context, tx *sql.Tx, srcID, targetParentID st
 	}
 	var nodeType, srcName string
 	var blobID, partGroupID sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT node_type, name, blob_id, part_group_id FROM nodes WHERE id = ?`, srcID).Scan(&nodeType, &srcName, &blobID, &partGroupID); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT node_type, name, blob_id, part_group_id FROM nodes WHERE id = ? AND is_trashed = 0`, srcID).Scan(&nodeType, &srcName, &blobID, &partGroupID); err != nil {
 		return 0, err
 	}
 	isFolder := nodeType == "folder" || nodeType == "zip_folder"

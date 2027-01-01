@@ -174,15 +174,9 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if body.Color != nil {
-		if !isValidFolderColor(*body.Color) {
-			writeError(w, http.StatusBadRequest, "INVALID_COLOR", "Unsupported folder color preset.")
-			return
-		}
-		if _, err := db.ExecContext(r.Context(), `UPDATE nodes SET color = ?, updated_at = strftime('%s','now') WHERE id = ?`, *body.Color, id); err != nil {
-			writeError(w, http.StatusInternalServerError, "UPDATE_COLOR_FAILED", err.Error())
-			return
-		}
+	if body.Color != nil && !isValidFolderColor(*body.Color) {
+		writeError(w, http.StatusBadRequest, "INVALID_COLOR", "Unsupported folder color preset.")
+		return
 	}
 	var node vfs.Node
 	var err error
@@ -198,6 +192,13 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 		}
 		writeError(w, http.StatusBadRequest, "UPDATE_NODE_FAILED", err.Error())
 		return
+	}
+	if body.Color != nil {
+		if _, err := db.ExecContext(r.Context(), `UPDATE nodes SET color = ?, updated_at = strftime('%s','now') WHERE id = ?`, *body.Color, id); err != nil {
+			writeError(w, http.StatusInternalServerError, "UPDATE_COLOR_FAILED", err.Error())
+			return
+		}
+		node.Color = *body.Color
 	}
 	if body.Name != nil || body.ParentID != nil {
 		op := "rename"

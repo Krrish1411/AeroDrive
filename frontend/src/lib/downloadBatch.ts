@@ -1,4 +1,5 @@
 import { apiRequest } from './api';
+import { fetchAllNodesPaginated } from '../features/trash/trashHelpers';
 import { isAndroidNative } from './platform';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useTransferStore } from '../stores/useTransferStore';
@@ -53,10 +54,10 @@ export async function downloadBatch(
       const byId = new Map<string, NodeDTO>(useDriveStore.getState().items.map((n) => [n.id, n]));
       if (nodeIds.some((id) => !byId.has(id))) {
         const pId = useDriveStore.getState().parentId;
-        const res = await apiRequest<{ items: NodeDTO[] }>(
-          `/api/v1/nodes?drive=${encodeURIComponent(drive)}&parent_id=${encodeURIComponent(pId)}&limit=500`
-        ).catch(() => ({ items: [] as NodeDTO[] }));
-        for (const n of res.items ?? []) byId.set(n.id, n);
+        const items = await fetchAllNodesPaginated(
+          `/api/v1/nodes?drive=${encodeURIComponent(drive)}&parent_id=${encodeURIComponent(pId)}`
+        ).catch(() => [] as NodeDTO[]);
+        for (const n of items) byId.set(n.id, n);
       }
       const files = nodeIds
         .map((id) => byId.get(id))

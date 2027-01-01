@@ -136,6 +136,12 @@ func RestoreFromTrash(ctx context.Context, db *sql.DB, nodeIDs []string) (int, e
 			if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE id = ?`, rootID, now, id); err != nil {
 				return 0, fmt.Errorf("vfs.restoreFromTrash: reparent %s: %w", id, err)
 			}
+			var partGroup sql.NullString
+			if tx.QueryRowContext(ctx, `SELECT part_group_id FROM nodes WHERE id = ? AND node_type != 'file_part'`, id).Scan(&partGroup) == nil && partGroup.Valid && partGroup.String != "" {
+				if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, rootID, now, partGroup.String); err != nil {
+					return 0, fmt.Errorf("vfs.restoreFromTrash: reparent parts %s: %w", id, err)
+				}
+			}
 		}
 	}
 

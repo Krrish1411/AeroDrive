@@ -90,8 +90,9 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
         <div className="flex justify-end gap-2">
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-xl bg-elevated text-xs font-medium text-ink-2 hover:bg-hover aero-press"
+            className="min-h-[40px] px-4 rounded-xl bg-elevated text-xs font-medium text-ink-2 hover:bg-hover aero-press disabled:opacity-50"
           >
             Cancel
           </button>

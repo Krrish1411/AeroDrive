@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, Folder, HardDrive, Lock } from 'lucide-react';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { apiRequest } from '../../lib/api';
+import { fetchAllNodesPaginated } from '../trash/trashHelpers';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
 interface MoveFolderModalProps {
@@ -33,12 +34,10 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
     let active = true;
     setLoading(true);
     setFocusedIdx(-1);
-    apiRequest<{ items: NodeDTO[] }>(
-      `/api/v1/nodes?drive=${drive}&parent_id=${encodeURIComponent(current.id)}&limit=200`
-    )
-      .then((res) => {
+    fetchAllNodesPaginated(`/api/v1/nodes?drive=${drive}&parent_id=${encodeURIComponent(current.id)}`)
+      .then((items) => {
         if (!active) return;
-        const list = (res.items ?? []).filter(
+        const list = items.filter(
           (n) => (n.node_type === 'folder' || n.node_type === 'zip_folder') && !excluded.has(n.id)
         );
         setFolders(list);
@@ -57,17 +56,28 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
 
   const handleMove = async () => {
     setMoving(true);
+    let movedCount = 0;
+    let failedCount = 0;
+    let lastErr = '';
     try {
       for (const id of nodeIds) {
-        await apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ drive, parent_id: current.id }),
-        });
+        try {
+          await apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ drive, parent_id: current.id }),
+          });
+          movedCount++;
+        } catch (err) {
+          failedCount++;
+          lastErr = err instanceof Error ? err.message : 'Move failed';
+        }
       }
-      onMoved();
-      onClose();
-    } catch (err) {
-      onError(err instanceof Error ? err.message : 'Move failed');
+      if (movedCount > 0) onMoved();
+      if (failedCount > 0) {
+        onError(`Moved ${movedCount} of ${nodeIds.length} items (${failedCount} failed${lastErr ? `: ${lastErr}` : ''})`);
+      } else {
+        onClose();
+      }
     } finally {
       setMoving(false);
     }

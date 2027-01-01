@@ -57,8 +57,8 @@ func ListNodes(ctx context.Context, db *sql.DB, opts ListOptions) ([]Node, int, 
 	limit := opts.Limit
 	if limit <= 0 {
 		limit = 200
-	} else if limit > 500 {
-		limit = 500
+	} else if limit > 2000 {
+		limit = 2000
 	}
 	offset := opts.Offset
 	if offset < 0 {
@@ -197,10 +197,9 @@ func RenameOrMoveNode(ctx context.Context, db *sql.DB, id string, newName, newPa
 			if targetParent == id {
 				return Node{}, fmt.Errorf("ERR_INVALID_MOVE: cannot move folder into itself")
 			}
-			// Verify target parent exists in the same DB (prevents cross-drive or orphan parent).
-			var exists int
-			if err := db.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE id = ?`, targetParent).Scan(&exists); err != nil {
-				return Node{}, fmt.Errorf("ERR_INVALID_MOVE: target folder not found")
+			// Verify target parent is a live folder in the same DB.
+			if err := ValidateLiveFolderTarget(ctx, db, targetParent); err != nil {
+				return Node{}, err
 			}
 			// Walk ancestors of targetParent to prevent moving a folder into its own descendant.
 			cur := targetParent

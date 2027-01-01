@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Command } from 'cmdk';
 import {
@@ -43,6 +43,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
 
+  const searchSeqRef = useRef(0);
   useEffect(() => {
     if (!open) {
       setQuery('');
@@ -54,14 +55,25 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
       setResults(items.slice(0, 8));
       return;
     }
+    const controller = new AbortController();
+    const reqId = ++searchSeqRef.current;
     const timer = window.setTimeout(() => {
       void apiRequest<{ items: NodeDTO[] }>(
-        `/api/v1/nodes?drive=${drive}&q=${encodeURIComponent(q)}&limit=12`
+        `/api/v1/nodes?drive=${drive}&q=${encodeURIComponent(q)}&limit=12`,
+        { signal: controller.signal }
       )
-        .then((res) => setResults(res.items ?? []))
-        .catch(() => setResults([]));
+        .then((res) => {
+          if (controller.signal.aborted || reqId !== searchSeqRef.current) return;
+          setResults(res.items ?? []);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted && reqId === searchSeqRef.current) setResults([]);
+        });
     }, 180);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [open, query, drive, items]);
 
   if (!open) return null;
