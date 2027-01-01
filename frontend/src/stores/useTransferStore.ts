@@ -4,7 +4,10 @@ import type { TransferJobDTO } from '../lib/types';
 
 const MAX_TERMINAL_JOBS = 150;
 const TOMBSTONE_TTL_MS = 30_000;
+const PROGRESS_THROTTLE_MS = 120;
 const clearedTombstones = new Map<string, number>();
+const pendingProgress = new Map<string, Record<string, unknown>>();
+let progressFlushTimer: number | null = null;
 
 function recordTombstone(id: string, now = Date.now()): void {
   if (id) clearedTombstones.set(id, now + TOMBSTONE_TTL_MS);
@@ -77,7 +80,53 @@ interface TransferState {
   clearAll: () => void;
 }
 
-export const useTransferStore = create<TransferState>((set) => ({
+export const useTransferStore = create<TransferState>((set) => {
+  const applyProgressBatch = (batch: Record<string, unknown>[]) =>
+    set((state) => {
+      if (batch.length === 0) return state;
+      let nextJobs = state.jobs;
+      let ramUsedMB = state.ramUsedMB;
+      const nowMs = Date.now();
+      pruneTombstones(nowMs);
+      for (const payload of batch) {
+        const id = String(payload.job_id ?? '');
+        if (!id) continue;
+        const hasBytesDone = typeof payload.bytes_done === 'number' && Number.isFinite(payload.bytes_done);
+        const hasBytesTotal = typeof payload.bytes_total === 'number' && Number.isFinite(payload.bytes_total);
+        const bytesDone = hasBytesDone ? Number(payload.bytes_done) : 0;
+        const bytesTotal = hasBytesTotal ? Number(payload.bytes_total) : 0;
+        const speedBps = Number(payload.speed_bps ?? 0);
+        const incomingStatus = (payload.status as TransferJobDTO['status']) ?? 'running';
+        const incomingPhase = typeof payload.phase === 'string' ? payload.phase : undefined;
+        const errorMsg = typeof payload.error_msg === 'string' ? payload.error_msg : typeof payload.error === 'string' ? payload.error : undefined;
+        const partsDone = typeof payload.parts_done === 'number' ? payload.parts_done : undefined;
+        const partsTotal = typeof payload.parts_total === 'number' ? payload.parts_total : undefined;
+        const existingIdx = nextJobs.findIndex((j) => j.id === id);
+        if (existingIdx < 0 && (incomingStatus === 'running' || incomingStatus === 'queued') && isTombstoned(id, nowMs)) continue;
+        if (existingIdx >= 0) {
+          nextJobs = nextJobs.map((j, idx) => {
+            if (idx !== existingIdx) return j;
+            const nextStatus = j.status === 'cancelled' ? 'cancelled' : incomingStatus;
+            const nextBytesDone = nextStatus === 'cancelled' ? Math.max(j.bytes_done, hasBytesDone ? bytesDone : 0) : hasBytesDone ? bytesDone : j.bytes_done;
+            return { ...j, id, bytes_done: nextBytesDone, bytes_total: hasBytesTotal && Number(payload.bytes_total) > 0 ? Number(payload.bytes_total) : j.bytes_total, speed_bps: nextStatus === 'cancelled' ? 0 : speedBps, parts_done: partsDone ?? j.parts_done, parts_total: partsTotal ?? j.parts_total, status: nextStatus, phase: incomingPhase ?? j.phase, error_msg: errorMsg ?? (nextStatus === 'failed' ? j.error_msg : undefined), updated_at: nowMs };
+          });
+        } else {
+          nextJobs = [{ id, name: String(payload.name ?? id), drive: payload.drive === 'vault' ? 'vault' : 'normal', direction: payload.direction === 'download' ? 'download' : payload.direction === 'repack' ? 'repack' : 'upload', bytes_done: bytesDone, bytes_total: bytesTotal, speed_bps: speedBps, parts_done: Number(payload.parts_done ?? 0), parts_total: Number(payload.parts_total ?? 0), status: incomingStatus, phase: incomingPhase, error_msg: errorMsg, updated_at: nowMs }, ...nextJobs];
+        }
+        if (typeof payload.ram_used_bytes === 'number') ramUsedMB = Math.round(payload.ram_used_bytes / (1024 * 1024));
+      }
+      return { ...pruneAndSummarize(nextJobs), ramUsedMB };
+    });
+
+  const flushPending = () => {
+    if (progressFlushTimer !== null) { window.clearTimeout(progressFlushTimer); progressFlushTimer = null; }
+    if (pendingProgress.size === 0) return;
+    const batch = Array.from(pendingProgress.values());
+    pendingProgress.clear();
+    applyProgressBatch(batch);
+  };
+
+  return ({
   jobs: [],
   ramUsedMB: 0,
   ramCapMB: 256,
@@ -96,92 +145,17 @@ export const useTransferStore = create<TransferState>((set) => ({
   setFloodWaitSec: (floodWaitSec) => set({ floodWaitSec }),
   setQueuePaused: (queuePaused) => set({ queuePaused }),
 
-  upsertProgress: (payload) =>
-    set((state) => {
-      const id = String(payload.job_id ?? '');
-      if (!id) return state;
-      const hasBytesDone = typeof payload.bytes_done === 'number' && Number.isFinite(payload.bytes_done);
-      const hasBytesTotal = typeof payload.bytes_total === 'number' && Number.isFinite(payload.bytes_total);
-      const bytesDone = hasBytesDone ? Number(payload.bytes_done) : 0;
-      const bytesTotal = hasBytesTotal ? Number(payload.bytes_total) : 0;
-      const speedBps = Number(payload.speed_bps ?? 0);
-      const incomingStatus = (payload.status as TransferJobDTO['status']) ?? 'running';
-      const incomingPhase = typeof payload.phase === 'string' ? payload.phase : undefined;
-      const errorMsg =
-        typeof payload.error_msg === 'string'
-          ? payload.error_msg
-          : typeof payload.error === 'string'
-            ? payload.error
-            : undefined;
-
-      const existingIdx = state.jobs.findIndex((j) => j.id === id);
-      const partsDone = typeof payload.parts_done === 'number' ? payload.parts_done : undefined;
-      const partsTotal = typeof payload.parts_total === 'number' ? payload.parts_total : undefined;
-      const nowMs = Date.now();
-      pruneTombstones(nowMs);
-      if (existingIdx < 0 && (incomingStatus === 'running' || incomingStatus === 'queued') && isTombstoned(id, nowMs)) {
-        return state;
-      }
-      let nextJobs: TransferJobDTO[];
-      const targetIdx = existingIdx;
-      if (targetIdx >= 0) {
-        nextJobs = state.jobs.map((j, idx) => {
-          if (idx !== targetIdx) return j;
-          const nextStatus = j.status === 'cancelled' ? 'cancelled' : incomingStatus;
-          const nextBytesDone =
-            nextStatus === 'cancelled'
-              ? Math.max(j.bytes_done, hasBytesDone ? bytesDone : 0)
-              : hasBytesDone
-                ? bytesDone
-                : j.bytes_done;
-          return {
-            ...j,
-            id,
-            bytes_done: nextBytesDone,
-            bytes_total:
-              hasBytesTotal && Number(payload.bytes_total) > 0 ? Number(payload.bytes_total) : j.bytes_total,
-            speed_bps: nextStatus === 'cancelled' ? 0 : speedBps,
-            parts_done: partsDone ?? j.parts_done,
-            parts_total: partsTotal ?? j.parts_total,
-            status: nextStatus,
-            phase: incomingPhase ?? j.phase,
-            error_msg: errorMsg ?? (nextStatus === 'failed' ? j.error_msg : undefined),
-            updated_at: nowMs,
-          };
-        });
-      } else {
-        nextJobs = [
-          {
-            id,
-            name: String(payload.name ?? id),
-            drive: payload.drive === 'vault' ? 'vault' : 'normal',
-            direction:
-              payload.direction === 'download'
-                ? 'download'
-                : payload.direction === 'repack'
-                  ? 'repack'
-                  : 'upload',
-            bytes_done: bytesDone,
-            bytes_total: bytesTotal,
-            speed_bps: speedBps,
-            parts_done: Number(payload.parts_done ?? 0),
-            parts_total: Number(payload.parts_total ?? 0),
-            status: incomingStatus,
-            phase: incomingPhase,
-            error_msg: errorMsg,
-            updated_at: Date.now(),
-          },
-          ...state.jobs,
-        ];
-      }
-
-      const ramUsedMB =
-        typeof payload.ram_used_bytes === 'number'
-          ? Math.round(payload.ram_used_bytes / (1024 * 1024))
-          : state.ramUsedMB;
-
-      return { ...pruneAndSummarize(nextJobs), ramUsedMB };
-    }),
+  upsertProgress: (payload) => {
+    const id = String(payload.job_id ?? '');
+    if (!id) return;
+    const st = String(payload.status ?? 'running');
+    const isTerminal = st === 'completed' || st === 'deduped' || st === 'failed' || st === 'cancelled' || st === 'paused';
+    pendingProgress.set(id, payload);
+    if (isTerminal) { flushPending(); return; }
+    if (progressFlushTimer === null) {
+      progressFlushTimer = window.setTimeout(flushPending, PROGRESS_THROTTLE_MS);
+    }
+  },
 
   addJob: (job) =>
     set((state) => {
@@ -229,4 +203,5 @@ export const useTransferStore = create<TransferState>((set) => ({
     }),
 
   clearAll: () => set({ jobs: [], totalSpeedBps: 0, activeCount: 0, activeVaultCount: 0, activeOrPausedCount: 0, activeOrPausedVaultCount: 0 }),
-}));
+  });
+});

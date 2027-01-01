@@ -159,7 +159,7 @@ export function VaultTopBanner() {
             <ShieldCheck className="w-4 h-4 shrink-0" />
             <span className="tabular-nums inline-flex flex-wrap items-center gap-1.5">
               Vault Unlocked
-              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase tracking-wider bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)]">
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold uppercase tracking-wider bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)]">
                 Beta
               </span>
               {pendingLockAfterTransfers && (

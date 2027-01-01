@@ -1,8 +1,15 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/figtree/wght.css";
 @import "./tokens-themes.css";
+
+@font-face {
+  font-family: 'Figtree Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 900;
+  src: url("@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2") format("woff2-variations");
+}
 
 @custom-variant dark (&:is(.dark *, [data-theme="dark"] *, [data-theme="high-contrast"] *));
 
@@ -156,12 +163,14 @@ button,
     border: 1px solid var(--border-subtle);
   }
 
-  html.linux-desktop .aero-glass {
+  html.linux-desktop .aero-glass,
+  html.android-webview .aero-glass {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background: var(--bg-surface);
   }
-  html.linux-desktop [class*="backdrop-blur"] {
+  html.linux-desktop [class*="backdrop-blur"],
+  html.android-webview [class*="backdrop-blur"] {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }

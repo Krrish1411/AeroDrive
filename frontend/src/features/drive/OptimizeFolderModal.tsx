@@ -97,7 +97,7 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
           </button>
         </div>
 
-        <p className="text-xs text-ink-2 leading-relaxed">
+        <p className="text-xs text-ink-2 leading-relaxed break-words">
           {step === 'purge_trashed'
             ? `"${node.name}" still contains trashed files. Permanently remove them and optimize now?`
             : `Optimize storage for "${node.name}"? This repacks active files into a compact volume and reclaims dead space.`}

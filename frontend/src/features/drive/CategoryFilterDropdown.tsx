@@ -64,25 +64,23 @@ export function CategoryFilterDropdown() {
         <ChevronDown className={`w-3 h-3 transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
       </button>
 
-      <div
-        role="menu"
-        className={`absolute right-0 top-[calc(100%+6px)] z-50 w-44 rounded-xl border border-[var(--border-subtle)] bg-surface/95 backdrop-blur-md shadow-xl p-1 origin-top-right transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-          open ? 'opacity-100 scale-100 pointer-events-auto' : 'opacity-0 scale-95 pointer-events-none'
-        }`}
-      >
-        {FILTER_OPTIONS.map(({ id, label, Icon }) => {
-          const selected = id === category;
-          return (
-            <button
-              key={id}
-              type="button"
-              role="menuitem"
-              tabIndex={open ? 0 : -1}
-              onClick={() => handleSelect(id)}
-              className={`w-full min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-medium flex items-center justify-between gap-2 transition-colors ${
-                selected ? 'bg-drive/15 text-drive' : 'text-ink-2 hover:bg-hover hover:text-ink'
-              }`}
-            >
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 top-[calc(100%+6px)] z-50 w-44 rounded-xl border border-[var(--border-subtle)] bg-surface shadow-xl p-1 origin-top-right aero-dropdown"
+        >
+          {FILTER_OPTIONS.map(({ id, label, Icon }) => {
+            const selected = id === category;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="menuitem"
+                onClick={() => handleSelect(id)}
+                className={`w-full min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg text-xs font-medium flex items-center justify-between gap-2 transition-colors ${
+                  selected ? 'bg-drive/15 text-drive' : 'text-ink-2 hover:bg-hover hover:text-ink'
+                }`}
+              >
               <span className="inline-flex items-center gap-2">
                 <Icon className="w-3.5 h-3.5" />
                 {label}
@@ -92,6 +90,7 @@ export function CategoryFilterDropdown() {
           );
         })}
       </div>
+      )}
     </div>
   );
 }

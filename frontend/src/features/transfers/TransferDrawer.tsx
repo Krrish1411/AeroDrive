@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { apiRequest, formatBytes } from '../../lib/api';
@@ -38,7 +38,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
   const setTransferWidgetMinimized = useUiStore((s) => s.setTransferWidgetMinimized);
   const setTransfersPanelOpen = useUiStore((s) => s.setTransfersPanelOpen);
 
-  const handleAction = (id: string, action: 'pause' | 'resume' | 'cancel') => {
+  const handleAction = useCallback((id: string, action: 'pause' | 'resume' | 'cancel') => {
     const job = useTransferStore.getState().jobs.find((j) => j.id === id);
     const prevStatus = job?.status;
     if (action === 'pause') {
@@ -66,7 +66,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
     if (job?.direction === 'download') {
       void cancelNativeDownload(activeBatchChildIds.get(id) ?? id);
     }
-  };
+  }, [updateJobStatus]);
 
   const activeJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued');
   const activeCount = activeJobs.length;

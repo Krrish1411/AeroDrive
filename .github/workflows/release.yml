@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release version (e.g. v0.9.0-rc42)
+        description: Release version (e.g. v0.9.0-rc43)
         required: true
-        default: v0.9.0-rc42
+        default: v0.9.0-rc43
 
 permissions:
   contents: read

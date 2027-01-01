@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { useEffect, useState, type ReactNode } from 'react';
+import { X } from 'lucide-react';
 import { Drawer } from 'vaul';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './dialog';
 
@@ -53,9 +54,14 @@ export function ResponsiveSheet({
             className="fixed inset-x-0 z-[60] flex max-h-[96%] flex-col rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,calc(env(safe-area-inset-bottom,0px)-var(--aero-kb-inset,0px)))]"
           >
             <div className="mx-auto my-2.5 h-1.5 w-10 shrink-0 rounded-full bg-ink-muted/35" />
-            <Drawer.Title className="px-5 pb-3 text-base font-semibold text-ink truncate border-b border-[var(--border-subtle)]">
-              {title}
-            </Drawer.Title>
+            <div className="flex items-center justify-between gap-2 px-5 pb-3 border-b border-[var(--border-subtle)]">
+              <Drawer.Title className="text-base font-semibold text-ink truncate">
+                {title}
+              </Drawer.Title>
+              <Drawer.Close aria-label="Close" className="min-h-[44px] min-w-[44px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0">
+                <X className="w-4 h-4" />
+              </Drawer.Close>
+            </div>
             <div className="flex-1 overflow-y-auto p-4">{children}</div>
           </Drawer.Content>
         </Drawer.Portal>

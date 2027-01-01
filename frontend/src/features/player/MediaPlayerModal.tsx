@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, Music, RefreshCw } from 'lucide-react';
 import { apiRequest, formatBytes } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -7,7 +7,7 @@ import { downloadDriveFile } from '../../lib/download';
 import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { VideoPlayer } from './VideoPlayer';
-import { PdfViewer } from './PdfViewer';
+const PdfViewer = lazy(() => import('./PdfViewer').then((m) => ({ default: m.PdfViewer })));
 import { MediaPlayerFooter } from './MediaPlayerFooter';
 import { ImageLightbox } from './ImageLightbox';
 import { openExternalMedia } from './openExternalMedia';
@@ -213,7 +213,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
           </div>
         ) : isPdf ? (
           isTicketReady
-            ? <div className="w-full h-full flex-1 min-h-0 overflow-hidden"><PdfViewer key={node.id} node={node} drive={drive} streamUrl={streamUrl} /></div>
+            ? <div className="w-full h-full flex-1 min-h-0 overflow-hidden"><Suspense fallback={<div className="p-8 text-xs text-white/70 text-center">Loading PDF viewer...</div>}><PdfViewer key={node.id} node={node} drive={drive} streamUrl={streamUrl} /></Suspense></div>
             : <div className="text-xs text-white/70">Loading PDF stream...</div>
         ) : isImage ? (
           <ImageLightbox key={node.id} node={node} drive={drive} streamUrl={streamUrl} rotation={rotation} isTicketReady={isTicketReady} hudVisible={hudVisible} onPrev={hasPrev ? goPrev : undefined} onNext={hasNext ? goNext : undefined} onClose={onClose} onToggleHud={() => setHudVisible((v) => !v)} />

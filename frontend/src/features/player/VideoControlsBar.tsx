@@ -72,16 +72,18 @@ export function VideoControlsBar({
     >
       <div className="relative h-5 flex items-center group">
         <div className="absolute inset-x-0 h-1 group-hover:scale-y-150 transition-transform rounded-full bg-white/25 overflow-hidden pointer-events-none">
-          <div className="h-full bg-white/40" style={{ width: `${bufferedPct}%` }} />
+          <div className="h-full w-full origin-left bg-white/40 transition-transform duration-150" style={{ transform: `scaleX(${bufferedPct / 100})` }} />
         </div>
         <div
-          className="absolute left-0 h-1 group-hover:scale-y-150 transition-transform rounded-full bg-drive pointer-events-none"
-          style={{ width: `${playedPct}%` }}
+          className="absolute inset-x-0 h-1 origin-left group-hover:scale-y-150 transition-transform rounded-full bg-drive pointer-events-none"
+          style={{ transform: `scaleX(${playedPct / 100})` }}
         />
         <div
-          className="absolute w-3.5 h-3.5 -ml-[7px] rounded-full bg-drive shadow-md pointer-events-none transition-transform group-hover:scale-110"
-          style={{ left: `${playedPct}%` }}
-        />
+          className="absolute inset-x-0 flex items-center pointer-events-none"
+          style={{ transform: `translateX(${playedPct}%)` }}
+        >
+          <div className="w-3.5 h-3.5 -ml-[7px] rounded-full bg-drive shadow-md transition-transform group-hover:scale-110" />
+        </div>
         <input
           type="range"
           min={0}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { apiRequest } from '../../lib/api';
@@ -6,7 +6,7 @@ import { useDriveKeyboardNav } from '../../hooks/useDriveKeyboardNav';
 import { useLinuxWheelAccel } from '../../hooks/useLinuxWheelAccel';
 import { useMarqueeSelect } from '../../hooks/useMarqueeSelect';
 import { useTouchDrag } from '../../hooks/useTouchDrag';
-import { useDriveStore } from '../../stores/useDriveStore';
+import { getDriveScrollOffset, setDriveScrollOffset, useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { NodeDTO } from '../../lib/types';
 import { moveDroppedNodes, pasteClipboardNodes } from './drivePaste';
@@ -41,7 +41,6 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const lastClickedIdxRef = useRef<number | null>(null);
   const clipboard = useDriveStore((s) => s.clipboard);
   const setClipboard = useDriveStore((s) => s.setClipboard);
-  const setScrollOffset = useDriveStore((s) => s.setScrollOffset);
   const selectAllLoaded = useDriveStore((s) => s.selectAllLoaded);
 
   const selectedIds = useDriveStore((s) => s.selectedIds);
@@ -93,7 +92,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const scrollKey = `${drive}:${currentParentId}:${category}:${searchQuery}`;
   useEffect(() => {
     if (items.length === 0) return;
-    const saved = useDriveStore.getState().scrollOffsets[scrollKey] ?? 0;
+    const saved = getDriveScrollOffset(scrollKey);
     const raf = requestAnimationFrame(() => { if (scrollRef.current) scrollRef.current.scrollTop = saved; });
     return () => cancelAnimationFrame(raf);
   }, [scrollKey, items.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -113,7 +112,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const cols = computeColumns(containerWidth, listMode);
   const rowCount = Math.ceil(files.length / cols);
   const estimatedRowH = listMode ? 60 : Math.ceil(((containerWidth - (cols - 1) * 12) / cols) * 0.625 + 60 + 12);
-  useEffect(() => { setFilesOffsetTop(filesContainerRef.current?.offsetTop ?? 0); }, [folders.length, files.length, cols, listMode, containerWidth]);
+  useLayoutEffect(() => { setFilesOffsetTop(filesContainerRef.current?.offsetTop ?? 0); }, [folders.length, files.length, cols, listMode, containerWidth]);
   const virtualizer = useVirtualizer({ count: rowCount, getScrollElement: () => scrollRef.current, estimateSize: () => estimatedRowH, scrollMargin: filesOffsetTop, overscan: 4 });
   useEffect(() => { virtualizer.measure(); }, [cols, listMode, containerWidth, filesOffsetTop, virtualizer]);
 
@@ -197,7 +196,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
 
       <div
         ref={scrollRef}
-        onScroll={(e) => setScrollOffset(scrollKey, e.currentTarget.scrollTop)}
+        onScroll={(e) => setDriveScrollOffset(scrollKey, e.currentTarget.scrollTop)}
         onMouseDown={marquee.onMouseDown}
         onClick={(e) => { if (marquee.consumeJustDragged()) return; if ((e.target as HTMLElement).closest('[data-file-card]') === null && selectedIds.length > 0) clearSelection(); }}
         className={`flex-1 overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] px-3 md:px-5 pb-36 md:pb-8 ${touchDrag.drag.active ? 'touch-none select-none' : ''}`}

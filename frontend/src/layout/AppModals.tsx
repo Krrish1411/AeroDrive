@@ -16,7 +16,7 @@ const StorageChannelModal = lazy(() => import('../features/storage/StorageChanne
 interface AppModalsProps {
   newFolderOpen: boolean;
   onCloseNewFolder: () => void;
-  onCreateFolder: (name: string) => Promise<void>;
+  onCreateFolder: (name: string, color?: string) => Promise<void>;
   onConfirmUpload: (mode: 'individual' | 'zip_folder') => Promise<void>;
 }
 

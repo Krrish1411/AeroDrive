@@ -178,7 +178,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
                     )}
                     <span className="truncate flex-1">{entry.node.name}</span>
                     {entry.drive === 'vault' && (
-                      <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-[var(--accent-vault-soft)] text-vault">Vault</span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[var(--accent-vault-soft)] text-vault">Vault</span>
                     )}
                   </Command.Item>
                 ))}
@@ -192,6 +192,14 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
               <Command.Item value="new-folder" className={ITEM_CLS} onSelect={() => run(onNewFolder)}>
                 <FolderPlus className="w-4 h-4 text-drive shrink-0" /> New Folder
               </Command.Item>
+              <Command.Item value="refresh-drive" className={ITEM_CLS} onSelect={() => run(() => { void fetchNodes(); })}>
+                <Search className="w-4 h-4 text-drive shrink-0" /> Refresh Drive
+              </Command.Item>
+              {vaultUnlocked && (
+                <Command.Item value="lock-vault" className={ITEM_CLS} onSelect={() => run(() => { void useVaultStore.getState().lockNow(false); })}>
+                  <Lock className="w-4 h-4 text-vault shrink-0" /> Lock Vault
+                </Command.Item>
+              )}
               <Command.Item
                 value="switch-drive"
                 className={ITEM_CLS}

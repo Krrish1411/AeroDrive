@@ -110,10 +110,6 @@
   animation: aero-dropdown-in 160ms var(--ease-out-quart) both;
 }
 
-.aero-sheet-up {
-  animation: aero-sheet-up 240ms var(--ease-sheet) both;
-}
-
 .aero-modal-pop {
   animation: aero-modal-pop 200ms var(--ease-out-quart) both;
 }
@@ -132,13 +128,9 @@
 button:not(:disabled),
 [role="button"] {
   transition:
-    transform 140ms var(--ease-out-quart),
     background-color 150ms ease,
     border-color 150ms ease,
     opacity 150ms ease;
-}
-button:not(:disabled):active {
-  transform: scale(0.97);
 }
 
 @keyframes aero-skel-fade {
@@ -222,6 +214,7 @@ button:not(:disabled):active {
 @media (prefers-reduced-motion: reduce) {
   .aero-nav-active svg { animation: none; }
   .aero-transfer-collapse { transition: none; }
+  .aero-shimmer, .aero-skeleton, .aero-skeleton-delayed { animation: none; background: var(--bg-surface-elevated); opacity: 1; }
   *,
   *::before,
   *::after {

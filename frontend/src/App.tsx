@@ -252,7 +252,7 @@ export default function App() {
           </Suspense>
         </div>
       </main>
-      {transfersPanelOpen ? <TransferDrawer panel /> : <TransferDrawer />}
+      {(transfersPanelOpen || !isAndroidNative()) && (transfersPanelOpen ? <TransferDrawer panel /> : <TransferDrawer />)}
       <MobileTransferBanner />
       <MobileBottomNav />
       {(activeView === 'drive' || (activeView === 'vault' && vaultUnlocked)) && selectedCount === 0 && (

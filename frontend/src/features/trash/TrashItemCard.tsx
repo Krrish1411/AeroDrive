@@ -137,7 +137,7 @@ export function TrashItemCard({
       onClick={handleCardClick}
       onDoubleClick={handleCardDoubleClick}
       onKeyDown={(e) => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleOpen(); } }}
-      className={`group rounded-xl bg-surface border border-[var(--border-subtle)] hover:border-[var(--border-strong)] overflow-hidden flex flex-col cursor-pointer transition-all aero-hover-lift ${selectedClass}`}
+      className={`group rounded-xl bg-surface border border-[var(--border-subtle)] hover:border-[var(--border-strong)] overflow-hidden flex flex-col cursor-pointer transition-colors aero-hover-lift ${selectedClass}`}
     >
       <div className="relative aspect-[16/10] w-full bg-elevated/90 dark:bg-black/35 p-1 flex items-center justify-center overflow-hidden">
         {showThumb && thumbSrc ? (

@@ -77,7 +77,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
                 key={t.value}
                 type="button"
                 onClick={() => update('theme', t.value)}
-                className={`rounded-xl p-2 border text-left space-y-2 transition-all aero-press ${
+                className={`rounded-xl p-2 border text-left space-y-2 transition-colors aero-press ${
                   active ? 'border-drive ring-2 ring-drive/40 bg-[var(--accent-drive-soft)]' : 'border-[var(--border-subtle)] bg-elevated hover:border-[var(--border-strong)]'
                 }`}
               >

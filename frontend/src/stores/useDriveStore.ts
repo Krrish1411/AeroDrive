@@ -10,6 +10,19 @@ export interface BreadcrumbItem {
 }
 
 const PAGE_SIZE = 500;
+const driveScrollOffsets = new Map<string, number>();
+
+export function getDriveScrollOffset(key: string): number {
+  return driveScrollOffsets.get(key) ?? 0;
+}
+
+export function setDriveScrollOffset(key: string, top: number): void {
+  driveScrollOffsets.set(key, top);
+  if (driveScrollOffsets.size > 50) {
+    const oldest = driveScrollOffsets.keys().next().value;
+    if (oldest !== undefined) driveScrollOffsets.delete(oldest);
+  }
+}
 
 interface DriveState {
   drive: DriveType;
@@ -27,12 +40,10 @@ interface DriveState {
   error: string | null;
   selectedIds: string[];
   clipboard: DriveClipboard | null;
-  scrollOffsets: Record<string, number>;
   setSelectedIds: (next: string[] | ((prev: string[]) => string[])) => void;
   selectAllLoaded: () => void;
   clearSelection: () => void;
   setClipboard: (next: DriveClipboard | null) => void;
-  setScrollOffset: (key: string, top: number) => void;
   setDrive: (drive: DriveType) => void;
   setCategory: (category: FileCategory) => void;
   setSearchQuery: (q: string) => void;
@@ -68,7 +79,6 @@ export const useDriveStore = create<DriveState>((set, get) => ({
   error: null,
   selectedIds: [],
   clipboard: null,
-  scrollOffsets: {},
 
   setSelectedIds: (next) =>
     set((s) => ({ selectedIds: typeof next === 'function' ? next(s.selectedIds) : next })),
@@ -83,13 +93,6 @@ export const useDriveStore = create<DriveState>((set, get) => ({
   },
   clearSelection: () => set({ selectedIds: [] }),
   setClipboard: (clipboard) => set({ clipboard }),
-  setScrollOffset: (key, top) =>
-    set((s) => {
-      const next = { ...s.scrollOffsets, [key]: top };
-      const keys = Object.keys(next);
-      if (keys.length > 50) delete next[keys[0]];
-      return { scrollOffsets: next };
-    }),
 
   setDrive: (drive) => {
     const prevDrive = get().drive;

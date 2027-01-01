@@ -68,7 +68,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
 
   return (
     <aside
-      className={`hidden md:flex flex-col shrink-0 bg-surface border-r border-[var(--border-subtle)] transition-[width] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] overflow-hidden ${
+      className={`hidden md:flex flex-col shrink-0 bg-surface border-r border-[var(--border-subtle)] overflow-hidden ${
         sidebarCollapsed ? 'w-[70px] px-2 py-4 items-center gap-4' : 'w-[248px] px-3.5 py-4 gap-4'
       }`}
     >
@@ -161,7 +161,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
               {!sidebarCollapsed && (
                 <>
                   <span className="truncate">Vault</span>
-                  <Badge variant="outline" className="px-1.5 py-0 h-auto text-[9px] font-mono font-semibold uppercase bg-[var(--accent-vault-soft)] text-vault border-[var(--accent-vault-border)]">
+                  <Badge variant="outline" className="px-1.5 py-0 h-auto text-[10px] font-mono font-semibold uppercase bg-[var(--accent-vault-soft)] text-vault border-[var(--accent-vault-border)]">
                     Beta
                   </Badge>
                 </>

@@ -52,6 +52,10 @@ function handleBrowserOffline(): void {
   void apiRequest('/api/v1/system/net-check', { method: 'POST' }).catch(() => {});
 }
 
+function handleVisibilityChange(): void {
+  if (document.visibilityState === 'visible') triggerLiveDriveRefresh();
+}
+
 function ensureNetworkListeners(): void {
   if (netListenersBound || typeof window === 'undefined') return;
   netListenersBound = true;
@@ -60,9 +64,7 @@ function ensureNetworkListeners(): void {
   }
   window.addEventListener('online', handleBrowserOnline);
   window.addEventListener('offline', handleBrowserOffline);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') triggerLiveDriveRefresh();
-  });
+  document.addEventListener('visibilitychange', handleVisibilityChange);
 }
 
 export function connectWebSocket(): void {
@@ -116,6 +118,16 @@ export function disconnectWebSocket(): void {
   if (reconnectTimer !== null) {
     window.clearTimeout(reconnectTimer);
     reconnectTimer = null;
+  }
+  if (refreshDebounceTimer !== null) {
+    window.clearTimeout(refreshDebounceTimer);
+    refreshDebounceTimer = null;
+  }
+  if (netListenersBound && typeof window !== 'undefined') {
+    window.removeEventListener('online', handleBrowserOnline);
+    window.removeEventListener('offline', handleBrowserOffline);
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    netListenersBound = false;
   }
   socket?.close();
   socket = null;

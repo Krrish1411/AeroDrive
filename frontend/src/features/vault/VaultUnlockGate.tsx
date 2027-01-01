@@ -141,7 +141,7 @@ export function VaultUnlockGate() {
           </div>
           <h2 className="text-lg font-semibold text-ink inline-flex items-center justify-center gap-2">
             Encrypted Vault Locked
-            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase tracking-wider bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)]">
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold uppercase tracking-wider bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)]">
               Beta
             </span>
           </h2>

@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { CheckCircle2, Pause, Play, X } from 'lucide-react';
 import { formatBytes } from '../../lib/api';
 import { useUiStore } from '../../stores/useUiStore';
@@ -16,7 +17,7 @@ function formatEta(remainingBytes: number, speedBps: number): string {
   return `~${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m`;
 }
 
-export function TransferRow({ job, onAction }: TransferRowProps) {
+export const TransferRow = memo(function TransferRow({ job, onAction }: TransferRowProps) {
   const offline = useUiStore((s) => s.offline);
   const isActive = job.status === 'running' || job.status === 'paused' || job.status === 'queued';
   const waitingNetwork = isActive && (job.phase === 'waiting_network' || offline);
@@ -109,4 +110,4 @@ export function TransferRow({ job, onAction }: TransferRowProps) {
       )}
     </div>
   );
-}
+});

@@ -10,7 +10,7 @@ function woff2Only(): Plugin {
     enforce: 'post',
     generateBundle(_, bundle) {
       for (const [fileName, asset] of Object.entries(bundle)) {
-        if (fileName.endsWith('.woff')) {
+        if (fileName.endsWith('.woff') || /latin-ext/i.test(fileName)) {
           delete bundle[fileName];
         } else if (fileName.endsWith('.css') && asset.type === 'asset' && typeof asset.source === 'string') {
           asset.source = asset.source.replace(/,\s*url\([^)]+\.woff\)\s*format\(["']woff["']\)/g, '');

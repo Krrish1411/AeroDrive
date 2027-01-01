@@ -134,9 +134,9 @@ jobs:
         run: |
           set -euo pipefail
           test -d dist/assets
-          if find dist -type f \( -name '*.woff' -o -iname '*cyrillic*' -o -iname '*greek*' -o -iname '*vietnamese*' \) | grep -q .; then
+          if find dist -type f \( -name '*.woff' -o -iname '*cyrillic*' -o -iname '*greek*' -o -iname '*vietnamese*' -o -iname '*latin-ext*' \) | grep -q .; then
             echo "::error::Unexpected legacy .woff or non-Latin font files in dist/"
-            find dist -type f \( -name '*.woff' -o -iname '*cyrillic*' -o -iname '*greek*' -o -iname '*vietnamese*' \)
+            find dist -type f \( -name '*.woff' -o -iname '*cyrillic*' -o -iname '*greek*' -o -iname '*vietnamese*' -o -iname '*latin-ext*' \)
             exit 1
           fi
           CHUNKS=$(find dist/assets -maxdepth 1 -name '*.js' | wc -l)

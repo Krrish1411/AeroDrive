@@ -5,11 +5,14 @@ import '@fontsource/jetbrains-mono/latin-500.css';
 import '@fontsource/jetbrains-mono/latin-600.css';
 import './styles/tokens.css';
 import './styles/motion.css';
-import { isLinuxDesktop } from './lib/platform';
+import { isAndroidNative, isLinuxDesktop } from './lib/platform';
 import App from './App';
 
 if (isLinuxDesktop()) {
   document.documentElement.classList.add('linux-desktop');
+}
+if (isAndroidNative()) {
+  document.documentElement.classList.add('android-webview');
 }
 
 createRoot(document.getElementById('root')!).render(
