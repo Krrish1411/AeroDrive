@@ -36,7 +36,7 @@ func TestRepackFolderTreeMixedAndEmpty(t *testing.T) {
 		b, rErr := io.ReadAll(r)
 		fetcher.blobs["NEW-Z"] = b
 		return "NEW-Z", 1001, 2, 602, rErr
-	}, nil)
+	}, nil, RepackOptions{PurgeTrashed: true})
 	if err != nil {
 		t.Fatalf("RepackFolderTree mixed failed: %v", err)
 	}
@@ -51,7 +51,7 @@ func TestRepackFolderTreeMixedAndEmpty(t *testing.T) {
 
 	// Now trash the sole remaining file and repack -> downgrades to empty folder cleanly.
 	_, _ = db.ExecContext(ctx, `UPDATE nodes SET is_trashed = 1 WHERE id = 'f-new'`)
-	emptyRes, err := RepackFolderTree(ctx, db, "zf-mix", "normal", fetcher, nil, nil, nil)
+	emptyRes, err := RepackFolderTree(ctx, db, "zf-mix", "normal", fetcher, nil, nil, nil, RepackOptions{PurgeTrashed: true})
 	if err != nil {
 		t.Fatalf("RepackFolderTree empty failed: %v", err)
 	}

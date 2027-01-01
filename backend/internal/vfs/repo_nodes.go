@@ -73,26 +73,15 @@ func ListNodes(ctx context.Context, db *sql.DB, opts ListOptions) ([]Node, int, 
 	} else if !opts.IncludeTrashed {
 		conds = append(conds, "is_trashed = 0")
 	}
-
 	isGlobal := strings.TrimSpace(opts.SearchQuery) != "" || (opts.Category != "" && opts.Category != "all")
-	if opts.ParentID != "" && !isGlobal {
-		conds = append(conds, "parent_id = ?")
-		args = append(args, opts.ParentID)
-	}
-	if opts.Category != "" && opts.Category != "all" {
-		conds = append(conds, "category = ? AND node_type NOT IN ('folder','zip_folder')")
-		args = append(args, opts.Category)
-	}
+	if opts.ParentID != "" && !isGlobal { conds = append(conds, "parent_id = ?"); args = append(args, opts.ParentID) }
+	if opts.Category != "" && opts.Category != "all" { conds = append(conds, "category = ? AND node_type NOT IN ('folder','zip_folder')"); args = append(args, opts.Category) }
 	if q := strings.TrimSpace(opts.SearchQuery); q != "" {
 		esc := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(strings.ToLower(q))
-		conds = append(conds, "LOWER(name) LIKE ? ESCAPE '!'")
-		args = append(args, "%"+esc+"%")
+		conds = append(conds, "LOWER(name) LIKE ? ESCAPE '!'"); args = append(args, "%"+esc+"%")
 	}
-
 	where := ""
-	if len(conds) > 0 {
-		where = " WHERE " + strings.Join(conds, " AND ")
-	}
+	if len(conds) > 0 { where = " WHERE " + strings.Join(conds, " AND ") }
 
 	var total int
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM nodes"+where, args...).Scan(&total); err != nil { return nil, 0, fmt.Errorf("vfs.listNodes: count: %w", err) }
@@ -166,24 +155,29 @@ INSERT INTO nodes (
 	return GetNode(ctx, db, id)
 }
 
-// RenameOrMoveNode updates a node's name and/or parent_id.
+// RenameOrMoveNode updates a node's name and/or parent_id atomically.
 func RenameOrMoveNode(ctx context.Context, db *sql.DB, id string, newName, newParentID *string) (Node, error) {
-	current, err := GetNode(ctx, db, id)
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
+		return Node{}, fmt.Errorf("vfs.renameOrMove: begin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	current, err := scanNode(tx.QueryRowContext(ctx, "SELECT "+nodeSelectCols+" FROM nodes WHERE id = ?", id))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Node{}, fmt.Errorf("vfs.getNode: %w", ErrNodeNotFound)
+		}
 		return Node{}, err
 	}
-	name := current.Name
-	isFolder := current.NodeType == "folder" || current.NodeType == "zip_folder"
+	name, isFolder := current.Name, current.NodeType == "folder" || current.NodeType == "zip_folder"
 	if newName != nil {
 		clean, sErr := SanitizeNodeName(*newName)
 		if sErr != nil {
 			return Node{}, fmt.Errorf("vfs.renameOrMove: %w", sErr)
 		}
-		trimmed := truncateUTF8Name(clean, MaxFilenameBytes, isFolder)
-		if trimmed == "" {
+		if name = truncateUTF8Name(clean, MaxFilenameBytes, isFolder); name == "" {
 			return Node{}, fmt.Errorf("vfs.renameOrMove: empty name")
 		}
-		name = trimmed
 	}
 	var parent any
 	if current.ParentID != nil {
@@ -193,44 +187,52 @@ func RenameOrMoveNode(ctx context.Context, db *sql.DB, id string, newName, newPa
 		if *newParentID == "" {
 			parent = nil
 		} else {
-			targetParent := *newParentID
-			if targetParent == id {
+			tp := *newParentID
+			if tp == id {
 				return Node{}, fmt.Errorf("ERR_INVALID_MOVE: cannot move folder into itself")
 			}
-			// Verify target parent is a live folder in the same DB.
-			if err := ValidateLiveFolderTarget(ctx, db, targetParent); err != nil {
-				return Node{}, err
+			var tt string
+			var tr int
+			if qErr := tx.QueryRowContext(ctx, `SELECT node_type, is_trashed FROM nodes WHERE id = ?`, tp).Scan(&tt, &tr); qErr != nil || tr != 0 || (tt != "folder" && tt != "zip_folder") {
+				return Node{}, fmt.Errorf("ERR_INVALID_MOVE: target folder is unavailable")
 			}
-			// Walk ancestors of targetParent to prevent moving a folder into its own descendant.
-			cur := targetParent
-			seen := map[string]bool{id: true}
-			for cur != "" {
+			for cur, seen := tp, map[string]bool{id: true}; cur != ""; {
 				if seen[cur] {
 					return Node{}, fmt.Errorf("ERR_INVALID_MOVE: cannot move folder into its own subfolder")
 				}
 				seen[cur] = true
 				var next sql.NullString
-				if err := db.QueryRowContext(ctx, `SELECT parent_id FROM nodes WHERE id = ?`, cur).Scan(&next); err != nil || !next.Valid {
+				if tx.QueryRowContext(ctx, `SELECT parent_id FROM nodes WHERE id = ?`, cur).Scan(&next) != nil || !next.Valid {
 					break
 				}
 				cur = next.String
 			}
-			parent = targetParent
+			parent = tp
 		}
 	}
 	if targetStr, ok := parent.(string); ok && targetStr != "" && (newName != nil || newParentID != nil) {
-		if u, err := UniqueChildNameExcluding(ctx, db, targetStr, name, isFolder, id); err == nil {
-			name = u
+		if u, uErr := UniqueChildNameTx(ctx, tx, targetStr, name, isFolder); uErr == nil {
+			var selfID string
+			if tx.QueryRowContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, targetStr, name).Scan(&selfID) != nil || selfID != id {
+				name = u
+			}
 		}
 	}
 	now := time.Now().Unix()
-	if _, err := db.ExecContext(ctx, `UPDATE nodes SET name = ?, parent_id = ?, updated_at = ? WHERE id = ?`, name, parent, now, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE nodes SET name = ?, parent_id = ?, updated_at = ? WHERE id = ?`, name, parent, now, id); err != nil {
 		return Node{}, fmt.Errorf("vfs.renameOrMove: update: %w", err)
 	}
 	if newParentID != nil && current.PartGroupID != nil && *current.PartGroupID != "" && current.NodeType != "file_part" {
-		_, _ = db.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, parent, now, *current.PartGroupID)
+		_, _ = tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, parent, now, *current.PartGroupID)
 	}
-	return GetNode(ctx, db, id)
+	updated, err := scanNode(tx.QueryRowContext(ctx, "SELECT "+nodeSelectCols+" FROM nodes WHERE id = ?", id))
+	if err != nil {
+		return Node{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Node{}, fmt.Errorf("vfs.renameOrMove: commit: %w", err)
+	}
+	return updated, nil
 }
 
 type rowScanner interface {

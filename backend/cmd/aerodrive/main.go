@@ -132,13 +132,9 @@ func run() error {
 	channelMgr := tg.NewChannelManager(secretStore, storeMu, normalDB.DB())
 	var userClient *tg.UserClient
 	userClient = tg.NewUserClient(secretStore, storeMu, func() {
-		if userClient != nil {
-			userClient.Reset()
-		}
+		if userClient != nil { userClient.Reset() }
 		_ = authMgr.LogoutLocal()
-		if srv != nil {
-			srv.Hub().Broadcast("auth.session_expired", map[string]any{"reason": "AUTH_KEY_UNREGISTERED"})
-		}
+		if srv != nil { srv.Hub().Broadcast("auth.session_expired", map[string]any{"reason": "AUTH_KEY_UNREGISTERED"}) }
 	})
 	defer userClient.Close()
 	blobStore.SetUserClient(userClient)
@@ -212,12 +208,14 @@ func run() error {
 		return res, pErr
 	}
 
-	pcUploader := newPCSyncUploader(normalDB, blobStore, cloudSync, func() *api.Server { return srv })
+	pcUploader := newPCSyncUploader(normalDB, localDB, blobStore, cloudSync, func() *api.Server { return srv })
 	defer pcUploader.Close()
 	pcSync, pcErr := pcsync.NewFolderWatcher(localDB.DB(), 0, pcUploader.HandleFileReady)
 	if pcErr == nil {
 		pcSync.SetOnDirReady(makePCSyncDirHandler(normalDB, cloudSync, func() *api.Server { return srv }))
 		pcSync.SetOnRemove(makePCSyncRemoveHandler(normalDB, cloudSync, func() *api.Server { return srv }))
+		pcSync.SetOnFolderRemoved(func(id string) { pcUploader.CancelFolder(id); pcUploader.ClearFolderState(context.Background(), id) })
+		pcSync.SetOnRootMissing(func(f pcsync.SyncFolder) { pcUploader.CancelFolder(f.ID); log.Printf("pcsync: watched root missing: %s", f.LocalPath) })
 		_ = pcSync.LoadAndWatch(ctx)
 		pcSync.Start()
 	} else {
@@ -244,6 +242,8 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("main.run: new server: %w", err)
 	}
+	srv.SetMountPolicyFunc(mountAdapter.SetPolicy)
+	srv.SetPCSyncUploader(pcUploader)
 	mountMgr.SetWriteHooks(mount.WriteHooks{
 		CommitVolume:   blobStore.CommitVolume,
 		MarkDirty:      func(d string) { cloudSync.MarkDirty(d) },

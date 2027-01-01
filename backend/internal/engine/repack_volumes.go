@@ -15,6 +15,19 @@ var ErrRepackHasTrashedEntries = errors.New("ERR_REPACK_HAS_TRASHED: volume stil
 
 type RollbackVolumesFunc func(ctx context.Context, refs []vfs.TelegramBlobRef)
 
+// RepackOptions controls trash-entry purging and Telegram rollback for repack calls.
+type RepackOptions struct {
+	PurgeTrashed bool
+	Rollback     RollbackVolumesFunc
+}
+
+func resolveRepackOpts(opts []RepackOptions) RepackOptions {
+	if len(opts) > 0 {
+		return opts[0]
+	}
+	return RepackOptions{}
+}
+
 type packedRepackVolume struct {
 	BlobID     string
 	ChannelID  int64

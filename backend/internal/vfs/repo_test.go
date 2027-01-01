@@ -87,9 +87,9 @@ VALUES ('Z1', 'zip_volume', 1001, 2, 777, 1000, 1, 0, ?)`, now)
 		t.Fatalf("insert zip blob failed: %v", err)
 	}
 	_, err = db.ExecContext(ctx, `
-INSERT INTO nodes (id, parent_id, name, node_type, category, size_bytes, blob_id, zip_comp_size, is_trashed, created_at, updated_at)
-VALUES ('ze-1', 'root', 'one.jpg', 'zip_entry', 'photo', 400, 'Z1', 400, 0, ?, ?),
-       ('ze-2', 'root', 'two.jpg', 'zip_entry', 'photo', 600, 'Z1', 600, 0, ?, ?)`, now, now, now, now)
+INSERT INTO nodes (id, parent_id, name, node_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, is_trashed, created_at, updated_at)
+VALUES ('ze-1', 'root', 'one.jpg', 'zip_entry', 'photo', 400, 'Z1', 30, 400, 0, ?, ?),
+       ('ze-2', 'root', 'two.jpg', 'zip_entry', 'photo', 600, 'Z1', 460, 600, 0, ?, ?)`, now, now, now, now)
 	if err != nil {
 		t.Fatalf("insert zip entries failed: %v", err)
 	}

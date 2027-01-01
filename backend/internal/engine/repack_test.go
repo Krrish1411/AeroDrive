@@ -256,7 +256,7 @@ func TestRepackVolumeCleansParentAndTrashedFK(t *testing.T) {
 		b, rErr := io.ReadAll(r)
 		fetcher.blobs["VOL-FK-NEW"] = b
 		return "VOL-FK-NEW", 1001, 2, 501, rErr
-	})
+	}, RepackOptions{PurgeTrashed: true})
 	if err != nil {
 		t.Fatalf("RepackVolume FK failed: %v", err)
 	}

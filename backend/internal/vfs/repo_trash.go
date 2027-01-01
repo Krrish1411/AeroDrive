@@ -201,6 +201,7 @@ func PermanentDelete(ctx context.Context, db *sql.DB, nodeIDs []string, repackTh
 		blobID      string
 		sizeBytes   int64
 		zipCompSize int64
+		zipOffset   int64
 	}
 	var deletedInfos []deletedNodeInfo
 	result := DeleteResult{}
@@ -209,22 +210,22 @@ func PermanentDelete(ctx context.Context, db *sql.DB, nodeIDs []string, repackTh
 
 	for _, id := range allIDs {
 		var nodeType string
-		var sizeBytes, zipCompSize int64
+		var sizeBytes, zipCompSize, zipOffset int64
 		var blobID sql.NullString
-		if err := tx.QueryRowContext(ctx, `SELECT node_type, blob_id, size_bytes, zip_comp_size FROM nodes WHERE id = ?`, id).
-			Scan(&nodeType, &blobID, &sizeBytes, &zipCompSize); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT node_type, blob_id, size_bytes, zip_comp_size, zip_offset FROM nodes WHERE id = ?`, id).
+			Scan(&nodeType, &blobID, &sizeBytes, &zipCompSize, &zipOffset); err != nil {
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, id); err != nil {
 			return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: delete node %s: %w", id, err)
 		}
 		if blobID.Valid && blobID.String != "" {
-			deletedInfos = append(deletedInfos, deletedNodeInfo{nodeType: nodeType, blobID: blobID.String, sizeBytes: sizeBytes, zipCompSize: zipCompSize})
+			deletedInfos = append(deletedInfos, deletedNodeInfo{nodeType: nodeType, blobID: blobID.String, sizeBytes: sizeBytes, zipCompSize: zipCompSize, zipOffset: zipOffset})
 		}
 		result.DeletedNodes++
 	}
 	for _, info := range deletedInfos {
-		if err := reconcileDeletedBlob(ctx, tx, info.nodeType, info.blobID, info.sizeBytes, info.zipCompSize, touchedVolumes, blobsToDelete); err != nil {
+		if err := reconcileDeletedBlob(ctx, tx, info.nodeType, info.blobID, info.sizeBytes, info.zipCompSize, info.zipOffset, touchedVolumes, blobsToDelete); err != nil {
 			return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: blob %s: %w", info.blobID, err)
 		}
 	}

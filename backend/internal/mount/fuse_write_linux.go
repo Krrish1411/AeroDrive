@@ -8,6 +8,7 @@ import (
 	"mime"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -150,6 +151,12 @@ func (d *fuseDirNode) trashChild(ctx context.Context, name string) syscall.Errno
 }
 
 func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.InodeEmbedder, newName string, _ uint32) syscall.Errno {
+	return d.mgr.serializeDriveOp(d.drive, func() syscall.Errno {
+		return d.renameLocked(ctx, name, newParent, newName)
+	})
+}
+
+func (d *fuseDirNode) renameLocked(ctx context.Context, name string, newParent fs.InodeEmbedder, newName string) syscall.Errno {
 	if d.drive == "vault" && !d.mgr.isVaultUnlocked() {
 		return syscall.EACCES
 	}
@@ -248,6 +255,9 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 		if srcThumbSize == 0 && (finalCat == "photo" || strings.HasPrefix(finalMime, "image/") || isPdf) {
 			needThumb = srcID
 		}
+		if d.mgr.cache != nil {
+			d.mgr.cache.InvalidatePrefix(d.drive + ":" + srcID + ":")
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return syscall.EIO
@@ -270,8 +280,20 @@ func (d *fuseDirNode) Rename(ctx context.Context, name string, newParent fs.Inod
 	return 0
 }
 
-func (m *Manager) serializeDriveOp(_ string, fn func() syscall.Errno) syscall.Errno {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+var (
+	driveOpsMu    sync.Mutex
+	driveOpLocks  = make(map[string]*sync.Mutex)
+)
+
+func (m *Manager) serializeDriveOp(drive string, fn func() syscall.Errno) syscall.Errno {
+	driveOpsMu.Lock()
+	mu := driveOpLocks[drive]
+	if mu == nil {
+		mu = &sync.Mutex{}
+		driveOpLocks[drive] = mu
+	}
+	driveOpsMu.Unlock()
+	mu.Lock()
+	defer mu.Unlock()
 	return fn()
 }

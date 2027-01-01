@@ -32,8 +32,9 @@ type FolderWatcher struct {
 	removeDebounce time.Duration
 	onReady        func(folder SyncFolder, filePath string)
 	onDirReady     func(folder SyncFolder, dirPath string)
-	onRemove       func(folder SyncFolder, removedPath string)
-	onRootMissing  func(folder SyncFolder)
+	onRemove        func(folder SyncFolder, removedPath string)
+	onRootMissing   func(folder SyncFolder)
+	onFolderRemoved func(folderID string)
 
 	mu           sync.Mutex
 	timers       map[string]*time.Timer
@@ -71,6 +72,19 @@ func (fw *FolderWatcher) SetOnDirReady(fn func(folder SyncFolder, dirPath string
 	fw.mu.Unlock()
 }
 
+// SetOnRootMissing registers a callback invoked when a watched root directory is deleted or unmounted.
+func (fw *FolderWatcher) SetOnRootMissing(fn func(folder SyncFolder)) {
+	fw.mu.Lock()
+	fw.onRootMissing = fn
+	fw.mu.Unlock()
+}
+
+// SetOnFolderRemoved registers a callback invoked when a watched folder is removed.
+func (fw *FolderWatcher) SetOnFolderRemoved(fn func(folderID string)) {
+	fw.mu.Lock()
+	fw.onFolderRemoved = fn
+	fw.mu.Unlock()
+}
 // SetOnRemove registers an optional callback invoked after a debounced local delete/rename-away.
 func (fw *FolderWatcher) SetOnRemove(fn func(folder SyncFolder, removedPath string)) {
 	fw.mu.Lock()
@@ -154,14 +168,26 @@ func (fw *FolderWatcher) Start() {
 					continue
 				}
 				if ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0 {
-					if f, ok := fw.matchFolder(ev.Name); ok && ev.Name != f.LocalPath {
-						fw.scheduleRemove(f, ev.Name)
+					if f, ok := fw.matchFolder(ev.Name); ok {
+						if ev.Name == f.LocalPath {
+							fw.mu.Lock()
+							fn := fw.onRootMissing
+							fw.mu.Unlock()
+							if fn != nil {
+								fn(f)
+							}
+						} else {
+							fw.scheduleRemove(f, ev.Name)
+						}
 					}
 					if ev.Op&(fsnotify.Create|fsnotify.Write) == 0 {
 						continue
 					}
 				}
 				if ev.Op&(fsnotify.Create|fsnotify.Write) == 0 {
+					continue
+				}
+				if li, lErr := os.Lstat(ev.Name); lErr == nil && li.Mode()&os.ModeSymlink != 0 {
 					continue
 				}
 				info, err := os.Stat(ev.Name)

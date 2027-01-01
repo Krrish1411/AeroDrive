@@ -7,7 +7,6 @@ import (
 	"io"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -34,7 +33,9 @@ func RepackFolderTree(
 	masterKey []byte,
 	commitVol VolumeCommitFunc,
 	emit func(ev string, payload any),
+	opts ...RepackOptions,
 ) (RepackFolderResult, error) {
+	opt := resolveRepackOpts(opts)
 	var folderName string
 	var oldBlobNull sql.NullString
 	if err := db.QueryRowContext(ctx, `SELECT name, blob_id FROM nodes WHERE id = ? AND is_trashed = 0`, folderID).Scan(&folderName, &oldBlobNull); err != nil {
@@ -59,6 +60,12 @@ FROM blobs WHERE id = ?`, oldBlobID).Scan(&oldRef.BlobID, &oldRef.Kind, &oldRef.
 	}
 	if isEncrypted == 1 && len(masterKey) != crypto.VaultKeySize {
 		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: %w", crypto.ErrVaultLocked)
+	}
+	if !opt.PurgeTrashed && oldBlobID != "" {
+		var trashedCount int
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND is_trashed = 1`, oldBlobID).Scan(&trashedCount); err == nil && trashedCount > 0 {
+			return RepackFolderResult{}, ErrRepackHasTrashedEntries
+		}
 	}
 
 	desc, err := collectActiveDescendants(ctx, db, folderID)
@@ -123,14 +130,8 @@ WHERE id = ?`, now, folderID); err != nil {
 		})
 	}
 
-	var (
-		newBlobID                  string
-		newChID, newTopicID        int64
-		newMsgID, newPlainZipSize  int64
-		newEntries                 []ZipEntryMeta
-	)
-	err = StreamZipVolumes(ctx, items, DefaultZipVolumeMaxBytes, func(cCtx context.Context, _ int, r io.Reader, finalize func() ([]ZipEntryMeta, int64, error)) error {
-		pr := &progressReader{r: r, start: time.Now(), onTick: func(done, speed int64) {
+	wrapProgress := func(r io.Reader) io.Reader {
+		return &progressReader{r: r, start: time.Now(), onTick: func(done, speed int64) {
 			if emit != nil {
 				emit("transfer.progress", map[string]any{
 					"job_id": jobID, "name": folderName, "drive": drive,
@@ -139,34 +140,25 @@ WHERE id = ?`, now, folderID); err != nil {
 				})
 			}
 		}}
-		var uploadReader io.Reader = pr
-		if isEncrypted == 1 {
-			encR, encErr := crypto.NewADVCEncryptReader(pr, masterKey)
-			if encErr != nil {
-				return fmt.Errorf("engine.repackFolder: advc encrypt: %w", encErr)
-			}
-			uploadReader = encR
+	}
+	vols, err := streamRepackVolumes(ctx, items, kind, int(isEncrypted), masterKey, commitVol, wrapProgress)
+	committed := false
+	defer func() {
+		if !committed && opt.Rollback != nil && len(vols) > 0 {
+			opt.Rollback(context.Background(), volumeTelegramRefs(vols, kind))
 		}
-		var cErr error
-		newBlobID, newChID, newTopicID, newMsgID, cErr = commitVol(cCtx, kind, uploadReader)
-		if cErr != nil {
-			return fmt.Errorf("engine.repackFolder: commit volume: %w", cErr)
-		}
-		if newBlobID == "" {
-			newBlobID = uuid.NewString()
-		}
-		newEntries, newPlainZipSize, cErr = finalize()
-		return cErr
-	})
+	}()
 	if err != nil {
 		return RepackFolderResult{}, err
 	}
-	if len(newEntries) != len(desc) {
-		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: entry count mismatch (%d vs %d)", len(newEntries), len(desc))
+	totalEntries := 0
+	var blobSize int64
+	for _, v := range vols {
+		totalEntries += len(v.Entries)
+		blobSize += v.BlobSize
 	}
-	blobSize := newPlainZipSize
-	if isEncrypted == 1 {
-		blobSize = crypto.EncryptedSize(newPlainZipSize)
+	if totalEntries != len(desc) {
+		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: entry count mismatch (%d vs %d)", totalEntries, len(desc))
 	}
 
 	tx, err := db.BeginTx(ctx, nil)
@@ -174,25 +166,27 @@ WHERE id = ?`, now, folderID); err != nil {
 		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: begin tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `
+	looseDec := make(map[string]int)
+	for _, v := range vols {
+		if _, err := tx.ExecContext(ctx, `
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
-		newBlobID, kind, newChID, newTopicID, newMsgID, blobSize, isEncrypted, now); err != nil {
-		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: insert new blob: %w", err)
-	}
-
-	looseDec := make(map[string]int)
-	for i, e := range newEntries {
-		d := desc[i]
-		if _, err := tx.ExecContext(ctx, `
+			v.BlobID, kind, v.ChannelID, v.TopicID, v.MessageID, v.BlobSize, isEncrypted, now); err != nil {
+			return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: insert new blob: %w", err)
+		}
+		for i, e := range v.Entries {
+			d := desc[v.StartIndex+i]
+			if _, err := tx.ExecContext(ctx, `
 UPDATE nodes SET node_type = 'zip_entry', blob_id = ?, zip_offset = ?, zip_comp_size = ?, zip_comp_method = ?, updated_at = ?
-WHERE id = ?`, newBlobID, e.DataOffset, e.CompSize, e.Method, now, d.node.ID); err != nil {
-			return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: update node %s: %w", d.node.ID, err)
-		}
-		if d.blobKind == "individual" && d.oldBlobID != "" && d.oldBlobID != oldBlobID {
-			looseDec[d.oldBlobID]++
+WHERE id = ?`, v.BlobID, e.DataOffset, e.CompSize, e.Method, now, d.node.ID); err != nil {
+				return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: update node %s: %w", d.node.ID, err)
+			}
+			if d.blobKind == "individual" && d.oldBlobID != "" && d.oldBlobID != oldBlobID {
+				looseDec[d.oldBlobID]++
+			}
 		}
 	}
+	newBlobID := vols[0].BlobID
 	if _, err := tx.ExecContext(ctx, `
 UPDATE nodes SET node_type = 'zip_folder', blob_id = ?, category = 'other', size_bytes = ?, updated_at = ?
 WHERE id = ?`, newBlobID, blobSize, now, folderID); err != nil {
@@ -224,6 +218,7 @@ WHERE id = ?`, newBlobID, blobSize, now, folderID); err != nil {
 	if err := tx.Commit(); err != nil {
 		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: commit tx: %w", err)
 	}
+	committed = true
 	if emit != nil {
 		emit("transfer.progress", map[string]any{
 			"job_id": jobID, "name": folderName, "drive": drive,
@@ -241,7 +236,7 @@ WHERE id = ?`, newBlobID, blobSize, now, folderID); err != nil {
 		OldSizeBytes:    oldSize,
 		NewSizeBytes:    blobSize,
 		ReclaimedBytes:  reclaimed,
-		ActiveEntries:   len(newEntries),
+		ActiveEntries:   totalEntries,
 		OldTelegramRefs: refsToDelete,
 	}, nil
 }

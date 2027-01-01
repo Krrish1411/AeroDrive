@@ -76,14 +76,29 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' A
 		writeError(w, http.StatusBadRequest, "PCSYNC_ADD_FAILED", err.Error())
 		return
 	}
-	if body.SyncMode != "" {
-		su := pcsync.NewSyncUploader(s.normalDB.DB(), nil, nil)
-		_ = su.SetSyncMode(r.Context(), folder.ID, body.SyncMode)
+	if body.SyncMode != "" && s.pcSyncUploader != nil {
+		_ = s.pcSyncUploader.SetSyncMode(r.Context(), folder.ID, body.SyncMode)
 	}
-	// Kick off initial scan in the background so existing files sync immediately.
-	go func() {
+	go func(f pcsync.SyncFolder, mode string) {
 		_, _ = s.pcSync.ScanNow(s.baseCtx)
-	}()
+		if mode == pcsync.SyncModeInitialBundle && s.pcSyncUploader != nil && s.blobFetcher != nil && s.commitVol != nil {
+			s.pcSyncUploader.WaitIdle(s.baseCtx)
+			packed, rErr := pcsync.RepackFolderToBundle(
+				s.baseCtx, s.normalDB.DB(), f.RemoteFolderID, s.blobFetcher,
+				func(cCtx context.Context, filename string, reader io.Reader) (pcsync.CommittedBundle, error) {
+					upCtx := tg.WithUploadMeta(cCtx, filename, "application/zip")
+					bid, chID, tid, mid, cErr := s.commitVol(upCtx, "zip_volume", reader)
+					return pcsync.CommittedBundle{BlobID: bid, ChannelID: chID, TopicID: tid, MessageID: mid}, cErr
+				},
+				func(dCtx context.Context, refs []vfs.TelegramBlobRef) { s.deleteTelegramBlobs(dCtx, refs) },
+				func(ev string, payload any) { s.hub.Broadcast(ev, payload) },
+			)
+			if rErr == nil && packed > 0 {
+				s.markDriveDirty(f.Drive)
+			}
+			_ = s.pcSyncUploader.SetSyncMode(s.baseCtx, f.ID, pcsync.SyncModeIndividual)
+		}
+	}(folder, body.SyncMode)
 	writeJSON(w, http.StatusCreated, map[string]any{"folder": folder})
 }
 

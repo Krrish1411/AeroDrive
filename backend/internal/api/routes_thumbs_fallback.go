@@ -212,7 +212,7 @@ func (s *Server) serveThumbFallback(
 			largeSrc = len(buf) > 3*1024*1024
 			if call.err == nil && len(buf) > 0 {
 				thumbBytes, gErr = thumbs.GenerateThumbnailRAM(bytes.NewReader(buf))
-				if (gErr != nil || len(thumbBytes) == 0) && len(buf) <= 2*1024*1024 {
+				if (gErr != nil || len(thumbBytes) == 0) && len(buf) <= 2*1024*1024 && isValidImageMagic(buf) {
 					thumbBytes = append([]byte(nil), buf...)
 					gErr = nil
 				}

@@ -8,7 +8,6 @@ import (
 	"io"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -145,7 +144,9 @@ func RepackVolume(
 	fetcher BlobRangeFetcher,
 	masterKey []byte,
 	commitVol VolumeCommitFunc,
+	opts ...RepackOptions,
 ) (RepackResult, error) {
+	opt := resolveRepackOpts(opts)
 	var oldRef vfs.TelegramBlobRef
 	var oldSize, isEncrypted int64
 	err := db.QueryRowContext(ctx, `
@@ -159,6 +160,12 @@ FROM blobs WHERE id = ?`, oldBlobID).Scan(&oldRef.BlobID, &oldRef.Kind, &oldRef.
 	}
 	if isEncrypted == 1 && len(masterKey) != crypto.VaultKeySize {
 		return RepackResult{}, fmt.Errorf("engine.repack: %w", crypto.ErrVaultLocked)
+	}
+	if !opt.PurgeTrashed {
+		var trashedCount int
+		if err := db.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND is_trashed = 1`, oldBlobID).Scan(&trashedCount); err == nil && trashedCount > 0 {
+			return RepackResult{}, ErrRepackHasTrashedEntries
+		}
 	}
 
 	rows, err := db.QueryContext(ctx, `
@@ -198,43 +205,24 @@ ORDER BY zip_offset ASC`, oldBlobID)
 		return RepackResult{}, fmt.Errorf("engine.repack: no active entries remain in %s", oldBlobID)
 	}
 
-	var (
-		newBlobID                  string
-		newChID, newTopicID        int64
-		newMsgID, newPlainZipSize  int64
-		newEntries                 []ZipEntryMeta
-	)
-
-	err = StreamZipVolumes(ctx, items, DefaultZipVolumeMaxBytes, func(cCtx context.Context, _ int, r io.Reader, finalize func() ([]ZipEntryMeta, int64, error)) error {
-		uploadReader := r
-		if isEncrypted == 1 {
-			encReader, encErr := crypto.NewADVCEncryptReader(r, masterKey)
-			if encErr != nil {
-				return fmt.Errorf("engine.repack: advc encrypt: %w", encErr)
-			}
-			uploadReader = encReader
+	vols, err := streamRepackVolumes(ctx, items, oldRef.Kind, int(isEncrypted), masterKey, commitVol, nil)
+	committed := false
+	defer func() {
+		if !committed && opt.Rollback != nil && len(vols) > 0 {
+			opt.Rollback(context.Background(), volumeTelegramRefs(vols, oldRef.Kind))
 		}
-		var cErr error
-		newBlobID, newChID, newTopicID, newMsgID, cErr = commitVol(cCtx, oldRef.Kind, uploadReader)
-		if cErr != nil {
-			return fmt.Errorf("engine.repack: commit volume: %w", cErr)
-		}
-		if newBlobID == "" {
-			newBlobID = uuid.NewString()
-		}
-		newEntries, newPlainZipSize, cErr = finalize()
-		return cErr
-	})
+	}()
 	if err != nil {
 		return RepackResult{}, err
 	}
-	if len(newEntries) != len(activeNodeIDs) {
-		return RepackResult{}, fmt.Errorf("engine.repack: entry count mismatch (%d vs %d)", len(newEntries), len(activeNodeIDs))
+	totalEntries := 0
+	var totalBlobSize int64
+	for _, v := range vols {
+		totalEntries += len(v.Entries)
+		totalBlobSize += v.BlobSize
 	}
-
-	blobSize := newPlainZipSize
-	if isEncrypted == 1 {
-		blobSize = crypto.EncryptedSize(newPlainZipSize)
+	if totalEntries != len(activeNodeIDs) {
+		return RepackResult{}, fmt.Errorf("engine.repack: entry count mismatch (%d vs %d)", totalEntries, len(activeNodeIDs))
 	}
 
 	tx, err := db.BeginTx(ctx, nil)
@@ -244,21 +232,23 @@ ORDER BY zip_offset ASC`, oldBlobID)
 	defer func() { _ = tx.Rollback() }()
 
 	now := time.Now().Unix()
-	if _, err := tx.ExecContext(ctx, `
+	for _, v := range vols {
+		if _, err := tx.ExecContext(ctx, `
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
-		newBlobID, oldRef.Kind, newChID, newTopicID, newMsgID, blobSize, isEncrypted, now); err != nil {
-		return RepackResult{}, fmt.Errorf("engine.repack: insert new blob: %w", err)
-	}
-
-	for i, e := range newEntries {
-		nodeID := activeNodeIDs[i]
-		if _, err := tx.ExecContext(ctx, `
+			v.BlobID, oldRef.Kind, v.ChannelID, v.TopicID, v.MessageID, v.BlobSize, isEncrypted, now); err != nil {
+			return RepackResult{}, fmt.Errorf("engine.repack: insert new blob: %w", err)
+		}
+		for i, e := range v.Entries {
+			nodeID := activeNodeIDs[v.StartIndex+i]
+			if _, err := tx.ExecContext(ctx, `
 UPDATE nodes SET blob_id = ?, zip_offset = ?, zip_comp_size = ?, zip_comp_method = ?, updated_at = ?
-WHERE id = ?`, newBlobID, e.DataOffset, e.CompSize, e.Method, now, nodeID); err != nil {
-			return RepackResult{}, fmt.Errorf("engine.repack: update node %s: %w", nodeID, err)
+WHERE id = ?`, v.BlobID, e.DataOffset, e.CompSize, e.Method, now, nodeID); err != nil {
+				return RepackResult{}, fmt.Errorf("engine.repack: update node %s: %w", nodeID, err)
+			}
 		}
 	}
+	newBlobID, blobSize := vols[0].BlobID, totalBlobSize
 
 	if _, err := tx.ExecContext(ctx, `
 UPDATE nodes SET blob_id = ?, size_bytes = ?, updated_at = ?
@@ -283,6 +273,7 @@ DELETE FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND is_trashed =
 	if err := tx.Commit(); err != nil {
 		return RepackResult{}, fmt.Errorf("engine.repack: commit tx: %w", err)
 	}
+	committed = true
 
 	reclaimed := oldSize - blobSize
 	if reclaimed < 0 {
@@ -294,7 +285,7 @@ DELETE FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND is_trashed =
 		OldSizeBytes:   oldSize,
 		NewSizeBytes:   blobSize,
 		ReclaimedBytes: reclaimed,
-		ActiveEntries:  len(newEntries),
+		ActiveEntries:  totalEntries,
 		OldTelegramRef: oldRef,
 	}, nil
 }

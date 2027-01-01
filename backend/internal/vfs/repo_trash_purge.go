@@ -37,7 +37,7 @@ func reconcileDeletedBlob(
 	ctx context.Context,
 	tx *sql.Tx,
 	nodeType, blobID string,
-	sizeBytes, zipCompSize int64,
+	sizeBytes, zipCompSize, zipOffset int64,
 	touchedVolumes map[string]struct{},
 	blobsToDelete map[string]TelegramBlobRef,
 ) error {
@@ -63,6 +63,10 @@ func reconcileDeletedBlob(
 	}
 
 	if (kind == "zip_volume" || kind == "vault_volume") && nodeType == "zip_entry" {
+		var sharedCount int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND zip_offset = ?`, blobID, zipOffset).Scan(&sharedCount); err == nil && sharedCount > 0 {
+			return nil
+		}
 		dead := zipCompSize
 		if dead <= 0 {
 			dead = sizeBytes

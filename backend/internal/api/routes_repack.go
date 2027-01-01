@@ -75,7 +75,11 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 	s.ramPurger.Touch()
 	defer s.ramPurger.PurgeNow(false)
 
-	res, err := engine.RepackVolume(r.Context(), db, blobID, s.blobFetcher, masterKey, s.commitVol)
+	purgeTrashed := r.URL.Query().Get("purge_trashed") == "true"
+	res, err := engine.RepackVolume(r.Context(), db, blobID, s.blobFetcher, masterKey, s.commitVol, engine.RepackOptions{
+		PurgeTrashed: purgeTrashed,
+		Rollback:     func(c context.Context, refs []vfs.TelegramBlobRef) { s.deleteTelegramBlobs(c, refs) },
+	})
 	if err != nil {
 		if errors.Is(err, engine.ErrRepackHasTrashedEntries) {
 			writeError(w, http.StatusConflict, "REPACK_HAS_TRASHED", err.Error())
@@ -136,10 +140,18 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 			}
 			defer clear(masterKey)
 		}
+		purgeTrashed := r.URL.Query().Get("purge_trashed") == "true"
 		res, err := engine.RepackFolderTree(r.Context(), db, nodeID, drive, s.blobFetcher, masterKey, s.commitVol, func(ev string, payload any) {
 			s.hub.Broadcast(ev, payload)
+		}, engine.RepackOptions{
+			PurgeTrashed: purgeTrashed,
+			Rollback:     func(c context.Context, refs []vfs.TelegramBlobRef) { s.deleteTelegramBlobs(c, refs) },
 		})
 		if err != nil {
+			if errors.Is(err, engine.ErrRepackHasTrashedEntries) {
+				writeError(w, http.StatusConflict, "REPACK_HAS_TRASHED", err.Error())
+				return
+			}
 			writeError(w, http.StatusInternalServerError, "REPACK_FAILED", err.Error())
 			return
 		}

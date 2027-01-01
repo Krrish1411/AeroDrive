@@ -113,6 +113,17 @@ VALUES (?, 'thumb_pack', ?, ?, ?, ?, NULL, ?, 0, 0, ?)`,
 		return
 	}
 	for _, e := range entries {
+		var oldOff, oldSize int64
+		_ = tx.QueryRowContext(upCtx, `SELECT thumb_offset, thumb_size FROM nodes WHERE id = ?`, e.NodeID).Scan(&oldOff, &oldSize)
+		if prevBlobID != "" && oldSize > 0 {
+			if _, err := tx.ExecContext(upCtx, `
+UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?)
+WHERE id = ? OR (thumb_blob_id = ? AND thumb_offset = ? AND thumb_size = ?)`,
+				newBlobID, e.Offset, e.Size, now, e.NodeID, prevBlobID, oldOff, oldSize); err != nil {
+				return
+			}
+			continue
+		}
 		if _, err := tx.ExecContext(upCtx, `
 UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`,
 			newBlobID, e.Offset, e.Size, now, e.NodeID); err != nil {

@@ -43,6 +43,7 @@ func inferPCSyncCategory(name string) string {
 
 func newPCSyncUploader(
 	normalDB *vfs.NormalDB,
+	localDB *vfs.LocalDB,
 	blobStore *tg.GotdBlobStore,
 	cloudSync *syncer.CloudSync,
 	getSrv func() *api.Server,
@@ -127,8 +128,13 @@ SELECT id, COALESCE(blob_id, '') FROM nodes WHERE parent_id = ? AND name = ? AND
 		}
 		defer func() { _ = f.Close() }()
 
-		upCtx := tg.WithUploadMeta(ctx, fileName, mimeType)
-		blobID, chatID, topicID, msgID, upErr := blobStore.CommitVolume(upCtx, "individual", f)
+		blobID, chatID, topicID, msgID, upErr := uploadPCSyncFileWithProgress(ctx, blobStore, f, fileName, mimeType, size, func(done int64) {
+			notify("transfer.progress", map[string]any{
+				"job_id": jobID, "name": fileName, "drive": "normal",
+				"direction": "upload", "bytes_done": done, "bytes_total": size,
+				"parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running",
+			})
+		})
 		if upErr != nil {
 			notify("transfer.progress", map[string]any{
 				"job_id": jobID, "name": fileName, "drive": "normal",
@@ -185,7 +191,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 		notify("drive.refresh", map[string]any{"drive": "normal", "parent_id": parentID})
 		return nodeID, false, nil
 	}
-	return pcsync.NewSyncUploader(db, uploadFn, notify)
+	return pcsync.NewSyncUploader(localDB.DB(), uploadFn, notify)
 }
 
 func makePCSyncDirHandler(

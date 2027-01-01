@@ -73,6 +73,24 @@ func (u *SyncUploader) CancelFolder(folderID string) {
 	u.mu.Unlock()
 }
 
+func (u *SyncUploader) folderContext(folderID string) (context.Context, context.CancelFunc) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if existing, ok := u.folderCancels[folderID]; ok {
+		// Reuse parent cancellation chain while tracking latest cancelable scope.
+		ctx, cancel := context.WithTimeout(u.ctx, 20*time.Minute)
+		prev := existing
+		u.folderCancels[folderID] = func() {
+			prev()
+			cancel()
+		}
+		return ctx, cancel
+	}
+	ctx, cancel := context.WithTimeout(u.ctx, 20*time.Minute)
+	u.folderCancels[folderID] = cancel
+	return ctx, cancel
+}
+
 // WaitIdle waits until all active upload workers finish or ctx is done.
 func (u *SyncUploader) WaitIdle(ctx context.Context) {
 	if u == nil {
@@ -209,13 +227,32 @@ func (u *SyncUploader) HandleFileReady(folder SyncFolder, filePath string) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(u.ctx, 20*time.Minute)
+	ctx, cancel := u.folderContext(folder.ID)
 	defer cancel()
 	if u.isAlreadySynced(ctx, folder.ID, rel, info.Size(), info.ModTime().Unix()) {
 		return
 	}
 
-	nodeID, deduped, upErr := u.upload(ctx, folder, filePath, rel, info.Size())
+	var nodeID string
+	var deduped bool
+	var upErr error
+	backoffs := []time.Duration{0, 3 * time.Second, 9 * time.Second}
+	for attempt, wait := range backoffs {
+		if wait > 0 {
+			timer := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
+		}
+		nodeID, deduped, upErr = u.upload(ctx, folder, filePath, rel, info.Size())
+		if upErr == nil || ctx.Err() != nil {
+			break
+		}
+		log.Printf("pcsync: upload attempt %d failed for %s: %v", attempt+1, filePath, upErr)
+	}
 	if upErr != nil {
 		log.Printf("pcsync: upload failed for %s: %v", filePath, upErr)
 		if u.notify != nil {

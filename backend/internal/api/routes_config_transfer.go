@@ -213,6 +213,9 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 	if s.setTransferMode != nil {
 		s.setTransferMode(nextCfg.TransferMode)
 	}
+	if s.setMountPolicy != nil {
+		s.setMountPolicy(nextCfg.MountInPlaceCapMB, nextCfg.ShowMountEditWarning)
+	}
 	if apiChanged && s.resetTGClient != nil {
 		s.resetTGClient()
 	}

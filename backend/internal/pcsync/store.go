@@ -100,8 +100,17 @@ VALUES (?, ?, ?, ?, 1, 0)`, f.ID, f.LocalPath, f.RemoteFolderID, f.Drive); err !
 	return f, nil
 }
 
-// RemoveFolder deletes a sync_folders row by ID.
+// RemoveFolder deletes a sync_folders row, stops timers/watches, and cleans folder state.
 func (fw *FolderWatcher) RemoveFolder(ctx context.Context, id string) error {
+	var removedPath string
+	fw.mu.Lock()
+	for _, f := range fw.folders {
+		if f.ID == id {
+			removedPath = f.LocalPath
+			break
+		}
+	}
+	fw.mu.Unlock()
 	res, err := fw.db.ExecContext(ctx, `DELETE FROM sync_folders WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("pcsync.removeFolder: %w", err)
@@ -109,6 +118,8 @@ func (fw *FolderWatcher) RemoveFolder(ctx context.Context, id string) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrFolderNotFound
 	}
+	_, _ = fw.db.ExecContext(ctx, `DELETE FROM sync_folder_files WHERE folder_id = ?`, id)
+	_, _ = fw.db.ExecContext(ctx, `DELETE FROM sync_folder_modes WHERE folder_id = ?`, id)
 	fw.mu.Lock()
 	next := make([]SyncFolder, 0, len(fw.folders))
 	for _, f := range fw.folders {
@@ -117,6 +128,28 @@ func (fw *FolderWatcher) RemoveFolder(ctx context.Context, id string) error {
 		}
 	}
 	fw.folders = next
+	if removedPath != "" {
+		prefix := removedPath + string(filepath.Separator)
+		for k, t := range fw.timers {
+			if k == removedPath || strings.HasPrefix(k, prefix) {
+				t.Stop()
+				delete(fw.timers, k)
+			}
+		}
+		for k, t := range fw.removeTimers {
+			if k == removedPath || strings.HasPrefix(k, prefix) {
+				t.Stop()
+				delete(fw.removeTimers, k)
+			}
+		}
+	}
+	onRemoved := fw.onFolderRemoved
 	fw.mu.Unlock()
+	if removedPath != "" && fw.watcher != nil {
+		_ = fw.watcher.Remove(removedPath)
+	}
+	if onRemoved != nil {
+		onRemoved(id)
+	}
 	return nil
 }

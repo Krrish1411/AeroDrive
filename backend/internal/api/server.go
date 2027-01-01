@@ -84,6 +84,8 @@ type Server struct {
 	rebuildFromTG func(ctx context.Context, db *sql.DB, drive string, vaultMK []byte) (vfs.RebuildReport, error)
 	resetTGClient   func()
 	setTransferMode func(mode config.TransferMode)
+	setMountPolicy  func(capMB int, showWarning bool)
+	pcSyncUploader  *pcsync.SyncUploader
 	vaultKeyFn  func() ([]byte, error)
 	cloudSync   *syncer.CloudSync
 	pcSync      *pcsync.FolderWatcher
@@ -239,15 +241,15 @@ func NewServer(deps Deps) (*Server, error) {
 
 // VaultEpoch returns the current Vault stream-ticket epoch.
 func (s *Server) VaultEpoch() uint64 { return s.vaultEpoch.Load() }
-
 // BumpVaultEpoch rotates the Vault stream-ticket epoch, revoking existing external Vault tickets.
 func (s *Server) BumpVaultEpoch() { s.vaultEpoch.Add(1) }
-
+// SetMountPolicyFunc wires live mount policy updates from config PATCH/import.
+func (s *Server) SetMountPolicyFunc(fn func(capMB int, showWarning bool)) { s.setMountPolicy = fn }
+// SetPCSyncUploader wires the live PC-Sync uploader so routes share the same lifecycle/DB.
+func (s *Server) SetPCSyncUploader(u *pcsync.SyncUploader) { s.pcSyncUploader = u }
 // SetNetworkOffline updates the live MTProto connectivity flag used by OfflineGuardMiddleware.
 func (s *Server) SetNetworkOffline(offline bool) {
-	if s.pauseGate != nil {
-		s.pauseGate.SetNetworkOffline(offline)
-	}
+	if s.pauseGate != nil { s.pauseGate.SetNetworkOffline(offline) }
 }
 
 // IsOffline reports whether either manual OfflineMode or network disconnection is active.

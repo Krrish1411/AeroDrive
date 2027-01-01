@@ -57,10 +57,17 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         canvas.toBlob((blob) => {
-          canvas.width = 0;
-          canvas.height = 0;
-          if (blob) done(blob);
-          else done(null);
+          if (blob) {
+            canvas.width = 0;
+            canvas.height = 0;
+            done(blob);
+            return;
+          }
+          canvas.toBlob((jpg) => {
+            canvas.width = 0;
+            canvas.height = 0;
+            done(jpg);
+          }, 'image/jpeg', 0.85);
         }, 'image/webp', 0.88);
       };
 
