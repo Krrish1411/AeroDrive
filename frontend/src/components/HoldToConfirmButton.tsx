@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useUiStore } from '../stores/useUiStore';
 
 interface HoldToConfirmButtonProps {
   label: string;
@@ -31,6 +32,10 @@ export function HoldToConfirmButton({
       setConfirming(true);
       void Promise.resolve()
         .then(() => onConfirmed())
+        .catch((err) => {
+          const msg = err instanceof Error ? err.message : 'Action failed. Please try again.';
+          useUiStore.getState().showToast(msg, { type: 'error' });
+        })
         .finally(() => {
           setConfirming(false);
         });

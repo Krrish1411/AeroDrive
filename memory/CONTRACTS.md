@@ -236,10 +236,10 @@ CREATE TABLE local_transfer_jobs (
 ## v0.9.0-rc2 Contract Updates
 - `POST /api/v1/transfers/{jobId}/cancel` — cancels an active upload/directory/ZIP transfer context cleanly.
 - `POST /api/v1/transfers/download` — streams a node directly to the desktop `~/Downloads` folder (no browser blob RAM limit).
-- `POST /api/v1/transfers/upload` — rejects single files > 1.9 GB with `413 ERR_FILE_TOO_LARGE`.
-- `POST /api/v1/vault/setup` — pulls cloud `#VFS-Index-Backups` first and returns `409 Conflict` if an existing Vault header is found.
+- `POST /api/v1/transfers/upload` — auto-splits single files `> 1.9 GB` into multipart `file_part` chunks with stall watchdog.
+- `POST /api/v1/vault/setup` — pulls cloud `#Vault-VFS-Backups` first (6-topic architecture; zero `#VFS-Index-Backups` fallback) and returns `409 Conflict` if an existing Vault header is found.
 - Write routes return `503 OFFLINE_READ_ONLY` while `offline_mode: true`.
-- `POST /api/v1/nodes/copy` — copies all node metadata (`zip_*`, `thumb_*`, `color`, `playback_pos_sec`) and returns `400 FOLDER_COPY_UNSUPPORTED` for folders.
+- `POST /api/v1/nodes/copy` — recursively copies files and folders, isolating `part_group_id` for multipart files without duplicating `file_part` rows.
 - `GET /api/v1/stream/{nodeId}` — sets `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, and `Content-Disposition: attachment` for HTML/SVG/JS/XML; sets `Cache-Control: no-store, private` for all Vault streams and thumbnails.
 
 ## v0.9.0-rc3 Additions

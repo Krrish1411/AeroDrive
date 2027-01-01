@@ -1,5 +1,8 @@
 # AeroDrive — VFS v2 & Core Engine Architecture
 
+## Current Verified Baseline
+- **Release:** `v0.9.0-rc40` (Android `versionCode 59`) — full 8-lens + multi-device hardening across sync, Vault isolation, VFS live refcount purge, multipart symmetry, FUSE, Android SAF/IME, PDF canvas eviction, and CI/supply-chain checks.
+
 ## Golden Pre-VFS Snap-Back Baseline
 - **Commit:** `6ce0a44` (`v0.9.0-rc28`, Android `versionCode 47`) — 0 open bugs verified across PC & Android.
 
