@@ -17,11 +17,11 @@ export function useSlidingPill(activeKey: string) {
     if (!el) return;
     setPillStyle({
       opacity: 1,
-      width: `${el.offsetWidth}px`,
-      height: `${el.offsetHeight}px`,
-      transform: `translate3d(${el.offsetLeft}px, ${el.offsetTop}px, 0)`,
-      transition:
-        'transform 220ms var(--ease-pill), width 220ms var(--ease-pill), height 220ms var(--ease-pill)',
+      width: '100px',
+      height: '100px',
+      transformOrigin: 'left top',
+      transform: `translate3d(${el.offsetLeft}px, ${el.offsetTop}px, 0) scaleX(${el.offsetWidth / 100}) scaleY(${el.offsetHeight / 100})`,
+      transition: 'transform 220ms var(--ease-pill), opacity 220ms var(--ease-pill)',
     });
   }, [activeKey]);
 

@@ -15,7 +15,7 @@ const STEPS = [
   },
   {
     id: 'step-3',
-    title: 'Step 3 — Automatic 4-Topic Supergroup Provisioning',
+    title: 'Step 3 — Automatic 6-Topic Supergroup Provisioning',
     body: 'AeroDrive automatically creates and links your private supergroup with #Normal-Drive, #Encrypted-Vault, #Normal-VFS-Backups, #Vault-VFS-Backups, #Thumbnails, and #Vault-Thumbnails.',
   },
 ];
@@ -42,13 +42,18 @@ export function SetupAccordion() {
       <div className="space-y-3">
         {STEPS.map((step) => {
           const isOpen = openId === step.id;
+          const btnId = `${step.id}-trigger`;
+          const panelId = `${step.id}-panel`;
           return (
             <div
               key={step.id}
               className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 overflow-hidden"
             >
               <button
+                id={btnId}
                 type="button"
+                aria-expanded={isOpen}
+                aria-controls={panelId}
                 onClick={() => setOpenId(isOpen ? '' : step.id)}
                 className="w-full min-h-[56px] px-5 py-4 flex items-center justify-between gap-3 text-left cursor-pointer"
               >
@@ -57,11 +62,19 @@ export function SetupAccordion() {
                 </span>
                 <ChevronDown
                   className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200 ${
-                    isOpen ? 'rotate-180 text-[#0EA5E9]' : ''
+                    isOpen ? 'rotate-180 text-[#0369a1] dark:text-[#38bdf8]' : ''
                   }`}
                 />
               </button>
-              <div className="accordion-grid" data-open={isOpen ? 'true' : 'false'}>
+              <div
+                id={panelId}
+                role="region"
+                aria-labelledby={btnId}
+                aria-hidden={!isOpen}
+                inert={!isOpen || undefined}
+                className="accordion-grid"
+                data-open={isOpen ? 'true' : 'false'}
+              >
                 <div className="accordion-inner">
                   <p className="px-5 pb-5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                     {step.body}

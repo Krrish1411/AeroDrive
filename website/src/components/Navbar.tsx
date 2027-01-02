@@ -32,11 +32,7 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
           : 'bg-transparent border-b border-transparent'
       }`}
     >
-      <div
-        className={`mx-auto max-w-6xl px-4 sm:px-6 flex items-center justify-between gap-3 transition-[padding] duration-200 ${
-          scrolled ? 'py-2.5' : 'py-4'
-        }`}
-      >
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
         <a href="#" className="flex items-center gap-2.5 shrink-0">
           <img
             src="./logo.png"
@@ -48,7 +44,7 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
           </span>
         </a>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
+        <nav aria-label="Primary" className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
           {LINKS.map((l) => (
             <a
               key={l.href}
@@ -86,7 +82,7 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
 
           <a
             href="#download"
-            className="min-h-[40px] px-4 rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#06B6D4] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center shadow-sm active:scale-[0.97] transition-transform whitespace-nowrap"
+            className="min-h-[44px] sm:min-h-[40px] px-4 rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#06B6D4] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center shadow-sm active:scale-[0.97] transition-transform whitespace-nowrap"
           >
             Download
           </a>

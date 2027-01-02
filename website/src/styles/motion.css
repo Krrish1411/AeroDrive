@@ -16,14 +16,15 @@ html {
   touch-action: manipulation;
 }
 
-body {
-  font-family: 'Figtree', system-ui, -apple-system, sans-serif;
-  overflow-x: clip;
-}
+@layer base {
+  body {
+    font-family: 'Figtree', system-ui, -apple-system, sans-serif;
+    overflow-x: clip;
+  }
 
-.font-mono {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-variant-numeric: tabular-nums;
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 @keyframes aurora-drift {
@@ -39,36 +40,30 @@ body {
   0% {
     opacity: 0.92;
     transform: translate3d(0, 14px, 0);
-    filter: blur(4px);
   }
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-    filter: blur(0);
   }
 }
 
 @keyframes icon-swap-enter {
   0% {
     opacity: 0;
-    filter: blur(2px);
     transform: scale(0.92);
   }
   100% {
     opacity: 1;
-    filter: blur(0);
     transform: scale(1);
   }
 }
 
 .aurora-orb {
   animation: aurora-drift 16s ease-in-out infinite;
-  will-change: transform;
 }
 
 .aurora-orb-delay {
   animation: aurora-drift 20s ease-in-out infinite reverse;
-  will-change: transform;
 }
 
 .hero-rise {
@@ -116,13 +111,20 @@ body {
 }
 
 .accordion-grid {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 240ms var(--ease-out-expo);
+  opacity: 0;
+  transform: translate3d(0, -4px, 0);
+  max-height: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 200ms var(--ease-out-expo), transform 200ms var(--ease-out-expo);
 }
 
 .accordion-grid[data-open="true"] {
-  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  max-height: none;
+  overflow: visible;
+  pointer-events: auto;
 }
 
 .accordion-inner {
@@ -132,6 +134,9 @@ body {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+  .spotlight-card::before {
+    display: none;
   }
   .aurora-orb,
   .aurora-orb-delay,
@@ -146,5 +151,12 @@ body {
   }
   .accordion-grid {
     transition: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

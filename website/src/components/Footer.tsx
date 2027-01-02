@@ -17,12 +17,12 @@ export function Footer() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-slate-600 dark:text-slate-300">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs font-medium text-slate-600 dark:text-slate-300">
             <a
               href="https://github.com/krrish1411/AeroDrive"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-[#0EA5E9]"
+              className="inline-flex items-center min-h-[44px] sm:min-h-0 px-1 hover:text-[#0369a1] dark:hover:text-[#38bdf8]"
             >
               GitHub Repository
             </a>
@@ -30,7 +30,7 @@ export function Footer() {
               href="https://github.com/krrish1411/AeroDrive/releases"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-[#0EA5E9]"
+              className="inline-flex items-center min-h-[44px] sm:min-h-0 px-1 hover:text-[#0369a1] dark:hover:text-[#38bdf8]"
             >
               Latest Releases
             </a>
@@ -38,7 +38,7 @@ export function Footer() {
               href="https://github.com/krrish1411/AeroDrive/issues"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-[#0EA5E9]"
+              className="inline-flex items-center min-h-[44px] sm:min-h-0 px-1 hover:text-[#0369a1] dark:hover:text-[#38bdf8]"
             >
               Report an Issue
             </a>
@@ -46,7 +46,7 @@ export function Footer() {
               href="https://github.com/krrish1411/AeroDrive/blob/main/LICENSE"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-[#0EA5E9]"
+              className="inline-flex items-center min-h-[44px] sm:min-h-0 px-1 hover:text-[#0369a1] dark:hover:text-[#38bdf8]"
             >
               MIT License
             </a>

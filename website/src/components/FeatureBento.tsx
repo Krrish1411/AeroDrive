@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import {
   Archive,
   DatabaseBackup,
@@ -13,48 +14,74 @@ const FEATURES = [
     title: 'Seekable Virtual ZIP Folders',
     desc: 'Browse and stream individual files inside 20+ file auto-ZIP archives without downloading the whole archive.',
     icon: Archive,
-    accent: 'text-[#0EA5E9]',
+    accent: 'text-[#0369a1] dark:text-[#38bdf8]',
   },
   {
     title: 'Rolling .atp Thumbnail Packs',
     desc: 'Fast gallery previews packed into rolling archives synced to #Thumbnails with instant RAM fallback.',
     icon: ImageIcon,
-    accent: 'text-indigo-400',
+    accent: 'text-indigo-700 dark:text-indigo-400',
   },
   {
     title: 'Keep-3 Snapshot Auto-Pruning',
     desc: 'Automatic VFS metadata backups in #Normal-VFS-Backups and #Vault-VFS-Backups that automatically prune older snapshots to stay clean.',
     icon: DatabaseBackup,
-    accent: 'text-[#06B6D4]',
+    accent: 'text-[#0369a1] dark:text-[#38bdf8]',
   },
   {
     title: 'Synced Folder Colors & Mobile Gestures',
     desc: 'Custom folder color tags synced across devices plus mobile long-press multi-select and drag-to-folder drop targets.',
     icon: Palette,
-    accent: 'text-amber-400',
+    accent: 'text-amber-700 dark:text-amber-400',
   },
   {
     title: 'Linux Native FUSE Mount',
     desc: 'Mount your Telegram Drive directly as a local Linux filesystem for seamless media playback and file browsing.',
     icon: HardDrive,
-    accent: 'text-sky-400',
+    accent: 'text-sky-700 dark:text-sky-400',
   },
   {
     title: 'BYO Keys & Zero-Knowledge Vault',
     desc: 'AES-256-GCM 64 KB block encryption with Argon2id key derivation, 24-word recovery, and zero third-party backend.',
     icon: Fingerprint,
-    accent: 'text-[#10B981]',
+    accent: 'text-[#047857] dark:text-[#34d399]',
   },
 ];
 
 export function FeatureBento() {
   const ref = useScrollReveal<HTMLElement>();
+  const rectRef = useRef<DOMRect | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const clearRect = () => { rectRef.current = null; };
+    window.addEventListener('resize', clearRect);
+    return () => {
+      window.removeEventListener('resize', clearRect);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  const handlePointerEnter = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    rectRef.current = e.currentTarget.getBoundingClientRect();
+  };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
-    e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const el = e.currentTarget;
+    const rect = rectRef.current ?? el.getBoundingClientRect();
+    rectRef.current = rect;
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      el.style.setProperty('--mx', `${x}px`);
+      el.style.setProperty('--my', `${y}px`);
+    });
   };
 
   return (
@@ -64,7 +91,7 @@ export function FeatureBento() {
       className="reveal-section mx-auto max-w-6xl px-4 sm:px-6 py-16 sm:py-20 space-y-10"
     >
       <div className="space-y-3 max-w-2xl">
-        <p className="text-xs font-mono font-semibold uppercase tracking-wider text-[#0EA5E9] dark:text-[#06B6D4]">
+        <p className="text-xs font-mono font-semibold uppercase tracking-wider text-[#0369a1] dark:text-[#38bdf8]">
           Features
         </p>
         <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
@@ -81,6 +108,7 @@ export function FeatureBento() {
           return (
             <div
               key={f.title}
+              onPointerEnter={handlePointerEnter}
               onPointerMove={handlePointerMove}
               className="spotlight-card rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 p-6 space-y-3 transition-colors hover:border-[#0EA5E9]/40"
             >

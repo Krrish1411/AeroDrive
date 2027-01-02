@@ -19,14 +19,18 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
   const [showHash, setShowHash] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
   const apiHashRef = useRef<HTMLInputElement | null>(null);
 
   const handleCopyUrl = () => {
     void navigator.clipboard?.writeText('https://my.telegram.org').then(() => {
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    }).catch(() => undefined);
+      setCopyStatus('URL copied to clipboard.');
+      window.setTimeout(() => { setCopied(false); setCopyStatus(''); }, 1500);
+    }).catch(() => {
+      setCopyStatus('Could not copy URL — please open my.telegram.org directly.');
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -89,6 +93,7 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
               {copied ? <Check className="w-3 h-3 text-vault" /> : <Copy className="w-3 h-3" />}
               {copied ? 'Copied' : 'Copy URL'}
             </button>{' '}
+            <span role="status" aria-live="polite" className="sr-only">{copyStatus}</span>
             and sign in with your Telegram phone number.
           </li>
           <li>

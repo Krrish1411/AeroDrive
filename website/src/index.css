@@ -1,2 +1,6 @@
 @import "tailwindcss";
 @import "./styles/motion.css";
+
+@theme {
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}

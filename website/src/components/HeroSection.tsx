@@ -80,6 +80,7 @@ export function HeroSection({ release }: HeroSectionProps) {
 
   const handleMagneticMove = (e: React.PointerEvent<HTMLAnchorElement>) => {
     if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const el = ctaRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -109,10 +110,10 @@ export function HeroSection({ release }: HeroSectionProps) {
             href={release.htmlUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-[#0EA5E9]/60 transition-colors"
+            className="inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-[#0EA5E9]/60 transition-colors"
           >
-            <span className="w-2 h-2 rounded-full bg-[#06B6D4] animate-pulse" />
-            <span className="font-mono font-semibold text-[#0EA5E9] dark:text-[#06B6D4]">
+            <span className="w-2 h-2 rounded-full bg-[#06B6D4]" />
+            <span className="font-mono font-semibold text-[#0369a1] dark:text-[#38bdf8]">
               {release.tag}
             </span>
             <span className="text-slate-400">•</span>
@@ -147,7 +148,7 @@ export function HeroSection({ release }: HeroSectionProps) {
               href="https://github.com/krrish1411/AeroDrive"
               target="_blank"
               rel="noreferrer"
-              className="min-h-[48px] px-5 rounded-xl bg-white dark:bg-[#0F172A] border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold inline-flex items-center justify-center gap-2 hover:border-[#0EA5E9]/60 active:scale-[0.97] transition-all"
+              className="min-h-[48px] px-5 rounded-xl bg-white dark:bg-[#0F172A] border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold inline-flex items-center justify-center gap-2 hover:border-[#0EA5E9]/60 active:scale-[0.97] transition-[transform,border-color] duration-150"
             >
               <Github className="w-4 h-4" />
               View on GitHub

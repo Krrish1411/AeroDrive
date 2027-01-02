@@ -24,7 +24,7 @@ const STEPS = [
 const SPECS = {
   normal: {
     label: 'Normal Drive',
-    accent: 'text-[#0EA5E9]',
+    accent: 'text-[#0369a1] dark:text-[#38bdf8]',
     rows: [
       { k: 'Storage Topic', v: '#Normal-Drive (MTProto Document)' },
       { k: 'VFS Database', v: 'normal_vfs.db (SQLite WAL on disk)' },
@@ -35,7 +35,7 @@ const SPECS = {
   },
   vault: {
     label: 'Encrypted Vault',
-    accent: 'text-[#10B981]',
+    accent: 'text-[#047857] dark:text-[#34d399]',
     rows: [
       { k: 'Storage Topic', v: '#Encrypted-Vault (ADVC v2 blobs)' },
       { k: 'VFS Database', v: 'vault_vfs.db (RAM-only, wiped on lock)' },
@@ -117,8 +117,8 @@ export function ArchitectureSection() {
               ref={registerItem('normal')}
               type="button"
               onClick={() => setMode('normal')}
-              className={`relative z-10 min-h-[38px] px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                mode === 'normal' ? 'text-[#0EA5E9]' : 'text-slate-600 dark:text-slate-400'
+              className={`relative z-10 min-h-[44px] sm:min-h-[38px] px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                mode === 'normal' ? 'text-[#0369a1] dark:text-[#38bdf8]' : 'text-slate-600 dark:text-slate-400'
               }`}
             >
               <Shield className="w-3.5 h-3.5" /> Normal Drive
@@ -127,8 +127,8 @@ export function ArchitectureSection() {
               ref={registerItem('vault')}
               type="button"
               onClick={() => setMode('vault')}
-              className={`relative z-10 min-h-[38px] px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                mode === 'vault' ? 'text-[#10B981]' : 'text-slate-600 dark:text-slate-400'
+              className={`relative z-10 min-h-[44px] sm:min-h-[38px] px-4 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                mode === 'vault' ? 'text-[#047857] dark:text-[#34d399]' : 'text-slate-600 dark:text-slate-400'
               }`}
             >
               <Lock className="w-3.5 h-3.5" /> Encrypted Vault

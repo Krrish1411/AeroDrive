@@ -123,7 +123,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
             <div className="rounded-lg bg-[var(--accent-drive-soft)] p-2 text-drive"><Database className="w-4 h-4" /></div>
             <div>
               <h2 id="storage-channel-title" className="text-sm font-semibold text-ink">Telegram Storage Channel</h2>
-              <p className="text-xs text-ink-2">Link an existing channel or create a private 5-topic forum drive.</p>
+              <p className="text-xs text-ink-2">Link an existing channel or create a private 6-topic forum drive.</p>
             </div>
           </div>
           <button type="button" disabled={busyId !== null} onClick={onClose} className="p-1.5 rounded-lg text-ink-2 hover:text-ink hover:bg-elevated" aria-label="Close"><X className="w-4 h-4" /></button>

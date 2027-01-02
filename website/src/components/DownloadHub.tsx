@@ -17,15 +17,20 @@ export function DownloadHub({ release }: DownloadHubProps) {
   const ref = useScrollReveal<HTMLElement>();
   const [os, setOs] = useState<VisitorOS>(release.detectedOS);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState<string>('');
   const { containerRef, registerItem, pillStyle } = useSlidingPill(os);
 
   const copyCmd = async (key: string, cmd: string) => {
     try {
       await navigator.clipboard.writeText(cmd);
       setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 2000);
+      setCopyStatus('Install command copied to clipboard.');
+      window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+        setCopyStatus('');
+      }, 2000);
     } catch {
-      // Clipboard may be unavailable.
+      setCopyStatus('Copy failed — please select and copy the command manually.');
     }
   };
 
@@ -147,8 +152,8 @@ export function DownloadHub({ release }: DownloadHubProps) {
               aria-selected={os === item}
               tabIndex={os === item ? 0 : -1}
               onClick={() => setOs(item)}
-              className={`relative z-10 min-h-[38px] px-4 rounded-lg text-xs font-semibold capitalize cursor-pointer ${
-                os === item ? 'text-[#0EA5E9] dark:text-[#06B6D4]' : 'text-slate-600 dark:text-slate-400'
+              className={`relative z-10 min-h-[44px] sm:min-h-[36px] px-4 rounded-lg text-xs font-semibold capitalize cursor-pointer ${
+                os === item ? 'text-[#0369a1] dark:text-[#38bdf8]' : 'text-slate-600 dark:text-slate-400'
               }`}
             >
               {item}
@@ -166,8 +171,8 @@ export function DownloadHub({ release }: DownloadHubProps) {
                 key={c.key}
                 className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 p-5 space-y-4"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
                     <h3 className="text-base font-bold text-slate-900 dark:text-white">{c.title}</h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                       {c.subtitle}
@@ -185,7 +190,7 @@ export function DownloadHub({ release }: DownloadHubProps) {
                     <button
                       type="button"
                       onClick={() => void copyCmd(c.key, c.command)}
-                      className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 shrink-0 cursor-pointer"
                     >
                       {copied ? (
                         <Check key="check" className="w-3.5 h-3.5 text-[#10B981] icon-swap-enter" />
@@ -210,9 +215,9 @@ export function DownloadHub({ release }: DownloadHubProps) {
           ].map((w) => (
             <div
               key={w.title}
-              className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 p-5 flex items-center justify-between gap-4"
+              className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 p-5 flex flex-wrap items-center justify-between gap-4"
             >
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">{w.title}</h3>
                 <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
                   {w.sub}
@@ -246,6 +251,9 @@ export function DownloadHub({ release }: DownloadHubProps) {
           {renderAssetLink(release.android.apk, 'Download APK')}
         </div>
       )}
+      <span role="status" aria-live="polite" className="sr-only">
+        {copyStatus}
+      </span>
     </section>
   );
 }

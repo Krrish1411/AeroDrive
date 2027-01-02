@@ -15,8 +15,14 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#070B14] text-slate-900 dark:text-slate-100 overflow-x-clip transition-colors duration-200">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-xl focus:bg-[#0369a1] focus:text-white focus:text-sm focus:font-semibold"
+      >
+        Skip to content
+      </a>
       <Navbar theme={theme} onToggleTheme={toggleTheme} />
-      <main>
+      <main id="main-content">
         <HeroSection release={release} />
         <HighlightsStrip />
         <ArchitectureSection />
