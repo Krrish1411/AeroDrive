@@ -99,8 +99,14 @@ func TestFolderWatcherSettleAndCRUD(t *testing.T) {
 
 func TestFFmpegProbeNeverPanics(t *testing.T) {
 	probe := NewFFmpegThumbProbe()
+	if probe == nil {
+		t.Fatalf("expected non-nil FFmpegThumbProbe")
+	}
 	_ = probe.Available()
-	_, _ = probe.ExtractVideoThumbWebP(context.Background(), "/nonexistent/video.mp4")
+	thumb, err := probe.ExtractVideoThumbWebP(context.Background(), "/nonexistent/video.mp4")
+	if err == nil && len(thumb) > 0 {
+		t.Fatalf("expected nonexistent video thumb extraction to fail or return empty bytes, got %d bytes", len(thumb))
+	}
 }
 
 func TestFolderWatcherLoadAndWatchAndIdempotentClose(t *testing.T) {

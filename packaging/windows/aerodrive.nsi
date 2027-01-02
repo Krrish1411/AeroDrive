@@ -37,8 +37,18 @@ UninstPage instfiles
   ; and append a trailing backslash so sibling folders (e.g. Aero vs AeroDrive) never match.
   System::Call 'kernel32::SetEnvironmentVariableW(w "AERO_INSTDIR", w "$INSTDIR")'
   nsExec::ExecToLog 'powershell -NoProfile -Command "$$p=[IO.Path]::GetFullPath($$env:AERO_INSTDIR).TrimEnd([char]92)+[char]92; Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue }"'
+  ReadRegStr $R0 HKLM "${UNINST_KEY}" "InstallLocation"
+  ${If} $R0 != ""
+  ${AndIf} $R0 != "$INSTDIR"
+    System::Call 'kernel32::SetEnvironmentVariableW(w "AERO_PREV_INSTDIR", w "$R0")'
+    nsExec::ExecToLog 'powershell -NoProfile -Command "$$p=[IO.Path]::GetFullPath($$env:AERO_PREV_INSTDIR).TrimEnd([char]92)+[char]92; Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue }"'
+  ${EndIf}
   Sleep 2000
   nsExec::ExecToLog 'powershell -NoProfile -Command "$$p=[IO.Path]::GetFullPath($$env:AERO_INSTDIR).TrimEnd([char]92)+[char]92; Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"'
+  ${If} $R0 != ""
+  ${AndIf} $R0 != "$INSTDIR"
+    nsExec::ExecToLog 'powershell -NoProfile -Command "$$p=[IO.Path]::GetFullPath($$env:AERO_PREV_INSTDIR).TrimEnd([char]92)+[char]92; Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"'
+  ${EndIf}
 !macroend
 
 Section "Install"

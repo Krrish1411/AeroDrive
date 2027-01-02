@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func claimSingleEngineInstance(dataDir string) func() {
+func claimSingleEngineInstance(dataDir string) (func(), error) {
 	lockPath := filepath.Join(dataDir, "engine.lock")
 	pidPath := filepath.Join(dataDir, "engine.pid")
 	myPID := os.Getpid()
@@ -36,8 +36,16 @@ func claimSingleEngineInstance(dataDir string) func() {
 					}
 					time.Sleep(100 * time.Millisecond)
 				}
+				if !locked && isAeroDriveProcess(oldPID) && isInstanceAlive(oldPID) {
+					forceKillOldInstance(oldPID)
+					time.Sleep(250 * time.Millisecond)
+					releaseLock, locked = tryAcquireInstanceLock(lockPath)
+				}
 			}
 		}
+	}
+	if !locked {
+		return nil, fmt.Errorf("instance_guard: could not acquire %s (another AeroDrive instance is still running)", lockPath)
 	}
 
 	tmpPath := fmt.Sprintf("%s.tmp.%d", pidPath, myPID)
@@ -55,5 +63,5 @@ func claimSingleEngineInstance(dataDir string) func() {
 		if releaseLock != nil {
 			releaseLock()
 		}
-	}
+	}, nil
 }

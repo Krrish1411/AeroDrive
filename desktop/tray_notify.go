@@ -5,10 +5,20 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"sync"
 	"sync/atomic"
 )
 
-var winNotifyActive atomic.Bool
+type trayAlert struct {
+	title   string
+	message string
+}
+
+var (
+	winNotifyActive  atomic.Bool
+	winNotifyMu      sync.Mutex
+	winNotifyPending *trayAlert
+)
 
 func buildLinuxNotifyCmd(bin, title, message string) *exec.Cmd {
 	return exec.Command(bin, "-a", "AeroDrive", "--", title, message)
@@ -27,6 +37,27 @@ func buildWindowsNotifyCmd(title, message string) *exec.Cmd {
 	return cmd
 }
 
+func dispatchWindowsNotify(title, message string) {
+	cmd := buildWindowsNotifyCmd(title, message)
+	if cmd.Start() != nil {
+		winNotifyActive.Store(false)
+		return
+	}
+	go func(c *exec.Cmd) {
+		_ = c.Wait()
+		winNotifyMu.Lock()
+		next := winNotifyPending
+		winNotifyPending = nil
+		if next == nil {
+			winNotifyActive.Store(false)
+			winNotifyMu.Unlock()
+			return
+		}
+		winNotifyMu.Unlock()
+		dispatchWindowsNotify(next.title, next.message)
+	}(cmd)
+}
+
 func notifyTray(title, message string) {
 	log.Printf("aerodrive-tray: %s: %s", title, message)
 	if runtime.GOOS == "linux" {
@@ -39,17 +70,13 @@ func notifyTray(title, message string) {
 		return
 	}
 	if runtime.GOOS == "windows" {
-		if !winNotifyActive.CompareAndSwap(false, true) {
+		winNotifyMu.Lock()
+		if winNotifyActive.CompareAndSwap(false, true) {
+			winNotifyMu.Unlock()
+			dispatchWindowsNotify(title, message)
 			return
 		}
-		cmd := buildWindowsNotifyCmd(title, message)
-		if cmd.Start() == nil {
-			go func(c *exec.Cmd) {
-				defer winNotifyActive.Store(false)
-				_ = c.Wait()
-			}(cmd)
-		} else {
-			winNotifyActive.Store(false)
-		}
+		winNotifyPending = &trayAlert{title: title, message: message}
+		winNotifyMu.Unlock()
 	}
 }

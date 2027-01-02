@@ -51,7 +51,10 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("main.run: resolve paths: %w", err)
 	}
-	releaseInstance := claimSingleEngineInstance(paths.DataDir)
+	releaseInstance, err := claimSingleEngineInstance(paths.DataDir)
+	if err != nil {
+		return fmt.Errorf("main.run: %w", err)
+	}
 	defer releaseInstance()
 
 	cfg, err := config.Load(paths)

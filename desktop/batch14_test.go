@@ -152,8 +152,12 @@ func TestBuildWindowsNotifyCmdLoadsSystemDrawing(t *testing.T) {
 func TestResyncTrayReturnsEarlyWhenNotReady(t *testing.T) {
 	prev := trayReady.Swap(false)
 	defer trayReady.Store(prev)
-	// Must not panic or touch nil menu items.
+	minimizeToTrayLoaded.Store(false)
+	// Must not panic, touch nil menu items, or attempt to load config when tray is not ready.
 	resyncTray(EngineReady{URL: "http://127.0.0.1:1", Token: "tok"})
+	if minimizeToTrayLoaded.Load() {
+		t.Fatalf("expected resyncTray to return early without loading config when trayReady=false")
+	}
 }
 
 func TestProcWindowsClosesJobOnSetInfoFailure(t *testing.T) {

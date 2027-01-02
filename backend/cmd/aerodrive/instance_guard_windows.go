@@ -4,6 +4,8 @@ package main
 
 import (
 	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -51,6 +53,11 @@ func isAeroDriveProcess(pid int) bool {
 }
 
 func terminateOldInstance(pid int) {
+	// Attempt a graceful close before claimSingleEngineInstance falls back to forceKillOldInstance.
+	_ = exec.Command("taskkill", "/PID", strconv.Itoa(pid)).Run()
+}
+
+func forceKillOldInstance(pid int) {
 	proc, err := os.FindProcess(pid)
 	if err != nil {
 		return

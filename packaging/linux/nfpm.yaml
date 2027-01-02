@@ -6,7 +6,7 @@ section: utils
 priority: optional
 maintainer: AeroDrive Contributors <noreply@aerodrive.local>
 description: RAM-first Telegram cloud drive and zero-knowledge encrypted vault
-homepage: https://github.com/Krrish1411/AeroDrive
+homepage: https://github.com/krrish1411/AeroDrive
 license: MIT
 contents:
   - src: ./build/aerodrive-desktop

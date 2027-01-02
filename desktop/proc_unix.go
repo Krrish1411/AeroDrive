@@ -80,7 +80,7 @@ func stopProc(cmd *exec.Cmd, done <-chan struct{}, _ EngineReady) {
 	_ = cmd.Process.Signal(syscall.SIGTERM)
 	select {
 	case <-done:
-	case <-time.After(12 * time.Second):
+	case <-time.After(16 * time.Second):
 		_ = cmd.Process.Kill()
 		select {
 		case <-done:

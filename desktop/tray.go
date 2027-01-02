@@ -28,7 +28,7 @@ var (
 		MaxIdleConnsPerHost: 2,
 		IdleConnTimeout:     30 * time.Second,
 	}
-	trayActionClient = &http.Client{Timeout: 2 * time.Second, Transport: trayHTTPTransport}
+	trayActionClient = &http.Client{Timeout: 10 * time.Second, Transport: trayHTTPTransport}
 	trayConfigClient = &http.Client{Timeout: 1 * time.Second, Transport: trayHTTPTransport}
 )
 
@@ -222,12 +222,14 @@ func handleTrayMountToggle(getReady func() (EngineReady, bool), mMount, mPause *
 	r2, e2 := trayAPIRequest(http.MethodPost, action, ready, "{}")
 	if e2 != nil {
 		notifyTray("AeroDrive", "Mount action failed: "+e2.Error())
+		syncTrayLabels(ready, mMount, mPause)
 		return
 	}
 	if r2.StatusCode < 200 || r2.StatusCode >= 300 {
 		msg := readTrayErrBody(r2.Body)
 		_ = r2.Body.Close()
 		notifyTray("AeroDrive", "Mount action failed: "+msg)
+		syncTrayLabels(ready, mMount, mPause)
 		return
 	}
 	_ = r2.Body.Close()

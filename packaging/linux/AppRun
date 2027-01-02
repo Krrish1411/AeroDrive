@@ -2,9 +2,12 @@
 set -euo pipefail
 HERE="$(dirname "$(readlink -f "${0}")")"
 
-# Respect user's explicit override if already set
-if [ -z "${WEBKIT_DISABLE_DMABUF_RENDERER+x}" ]; then
+# Respect user's explicit opt-out / override (mirrors desktop/proc_unix.go)
+if [ "${AERODRIVE_ENABLE_DMABUF:-}" != "1" ] && [ -z "${WEBKIT_DISABLE_DMABUF_RENDERER+x}" ]; then
   SAFE_GPU=0
+  if [ "${AERODRIVE_SAFE_GPU:-}" = "1" ]; then
+    SAFE_GPU=1
+  fi
   for arg in "$@"; do
     [ "$arg" = "--safe-gpu" ] && SAFE_GPU=1
   done

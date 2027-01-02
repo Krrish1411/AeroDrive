@@ -17,6 +17,7 @@ jobs:
   verify-hygiene:
     name: Repo Hygiene & Line Caps
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -46,15 +47,14 @@ jobs:
       - name: Enforce 300-line cap on source files
         run: |
           set -euo pipefail
-          OVER=0
-          while IFS= read -r file; do
-            LINES=$(wc -l < "$file")
-            if [ "$LINES" -gt 300 ]; then
-              echo "::error file=$file::$file has $LINES lines (limit: 300)"
-              OVER=1
-            fi
-          done < <(git ls-files '*.go' '*.ts' '*.tsx' '*.kt' '*.java' '*.css')
-          exit "$OVER"
+          python3 - << 'EOF'
+          import pathlib, sys
+          skip = {"node_modules", "dist", "build", ".git", "wailsjs"}
+          bad = [(str(p), len(p.read_text(errors="ignore").splitlines())) for p in pathlib.Path(".").rglob("*") if p.suffix in {".go",".ts",".tsx",".kt",".java",".css"} and not (skip & set(p.parts)) and p.is_file() and len(p.read_text(errors="ignore").splitlines()) > 300]
+          for path, count in bad:
+              print(f"::error file={path}::{path} has {count} lines (limit: 300)")
+          sys.exit(1 if bad else 0)
+          EOF
 
       - name: Static security & invariant grep checks
         run: |
@@ -73,6 +73,7 @@ jobs:
   backend-test:
     name: Backend Vet, Race Test & Pure-Go Build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: backend
@@ -102,9 +103,13 @@ jobs:
       - name: Cross-vet ARMv7 (no CGO)
         run: CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go vet ./...
 
+      - name: Cross-vet Android ARMv7 (no CGO)
+        run: CGO_ENABLED=0 GOOS=android GOARCH=arm GOARM=7 go vet ./...
+
   frontend-test:
     name: Frontend Types, Lint, Build & Asset Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -133,21 +138,12 @@ jobs:
         run: npx vite build
 
       - name: Audit dist/assets (lazy chunks, Latin woff2 only)
-        run: |
-          set -euo pipefail
-          test -d dist/assets
-          if find dist -type f \( -name '*.woff' -o -iname '*cyrillic*' -o -iname '*greek*' -o -iname '*vietnamese*' -o -iname '*latin-ext*' \) | grep -q .; then
-            echo "::error::Unexpected legacy .woff or non-Latin font files in dist/"
-            find dist -type f \( -name '*.woff' -o -iname '*cyrillic*' -o -iname '*greek*' -o -iname '*vietnamese*' -o -iname '*latin-ext*' \)
-            exit 1
-          fi
-          CHUNKS=$(find dist/assets -maxdepth 1 -name '*.js' | wc -l)
-          echo "Found $CHUNKS JS bundle chunks in dist/assets"
-          test "$CHUNKS" -ge 4
+        run: bash ../scripts/audit-dist-assets.sh dist
 
   desktop-and-website:
     name: Desktop Vet & Website Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -160,7 +156,7 @@ jobs:
         run: cd desktop && go vet ./...
 
       - name: Test desktop shell
-        run: cd desktop && go test ./...
+        run: cd desktop && go test -race -count=1 ./...
 
       - name: Cross-vet desktop shell (Windows)
         run: cd desktop && GOOS=windows GOARCH=amd64 go vet ./...
@@ -177,6 +173,7 @@ jobs:
   android-test:
     name: Android JVM Unit Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 

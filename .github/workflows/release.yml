@@ -26,6 +26,7 @@ jobs:
   verify:
     name: Verify (Go/TS Tests, Lint, 300-Line Cap & Parity)
     runs-on: ubuntu-22.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
@@ -53,13 +54,13 @@ jobs:
           fi
       - name: Backend vet & race tests
         working-directory: backend
-        run: CGO_ENABLED=0 go vet ./... && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./... && CGO_ENABLED=0 GOOS=android GOARCH=arm64 go vet ./... && CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go vet ./... && go test -race -count=1 ./...
+        run: CGO_ENABLED=0 go vet ./... && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./... && CGO_ENABLED=0 GOOS=android GOARCH=arm64 go vet ./... && CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go vet ./... && CGO_ENABLED=0 GOOS=android GOARCH=arm GOARM=7 go vet ./... && go test -race -count=1 ./...
       - name: Desktop vet & unit tests
         working-directory: desktop
-        run: go vet ./... && go test ./... && GOOS=windows GOARCH=amd64 go vet ./...
+        run: go vet ./... && go test -race -count=1 ./... && GOOS=windows GOARCH=amd64 go vet ./...
       - name: Frontend typecheck, lint & tests
         working-directory: frontend
-        run: npm ci && npx tsc -b --noEmit && npx eslint src --max-warnings 0 && npm test && npx vite build
+        run: npm ci && npx tsc -b --noEmit && npx eslint src --max-warnings 0 && npm test && npx vite build && bash ../scripts/audit-dist-assets.sh dist
       - name: Website build
         working-directory: website
         run: npm ci && npm run build
@@ -114,6 +115,7 @@ jobs:
     name: Android JVM Unit Tests
     needs: [verify]
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Set up JDK 21
@@ -141,6 +143,7 @@ jobs:
     name: Build Linux (.deb, .rpm, Arch, AppImage)
     needs: [verify]
     runs-on: ubuntu-22.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -177,7 +180,7 @@ jobs:
 
       - name: Build frontend dist
         working-directory: frontend
-        run: npm ci && npm run build
+        run: npm ci && npm run build && bash ../scripts/audit-dist-assets.sh dist
 
       - name: Install WebKitGTK build dependencies
         run: |
@@ -209,9 +212,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist-release
-          # dpkg and rpm treat '-' as a revision separator (0.9.0-rc44 > 0.9.0); '~' sorts pre-releases lower.
+          # dpkg and rpm treat '-' as a revision separator (0.9.0-rc45 > 0.9.0); '~' sorts pre-releases lower.
           DEB_RPM_VER="${VER//-/\~}"
-          # Arch vercmp sorts 0.9.0rc44 < 0.9.0 (hyphens are invalid in pkgver, '_' sorts higher).
+          # Arch vercmp sorts 0.9.0rc45 < 0.9.0 (hyphens are invalid in pkgver, '_' sorts higher).
           ARCH_VER="${VER//-/}"
           AERODRIVE_VERSION="$DEB_RPM_VER" nfpm pkg -f packaging/linux/nfpm.yaml -p deb -t "dist-release/AeroDrive-${VER}-linux-amd64.deb"
           AERODRIVE_VERSION="$DEB_RPM_VER" nfpm pkg -f packaging/linux/nfpm.yaml -p rpm -t "dist-release/AeroDrive-${VER}-linux-amd64.rpm"
@@ -248,6 +251,7 @@ jobs:
     name: Build Windows (Portable ZIP & EXE)
     needs: [verify]
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -285,7 +289,8 @@ jobs:
 
       - name: Build frontend dist
         working-directory: frontend
-        run: npm ci && npm run build
+        shell: bash
+        run: npm ci && npm run build && bash ../scripts/audit-dist-assets.sh dist
 
       - name: Install NSIS
         shell: bash
@@ -351,6 +356,7 @@ jobs:
     name: Build Android (Signed Release APK)
     needs: [verify, android-test]
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -474,6 +480,7 @@ jobs:
     name: Publish Unified GitHub Release
     needs: [build-linux, build-windows, build-android]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:

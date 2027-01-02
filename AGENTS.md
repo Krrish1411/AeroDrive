@@ -48,14 +48,14 @@ Before modifying any file, output a brief **3–5 bullet Pre-Flight Plan**:
 ---
 
 ## 4. STRICT CODE HYGIENE & TOKEN-SAVING LAWS
-1. **Hard File-Size Cap (<= 300 lines max, target <= 250 lines):** No `.go`, `.ts`, `.tsx`, or `.kt` source file may exceed **300 lines**. Split by single responsibility before adding code.
+1. **Hard File-Size Cap (<= 300 lines max, target <= 250 lines):** No `.go`, `.ts`, `.tsx`, `.kt`, `.java`, or `.css` source file may exceed **300 lines**. Split by single responsibility before adding code.
 2. **Contract-First Development:** Never change an HTTP route, JSON key, WebSocket event name, or SQLite column in `normal_vfs.db` or `vault_vfs.db` without updating `memory/CONTRACTS.md` in the same commit.
 3. **Pure Go Core (`CGO_ENABLED=0` default):** Keep `backend/` 100% pure Go across Linux, Windows headless, and Android (`modernc.org/sqlite`, `hanwen/go-fuse/v2`, `klauspost/compress/zstd`). Isolate Windows WinFsp CGO strictly behind `//go:build windows && desktop_mount`.
 4. **Zero Silent Failures:** Wrap every Go error with context (`fmt.Errorf("module.op: %w", err)`) and map to a documented error code in `memory/CONTRACTS.md`.
 5. **Zero Hardcoded Secrets:** NEVER commit Telegram `api_id`, `api_hash`, bot tokens, session keys, or keystores anywhere in source code or repo configs.
 6. **Mandatory Verification Before Done:**
    - Go edits: `cd backend && go vet ./... && go test -race ./...`
-   - React/TS edits: `cd frontend && npx tsc --noEmit && npm run lint && npm run build`
+   - React/TS edits: `cd frontend && npx tsc -b --noEmit && npm run lint && npm run build`
    - Never claim a task is complete if any check fails.
 
 ---

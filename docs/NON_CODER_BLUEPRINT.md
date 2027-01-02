@@ -145,9 +145,9 @@ Heavy apps 80 MB ka `ffmpeg` saath chipka dete hain jo Android aur Linux builds 
 - **Individual-File-Only BLAKE3 Dedup:** Sirf individual files ke liye exact fingerprint dedup chalega (`ref_count` safe delete ke saath). Folder `.zip` par dedup bilkul nahi hoga taaki app super light rahe aur har `.zip` standalone rahe.
 - **30-Day Trash:** Delete karne par file 30 din Trash mein rahegi (`ref_count` kam nahi hoga). Permanent delete par hi `ref_count - 1` hoga, aur Telegram se asli file sirf tab delete hogi jab `ref_count == 0` ho (matlab doosre folder ki copy 100% safe!).
 - **`.zip` Repack %:** Agar `.zip` ke andar se files delete karne par dead space tumhare set kiye `%` (default 30%, Settings mein 5–90%) ko cross kar jaye, toh 1-click **Repack** button bachi hui files ko RAM mein hi nayi saaf `.zip` bana kar purani delete kar dega.
-- **Crash-Proof Sync:** Local instant save + 10s idle / 30s checkpoint par tiny Zstd Delta Log upload + har 20 changes ya app close par `VACUUM`+Zstd full Snapshot (last 3 safety snapshots rakhega, purane auto-delete) + Conflict Diff Modal + manual Pull/Push button.
+- **Crash-Proof Sync:** Local instant save + 10s idle / 30s checkpoint par tiny Zstd Delta Log upload + har 20 changes ya app close par `VACUUM`+Zstd full Snapshot (**7 Daily / 4 Weekly / 5 Manual / 0 Monthly** retention policy — `7D / 4W / 5M / 0Mo`; purane auto-delete) + Conflict Diff Modal + manual Pull/Push button.
 - **Hybrid Smart Desktop Mount (Desktop Only — Android Par Nahi):**
-  - Linux par **100% Pure Go (`go-fuse/v2`)** aur Windows par optional **WinFsp**.
+  - Linux par **100% Pure Go (`go-fuse/v2`)** aur Windows par optional **WinFsp** (currently a stub in `backend/internal/mount/mount_windows.go` until native WinFsp filesystem callbacks are implemented).
   - Idle hone par 60 sec baad RAM LRU cache **0 MB** ho jata hai.
   - Explorer/Nautilus se seedha open, VLC stream, drag-drop upload, rename, delete sab chalega!
   - **In-Place Edit (25 MB Cap):** 25 MB tak ki files (Settings mein 10–50 MB) seedha open karke `Ctrl+S` kar sakte ho. **Har baar** clear warning aayegi ki poori file re-upload hogi aur bandwidth lagega — agar nahi chahiye toh Settings mein 1 switch se hamesha ke liye band kar sakte ho!
@@ -155,10 +155,10 @@ Heavy apps 80 MB ka `ffmpeg` saath chipka dete hain jo Android aur Linux builds 
 
 ---
 
-## 12. AI (Gemini Neon + Helium) Se Low Tokens Mein App Banwane Ka Exact Tareeka
+## 12. AI (Gemini Neon + Helium) Se Low Tokens Mein App Banwane Ka Exact Tareeka *(Historical Workflow Note)*
 
-1. Is `v2/` folder ki saari files apne `aerodrive` GitHub repo ke root mein rakh lo (`AGENTS.md`, `BLUEPRINT.md`, `memory/*`, `docs/*`).
+1. Local workspace mein tracked files (`AGENTS.md`, `docs/*`) ke saath optional local/gitignored context files (`BLUEPRINT.md`, `memory/*`) rakhe ja sakte hain (Git repo mein ye local planning files tracked nahi hain).
 2. **Har coding cycle mein ye 3 steps follow karo:**
-   - **Step 1 (Gemini Neon — Dimag / Planner):** Neon ko bolo: *"Read `AGENTS.md`, `memory/STATE.md`, `memory/CONTRACTS.md` aur `BLUEPRINT.md` ka relevant section, aur agla micro-task `memory/CURRENT_TASK.md` mein likh do."*
-   - **Step 2 (Gemini Helium — Haath / Fast Worker):** Helium ko bolo: *"Follow `AGENTS.md` strictly and execute `memory/CURRENT_TASK.md`."* Helium sirf 2–4 chhoti files (har file `<= 250–300` lines) edit karega, `go test` / `tsc` pass karega, aur `memory/` (including last 25 `CHANGELOG.md` entries) apne aap update kar dega.
+   - **Step 1 (Gemini Neon — Dimag / Planner):** Neon ko bolo: *"Read `AGENTS.md`, aur (agar local workspace mein ho) `memory/STATE.md`, `memory/CONTRACTS.md` aur `BLUEPRINT.md` ka relevant section, aur agla micro-task `memory/CURRENT_TASK.md` mein likh do."*
+   - **Step 2 (Gemini Helium — Haath / Fast Worker):** Helium ko bolo: *"Follow `AGENTS.md` strictly and execute `memory/CURRENT_TASK.md`."* Helium sirf 2–4 chhoti files (har file `<= 250–300` lines) edit karega, `go test` / `tsc` pass karega, aur agar `memory/` present ho toh usay (including last 25 `CHANGELOG.md` entries) apne aap update kar dega.
    - **Step 3 (Neon Diff Review + GitHub Push):** Code push karo -> GitHub Actions CI (`ci.yml`) automatically tests aur 300-line cap verify kar lega!

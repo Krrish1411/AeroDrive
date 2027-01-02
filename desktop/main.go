@@ -134,9 +134,14 @@ func run() error {
 
 	var forceQuit atomic.Bool
 	var stopTray func()
+	winState := loadWindowState()
+	winStartState := options.Normal
+	if winState.Maximized {
+		winStartState = options.Maximised
+	}
 	bridge := &DesktopBridge{forceQuit: &forceQuit, readyPtr: &readyPtr}
 	return wails.Run(&options.App{
-		Title: "AeroDrive", Width: 1200, Height: 780, MinWidth: 380, MinHeight: 560, StartHidden: startMinimized,
+		Title: "AeroDrive", Width: winState.Width, Height: winState.Height, MinWidth: minWinWidth, MinHeight: minWinHeight, WindowStartState: winStartState, StartHidden: startMinimized,
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId: "com.krrish1411.aerodrive",
 			OnSecondInstanceLaunch: func(_ options.SecondInstanceData) {
@@ -253,8 +258,12 @@ func run() error {
 			return false
 		},
 		Bind: []any{bridge},
-		OnShutdown: func(_ context.Context) {
+		OnShutdown: func(ctx context.Context) {
 			forceQuit.Store(true)
+			if ctx != nil {
+				captureWindowState(ctx, &winState)
+				saveWindowState(winState)
+			}
 			if stopTray != nil {
 				stopTray()
 			}

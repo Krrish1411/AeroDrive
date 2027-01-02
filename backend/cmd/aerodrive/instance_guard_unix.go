@@ -5,6 +5,8 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -31,8 +33,12 @@ func isAeroDriveProcess(pid int) bool {
 	if cmd, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid)); err == nil && len(cmd) > 0 {
 		return strings.Contains(strings.ToLower(string(cmd)), "aerodrive")
 	}
-	// Fallback when /proc is unavailable (e.g. macOS): flock already proved another holder owns engine.lock.
-	return true
+	// Fallback when /proc is unavailable (e.g. macOS): verify comm via ps rather than trusting a recycled PID.
+	out, err := exec.Command("ps", "-p", strconv.Itoa(pid), "-o", "comm=").Output()
+	if err != nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(strings.TrimSpace(string(out))), "aerodrive")
 }
 
 func terminateOldInstance(pid int) {
@@ -41,6 +47,14 @@ func terminateOldInstance(pid int) {
 		return
 	}
 	_ = proc.Signal(syscall.SIGTERM)
+}
+
+func forceKillOldInstance(pid int) {
+	proc, err := os.FindProcess(pid)
+	if err != nil {
+		return
+	}
+	_ = proc.Signal(syscall.SIGKILL)
 }
 
 func isInstanceAlive(pid int) bool {

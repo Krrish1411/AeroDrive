@@ -115,7 +115,7 @@ func stopProc(cmd *exec.Cmd, done <-chan struct{}, ready EngineReady) {
 			req.Header.Set("Authorization", "Bearer "+ready.Token)
 			if resp, rErr := client.Do(req); rErr == nil {
 				if resp.StatusCode == http.StatusOK {
-					waitDur = 12 * time.Second
+					waitDur = 16 * time.Second
 				}
 				_ = resp.Body.Close()
 			}

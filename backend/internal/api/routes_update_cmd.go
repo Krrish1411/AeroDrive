@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 )
@@ -37,7 +38,7 @@ func buildTailoredCommand(pkgFormat, assetName, downloadURL string) string {
 	if pkgFormat == "windows" {
 		escapedAsset := regexp.QuoteMeta(assetName)
 		return fmt.Sprintf(
-			`powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $d=Join-Path $env:TEMP '%s'; $s=Join-Path $env:TEMP 'SHA256SUMS.txt'; try { Invoke-WebRequest -Uri '%s' -OutFile $d; Invoke-WebRequest -Uri '%s' -OutFile $s; $pat='^[0-9a-fA-F]{64}\s+\*?%s$'; $line=(Select-String -Path $s -Pattern $pat | Select-Object -First 1).Line; if(-not $line){throw 'Checksum entry not found'}; $exp=($line -split '\s+')[0].ToLower(); $got=(Get-FileHash $d -Algorithm SHA256).Hash.ToLower(); if($got -ne $exp){Remove-Item $d -Force -ErrorAction SilentlyContinue; throw 'SHA256 mismatch'}; Write-Host 'Verified and downloaded to' $d } finally { Remove-Item $s -Force -ErrorAction SilentlyContinue }"`,
+			`powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $d=Join-Path $env:TEMP '%s'; $s=Join-Path $env:TEMP 'SHA256SUMS.txt'; try { Invoke-WebRequest -Uri '%s' -OutFile $d; Invoke-WebRequest -Uri '%s' -OutFile $s; $pat='^[0-9a-fA-F]{64}\s+\*?%s$'; $line=(Select-String -Path $s -Pattern $pat | Select-Object -First 1).Line; if(-not $line){throw 'Checksum entry not found'}; $exp=($line -split '\s+')[0].ToLower(); $got=(Get-FileHash $d -Algorithm SHA256).Hash.ToLower(); if($got -ne $exp){Remove-Item $d -Force -ErrorAction SilentlyContinue; throw 'SHA256 mismatch'}; Write-Host 'Verified and launching' $d; Start-Process -FilePath $d } finally { Remove-Item $s -Force -ErrorAction SilentlyContinue }"`,
 			assetName, downloadURL, sumsURL, escapedAsset,
 		)
 	}
@@ -53,7 +54,11 @@ func buildTailoredCommand(pkgFormat, assetName, downloadURL string) string {
 	case "rpm":
 		installCmd = fmt.Sprintf(`sudo dnf install "$TMPD/"%s`, qAsset)
 	case "appimage":
-		targetExpr := fmt.Sprintf(`DEST="${APPIMAGE:-$HOME/Downloads/"%s}"`, qAsset)
+		defaultDest := fmt.Sprintf(`$HOME/Downloads/%s`, qAsset)
+		if cur := strings.TrimSpace(os.Getenv("APPIMAGE")); cur != "" {
+			defaultDest = shellSingleQuote(cur)
+		}
+		targetExpr := fmt.Sprintf(`DEST="${APPIMAGE:-%s}"`, defaultDest)
 		preCheck = targetExpr + ` && DESTDIR=$(dirname "$DEST") && mkdir -p "$DESTDIR" && [ -w "$DESTDIR" ] && `
 		installCmd = `mv "$TMPD/"` + qAsset + ` "$DEST" && chmod +x "$DEST" && "$DEST"`
 	default:

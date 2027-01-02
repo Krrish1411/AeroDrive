@@ -86,6 +86,9 @@ func (b *DesktopBridge) SetAutostart(enabled bool) error {
 	if err != nil {
 		return fmt.Errorf("desktop.autostart: executable: %w", err)
 	}
+	if err := validateAutostartPath(exe); err != nil {
+		return err
+	}
 	switch runtime.GOOS {
 	case "linux":
 		if appImg := strings.TrimSpace(os.Getenv("APPIMAGE")); appImg != "" {
@@ -114,7 +117,9 @@ func (b *DesktopBridge) SetAutostart(enabled bool) error {
 		if !enabled {
 			cmd = exec.Command("reg.exe", "delete", autostartWinRegKey, "/v", autostartWinRegName, "/f")
 			hideConsoleWindow(cmd)
-			_ = cmd.Run()
+			if out, delErr := cmd.CombinedOutput(); delErr != nil && b.GetAutostart() {
+				return fmt.Errorf("desktop.autostart: delete registry value: %w (%s)", delErr, strings.TrimSpace(string(out)))
+			}
 			return nil
 		}
 		val := fmt.Sprintf(`"%s" --minimized`, exe)
