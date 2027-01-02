@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { formatUserError } from '../../lib/formatUserError';
 import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
-import { HelpCircle, KeyRound, Lock, QrCode, ShieldCheck, Zap } from 'lucide-react';
+import { Eye, EyeOff, HelpCircle, KeyRound, Lock, QrCode, ShieldCheck, Zap } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import QrConfigTransferModal from '../settings/QrConfigTransferModal';
 import { isValidTelegramApiHash } from './apiValidation';
@@ -14,6 +14,7 @@ interface StepOneApiSetupProps {
 export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) {
   const [apiId, setApiId] = useState('');
   const [apiHash, setApiHash] = useState('');
+  const [showHash, setShowHash] = useState(false);
   const [busy, setBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,31 +76,45 @@ export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) 
             id="step-one-api-id"
             type="text"
             inputMode="numeric"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'step-one-error' : undefined}
             value={apiId}
             onChange={(e) => setApiId(e.target.value)}
             onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { behavior: 'smooth', block: 'center' })}
             placeholder="API ID (e.g. 12345678)"
-            className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-drive"
+            className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
           />
         </div>
         <div>
           <label htmlFor="step-one-api-hash" className="sr-only">Telegram API Hash</label>
-          <input
-            id="step-one-api-hash"
-            type="text"
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            enterKeyHint="done"
-            value={apiHash}
-            onChange={(e) => setApiHash(e.target.value)}
-            onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { behavior: 'smooth', block: 'center' })}
-            placeholder="API Hash (32 characters)"
-            className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-drive"
-          />
+          <div className="relative">
+            <input
+              id="step-one-api-hash"
+              type={showHash ? 'text' : 'password'}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'step-one-error' : undefined}
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="done"
+              value={apiHash}
+              onChange={(e) => setApiHash(e.target.value)}
+              onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { behavior: 'smooth', block: 'center' })}
+              placeholder="API Hash (32 characters)"
+              className="w-full min-h-[44px] pl-3.5 pr-11 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
+            />
+            <button
+              type="button"
+              onClick={() => setShowHash((v) => !v)}
+              aria-label={showHash ? 'Hide API hash' : 'Show API hash'}
+              className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] inline-flex items-center justify-center text-ink-2 hover:text-ink"
+            >
+              {showHash ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
-        {error && <p role="alert" className="text-xs text-[var(--status-danger)] text-center">{error}</p>}
+        {error && <p id="step-one-error" role="alert" className="text-xs text-[var(--status-danger)] text-center">{error}</p>}
         <button
           type="submit"
           disabled={busy}

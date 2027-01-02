@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, KeyRound, ShieldCheck, X } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, ShieldCheck, X } from 'lucide-react';
+import { PasswordRuleList } from './PasswordRuleList';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
 import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
@@ -30,6 +31,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
   const [mnemonic, setMnemonic] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +55,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
       { label: 'Uppercase', ok: /[A-Z]/.test(newPassword) },
       { label: 'Lowercase', ok: /[a-z]/.test(newPassword) },
       { label: 'Number', ok: /\d/.test(newPassword) },
-      { label: 'Symbol', ok: /[^A-Za-z0-9]/.test(newPassword) },
+      { label: 'Symbol', ok: /[^A-Za-z0-9\s]/.test(newPassword) },
     ],
     [newPassword]
   );
@@ -85,8 +87,17 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
             : { current_password: currentPassword, new_password: newPassword }
         ),
       });
-      await wipeVaultBiometric();
-      showToast('Vault password updated & queued for cloud sync.');
+      let bioWarn = false;
+      try {
+        await wipeVaultBiometric();
+      } catch {
+        bioWarn = true;
+      }
+      showToast(
+        bioWarn
+          ? 'Password updated. Could not clear old biometrics — re-enroll in Settings.'
+          : 'Vault password updated & queued for cloud sync.'
+      );
       setCurrentPassword('');
       setMnemonic('');
       setNewPassword('');
@@ -112,7 +123,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <KeyRound className="w-4 h-4 text-vault" />
-            <h3 className="text-sm font-semibold text-ink">Change Vault Password</h3>
+            <h2 className="text-sm font-semibold text-ink">Change Vault Password</h2>
           </div>
           <button
             type="button"
@@ -130,7 +141,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
         </p>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
             <label
               htmlFor={useMnemonic ? 'vault-change-mnemonic' : 'vault-change-current'}
               className="text-ink-2 font-medium"
@@ -143,7 +154,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
                 setUseMnemonic((v) => !v);
                 setError(null);
               }}
-              className="text-vault hover:underline"
+              className="min-h-[44px] sm:min-h-0 px-1 inline-flex items-center shrink-0 text-vault hover:underline"
             >
               {useMnemonic ? 'Use current password' : 'Use 24-word recovery phrase'}
             </button>
@@ -179,43 +190,41 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
             <label htmlFor="vault-change-new" className="block text-xs text-ink-2 font-medium">
               New Vault Password
             </label>
-            <input
-              id="vault-change-new"
-              type="password"
-              maxLength={512}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
-              placeholder="New password (min 10 chars, Aa1!)"
-              minLength={10}
-              required
-              className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
-            />
-          </div>
-          {newPassword.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {rules.map((r) => (
-                <span
-                  key={r.label}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors duration-150 ${
-                    r.ok
-                      ? 'bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)]'
-                      : 'bg-elevated text-ink-muted border border-[var(--border-subtle)]'
-                  }`}
-                >
-                  <CheckCircle2 className="w-3 h-3" />
-                  {r.label}
-                </span>
-              ))}
+            <div className="relative">
+              <input
+                id="vault-change-new"
+                type={showPw ? 'text' : 'password'}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'vault-change-error' : undefined}
+                maxLength={512}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
+                placeholder="New password (min 10 chars, Aa1!)"
+                minLength={10}
+                required
+                className="w-full min-h-[44px] pl-3.5 pr-11 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPw((v) => !v)}
+                aria-label={showPw ? 'Hide password' : 'Show password'}
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] inline-flex items-center justify-center text-ink-2 hover:text-ink"
+              >
+                {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
-          )}
+          </div>
+          {newPassword.length > 0 && <PasswordRuleList rules={rules} compact />}
           <div className="space-y-1">
             <label htmlFor="vault-change-confirm" className="block text-xs text-ink-2 font-medium">
               Confirm New Password
             </label>
             <input
               id="vault-change-confirm"
-              type="password"
+              type={showPw ? 'text' : 'password'}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'vault-change-error' : undefined}
               maxLength={512}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
@@ -227,7 +236,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
             />
           </div>
 
-          {error && <p role="alert" className="text-xs text-[var(--status-danger)]">{error}</p>}
+          {error && <p id="vault-change-error" role="alert" className="text-xs text-[var(--status-danger)]">{error}</p>}
 
           <div className="flex items-center justify-end gap-2 pt-1">
             <button

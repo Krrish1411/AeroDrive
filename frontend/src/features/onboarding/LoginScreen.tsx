@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import QRCode from 'qrcode';
-import { Check, CheckCircle2, QrCode, Smartphone } from 'lucide-react';
+import { CheckCircle2, QrCode, Smartphone } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
 import { APP_VERSION } from '../../lib/version';
@@ -35,12 +34,15 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const qrAutoTriedRef = useRef(false);
+  const qrStartingRef = useRef(false);
   const twoFactorDismissedRef = useRef(false);
 
   const qrUri = useUiStore((s) => s.qrUri);
   const { containerRef, registerItem, indicatorStyle } = useSlidingPill(tab);
 
   const startQr = useCallback(async () => {
+    if (qrStartingRef.current) return;
+    qrStartingRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -51,6 +53,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     } catch (err) {
       setError(formatUserError(err, 'Unable to start QR login'));
     } finally {
+      qrStartingRef.current = false;
       setBusy(false);
     }
   }, [onAuthenticated]);
@@ -103,7 +106,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (twoFactorOpen) { twoFactorDismissedRef.current = true; setTwoFactorOpen(false); setHint(''); }
+      if (twoFactorOpen) { twoFactorDismissedRef.current = true; setTwoFactorOpen(false); setHint(''); return; }
       if (qrDataUrl || qrUri) cancelQr();
     };
     const onCloseOverlays = (e: Event) => {
@@ -119,7 +122,8 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   useEffect(() => {
     if (!qrUri) return;
     let active = true;
-    QRCode.toDataURL(qrUri, { width: 220, margin: 1 })
+    void import('qrcode')
+      .then(({ default: QRCode }) => QRCode.toDataURL(qrUri, { width: 220, margin: 1 }))
       .then((url) => { if (active) setQrDataUrl(url); })
       .catch(() => undefined);
     return () => { active = false; };
@@ -181,45 +185,15 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
         ) : (
           <>
             <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs">
-              <span className="flex items-center gap-1.5 text-vault font-medium">
-                <CheckCircle2 className="w-4 h-4" />
-                API Keys Encrypted <Check className="w-3 h-3 inline" />
-              </span>
-              <button
-                type="button"
-                onClick={() => setGuideOpen(true)}
-                className="text-ink-2 hover:text-ink underline"
-              >
-                Edit
-              </button>
+              <span className="flex items-center gap-1.5 text-vault font-medium"><CheckCircle2 aria-hidden="true" className="w-4 h-4" />API Keys Encrypted</span>
+              <button type="button" aria-label="Edit Telegram API credentials" onClick={() => setGuideOpen(true)} className="min-h-[44px] sm:min-h-0 px-2 inline-flex items-center text-ink-2 hover:text-ink underline">Edit</button>
             </div>
-
-            <div
-              ref={containerRef}
-              className="relative grid grid-cols-2 p-1 rounded-xl bg-elevated border border-[var(--border-subtle)]"
-            >
-              <div
-                style={indicatorStyle}
-                className="aero-pill-indicator absolute top-0 left-0 rounded-lg bg-[var(--accent-drive-soft)] border border-[var(--accent-drive-border)] pointer-events-none"
-              />
-              <button
-                ref={registerItem('qr')}
-                type="button"
-                onClick={() => setTab('qr')}
-                className="relative z-10 min-h-[40px] rounded-lg text-xs font-medium flex items-center justify-center gap-1.5"
-              >
-                <QrCode className="w-4 h-4" /> QR Code
-              </button>
-              <button
-                ref={registerItem('phone')}
-                type="button"
-                onClick={() => setTab('phone')}
-                className="relative z-10 min-h-[40px] rounded-lg text-xs font-medium flex items-center justify-center gap-1.5"
-              >
-                <Smartphone className="w-4 h-4" /> Phone / OTP
-              </button>
+            <div ref={containerRef} role="tablist" aria-label="Sign-in method" onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setTab((t) => (t === 'qr' ? 'phone' : 'qr')); } }} className="relative grid grid-cols-2 p-1 rounded-xl bg-elevated border border-[var(--border-subtle)]">
+              <div style={indicatorStyle} className="aero-pill-indicator absolute top-0 left-0 rounded-lg bg-[var(--accent-drive-soft)] border border-[var(--accent-drive-border)] pointer-events-none" />
+              <button ref={registerItem('qr')} id="login-tab-qr" type="button" role="tab" aria-selected={tab === 'qr'} aria-controls="login-auth-panel" tabIndex={tab === 'qr' ? 0 : -1} onClick={() => setTab('qr')} className="relative z-10 min-h-[44px] sm:min-h-[40px] rounded-lg text-xs font-medium flex items-center justify-center gap-1.5"><QrCode aria-hidden="true" className="w-4 h-4" /> QR Code</button>
+              <button ref={registerItem('phone')} id="login-tab-phone" type="button" role="tab" aria-selected={tab === 'phone'} aria-controls="login-auth-panel" tabIndex={tab === 'phone' ? 0 : -1} onClick={() => setTab('phone')} className="relative z-10 min-h-[44px] sm:min-h-[40px] rounded-lg text-xs font-medium flex items-center justify-center gap-1.5"><Smartphone aria-hidden="true" className="w-4 h-4" /> Phone / OTP</button>
             </div>
-
+            <div id="login-auth-panel" role="tabpanel" aria-labelledby={tab === 'qr' ? 'login-tab-qr' : 'login-tab-phone'}>
             {tab === 'qr' ? (
               <div className="text-center space-y-3">
                 <div className="mx-auto w-[236px] h-[236px] rounded-2xl bg-white p-2 flex items-center justify-center">
@@ -251,15 +225,15 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                 onOtpChange={setOtp}
                 onSubmit={(e) => void handlePhoneSubmit(e)}
                 onChangePhone={() => { setPhoneStep('phone'); setOtp(''); setError(null); }}
-                onResendCode={() => {
-                  setBusy(true);
-                  setError(null);
-                  void apiRequest('/api/v1/auth/phone', { method: 'POST', body: JSON.stringify({ phone }) })
-                    .catch((err) => setError(formatUserError(err, 'Failed to resend code')))
-                    .finally(() => setBusy(false));
+                onResendCode={async () => {
+                  setBusy(true); setError(null);
+                  try { await apiRequest('/api/v1/auth/phone', { method: 'POST', body: JSON.stringify({ phone }) }); return true; }
+                  catch (err) { setError(formatUserError(err, 'Failed to resend code')); return false; }
+                  finally { setBusy(false); }
                 }}
               />
             )}
+            </div>
           </>
         )}
 

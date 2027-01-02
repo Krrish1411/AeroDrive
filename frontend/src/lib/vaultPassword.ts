@@ -9,6 +9,6 @@ export function isStrongVaultPassword(pw: string): boolean {
     /[A-Z]/.test(pw) &&
     /[a-z]/.test(pw) &&
     /\d/.test(pw) &&
-    /[^A-Za-z0-9]/.test(pw)
+    /[^A-Za-z0-9\s]/.test(pw)
   );
 }

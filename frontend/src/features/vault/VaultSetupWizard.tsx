@@ -1,7 +1,8 @@
 import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useRef, useMemo, useState, useEffect } from 'react';
-import { Check, ShieldCheck, X } from 'lucide-react';
+import { Eye, EyeOff, ShieldCheck, X } from 'lucide-react';
+import { PasswordRuleList } from './PasswordRuleList';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
 import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
@@ -20,6 +21,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   const [step, setStep] = useState<'password' | 'mnemonic' | 'verify'>('password');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [words, setWords] = useState<string[]>([]);
   const [quizInput, setQuizInput] = useState<Record<number, string>>({});
   const [copiedWords, setCopiedWords] = useState(false);
@@ -140,7 +142,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
           {step === 'password' ? (
             <button
               type="button"
-              onClick={onClose}
+              onClick={discardAndClose}
               aria-label="Close"
               className="min-h-[44px] min-w-[44px] md:min-h-[40px] md:min-w-[40px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
             >
@@ -174,16 +176,28 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
                 <label htmlFor="vault-setup-password" className="block text-xs text-ink-2 font-medium">
                   Vault Master Password
                 </label>
-                <input
-                  id="vault-setup-password"
-                  type="password"
-                  enterKeyHint="done"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
-                  placeholder="Create strong Vault Master Password"
-                  className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
-                />
+                <div className="relative">
+                  <input
+                    id="vault-setup-password"
+                    type={showPw ? 'text' : 'password'}
+                    aria-invalid={Boolean(error)}
+                    aria-describedby={error ? 'vault-setup-error' : undefined}
+                    enterKeyHint="done"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
+                    placeholder="Create strong Vault Master Password"
+                    className="w-full min-h-[48px] pl-3.5 pr-11 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPw((v) => !v)}
+                    aria-label={showPw ? 'Hide password' : 'Show password'}
+                    className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] inline-flex items-center justify-center text-ink-2 hover:text-ink"
+                  >
+                    {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
               <div className="space-y-1">
                 <label htmlFor="vault-setup-confirm" className="block text-xs text-ink-2 font-medium">
@@ -191,7 +205,9 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
                 </label>
                 <input
                   id="vault-setup-confirm"
-                  type="password"
+                  type={showPw ? 'text' : 'password'}
+                  aria-invalid={confirmPassword.length > 0 && !passwordsMatch}
+                  aria-describedby={confirmPassword.length > 0 && !passwordsMatch ? 'vault-setup-mismatch' : undefined}
                   enterKeyHint="done"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -201,24 +217,9 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
                 />
               </div>
               {confirmPassword.length > 0 && !passwordsMatch && (
-                <p role="alert" className="text-xs text-danger">Passwords do not match.</p>
+                <p id="vault-setup-mismatch" role="alert" className="text-xs text-danger">Passwords do not match.</p>
               )}
-              <div className="h-1.5 rounded-full bg-elevated overflow-hidden">
-                <div
-                  style={{ transform: `scaleX(${passedCount / rules.length})` }}
-                  className="h-full w-full origin-left bg-vault transition-transform duration-200"
-                />
-              </div>
-              <ul className="space-y-1.5">
-                {rules.map((r) => (
-                  <li
-                    key={r.label}
-                    className={`text-xs flex items-center gap-2 ${r.ok ? 'text-vault' : 'text-ink-muted'}`}
-                  >
-                    <Check className="w-3.5 h-3.5" /> {r.label}
-                  </li>
-                ))}
-              </ul>
+              <PasswordRuleList rules={rules} />
               <button
                 type="button"
                 disabled={!allValid || busy}
@@ -271,7 +272,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
             </>
           )}
 
-          {error && <p role="alert" className="text-xs text-danger text-center">{error}</p>}
+          {error && <p id="vault-setup-error" role="alert" className="text-xs text-danger text-center">{error}</p>}
         </div>
       </div>
     </div>

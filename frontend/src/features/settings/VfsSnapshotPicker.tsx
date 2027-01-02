@@ -93,11 +93,26 @@ export function VfsSnapshotPicker() {
           Time-Machine Snapshots
         </div>
         <div className="flex items-center gap-1.5">
-          <div className="inline-flex rounded-lg bg-elevated p-0.5 border border-[var(--border-subtle)]">
+          <div
+            role="tablist"
+            aria-label="Snapshot drive"
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault();
+                setTab((t) => (t === 'normal' ? 'vault' : 'normal'));
+              }
+            }}
+            className="inline-flex rounded-lg bg-elevated p-0.5 border border-[var(--border-subtle)]"
+          >
             {(['normal', 'vault'] as const).map((d) => (
               <button
                 key={d}
+                id={`vfs-snap-tab-${d}`}
                 type="button"
+                role="tab"
+                aria-selected={tab === d}
+                aria-controls="vfs-snap-panel"
+                tabIndex={tab === d ? 0 : -1}
                 onClick={() => setTab(d)}
                 className={`min-h-[44px] md:min-h-[28px] px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
                   tab === d ? 'bg-surface text-ink shadow-sm' : 'text-ink-2 hover:text-ink'
@@ -119,6 +134,7 @@ export function VfsSnapshotPicker() {
         </div>
       </div>
 
+      <div id="vfs-snap-panel" role="tabpanel" aria-labelledby={`vfs-snap-tab-${tab}`}>
       {loading ? (
         <p className="text-[11px] text-ink-muted py-2">Loading Telegram snapshots...</p>
       ) : snapshots.length === 0 ? (
@@ -181,6 +197,7 @@ export function VfsSnapshotPicker() {
           ))}
         </div>
       )}
+      </div>
     </div>
   );
 }

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { formatUserError } from '../../lib/formatUserError';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
-import QRCode from 'qrcode';
 import { Download, QrCode, Upload, X } from 'lucide-react';
 import { isAeroConfigFileName, saveAeroConfigBytes } from './configExportHelper';
 import { apiRequest } from '../../lib/api';
@@ -90,6 +89,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
         setError('Config is too large for a single QR code. Use "Download .aeroconfig File" instead.');
         return;
       }
+      const { default: QRCode } = await import('qrcode');
       setQrDataUrl(await QRCode.toDataURL(chunk, { width: 220, margin: 1 }));
       setStatus('Local-only config QR generated (sessions strictly excluded).');
       setPassphrase('');
@@ -197,9 +197,19 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
         </div>
 
         <div className="p-5 space-y-4">
-          <div role="tablist" aria-label="Config transfer mode" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated">
-            <button type="button" role="tab" aria-selected={tab === 'export'} onClick={() => switchTab('export')} className={`min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-medium ${tab === 'export' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'}`}>Export Local</button>
-            <button type="button" role="tab" aria-selected={tab === 'import'} onClick={() => switchTab('import')} className={`min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-medium ${tab === 'import' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'}`}>Import .aeroconfig</button>
+          <div
+            role="tablist"
+            aria-label="Config transfer mode"
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault();
+                switchTab(tab === 'export' ? 'import' : 'export');
+              }
+            }}
+            className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated"
+          >
+            <button id="qr-cfg-tab-export" type="button" role="tab" aria-selected={tab === 'export'} aria-controls="qr-cfg-panel" tabIndex={tab === 'export' ? 0 : -1} onClick={() => switchTab('export')} className={`min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-medium ${tab === 'export' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'}`}>Export Local</button>
+            <button id="qr-cfg-tab-import" type="button" role="tab" aria-selected={tab === 'import'} aria-controls="qr-cfg-panel" tabIndex={tab === 'import' ? 0 : -1} onClick={() => switchTab('import')} className={`min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-medium ${tab === 'import' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'}`}>Import .aeroconfig</button>
           </div>
           <div className="space-y-1">
             <input type="password" aria-label="Temporary transfer passphrase" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder="Temporary transfer passphrase (min 8 chars)" className="w-full min-h-[46px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50" />
@@ -208,6 +218,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
             )}
           </div>
 
+          <div id="qr-cfg-panel" role="tabpanel" aria-labelledby={tab === 'export' ? 'qr-cfg-tab-export' : 'qr-cfg-tab-import'}>
           {tab === 'export' ? (
             <div className="space-y-2.5 text-center">
               {qrDataUrl && (
@@ -263,6 +274,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
               </button>
             </div>
           )}
+          </div>
 
           {status && <div role="status" aria-live="polite" className="rounded-xl border border-vault/30 bg-[var(--accent-vault-soft)] px-3 py-2 text-xs text-vault text-center font-medium">{status}</div>}
           {error && <p role="alert" className="text-xs text-danger text-center">{error}</p>}

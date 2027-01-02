@@ -118,7 +118,7 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
               onChange={(e) => setPassword(e.target.value)}
               onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
               placeholder="Enter Telegram 2FA Password"
-              className="w-full min-h-[46px] pl-3.5 pr-11 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:outline-none focus:border-drive"
+              className="w-full min-h-[46px] pl-3.5 pr-11 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
             />
             <button
               type="button"

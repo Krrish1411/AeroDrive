@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Fingerprint, KeyRound, Lock, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Fingerprint, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
 import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
@@ -17,6 +17,7 @@ import { useUiStore } from '../../stores/useUiStore';
 export function VaultUnlockGate() {
   const [mode, setMode] = useState<'password' | 'mnemonic'>('password');
   const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [mnemonic, setMnemonic] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +40,8 @@ export function VaultUnlockGate() {
   };
 
   const handleBiometricUnlock = useCallback(async () => {
+    if (submittingRef.current || busy) return;
+    submittingRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -55,7 +58,7 @@ export function VaultUnlockGate() {
         await wipeVaultBiometric();
         setBioEnrolled(false);
         setError('Saved biometrics no longer match your Vault password — unlock once with your password to re-enable.');
-      } else if (/cancel|password|dismiss|paused/i.test(msg)) {
+      } else if (/user_cancel|negative_button|biometric_dismissed|biometric_paused|ERR_CANCELLED|cancelled|canceled/i.test(msg)) {
         // User canceled or switched to password input; stay silent.
       } else if (msg) {
         setError(formatUserError(err, 'Biometric unlock failed'));
@@ -64,7 +67,7 @@ export function VaultUnlockGate() {
       submittingRef.current = false;
       setBusy(false);
     }
-  }, [autoLockSec, markUnlocked]);
+  }, [autoLockSec, busy, markUnlocked]);
 
   useEffect(() => {
     let active = true;
@@ -155,11 +158,24 @@ export function VaultUnlockGate() {
           </p>
         </div>
 
-        <div role="tablist" aria-label="Unlock method" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated border border-[var(--border-subtle)]">
+        <div
+          role="tablist"
+          aria-label="Unlock method"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              e.preventDefault();
+              setMode((m) => (m === 'password' ? 'mnemonic' : 'password'));
+            }
+          }}
+          className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated border border-[var(--border-subtle)]"
+        >
           <button
+            id="vault-tab-password"
             type="button"
             role="tab"
             aria-selected={mode === 'password'}
+            aria-controls="vault-unlock-panel"
+            tabIndex={mode === 'password' ? 0 : -1}
             onClick={() => setMode('password')}
             className={`min-h-[44px] md:min-h-[38px] rounded-lg text-xs font-medium ${
               mode === 'password' ? 'bg-[var(--accent-vault-soft)] text-vault' : 'text-ink-2'
@@ -168,9 +184,12 @@ export function VaultUnlockGate() {
             Master Password
           </button>
           <button
+            id="vault-tab-mnemonic"
             type="button"
             role="tab"
             aria-selected={mode === 'mnemonic'}
+            aria-controls="vault-unlock-panel"
+            tabIndex={mode === 'mnemonic' ? 0 : -1}
             onClick={() => setMode('mnemonic')}
             className={`min-h-[44px] md:min-h-[38px] rounded-lg text-xs font-medium ${
               mode === 'mnemonic' ? 'bg-[var(--accent-vault-soft)] text-vault' : 'text-ink-2'
@@ -192,21 +211,33 @@ export function VaultUnlockGate() {
           </button>
         )}
 
-        <form onSubmit={handleUnlock} className="space-y-3">
+        <form id="vault-unlock-panel" role="tabpanel" aria-labelledby={mode === 'password' ? 'vault-tab-password' : 'vault-tab-mnemonic'} onSubmit={handleUnlock} className="space-y-3">
           {mode === 'password' ? (
             <>
-              <input
-                type="password"
-                aria-label="Vault master password"
-                maxLength={512}
-                autoFocus={isDesktopPlatform()}
-                enterKeyHint="done"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
-                placeholder="Enter Vault Master Password"
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
-              />
+              <div className="relative">
+                <input
+                  type={showPw ? 'text' : 'password'}
+                  aria-label="Vault master password"
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? 'vault-unlock-error' : undefined}
+                  maxLength={512}
+                  autoFocus={isDesktopPlatform()}
+                  enterKeyHint="done"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
+                  placeholder="Enter Vault Master Password"
+                  className="w-full min-h-[48px] pl-3.5 pr-11 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPw((v) => !v)}
+                  aria-label={showPw ? 'Hide password' : 'Show password'}
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] inline-flex items-center justify-center text-ink-2 hover:text-ink"
+                >
+                  {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
               {bioAvailable && !bioEnrolled && (
                 <label className="flex items-center gap-2 text-xs text-ink-2 cursor-pointer select-none min-h-[44px]">
                   <input
@@ -223,6 +254,8 @@ export function VaultUnlockGate() {
             <textarea
               rows={3}
               aria-label="24-word recovery phrase"
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'vault-unlock-error' : undefined}
               maxLength={2048}
               value={mnemonic}
               onChange={(e) => setMnemonic(e.target.value)}
@@ -232,7 +265,7 @@ export function VaultUnlockGate() {
             />
           )}
 
-          {error && <p role="alert" className="text-xs text-danger text-center">{error}</p>}
+          {error && <p id="vault-unlock-error" role="alert" className="text-xs text-danger text-center">{error}</p>}
 
           <button
             type="submit"

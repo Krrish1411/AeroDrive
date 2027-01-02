@@ -257,7 +257,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
               onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
               disabled={busyId !== null}
               placeholder="AeroDrive — @username"
-              className="w-full min-h-[42px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:outline-none focus:border-drive"
+              className="w-full min-h-[42px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
             />
             <button
               type="submit"

@@ -12,7 +12,7 @@ interface PhoneOtpFormProps {
   onOtpChange: (val: string) => void;
   onSubmit: (e: React.FormEvent) => void;
   onChangePhone: () => void;
-  onResendCode: () => void;
+  onResendCode: () => Promise<boolean>;
 }
 
 export function PhoneOtpForm({
@@ -33,13 +33,15 @@ export function PhoneOtpForm({
   const [resendCooldown, setResendCooldown] = useState(0);
 
   useEffect(() => {
-    if (phoneStep !== 'otp') { setResendCooldown(0); return; }
-    setResendCooldown(30);
-    const id = window.setInterval(() => {
-      setResendCooldown((c) => (c <= 1 ? (window.clearInterval(id), 0) : c - 1));
-    }, 1000);
-    return () => window.clearInterval(id);
+    if (phoneStep !== 'otp') setResendCooldown(0);
+    else setResendCooldown(30);
   }, [phoneStep]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const id = window.setTimeout(() => setResendCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearTimeout(id);
+  }, [resendCooldown]);
 
   return (
     <form onSubmit={onSubmit} className="space-y-3">
@@ -54,7 +56,7 @@ export function PhoneOtpForm({
                 setDialCode(nextDial);
                 onPhoneChange(composeE164Phone(nextDial, localNumber));
               }}
-              className="min-h-[48px] pl-3 pr-8 rounded-xl appearance-none bg-elevated border border-[var(--border-subtle)] text-sm font-mono text-ink dark:[color-scheme:dark] focus:outline-none focus:border-drive cursor-pointer"
+              className="min-h-[48px] pl-3 pr-8 rounded-xl appearance-none bg-elevated border border-[var(--border-subtle)] text-sm font-mono text-ink dark:[color-scheme:dark] focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50 cursor-pointer"
             >
               {COUNTRY_CODES.map((c) => (
                 <option key={c.iso} value={c.dial} className="bg-surface text-ink">
@@ -81,7 +83,7 @@ export function PhoneOtpForm({
             }}
             onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget)}
             placeholder="98765 43210"
-            className="flex-1 min-w-0 min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-drive"
+            className="flex-1 min-w-0 min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
           />
         </div>
       )}
@@ -97,7 +99,7 @@ export function PhoneOtpForm({
           onChange={(e) => onOtpChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
           onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
           placeholder="Enter 5 or 6-digit Telegram code"
-          className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono tracking-widest text-center aero-otp-pop focus:outline-none focus:border-drive"
+          className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono tracking-widest text-center aero-otp-pop focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
         />
       )}
       <button
@@ -119,7 +121,11 @@ export function PhoneOtpForm({
           <button
             type="button"
             disabled={busy || resendCooldown > 0}
-            onClick={() => { setResendCooldown(30); onResendCode(); }}
+            onClick={() => {
+              void onResendCode().then((ok) => {
+                if (ok) setResendCooldown(30);
+              });
+            }}
             className="min-h-[44px] md:min-h-[36px] text-xs text-drive hover:underline disabled:opacity-50"
           >
             {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Send code again'}

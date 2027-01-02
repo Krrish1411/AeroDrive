@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Check, Copy, ExternalLink, ShieldCheck } from 'lucide-react';
+import { Check, Copy, ExternalLink, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
@@ -16,6 +16,7 @@ interface ApiGuideModalProps {
 export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }: ApiGuideModalProps) {
   const [apiId, setApiId] = useState(() => (initialApiId ? String(initialApiId) : ''));
   const [apiHash, setApiHash] = useState('');
+  const [showHash, setShowHash] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,6 +114,8 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
               type="text"
               inputMode="numeric"
               enterKeyHint="next"
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'api-guide-error' : undefined}
               value={apiId}
               onChange={(e) => setApiId(e.target.value)}
               onKeyDown={(e) => {
@@ -124,7 +127,7 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
               }}
               onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
               placeholder="12345678"
-              className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-ink font-mono text-sm focus:outline-none focus:border-drive"
+              className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-ink font-mono text-sm focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
             />
           </div>
 
@@ -135,20 +138,32 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
                 <span className="text-[11px] font-mono text-drive">Saved: {savedHashHint}</span>
               )}
             </div>
-            <input
-              id="api-guide-api-hash"
-              ref={apiHashRef}
-              type="password"
-              enterKeyHint="done"
-              value={apiHash}
-              onChange={(e) => setApiHash(e.target.value)}
-              onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
-              placeholder={savedHashHint ? 'Saved encrypted — paste new hash to replace' : '32-character hexadecimal hash'}
-              className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-ink font-mono text-sm focus:outline-none focus:border-drive"
-            />
+            <div className="relative">
+              <input
+                id="api-guide-api-hash"
+                ref={apiHashRef}
+                type={showHash ? 'text' : 'password'}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'api-guide-error' : undefined}
+                enterKeyHint="done"
+                value={apiHash}
+                onChange={(e) => setApiHash(e.target.value)}
+                onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
+                placeholder={savedHashHint ? 'Saved encrypted — paste new hash to replace' : '32-character hexadecimal hash'}
+                className="w-full min-h-[48px] pl-3.5 pr-11 rounded-xl bg-elevated border border-[var(--border-subtle)] text-ink font-mono text-sm focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
+              />
+              <button
+                type="button"
+                onClick={() => setShowHash((v) => !v)}
+                aria-label={showHash ? 'Hide API hash' : 'Show API hash'}
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] inline-flex items-center justify-center text-ink-2 hover:text-ink"
+              >
+                {showHash ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
-          {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+          {error && <p id="api-guide-error" role="alert" className="text-xs text-danger">{error}</p>}
 
           <button
             type="submit"

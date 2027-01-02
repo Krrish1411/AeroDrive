@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bot, CheckCircle2, Loader2, Plus, Trash2, AlertTriangle } from 'lucide-react';
+import { Bot, CheckCircle2, Eye, EyeOff, Loader2, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
 import { useTransferStore } from '../../stores/useTransferStore';
@@ -11,6 +11,7 @@ export function BotPoolSection() {
   const [loading, setLoading] = useState(true);
   const [label, setLabel] = useState('');
   const [token, setToken] = useState('');
+  const [showToken, setShowToken] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
@@ -110,20 +111,32 @@ export function BotPoolSection() {
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="Label (e.g. Bot 1)"
-            className="w-full min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs focus:outline-none focus:border-drive"
+            className="w-full min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
           />
         </div>
         <div className="space-y-1">
           <label htmlFor="bot-pool-token" className="sr-only">BotFather token</label>
-          <input
-            id="bot-pool-token"
-            type="password"
-            aria-label="BotFather token"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder="BotFather token"
-            className="w-full min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:outline-none focus:border-drive"
-          />
+          <div className="relative">
+            <input
+              id="bot-pool-token"
+              type={showToken ? 'text' : 'password'}
+              aria-label="BotFather token"
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'bot-pool-error' : undefined}
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              placeholder="BotFather token"
+              className="w-full min-h-[44px] md:min-h-[36px] pl-3 pr-10 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
+            />
+            <button
+              type="button"
+              onClick={() => setShowToken((v) => !v)}
+              aria-label={showToken ? 'Hide bot token' : 'Show bot token'}
+              className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px] inline-flex items-center justify-center text-ink-2 hover:text-ink"
+            >
+              {showToken ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            </button>
+          </div>
         </div>
         <button
           type="submit"
@@ -134,7 +147,7 @@ export function BotPoolSection() {
         </button>
       </form>
 
-      {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+      {error && <p id="bot-pool-error" role="alert" className="text-xs text-danger">{error}</p>}
 
       {loading ? (
         <div className="flex items-center gap-2 py-2 text-xs text-ink-muted">

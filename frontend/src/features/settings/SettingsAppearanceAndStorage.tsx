@@ -139,7 +139,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
                 }
               }}
               placeholder="#38bdf8"
-              className="w-28 min-h-[44px] md:min-h-[32px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-mono text-ink focus:outline-none focus:border-drive"
+              className="w-28 min-h-[44px] md:min-h-[32px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-mono text-ink focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
             />
             <button
               type="button"

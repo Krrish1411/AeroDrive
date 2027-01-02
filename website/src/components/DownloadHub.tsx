@@ -119,6 +119,19 @@ export function DownloadHub({ release }: DownloadHubProps) {
 
         <div
           ref={containerRef}
+          role="tablist"
+          aria-label="Download platform"
+          onKeyDown={(e) => {
+            const list: VisitorOS[] = ['linux', 'windows', 'android'];
+            const idx = list.indexOf(os);
+            if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              setOs(list[(idx + 1) % list.length]);
+            } else if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              setOs(list[(idx - 1 + list.length) % list.length]);
+            }
+          }}
           className="relative inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800"
         >
           <div
@@ -130,6 +143,9 @@ export function DownloadHub({ release }: DownloadHubProps) {
               key={item}
               ref={registerItem(item)}
               type="button"
+              role="tab"
+              aria-selected={os === item}
+              tabIndex={os === item ? 0 : -1}
               onClick={() => setOs(item)}
               className={`relative z-10 min-h-[38px] px-4 rounded-lg text-xs font-semibold capitalize cursor-pointer ${
                 os === item ? 'text-[#0EA5E9] dark:text-[#06B6D4]' : 'text-slate-600 dark:text-slate-400'
