@@ -26,11 +26,16 @@ func fetchTopicMessagesPaginated(ctx context.Context, api *tg.Client, peer *tg.I
 	var all []tg.MessageClass
 	offsetID := 0
 	for page := 0; page < maxPages; page++ {
-		replies, err := api.MessagesGetReplies(ctx, &tg.MessagesGetRepliesRequest{
-			Peer:     peer,
-			MsgID:    int(topicID),
-			OffsetID: offsetID,
-			Limit:    100,
+		var replies tg.MessagesMessagesClass
+		err := withFloodWaitRetry(ctx, func() error {
+			var e error
+			replies, e = api.MessagesGetReplies(ctx, &tg.MessagesGetRepliesRequest{
+				Peer:     peer,
+				MsgID:    int(topicID),
+				OffsetID: offsetID,
+				Limit:    100,
+			})
+			return e
 		})
 		if err != nil {
 			if page == 0 {

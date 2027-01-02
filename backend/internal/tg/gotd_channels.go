@@ -51,30 +51,6 @@ func NewChannelManager(store *secrets.Store, storeMu *sync.Mutex, db *sql.DB) *C
 	return &ChannelManager{store: store, storeMu: storeMu, meta: NewSQLMetaStore(db), db: db}
 }
 
-func resetLocalVFSForNewChannel(ctx context.Context, db *sql.DB) error {
-	if db == nil {
-		return nil
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	stmts := []string{
-		`DELETE FROM node_props`,
-		`DELETE FROM nodes WHERE id != 'root'`,
-		`DELETE FROM blobs`,
-		`DELETE FROM sync_deltas`,
-		`DELETE FROM meta WHERE key IN ('last_vfs_msg_id_normal', 'last_vfs_msg_id_vault', 'last_weekly_snapshot_normal', 'last_weekly_snapshot_vault', 'last_pulled_vault_header_msg_id', 'last_pulled_normal_msg_id', 'last_pulled_vault_msg_id', 'rollback_epoch', 'dirty_normal', 'dirty_vault', 'dirty_vault_header', 'last_synced_node_count', 'has_ever_synced_non_empty')`,
-	}
-	for _, q := range stmts {
-		if _, err := tx.ExecContext(ctx, q); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
 func (m *ChannelManager) sessionCreds() (int, string, error) {
 	if m.store == nil {
 		return 0, "", fmt.Errorf("telegram session not configured")
@@ -274,11 +250,6 @@ func (m *ChannelManager) SelectAndProvisionChannel(ctx context.Context, channelI
 	})
 	if runErr != nil {
 		return StorageTopology{}, "", runErr
-	}
-	if prevID != channelID {
-		if rErr := resetLocalVFSForNewChannel(ctx, m.db); rErr != nil {
-			return StorageTopology{}, "", fmt.Errorf("tg.channels.select: reset local vfs: %w", rErr)
-		}
 	}
 	return topo, title, nil
 }

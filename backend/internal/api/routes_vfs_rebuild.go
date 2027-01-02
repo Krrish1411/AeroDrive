@@ -217,8 +217,8 @@ func (s *Server) handleRebuildFromTelegram(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadGateway, "REBUILD_FAILED", err.Error())
 		return
 	}
-	if drive == "vault" {
-		s.persistVaultIfUnlocked(r.Context())
+	if !s.mustPersistVault(w, r.Context(), drive) {
+		return
 	}
 	s.markDriveDirty(drive)
 	ClearThumbNegCache()

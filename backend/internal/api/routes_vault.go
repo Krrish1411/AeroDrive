@@ -262,6 +262,17 @@ func (s *Server) persistVaultIfUnlocked(ctx context.Context) error {
 	return nil
 }
 
+func (s *Server) mustPersistVault(w http.ResponseWriter, ctx context.Context, drive string) bool {
+	if drive != "vault" {
+		return true
+	}
+	if err := s.persistVaultIfUnlocked(ctx); err != nil {
+		writeError(w, http.StatusInternalServerError, "VAULT_PERSIST_FAILED", "Failed to save encrypted Vault state.")
+		return false
+	}
+	return true
+}
+
 func (s *Server) handleVaultTouch(w http.ResponseWriter, _ *http.Request) {
 	if s.vaultHolder != nil && s.vaultDB != nil && s.vaultDB.IsUnlocked() {
 		s.vaultHolder.Touch()

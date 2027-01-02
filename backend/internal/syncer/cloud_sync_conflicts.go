@@ -61,22 +61,27 @@ func (c *CloudSync) AddConflicts(list []Conflict) {
 		c.conflicts[cf.ID] = cf
 		accepted = append(accepted, cf)
 	}
-	c.mu.Unlock()
-
 	if db != nil && len(accepted) > 0 {
 		now := time.Now().Unix()
 		if tx, err := db.Begin(); err == nil {
 			for _, cf := range accepted {
 				if raw, mErr := json.Marshal(cf); mErr == nil {
-					_, _ = tx.Exec(`INSERT OR REPLACE INTO sync_conflicts (id, drive, row_id, payload_json, updated_at) VALUES (?, ?, ?, ?, ?)`,
-						cf.ID, cf.Drive, cf.RowID, string(raw), now)
+					if _, eErr := tx.Exec(`INSERT OR REPLACE INTO sync_conflicts (id, drive, row_id, payload_json, updated_at) VALUES (?, ?, ?, ?, ?)`,
+						cf.ID, cf.Drive, cf.RowID, string(raw), now); eErr != nil {
+						log.Printf("syncer: persist conflict %s failed: %v", cf.ID, eErr)
+					}
+				} else {
+					log.Printf("syncer: marshal conflict %s failed: %v", cf.ID, mErr)
 				}
 			}
-			_ = tx.Commit()
+			if cErr := tx.Commit(); cErr != nil {
+				log.Printf("syncer: persist conflicts commit failed: %v", cErr)
+			}
 		} else {
 			log.Printf("syncer: persist conflicts begin tx failed: %v", err)
 		}
 	}
+	c.mu.Unlock()
 
 	if c.emit != nil {
 		for _, cf := range accepted {
@@ -112,10 +117,11 @@ func (c *CloudSync) Resolve(id, choice string) (Conflict, error) {
 	}
 	cf.Resolution = choice
 	delete(c.conflicts, id)
-	db := c.conflictDB
-	c.mu.Unlock()
-	if db != nil {
-		_, _ = db.Exec(`DELETE FROM sync_conflicts WHERE id = ?`, id)
+	if c.conflictDB != nil {
+		if _, err := c.conflictDB.Exec(`DELETE FROM sync_conflicts WHERE id = ?`, id); err != nil {
+			log.Printf("syncer: delete resolved conflict %s failed: %v", id, err)
+		}
 	}
+	c.mu.Unlock()
 	return cf, nil
 }

@@ -6,25 +6,25 @@ const ITEMS = [
     title: 'Zero SSD Wear',
     desc: '512 KB in-RAM ring buffer streams uploads & downloads without touching disk temp files.',
     icon: Cpu,
-    accent: 'text-[#0EA5E9]',
+    accent: 'text-[#0369A1] dark:text-[#38BDF8]',
   },
   {
     title: '2-DB Isolation',
     desc: 'normal_vfs.db stays fast on disk; vault_vfs.db lives strictly in RAM and vanishes on lock.',
     icon: Database,
-    accent: 'text-[#10B981]',
+    accent: 'text-[#047857] dark:text-[#34D399]',
   },
   {
     title: 'BLAKE3 Dedup & Auto-ZIP',
     desc: 'Instant hash deduplication plus automatic streaming .zip bundles for 20+ file batches.',
     icon: FolderArchive,
-    accent: 'text-[#06B6D4]',
+    accent: 'text-[#0E7490] dark:text-[#22D3EE]',
   },
   {
     title: '100% Yours (MIT)',
     desc: 'Bring your own Telegram API keys, zero middleman servers, zero telemetry.',
     icon: Shield,
-    accent: 'text-indigo-400',
+    accent: 'text-indigo-700 dark:text-indigo-400',
   },
 ];
 

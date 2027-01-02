@@ -65,26 +65,6 @@ func NewGotdBlobStore(store *secrets.Store, storeMu *sync.Mutex, pool *WorkerPoo
 	return &GotdBlobStore{store: store, storeMu: storeMu, pool: pool, metaDB: metaDB, commitQueue: NewCommitQueue(DefaultCommitInterval)}
 }
 
-func parseBlobRef(blobID string) (chatID, msgID int64, err error) {
-	trimmed := strings.TrimSpace(blobID)
-	if trimmed == "" {
-		return 0, 0, fmt.Errorf("tg.parseBlobRef: empty blob id")
-	}
-	parts := strings.Split(trimmed, ":")
-	if len(parts) != 2 {
-		return 0, 0, fmt.Errorf("tg.parseBlobRef: expected chatID:msgID, got %q", blobID)
-	}
-	chatID, err = strconv.ParseInt(parts[0], 10, 64)
-	if err != nil {
-		return 0, 0, fmt.Errorf("tg.parseBlobRef: invalid chatID in %q: %w", blobID, err)
-	}
-	msgID, err = strconv.ParseInt(parts[1], 10, 64)
-	if err != nil || msgID <= 0 {
-		return 0, 0, fmt.Errorf("tg.parseBlobRef: invalid msgID in %q", blobID)
-	}
-	return chatID, msgID, nil
-}
-
 func (b *GotdBlobStore) sessionCreds() (int, string, error) {
 	if b.store == nil {
 		return 0, "", fmt.Errorf("telegram session not configured")
@@ -186,6 +166,7 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 	if chID == 0 {
 		return "", 0, 0, 0, fmt.Errorf("tg.gotd.commitVolume: storage channel not bound (refusing Saved Messages fallback)")
 	}
+	randomID := randomInt64()
 	runErr := b.runWithUploadReader(ctx, r, func(runCtx context.Context, client *telegram.Client) error {
 		ch, pErr := resolveInputChannelWithMeta(runCtx, client.API(), b.metaDB, chID)
 		if pErr != nil {
@@ -203,7 +184,7 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 		}
 		req := &tg.MessagesSendMediaRequest{
 			Peer:     peer,
-			RandomID: randomInt64(),
+			RandomID: randomID,
 			Media: &tg.InputMediaUploadedDocument{
 				File:     inputFile,
 				MimeType: mimeType,
@@ -237,58 +218,4 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 		return "", 0, 0, 0, fmt.Errorf("tg.gotd.commitVolume: missing message id in Telegram response")
 	}
 	return fmt.Sprintf("%d:%d", chID, msgID), chID, topicID, msgID, nil
-}
-
-// UploadSnapshot uploads a VFS metadata snapshot to the active channel's topic.
-func (b *GotdBlobStore) UploadSnapshot(ctx context.Context, topicKey, fileName, caption string, r io.Reader) error {
-	if r == nil {
-		return fmt.Errorf("tg.gotd.uploadSnapshot: nil reader")
-	}
-	chID := b.metaInt(ctx, MetaStorageChannelID)
-	if chID == 0 {
-		return nil
-	}
-	topicID := b.metaInt(ctx, topicKey)
-	if topicID <= 0 {
-		return fmt.Errorf("tg.gotd.uploadSnapshot: missing topic id for %q (refusing General topic fallback)", topicKey)
-	}
-	err := b.runWithUploadReader(ctx, r, func(runCtx context.Context, client *telegram.Client) error {
-		inputFile, uErr := uploadFromReaderSafe(runCtx, client, fileName, r)
-		if uErr != nil {
-			return uErr
-		}
-		if b.commitQueue != nil {
-			if err := b.commitQueue.Acquire(runCtx); err != nil {
-				return err
-			}
-		}
-		peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, chID)
-		if pErr != nil {
-			return pErr
-		}
-		req := &tg.MessagesSendMediaRequest{
-			Peer:     peer,
-			RandomID: randomInt64(),
-			Media: &tg.InputMediaUploadedDocument{
-				File:     inputFile,
-				MimeType: "application/octet-stream",
-				Attributes: []tg.DocumentAttributeClass{
-					&tg.DocumentAttributeFilename{FileName: fileName},
-				},
-			},
-			Message: caption,
-		}
-		req.SetReplyTo(&tg.InputReplyToMessage{ReplyToMsgID: int(topicID)})
-		return withFloodWaitRetry(runCtx, func() error {
-			_, sErr := client.API().MessagesSendMedia(runCtx, req)
-			return sErr
-		})
-	})
-	if err != nil {
-		return b.handleTopicError(ctx, topicKey, err)
-	}
-	if curCh := b.metaInt(ctx, MetaStorageChannelID); curCh != 0 && curCh != chID {
-		return fmt.Errorf("tg.gotd.uploadSnapshot: storage channel switched during upload (%d -> %d)", chID, curCh)
-	}
-	return nil
 }

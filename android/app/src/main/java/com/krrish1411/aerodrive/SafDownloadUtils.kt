@@ -20,7 +20,12 @@ internal object SafDownloadUtils {
 
     fun parseRetryAfterMs(headerVal: String?, fallbackMs: Long): Long {
         val sec = headerVal?.trim()?.toLongOrNull() ?: return fallbackMs
-        return if (sec > 0L) (sec * 1000L).coerceAtMost(MAX_RETRY_AFTER_MS) else fallbackMs
+        val maxSec = MAX_RETRY_AFTER_MS / 1000L
+        return when {
+            sec >= maxSec -> MAX_RETRY_AFTER_MS
+            sec > 0L -> sec * 1000L
+            else -> fallbackMs
+        }
     }
 
     fun resolveLegacyDownloadFile(@Suppress("UNUSED_PARAMETER") context: Context, fileName: String): File {
@@ -42,12 +47,20 @@ internal object SafDownloadUtils {
 
     fun appendDuplicateSuffix(safeName: String, idx: Int): String {
         val suffix = "_$idx"
+        val maxTotalBytes = 220
         val dot = safeName.lastIndexOf('.')
         return if (dot > 0) {
-            val base = truncateUtf8(safeName.substring(0, dot), 220 - suffix.length - safeName.substring(dot).toByteArray(Charsets.UTF_8).size)
-            "$base$suffix${safeName.substring(dot)}"
+            val ext = safeName.substring(dot)
+            val extBytes = ext.toByteArray(Charsets.UTF_8).size
+            if (extBytes < maxTotalBytes - suffix.length - 1) {
+                val base = truncateUtf8(safeName.substring(0, dot), maxTotalBytes - suffix.length - extBytes)
+                "$base$suffix$ext"
+            } else {
+                val base = truncateUtf8(safeName, maxTotalBytes - suffix.length)
+                "$base$suffix"
+            }
         } else {
-            val base = truncateUtf8(safeName, 220 - suffix.length)
+            val base = truncateUtf8(safeName, maxTotalBytes - suffix.length)
             "$base$suffix"
         }
     }

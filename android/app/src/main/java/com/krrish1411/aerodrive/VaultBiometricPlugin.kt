@@ -13,6 +13,7 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -26,6 +27,7 @@ class VaultBiometricPlugin : Plugin() {
 
     private val pendingCall = AtomicReference<PluginCall?>(null)
     @Volatile private var activePromptRef = AtomicReference<BiometricPrompt?>(null)
+    private val authGen = AtomicLong(0)
 
     override fun handleOnPause() {
         clearPendingAuth("paused")
@@ -52,6 +54,7 @@ class VaultBiometricPlugin : Plugin() {
         if (secretB64.isNullOrBlank()) { call.reject("secret_required"); return }
         val act = activity as? FragmentActivity ?: run { call.reject("activity_unavailable"); return }
         if (pendingCall.get() != null) clearPendingAuth("superseded")
+        val enrollGen = authGen.incrementAndGet()
         val secretBytes = try { Base64.decode(secretB64, Base64.NO_WRAP) } catch (_: Exception) {
             call.reject("invalid_base64_secret"); return
         }
@@ -106,6 +109,11 @@ class VaultBiometricPlugin : Plugin() {
                         VaultBiometricKeyStore.ioExecutor.execute {
                             try {
                                 val encrypted = encCipher.doFinal(secretBytes)
+                                if (authGen.get() != enrollGen) {
+                                    VaultBiometricKeyStore.deleteKeyStoreAlias(pendingAlias)
+                                    active.reject("biometric_wiped")
+                                    return@execute
+                                }
                                 val prefs = appCtx.getSharedPreferences(VaultBiometricKeyStore.PREFS_NAME, Context.MODE_PRIVATE)
                                 val oldAlias = prefs.getString(VaultBiometricKeyStore.PREF_ACTIVE_ALIAS, VaultBiometricKeyStore.KEYSTORE_ALIAS)
                                     ?: VaultBiometricKeyStore.KEYSTORE_ALIAS
@@ -115,6 +123,11 @@ class VaultBiometricPlugin : Plugin() {
                                     .putString(VaultBiometricKeyStore.PREF_ACTIVE_ALIAS, pendingAlias)
                                     .commit()
                                 if (!saved) throw IllegalStateException("persist_failed")
+                                if (authGen.get() != enrollGen) {
+                                    VaultBiometricKeyStore.clearStoredSecret(appCtx)
+                                    active.reject("biometric_wiped")
+                                    return@execute
+                                }
                                 if (oldAlias != pendingAlias) VaultBiometricKeyStore.deleteKeyStoreAlias(oldAlias)
                                 VaultBiometricKeyStore.purgeOrphanedAliases(pendingAlias)
                                 active.resolve(JSObject().apply { put("enrolled", true) })
@@ -220,9 +233,19 @@ class VaultBiometricPlugin : Plugin() {
     @PluginMethod
     fun wipeBiometricSecret(call: PluginCall) {
         val appCtx = context.applicationContext
-        VaultBiometricKeyStore.ioExecutor.execute {
-            VaultBiometricKeyStore.clearStoredSecret(appCtx)
-            call.resolve(JSObject().apply { put("wiped", true) })
+        authGen.incrementAndGet()
+        val runClear = {
+            clearPendingAuth("biometric_wiped")
+            VaultBiometricKeyStore.ioExecutor.execute {
+                VaultBiometricKeyStore.clearStoredSecret(appCtx)
+                call.resolve(JSObject().apply { put("wiped", true) })
+            }
+        }
+        val act = activity
+        if (act != null) {
+            act.runOnUiThread { runClear() }
+        } else {
+            ContextCompat.getMainExecutor(appCtx).execute { runClear() }
         }
     }
 

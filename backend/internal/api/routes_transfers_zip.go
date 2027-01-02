@@ -60,6 +60,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	defer func() { zipCancel(); s.unregisterTransferCancel(jobID); s.ramPurger.PurgeNow(false) }()
 
 	var vaultMK []byte
+	var startVaultEpoch uint64
 	if drive == "vault" {
 		if s.vaultKeyFn == nil {
 			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
@@ -71,6 +72,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		vaultMK = mk
+		startVaultEpoch = s.VaultEpoch()
 		defer clear(vaultMK)
 	}
 
@@ -286,5 +288,6 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		zipFolderID: zipFolderID, bundleName: bundleName, blobID: blobID, blobKind: blobKind,
 		chatID: chatID, topicID: topicID, msgID: msgID, zipBytes: zipBytes,
 		totalSize: totalSize, isEnc: isEnc, entries: entries, emptyDirs: emptyDirs,
+		startVaultEpoch: startVaultEpoch,
 	})
 }

@@ -187,15 +187,19 @@ class EngineBridgePlugin : Plugin() {
 
     @PluginMethod
     fun setSecureScreen(call: PluginCall) {
-        val enabled = call.getBoolean("enabled", false) ?: false
-        activity?.runOnUiThread {
-            if (enabled) {
-                activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            } else {
-                activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            }
+        val act = activity ?: run {
+            call.reject("activity_unavailable")
+            return
         }
-        call.resolve(JSObject().apply { put("enabled", enabled) })
+        val enabled = call.getBoolean("enabled", false) ?: false
+        act.runOnUiThread {
+            if (enabled) {
+                act.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            } else {
+                act.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+            call.resolve(JSObject().apply { put("enabled", enabled) })
+        }
     }
 
     @PluginMethod
@@ -226,12 +230,14 @@ class EngineBridgePlugin : Plugin() {
     @PluginMethod
     fun openExternalUrl(call: PluginCall) {
         val raw = call.getString("url")?.trim() ?: ""
-        if (!raw.startsWith("https://") && !raw.startsWith("http://")) {
+        val uri = try { Uri.parse(raw) } catch (_: Exception) { null }
+        val scheme = uri?.scheme?.lowercase()
+        if (uri == null || scheme != "https" || uri.host.isNullOrBlank()) {
             call.reject("invalid_url")
             return
         }
         try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(raw)).apply {
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
                 addCategory(Intent.CATEGORY_BROWSABLE)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }

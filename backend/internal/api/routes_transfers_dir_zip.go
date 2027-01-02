@@ -21,7 +21,7 @@ import (
 
 func (s *Server) startLocalDirZipUpload(
 	drive, parentID, dirPath, folderName string,
-	db *sql.DB, vaultMK []byte, filePaths []string, emptyDirs []string,
+	db *sql.DB, vaultMK []byte, startVaultEpoch uint64, filePaths []string, emptyDirs []string,
 ) string {
 	zipNodeID := uuid.NewString()
 	cleanName := strings.TrimSpace(folderName)
@@ -33,15 +33,18 @@ func (s *Server) startLocalDirZipUpload(
 	if uName, uErr := vfs.UniqueChildName(s.baseCtx, db, parentID, cleanName, true); uErr == nil {
 		cleanName = uName
 	}
-	go s.runLocalDirZipUpload(zipNodeID, drive, parentID, dirPath, cleanName, db, vaultMK, filePaths, emptyDirs)
+	go s.runLocalDirZipUpload(zipNodeID, drive, parentID, dirPath, cleanName, db, vaultMK, startVaultEpoch, filePaths, emptyDirs)
 	return zipNodeID
 }
 
 func (s *Server) runLocalDirZipUpload(
 	zipNodeID, drive, parentID, dirPath, bundleName string,
-	db *sql.DB, vaultMK []byte, filePaths []string, emptyDirs []string,
+	db *sql.DB, vaultMK []byte, startVaultEpoch uint64, filePaths []string, emptyDirs []string,
 ) {
 	defer clear(vaultMK)
+	vaultGuard := func() bool {
+		return drive != "vault" || (s.vaultHolder != nil && s.vaultHolder.IsUnlocked() && s.VaultEpoch() == startVaultEpoch)
+	}
 	jobID := uuid.NewString()
 	ctx, cancel := context.WithCancel(s.baseCtx)
 	s.registerDriveTransferCancel(jobID, drive, cancel)
@@ -185,13 +188,13 @@ func (s *Server) runLocalDirZipUpload(
 		_ = zw.Close()
 		if err := commitLocalDirZipTx(ctx, db, localDirZipCommit{
 			zipNodeID: zipNodeID, parentID: parentID, bundleName: bundleName,
-			isEnc: 0, emptyDirs: emptyDirs,
+			isEnc: 0, emptyDirs: emptyDirs, vaultGuard: vaultGuard,
 		}); err != nil {
 			fail(0, "database commit: "+err.Error())
 			return
 		}
 		if drive == "vault" {
-			s.persistVaultIfUnlocked(ctx)
+			if pErr := s.persistVaultIfUnlocked(ctx); pErr != nil { fail(0, "VAULT_PERSIST_FAILED: "+pErr.Error()); return }
 		}
 		s.markDriveDirty(drive)
 		broadcast("completed", "completed", 0, 0, 0, "")
@@ -265,7 +268,7 @@ func (s *Server) runLocalDirZipUpload(
 		zipNodeID: zipNodeID, parentID: parentID, bundleName: bundleName,
 		blobID: blobID, blobKind: blobKind, chatID: chatID, topicID: topicID,
 		msgID: msgID, zipBytes: zipFileSize, totalSize: totalRawSize,
-		isEnc: isEnc, entries: entries, emptyDirs: emptyDirs,
+		isEnc: isEnc, entries: entries, emptyDirs: emptyDirs, vaultGuard: vaultGuard,
 	}); err != nil {
 		if chatID != 0 && msgID > 0 {
 			s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: chatID, MessageID: msgID}})
@@ -275,7 +278,7 @@ func (s *Server) runLocalDirZipUpload(
 	}
 
 	if drive == "vault" {
-		s.persistVaultIfUnlocked(ctx)
+		if pErr := s.persistVaultIfUnlocked(ctx); pErr != nil { fail(zipFileSize, "VAULT_PERSIST_FAILED: "+pErr.Error()); return }
 	}
 	s.generateAndStoreZipThumbs(drive, entries, relToPath)
 	s.markDriveDirty(drive)

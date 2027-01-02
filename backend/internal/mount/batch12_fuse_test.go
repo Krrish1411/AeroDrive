@@ -57,8 +57,8 @@ func TestFuseRenameOverwritePreservesMultiPartAndRespectsFlags(t *testing.T) {
 	}
 	var partIdx int
 	var partGrp string
-	if err := db.QueryRowContext(ctx, `SELECT COALESCE(part_index, -1), COALESCE(part_group_id, '') FROM nodes WHERE id = 'n-dst'`).Scan(&partIdx, &partGrp); err != nil {
-		t.Fatalf("query n-dst: %v", err)
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(part_index, -1), COALESCE(part_group_id, '') FROM nodes WHERE id = 'n-src'`).Scan(&partIdx, &partGrp); err != nil {
+		t.Fatalf("query n-src: %v", err)
 	}
 	if partIdx != 0 || partGrp != "grp-1" {
 		t.Fatalf("M-H13: got part_index=%d part_group_id=%q, want 0, grp-1", partIdx, partGrp)

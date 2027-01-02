@@ -146,16 +146,17 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_REPACK_TARGET", "Cannot repack drive root.")
 		return
 	}
-	releaseRepack, acquired := s.tryAcquireRepackLock(drive, nodeID)
-	if !acquired {
-		writeError(w, http.StatusConflict, "REPACK_IN_PROGRESS", "A repack is already running for this folder.")
-		return
-	}
-	defer releaseRepack()
 	db, ok := s.resolveDriveDB(w, drive)
 	if !ok {
 		return
 	}
+	lockIDs := resolveFolderRepackLockIDs(r.Context(), db, nodeID)
+	releaseRepack, acquired := s.tryAcquireRepackLocks(drive, lockIDs...)
+	if !acquired {
+		writeError(w, http.StatusConflict, "REPACK_IN_PROGRESS", "A repack is already running for this folder or volume.")
+		return
+	}
+	defer releaseRepack()
 	if s.blobFetcher == nil || s.commitVol == nil {
 		writeError(w, http.StatusServiceUnavailable, "REPACK_NOT_CONFIGURED", "Volume repack fetcher/committer not configured.")
 		return

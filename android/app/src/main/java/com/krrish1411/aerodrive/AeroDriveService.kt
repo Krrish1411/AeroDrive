@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -131,7 +130,7 @@ class AeroDriveService : Service() {
         mainHandler.removeCallbacks(demoteRunnable)
         mainHandler.removeCallbacks(renewWakeLockRunnable)
         powerLocks.release()
-        stopEngine(block = !timedOut)
+        stopEngine(block = false)
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -191,25 +190,11 @@ class AeroDriveService : Service() {
                     var ready = false
                     while (true) {
                         val line = reader.readLine() ?: break
-                        val trimmed = line.trim()
                         if (!ready) {
-                            if (trimmed.startsWith("{") && trimmed.contains("\"port\"") && trimmed.contains("\"token\"")) {
-                                runCatching {
-                                    val json = JSONObject(trimmed)
-                                    val port = json.getInt("port")
-                                    val token = json.getString("token")
-                                    if (port > 0 && token.isNotEmpty()) {
-                                        endpointRef.set(EngineEndpoint(port, token))
-                                        ready = true
-                                    }
-                                }
-                            } else if (trimmed.startsWith("AERODRIVE_READY ")) {
-                                val urlMatch = Regex("""url=http://127\.0\.0\.1:(\d+)""").find(trimmed)
-                                val tokMatch = Regex("""token=(\S+)""").find(trimmed)
-                                if (urlMatch != null && tokMatch != null) {
-                                    endpointRef.set(EngineEndpoint(urlMatch.groupValues[1].toInt(), tokMatch.groupValues[1]))
-                                    ready = true
-                                }
+                            val ep = AeroDriveServiceParser.parseReadyEndpoint(line)
+                            if (ep != null) {
+                                endpointRef.set(ep)
+                                ready = true
                             }
                         }
                     }

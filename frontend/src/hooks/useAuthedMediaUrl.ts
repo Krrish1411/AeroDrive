@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
 import { getLaunchToken } from '../lib/api';
 
 const MAX_CACHE = 120;
 const MAX_CONCURRENT = 6;
 const blobCache = new Map<string, string>();
 const blobRefCounts = new Map<string, number>();
-const inFlightByKey = new Map<string, Promise<string>>();
+interface InFlightEntry {
+  promise: Promise<string>;
+  ctrl: AbortController;
+  subscribers: number;
+}
+const inFlightByKey = new Map<string, InFlightEntry>();
 let inFlightFetches = 0;
 const waitQueue: Array<{ resolve: () => void; reject: (err: Error) => void; signal: AbortSignal; onAbort: () => void }> = [];
 
@@ -118,13 +122,12 @@ export function useAuthedMediaUrl(
   retryKey: string | number = 0,
   opts?: AuthedMediaUrlOptions
 ): { src: string | null; failed: boolean } {
-  const isNative = Capacitor.isNativePlatform();
   const ephemeral = Boolean(opts?.ephemeral);
   const [state, setState] = useState<{ src: string | null; failed: boolean }>({ src: null, failed: false });
 
   useEffect(() => {
-    if (!rawUrl || !isNative) {
-      setState({ src: rawUrl, failed: false });
+    if (!rawUrl) {
+      setState({ src: null, failed: false });
       return;
     }
     const cacheKey = `${rawUrl}#${retryKey}`;
@@ -138,8 +141,10 @@ export function useAuthedMediaUrl(
       }
     }
 
-    const ctrl = new AbortController();
+    let unmounted = false;
     let createdObjUrl: string | null = null;
+    let sharedEntry: InFlightEntry | null = null;
+    let ephemCtrl: AbortController | null = null;
     setState({ src: null, failed: false });
 
     const revokeNow = () => {
@@ -150,67 +155,82 @@ export function useAuthedMediaUrl(
     };
     const onVis = () => {
       if (ephemeral && document.visibilityState === 'hidden') {
-        ctrl.abort();
+        ephemCtrl?.abort();
         revokeNow();
       }
     };
     if (ephemeral) document.addEventListener('visibilitychange', onVis);
 
-    const fetchPromise: Promise<string> = !ephemeral && inFlightByKey.has(cacheKey)
-      ? inFlightByKey.get(cacheKey)!
-      : (() => {
-          const p = acquireFetchSlot(ctrl.signal).then(() =>
-            fetch(rawUrl, {
-              headers: { Authorization: `Bearer ${getLaunchToken()}` },
-              signal: ctrl.signal,
-            })
-              .then(async (res) => {
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const blob = await res.blob();
-                if (ctrl.signal.aborted || (ephemeral && document.visibilityState === 'hidden')) {
-                  throw new Error('aborted');
-                }
-                const objUrl = URL.createObjectURL(blob);
-                if (ephemeral) {
-                  createdObjUrl = objUrl;
-                  return objUrl;
-                }
-                return putCache(cacheKey, objUrl);
-              })
-              .finally(() => {
-                releaseFetchSlot();
-                if (!ephemeral) inFlightByKey.delete(cacheKey);
-              })
-          );
-          if (!ephemeral) inFlightByKey.set(cacheKey, p);
-          return p;
-        })();
+    const startFetch = (signal: AbortSignal): Promise<string> =>
+      acquireFetchSlot(signal).then(() =>
+        fetch(rawUrl, {
+          headers: { Authorization: `Bearer ${getLaunchToken()}` },
+          signal,
+        })
+          .then(async (res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const blob = await res.blob();
+            if (signal.aborted || (ephemeral && document.visibilityState === 'hidden')) {
+              throw new Error('aborted');
+            }
+            const objUrl = URL.createObjectURL(blob);
+            if (ephemeral) {
+              createdObjUrl = objUrl;
+              return objUrl;
+            }
+            return putCache(cacheKey, objUrl);
+          })
+          .finally(() => {
+            releaseFetchSlot();
+            if (!ephemeral) inFlightByKey.delete(cacheKey);
+          })
+      );
+
+    let fetchPromise: Promise<string>;
+    if (ephemeral) {
+      ephemCtrl = new AbortController();
+      fetchPromise = startFetch(ephemCtrl.signal);
+    } else {
+      const existing = inFlightByKey.get(cacheKey);
+      if (existing && !existing.ctrl.signal.aborted) {
+        existing.subscribers++;
+        sharedEntry = existing;
+      } else {
+        const ctrl = new AbortController();
+        sharedEntry = { promise: startFetch(ctrl.signal), ctrl, subscribers: 1 };
+        inFlightByKey.set(cacheKey, sharedEntry);
+      }
+      fetchPromise = sharedEntry.promise;
+    }
 
     void fetchPromise
       .then((objUrl) => {
-        if (ctrl.signal.aborted || (ephemeral && document.visibilityState === 'hidden')) return;
+        if (unmounted || (ephemeral && document.visibilityState === 'hidden')) return;
         setState({ src: objUrl, failed: false });
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setState({ src: null, failed: true });
+        if (!unmounted) setState({ src: null, failed: true });
       });
 
     return () => {
-      ctrl.abort();
+      unmounted = true;
       if (ephemeral) {
+        ephemCtrl?.abort();
         document.removeEventListener('visibilitychange', onVis);
-        if (createdObjUrl) {
-          const target = createdObjUrl;
-          createdObjUrl = null;
-          URL.revokeObjectURL(target);
-        }
+        revokeNow();
       } else {
+        if (sharedEntry) {
+          sharedEntry.subscribers--;
+          if (sharedEntry.subscribers <= 0) {
+            sharedEntry.ctrl.abort();
+            if (inFlightByKey.get(cacheKey) === sharedEntry) inFlightByKey.delete(cacheKey);
+          }
+        }
         releaseKey(cacheKey);
       }
     };
-  }, [rawUrl, retryKey, isNative, ephemeral]);
+  }, [rawUrl, retryKey, ephemeral]);
 
   if (!rawUrl) return { src: null, failed: false };
-  if (!isNative) return { src: rawUrl, failed: false };
   return state;
 }

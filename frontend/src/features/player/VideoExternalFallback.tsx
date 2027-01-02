@@ -65,14 +65,16 @@ export function VideoExternalFallback({
               className="w-full h-full object-cover opacity-80"
             />
           ) : null}
-          <button
-            type="button"
-            onClick={onOpenExternal}
-            aria-label={`Play in ${playerName}`}
-            className="absolute w-16 h-16 rounded-full bg-drive text-canvas shadow-xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform"
-          >
-            <Play className="w-7 h-7 fill-current ml-1" />
-          </button>
+          {onOpenExternal && (
+            <button
+              type="button"
+              onClick={onOpenExternal}
+              aria-label={`Play in ${playerName}`}
+              className="absolute w-16 h-16 rounded-full bg-drive text-canvas shadow-xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform"
+            >
+              <Play className="w-7 h-7 fill-current ml-1" />
+            </button>
+          )}
         </div>
 
         <div className="p-5 space-y-3 text-center">

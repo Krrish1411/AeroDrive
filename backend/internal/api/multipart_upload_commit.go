@@ -92,7 +92,9 @@ VALUES (?, ?, ?, 'file_part', ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 		}
 	}
 	if req.drive == "vault" {
-		s.persistVaultIfUnlocked(ctx)
+		if err := s.persistVaultIfUnlocked(ctx); err != nil {
+			return "", err
+		}
 	}
 	s.markDriveDirty(req.drive)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": req.drive})

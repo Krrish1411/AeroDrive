@@ -85,7 +85,7 @@ export function DownloadHub({ release }: DownloadHubProps) {
         href={href}
         target="_blank"
         rel="noreferrer"
-        className="min-h-[44px] px-4 rounded-xl bg-gradient-to-r from-[#0EA5E9] to-[#06B6D4] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.97] transition-transform"
+        className="min-h-[44px] px-4 rounded-xl bg-gradient-to-r from-[#0369A1] to-[#0E7490] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.97] transition-transform"
       >
         {isFallback ? <ExternalLink className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
         {isFallback ? 'View on GitHub Releases' : label}

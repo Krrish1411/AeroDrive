@@ -23,6 +23,28 @@ type dcInvokerKey struct {
 type cachedDCInvoker struct {
 	inv              telegram.CloseInvoker
 	lastUsedUnixNano atomic.Int64
+	inFlight         atomic.Int64
+	evicted          atomic.Bool
+	closeOnce        sync.Once
+}
+
+func (e *cachedDCInvoker) release() {
+	if e == nil {
+		return
+	}
+	if e.inFlight.Add(-1) == 0 && e.evicted.Load() && e.inv != nil {
+		e.closeOnce.Do(func() { _ = e.inv.Close() })
+	}
+}
+
+func (e *cachedDCInvoker) markEvictedAndCloseIfIdle() {
+	if e == nil {
+		return
+	}
+	e.evicted.Store(true)
+	if e.inFlight.Load() == 0 && e.inv != nil {
+		e.closeOnce.Do(func() { _ = e.inv.Close() })
+	}
 }
 
 var (
@@ -40,18 +62,31 @@ func dcMigrateMutex(dc int) *sync.Mutex {
 }
 
 func getOrDialDCInvoker(ctx context.Context, client *telegram.Client, targetDC int) (telegram.CloseInvoker, error) {
+	inv, release, err := acquireDCInvoker(ctx, client, targetDC)
+	if err != nil {
+		return nil, err
+	}
+	release()
+	return inv, nil
+}
+
+func acquireDCInvoker(ctx context.Context, client *telegram.Client, targetDC int) (telegram.CloseInvoker, func(), error) {
 	key := dcInvokerKey{client: client, dc: targetDC}
 	nowNano := time.Now().UnixNano()
 	ttlNano := dcInvokerIdleTTL.Nanoseconds()
 	if v, ok := dcInvokerCache.Load(key); ok {
 		entry := v.(*cachedDCInvoker)
-		if nowNano-entry.lastUsedUnixNano.Load() < ttlNano && entry.inv != nil {
-			entry.lastUsedUnixNano.Store(nowNano)
-			return entry.inv, nil
+		if !entry.evicted.Load() && nowNano-entry.lastUsedUnixNano.Load() < ttlNano && entry.inv != nil {
+			entry.inFlight.Add(1)
+			if !entry.evicted.Load() {
+				entry.lastUsedUnixNano.Store(nowNano)
+				var once sync.Once
+				return entry.inv, func() { once.Do(entry.release) }, nil
+			}
+			entry.release()
 		}
-		dcInvokerCache.Delete(key)
-		if entry.inv != nil {
-			_ = entry.inv.Close()
+		if dcInvokerCache.CompareAndDelete(key, entry) {
+			entry.markEvictedAndCloseIfIdle()
 		}
 	}
 	mu := dcMigrateMutex(targetDC)
@@ -60,27 +95,32 @@ func getOrDialDCInvoker(ctx context.Context, client *telegram.Client, targetDC i
 	if v, ok := dcInvokerCache.Load(key); ok {
 		entry := v.(*cachedDCInvoker)
 		nowNano = time.Now().UnixNano()
-		if nowNano-entry.lastUsedUnixNano.Load() < ttlNano && entry.inv != nil {
-			entry.lastUsedUnixNano.Store(nowNano)
-			return entry.inv, nil
+		if !entry.evicted.Load() && nowNano-entry.lastUsedUnixNano.Load() < ttlNano && entry.inv != nil {
+			entry.inFlight.Add(1)
+			if !entry.evicted.Load() {
+				entry.lastUsedUnixNano.Store(nowNano)
+				var once sync.Once
+				return entry.inv, func() { once.Do(entry.release) }, nil
+			}
+			entry.release()
 		}
 	}
 	inv, dcErr := client.DC(ctx, targetDC, 1)
 	if dcErr != nil {
-		return nil, dcErr
+		return nil, func() {}, dcErr
 	}
 	entry := &cachedDCInvoker{inv: inv}
 	entry.lastUsedUnixNano.Store(time.Now().UnixNano())
+	entry.inFlight.Add(1)
 	dcInvokerCache.Store(key, entry)
-	return inv, nil
+	var once sync.Once
+	return inv, func() { once.Do(entry.release) }, nil
 }
 
 func evictDCInvoker(client *telegram.Client, targetDC int) {
 	key := dcInvokerKey{client: client, dc: targetDC}
 	if v, ok := dcInvokerCache.LoadAndDelete(key); ok {
-		if entry := v.(*cachedDCInvoker); entry.inv != nil {
-			_ = entry.inv.Close()
-		}
+		v.(*cachedDCInvoker).markEvictedAndCloseIfIdle()
 	}
 }
 
@@ -113,10 +153,11 @@ func uploadGetFileWithMigrate(
 	if targetDC <= 0 {
 		return nil, err
 	}
-	inv, dcErr := getOrDialDCInvoker(ctx, client, targetDC)
+	inv, release, dcErr := acquireDCInvoker(ctx, client, targetDC)
 	if dcErr != nil {
 		return nil, err
 	}
+	defer release()
 	dcClient := tg.NewClient(inv)
 	var migRes tg.UploadFileClass
 	migErr := withFloodWaitRetry(ctx, func() error {

@@ -4,6 +4,7 @@ package mount
 
 import (
 	"context"
+	"errors"
 	"os"
 	"syscall"
 )
@@ -53,7 +54,7 @@ func (h *fuseWriteHandle) spillRAMToTempLocked() syscall.Errno {
 }
 
 func errorsIsNoSpace(err error) bool {
-	return err != nil && (err == syscall.ENOSPC || os.IsPermission(err) == false && syscall.ENOSPC.Error() != "" && err.Error() != "" && containsNoSpace(err.Error()))
+	return err != nil && (errors.Is(err, syscall.ENOSPC) || containsNoSpace(err.Error()))
 }
 
 func containsNoSpace(s string) bool {
@@ -66,16 +67,35 @@ func containsNoSpace(s string) bool {
 }
 
 func (h *fuseWriteHandle) writeBytesLocked(data []byte, off int64) (uint32, syscall.Errno) {
-	end := off + int64(len(data))
-	if end > h.maxWriteBytes() {
+	if off < 0 {
+		return 0, syscall.EINVAL
+	}
+	maxBytes := h.maxWriteBytes()
+	dataLen := int64(len(data))
+	if off > maxBytes || dataLen > maxBytes-off {
 		return 0, syscall.EFBIG
 	}
+	end := off + dataLen
 	if h.tmpFile == nil && end <= fuseRAMWriteCap {
 		if int64(len(h.ramBuf)) < end {
-			grown := make([]byte, end)
-			copy(grown, h.ramBuf)
-			clear(h.ramBuf)
-			h.ramBuf = grown
+			if int64(cap(h.ramBuf)) < end {
+				newCap := int64(cap(h.ramBuf)) * 2
+				if newCap < 4096 {
+					newCap = 4096
+				}
+				if newCap < end {
+					newCap = end
+				}
+				if newCap > fuseRAMWriteCap {
+					newCap = fuseRAMWriteCap
+				}
+				grown := make([]byte, end, newCap)
+				copy(grown, h.ramBuf)
+				clear(h.ramBuf[:cap(h.ramBuf)])
+				h.ramBuf = grown
+			} else {
+				h.ramBuf = h.ramBuf[:end]
+			}
 		}
 		copy(h.ramBuf[off:], data)
 		h.dirty = true
@@ -91,6 +111,9 @@ func (h *fuseWriteHandle) writeBytesLocked(data []byte, off int64) (uint32, sysc
 		}
 	}
 	if _, err := h.tmpFile.WriteAt(data, off); err != nil {
+		if errorsIsNoSpace(err) {
+			return 0, syscall.ENOSPC
+		}
 		return 0, syscall.EIO
 	}
 	h.dirty = true
@@ -120,6 +143,9 @@ func (h *fuseWriteHandle) truncateTo(ctx context.Context, sz int64) syscall.Errn
 	}
 	if h.tmpFile != nil {
 		if err := h.tmpFile.Truncate(sz); err != nil {
+			if errorsIsNoSpace(err) {
+				return syscall.ENOSPC
+			}
 			return syscall.EIO
 		}
 		h.dirty, h.flushed = true, false
@@ -129,10 +155,14 @@ func (h *fuseWriteHandle) truncateTo(ctx context.Context, sz int64) syscall.Errn
 		clear(h.ramBuf[sz:])
 		h.ramBuf = h.ramBuf[:sz]
 	} else if sz <= fuseRAMWriteCap {
-		grown := make([]byte, sz)
-		copy(grown, h.ramBuf)
-		clear(h.ramBuf)
-		h.ramBuf = grown
+		if int64(cap(h.ramBuf)) >= sz {
+			h.ramBuf = h.ramBuf[:sz]
+		} else {
+			grown := make([]byte, sz)
+			copy(grown, h.ramBuf)
+			clear(h.ramBuf[:cap(h.ramBuf)])
+			h.ramBuf = grown
+		}
 	} else {
 		if h.drive == "vault" {
 			return syscall.EFBIG
@@ -141,6 +171,9 @@ func (h *fuseWriteHandle) truncateTo(ctx context.Context, sz int64) syscall.Errn
 			return errno
 		}
 		if err := h.tmpFile.Truncate(sz); err != nil {
+			if errorsIsNoSpace(err) {
+				return syscall.ENOSPC
+			}
 			return syscall.EIO
 		}
 	}

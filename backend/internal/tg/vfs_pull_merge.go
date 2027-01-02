@@ -196,27 +196,6 @@ WHERE id NOT IN (SELECT id FROM src.blobs)
 		}
 		return nil
 	}
-	var remoteMaxUpdatedAt, remotePushTs int64
-	_ = tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(updated_at), 0) FROM src.nodes`).Scan(&remoteMaxUpdatedAt)
-	_ = tx.QueryRowContext(ctx, `SELECT CAST(value AS INTEGER) FROM src.meta WHERE key = 'last_push_ts' LIMIT 1`).Scan(&remotePushTs)
-	if remoteMaxUpdatedAt > 1e11 {
-		remoteMaxUpdatedAt /= 1000
-	}
-	if remotePushTs > 1e11 {
-		remotePushTs /= 1000
-	}
-	cutoffTs := remoteMaxUpdatedAt
-	if remotePushTs > cutoffTs {
-		cutoffTs = remotePushTs
-	}
-	if _, err := tx.ExecContext(ctx, `
-DELETE FROM nodes
-WHERE id NOT IN ('root', 'vault_root')
-  AND is_trashed = 1
-  AND id NOT IN (SELECT id FROM src.nodes)
-  AND COALESCE(trashed_at, updated_at, 0) < ?`, cutoffTs); err != nil {
-		return fmt.Errorf("tg.pruneRemotelyDeletedNodes(dirty trash): %w", err)
-	}
 	var lastPulledTs, lastSyncedPushTs int64
 	_ = tx.QueryRowContext(ctx, `SELECT CAST(value AS INTEGER) FROM main.meta WHERE key = 'last_pulled_normal_ts' LIMIT 1`).Scan(&lastPulledTs)
 	_ = tx.QueryRowContext(ctx, `SELECT CAST(value AS INTEGER) FROM main.meta WHERE key = 'last_push_ts' LIMIT 1`).Scan(&lastSyncedPushTs)
@@ -227,11 +206,20 @@ WHERE id NOT IN ('root', 'vault_root')
 	if lastSyncedPushTs > 1e11 {
 		lastSyncedPushTs /= 1000
 	}
-	// Only prune live nodes proven to have been previously synced (synced_at > 0 and older than both pull/push floors).
+	// Only prune rows proven to have been previously synced (synced_at > 0 and older than both local pull/push floors).
 	if lastPulledTs > 0 && lastSyncedPushTs > 0 {
 		safeCutoff := lastPulledTs
 		if lastSyncedPushTs < safeCutoff {
 			safeCutoff = lastSyncedPushTs
+		}
+		if _, err := tx.ExecContext(ctx, `
+DELETE FROM nodes
+WHERE id NOT IN ('root', 'vault_root')
+  AND is_trashed = 1
+  AND id NOT IN (SELECT id FROM src.nodes)
+  AND COALESCE(trashed_at, updated_at, 0) < ?
+  AND COALESCE(synced_at, 0) > 0`, safeCutoff); err != nil {
+			return fmt.Errorf("tg.pruneRemotelyDeletedNodes(dirty trash): %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `
 DELETE FROM nodes

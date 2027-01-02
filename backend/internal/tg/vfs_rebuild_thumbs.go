@@ -79,11 +79,16 @@ func (b *GotdBlobStore) relinkThumbPacksAfterRebuild(ctx context.Context, db *sq
 		}
 		offsetID := 0
 		for page := 0; page < rebuildMaxPages && runCtx.Err() == nil; page++ {
-			replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
-				Peer:     peer,
-				MsgID:    int(topicID),
-				OffsetID: offsetID,
-				Limit:    rebuildMaxThumbScan,
+			var replies tg.MessagesMessagesClass
+			rErr := withFloodWaitRetry(runCtx, func() error {
+				var e error
+				replies, e = client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
+					Peer:     peer,
+					MsgID:    int(topicID),
+					OffsetID: offsetID,
+					Limit:    rebuildMaxThumbScan,
+				})
+				return e
 			})
 			if rErr != nil {
 				return rErr

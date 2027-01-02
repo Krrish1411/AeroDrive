@@ -3,6 +3,7 @@ package tg
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -38,6 +39,14 @@ WHERE m.id NOT IN ('root', 'vault_root')
 		if scanErr := rows.Scan(&id, &mName, &mParent, &mBlob, &mTrash, &mUpd, &sName, &sParent, &sBlob, &sTrash, &sUpd); scanErr != nil {
 			return nil, fmt.Errorf("tg.detectNodeMergeConflicts scan: %w", scanErr)
 		}
+		localJSON, err := json.Marshal(map[string]any{"name": mName, "parent_id": mParent, "blob_id": mBlob, "is_trashed": mTrash})
+		if err != nil {
+			return nil, fmt.Errorf("tg.detectNodeMergeConflicts marshal local: %w", err)
+		}
+		remoteJSON, err := json.Marshal(map[string]any{"name": sName, "parent_id": sParent, "blob_id": sBlob, "is_trashed": sTrash})
+		if err != nil {
+			return nil, fmt.Errorf("tg.detectNodeMergeConflicts marshal remote: %w", err)
+		}
 		conflicts = append(conflicts, syncer.Conflict{
 			ID:    fmt.Sprintf("node-%s-%d-%d", id, mUpd, sUpd),
 			Drive: "normal",
@@ -45,13 +54,13 @@ WHERE m.id NOT IN ('root', 'vault_root')
 			Local: syncer.DeltaEntry{
 				Op:          "update",
 				RowID:       id,
-				PayloadJSON: fmt.Sprintf(`{"name":%q,"parent_id":%q,"blob_id":%q,"is_trashed":%d}`, mName, mParent, mBlob, mTrash),
+				PayloadJSON: string(localJSON),
 				CreatedAt:   nonZeroTS(mUpd, now),
 			},
 			Remote: syncer.DeltaEntry{
 				Op:          "update",
 				RowID:       id,
-				PayloadJSON: fmt.Sprintf(`{"name":%q,"parent_id":%q,"blob_id":%q,"is_trashed":%d}`, sName, sParent, sBlob, sTrash),
+				PayloadJSON: string(remoteJSON),
 				CreatedAt:   nonZeroTS(sUpd, now),
 			},
 		})

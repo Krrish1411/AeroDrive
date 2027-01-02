@@ -70,6 +70,7 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 		drive = "normal"
 	}
 	var vaultMK []byte
+	var startVaultEpoch uint64
 	if drive == "vault" {
 		if s.vaultKeyFn == nil {
 			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
@@ -81,6 +82,7 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		vaultMK = mk
+		startVaultEpoch = s.VaultEpoch()
 	}
 	parentID := req.ParentID
 	if parentID == "" {
@@ -145,7 +147,7 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "EMPTY_DIRECTORY", "Selected folder contains no files or subfolders to zip.")
 			return
 		}
-		zipNodeID := s.startLocalDirZipUpload(drive, parentID, dirPath, folderName, db, vaultMK, zipFiles, emptyDirs)
+		zipNodeID := s.startLocalDirZipUpload(drive, parentID, dirPath, folderName, db, vaultMK, startVaultEpoch, zipFiles, emptyDirs)
 		writeJSON(w, http.StatusAccepted, map[string]any{
 			"ok":             true,
 			"root_folder_id": zipNodeID,
@@ -252,7 +254,8 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 
 			if up, deduped := s.uploadSingleDirFile(batchCtx, dirFileUploadParams{
 				drive: drive, db: db, fp: fp, fi: fi, pID: pID, name: name,
-				mime: mime, cat: cat, jobID: jobID, vaultMK: vaultMK, reportFail: reportFail,
+				mime: mime, cat: cat, jobID: jobID, vaultMK: vaultMK,
+				startVaultEpoch: startVaultEpoch, reportFail: reportFail,
 			}); up {
 				uploadedAny = true
 				if deduped {
@@ -273,7 +276,10 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 		}
 		if uploadedAny {
 			if drive == "vault" {
-				s.persistVaultIfUnlocked(batchCtx)
+				if pErr := s.persistVaultIfUnlocked(batchCtx); pErr != nil {
+					log.Printf("aerodrive: uploadLocalDir vault persist failed: %v", pErr)
+					reportFail(batchJobID, folderName, 0, "VAULT_PERSIST_FAILED: "+pErr.Error())
+				}
 			}
 			s.markDriveDirty(drive)
 			s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})

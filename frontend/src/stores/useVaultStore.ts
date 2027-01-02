@@ -7,7 +7,7 @@ import { useUiStore } from './useUiStore';
 import { clearVaultPdfThumbFallbacks } from '../hooks/usePdfThumbFallback';
 import { clearVaultAuthedMediaCache } from '../hooks/useAuthedMediaUrl';
 import { clearStreamTicketCache } from '../lib/streamTickets';
-import { clearExternalVaultMediaActive } from '../features/player/openExternalMedia';
+import { clearExternalVaultMediaActive, isExternalVaultMediaActive } from '../features/player/openExternalMedia';
 
 interface VaultState {
   initialized: boolean;
@@ -144,7 +144,8 @@ export function bindVaultBlurAutoLock(): () => void {
       st.lockOnBlur &&
       !st.isFilePickerOpen &&
       Date.now() >= st.suppressBlurUntil &&
-      !hasActiveVaultTransfers()
+      !hasActiveVaultTransfers() &&
+      !isExternalVaultMediaActive()
     ) {
       void st.lockNow(false);
     }

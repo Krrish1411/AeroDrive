@@ -52,6 +52,7 @@ func (s *Server) handleSelectStorageChannel(w http.ResponseWriter, r *http.Reque
 	}
 	prevID, _ := s.channelMgr.ActiveChannel(r.Context())
 	if prevID != 0 && prevID != body.ChannelID {
+		s.cancelAllActiveTransfers(800 * time.Millisecond)
 		s.flushAndLockVault(r.Context(), "channel_switch")
 		tg.PurgeRefCaches()
 	}
@@ -64,10 +65,9 @@ func (s *Server) handleSelectStorageChannel(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadGateway, "CHANNEL_SELECT_FAILED", err.Error())
 		return
 	}
-	if s.normalDB != nil {
-		if prevID != 0 && prevID != body.ChannelID {
-			_ = vfs.ResetNormalDriveData(r.Context(), s.normalDB.DB())
-		}
+	if prevID != 0 && prevID != body.ChannelID {
+		s.resetStateForNewChannel(r.Context(), false)
+	} else if s.normalDB != nil {
 		_, _ = s.normalDB.DB().ExecContext(r.Context(), `DELETE FROM meta WHERE key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty'`)
 	}
 	resp := map[string]any{"topology": topo, "title": title}
@@ -142,18 +142,32 @@ func (s *Server) resetStateForNewChannel(ctx context.Context, switchingExisting 
 		s.flushAndLockVault(ctx, "channel_switch")
 		tg.PurgeRefCaches()
 	}
+	s.resetLocalDriveState(ctx, false)
+	if s.hub != nil {
+		s.hub.Broadcast("drive.refresh", map[string]any{"drive": "normal"})
+	}
+}
+
+func (s *Server) resetLocalDriveState(ctx context.Context, clearChannelMeta bool) {
 	if s.normalDB != nil {
 		_ = vfs.ResetNormalDriveData(ctx, s.normalDB.DB())
-		_, _ = s.normalDB.DB().ExecContext(ctx, `DELETE FROM meta WHERE key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty' OR key = 'dirty_normal'`)
+		q := `DELETE FROM meta WHERE key LIKE 'last_pulled_%' OR key LIKE 'last_weekly_snapshot_%' OR key LIKE 'ops_msg:%' OR key = 'has_ever_synced_non_empty' OR key = 'dirty_normal'`
+		if clearChannelMeta {
+			q = `DELETE FROM meta WHERE key LIKE 'storage_channel_%' OR key LIKE 'topic_%' OR key LIKE 'last_pulled_%' OR key LIKE 'last_weekly_snapshot_%' OR key LIKE 'ops_msg:%' OR key = 'has_ever_synced_non_empty' OR key = 'dirty_normal'`
+		}
+		_, _ = s.normalDB.DB().ExecContext(ctx, q)
+	}
+	if ldb := s.localStateDB(); ldb != nil {
+		_, _ = ldb.ExecContext(ctx, `DELETE FROM pending_tg_deletes`)
+		_, _ = ldb.ExecContext(ctx, `DELETE FROM transfer_jobs`)
+		_, _ = ldb.ExecContext(ctx, `DELETE FROM sync_conflicts`)
 	}
 	if s.thumbCache != nil {
 		s.thumbCache.ClearDisk()
 	}
+	ClearThumbNegCache()
 	if s.streamCache != nil {
 		s.streamCache.ClearAll()
-	}
-	if s.hub != nil {
-		s.hub.Broadcast("drive.refresh", map[string]any{"drive": "normal"})
 	}
 }
 

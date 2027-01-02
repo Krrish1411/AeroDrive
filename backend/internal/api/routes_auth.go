@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
-	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 func (s *Server) requireAuthMgr(w http.ResponseWriter) bool {
@@ -273,9 +272,6 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	tg.PurgeRefCaches()
 	s.BumpAuthEpoch()
-	if s.normalDB != nil {
-		_ = vfs.ResetNormalDriveData(r.Context(), s.normalDB.DB())
-		_, _ = s.normalDB.DB().ExecContext(r.Context(), `DELETE FROM meta WHERE key LIKE 'storage_channel_%' OR key LIKE 'topic_%' OR key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty'`)
-	}
+	s.resetLocalDriveState(r.Context(), true)
 	writeJSON(w, http.StatusOK, map[string]any{"logged_out": true})
 }

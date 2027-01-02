@@ -56,17 +56,25 @@ export function useMarqueeSelect(
 
     const additive = e.ctrlKey || e.metaKey || e.shiftKey;
     const baseIds = additive ? (getExistingIds?.() ?? []) : [];
-    const startX = e.clientX;
-    const startY = e.clientY;
+    const startScrollLeft = container?.scrollLeft ?? 0;
+    const startScrollTop = container?.scrollTop ?? 0;
+    const startContentX = e.clientX + startScrollLeft;
+    const startContentY = e.clientY + startScrollTop;
     const prevUserSelect = document.body.style.userSelect;
+    const visitedBoxes = new Map<string, { left: number; top: number; right: number; bottom: number }>();
     let moved = false;
     let rafId: number | null = null;
-    let lastClientX = startX;
-    let lastClientY = startY;
+    let scrollRafId: number | null = null;
+    let lastClientX = e.clientX;
+    let lastClientY = e.clientY;
     let prevHitKey = baseIds.join('\0');
 
     const flushMove = () => {
       rafId = null;
+      const curScrollLeft = container?.scrollLeft ?? 0;
+      const curScrollTop = container?.scrollTop ?? 0;
+      const startX = startContentX - curScrollLeft;
+      const startY = startContentY - curScrollTop;
       const dx = lastClientX - startX;
       const dy = lastClientY - startY;
       if (!moved && Math.hypot(dx, dy) < 4) return;
@@ -80,23 +88,52 @@ export function useMarqueeSelect(
       const height = Math.abs(dy);
       setRect({ left, top, width, height });
 
-      const right = left + width;
-      const bottom = top + height;
+      const cLeft = left + curScrollLeft;
+      const cTop = top + curScrollTop;
+      const cRight = cLeft + width;
+      const cBottom = cTop + height;
       const tol = 2;
-      const hit = new Set<string>(baseIds);
       const scope = container ?? document;
       scope.querySelectorAll<HTMLElement>('[data-file-card="true"][data-node-id]').forEach((el) => {
+        const id = el.getAttribute('data-node-id');
+        if (!id) return;
         const b = el.getBoundingClientRect();
-        if (b.left - tol < right && b.right + tol > left && b.top - tol < bottom && b.bottom + tol > top) {
-          const id = el.getAttribute('data-node-id');
-          if (id) hit.add(id);
-        }
+        visitedBoxes.set(id, {
+          left: b.left + curScrollLeft,
+          top: b.top + curScrollTop,
+          right: b.right + curScrollLeft,
+          bottom: b.bottom + curScrollTop,
+        });
       });
+      const hit = new Set<string>(baseIds);
+      for (const [id, b] of visitedBoxes) {
+        if (b.left - tol < cRight && b.right + tol > cLeft && b.top - tol < cBottom && b.bottom + tol > cTop) {
+          hit.add(id);
+        }
+      }
       const nextIds = Array.from(hit);
       const nextKey = nextIds.join('\0');
       if (nextKey !== prevHitKey) {
         prevHitKey = nextKey;
         onSelectIds(nextIds);
+      }
+    };
+
+    const tickEdgeScroll = () => {
+      scrollRafId = null;
+      if (!container || !moved) return;
+      const cRect = container.getBoundingClientRect();
+      const edge = 40;
+      let deltaY = 0;
+      if (lastClientY < cRect.top + edge) deltaY = -Math.max(4, Math.round((cRect.top + edge - lastClientY) * 0.4));
+      else if (lastClientY > cRect.bottom - edge) deltaY = Math.max(4, Math.round((lastClientY - (cRect.bottom - edge)) * 0.4));
+      if (deltaY !== 0) {
+        const prev = container.scrollTop;
+        container.scrollTop += deltaY;
+        if (container.scrollTop !== prev) {
+          flushMove();
+          scrollRafId = window.requestAnimationFrame(tickEdgeScroll);
+        }
       }
     };
 
@@ -106,12 +143,19 @@ export function useMarqueeSelect(
       if (rafId === null) {
         rafId = window.requestAnimationFrame(flushMove);
       }
+      if (container && scrollRafId === null) {
+        scrollRafId = window.requestAnimationFrame(tickEdgeScroll);
+      }
     };
 
     const cleanupDrag = () => {
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
         rafId = null;
+      }
+      if (scrollRafId !== null) {
+        window.cancelAnimationFrame(scrollRafId);
+        scrollRafId = null;
       }
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);

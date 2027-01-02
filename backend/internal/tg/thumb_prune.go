@@ -146,21 +146,20 @@ VALUES (?, 'thumb_pack', ?, ?, ?, ?, NULL, ?, 0, 0, ?)`,
 		return
 	}
 	for _, e := range entries {
-		var oldOff, oldSize int64
-		_ = tx.QueryRowContext(upCtx, `SELECT thumb_offset, thumb_size FROM nodes WHERE id = ?`, e.NodeID).Scan(&oldOff, &oldSize)
-		if prevBlobID != "" && oldSize > 0 {
-			if _, err := tx.ExecContext(upCtx, `
-UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?)
-WHERE id = ? OR (thumb_blob_id = ? AND thumb_offset = ? AND thumb_size = ?)`,
-				newBlobID, e.Offset, e.Size, now, e.NodeID, prevBlobID, oldOff, oldSize); err != nil {
-				return
-			}
-			continue
-		}
 		if _, err := tx.ExecContext(upCtx, `
 UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`,
 			newBlobID, e.Offset, e.Size, now, e.NodeID); err != nil {
 			return
+		}
+	}
+	prevRefCountZero := false
+	if prevBlobID != "" && prevBlobID != newBlobID {
+		var left int
+		if err := tx.QueryRowContext(upCtx, `SELECT COUNT(1) FROM nodes WHERE thumb_blob_id = ?`, prevBlobID).Scan(&left); err == nil && left == 0 {
+			prevRefCountZero = true
+			if _, err := tx.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID); err != nil {
+				return
+			}
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -172,18 +171,12 @@ UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at
 		log.Printf("aerodrive: thumbs prune stale pack (%s): %v", drive, cErr)
 	}
 	t.normalMu.Unlock()
-	if prevMsgID > 0 {
+	if prevMsgID > 0 && prevRefCountZero {
 		if delErr := t.blobStore.DeleteMessages(upCtx, newChID, []int{int(prevMsgID)}); delErr != nil {
 			t.recordDeleteFailure(newChID, []int{int(prevMsgID)})
 		}
-		if prevBlobID != "" && prevBlobID != newBlobID {
-			if onPackInv != nil {
-				onPackInv(prevBlobID)
-			}
-			var left int
-			if db.QueryRowContext(upCtx, `SELECT COUNT(1) FROM nodes WHERE thumb_blob_id = ?`, prevBlobID).Scan(&left) == nil && left == 0 {
-				_, _ = db.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)
-			}
+		if prevBlobID != "" && prevBlobID != newBlobID && onPackInv != nil {
+			onPackInv(prevBlobID)
 		}
 	}
 	if t.cloudSync != nil {

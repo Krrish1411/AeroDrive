@@ -150,9 +150,7 @@ func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 			node.Color = body.Color
 		}
 	}
-	if body.Drive == "vault" {
-		s.persistVaultIfUnlocked(r.Context())
-	}
+	if !s.mustPersistVault(w, r.Context(), body.Drive) { return }
 	s.emitOpsEventAsync(body.Drive, "mkdir", node.ID, node.Name, parentID)
 	s.markDriveDirty(body.Drive)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
@@ -222,9 +220,7 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 		}
 		s.emitOpsEventAsync(body.Drive, op, node.ID, node.Name, parentIDStr)
 	}
-	if body.Drive == "vault" {
-		s.persistVaultIfUnlocked(r.Context())
-	}
+	if !s.mustPersistVault(w, r.Context(), body.Drive) { return }
 	s.markDriveDirty(body.Drive)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusOK, map[string]any{"node": node})
@@ -253,9 +249,7 @@ func (s *Server) handleTrashNodes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "TRASH_FAILED", "Failed to move items to trash.")
 		return
 	}
-	if body.Drive == "vault" {
-		s.persistVaultIfUnlocked(r.Context())
-	}
+	if !s.mustPersistVault(w, r.Context(), body.Drive) { return }
 	s.markDriveDirty(body.Drive)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusOK, map[string]any{"trashed_count": updated})
@@ -284,9 +278,7 @@ func (s *Server) handleRestoreNodes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "RESTORE_FAILED", "Failed to restore items from trash.")
 		return
 	}
-	if body.Drive == "vault" {
-		s.persistVaultIfUnlocked(r.Context())
-	}
+	if !s.mustPersistVault(w, r.Context(), body.Drive) { return }
 	s.markDriveDirty(body.Drive)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusOK, map[string]any{"restored_count": updated})

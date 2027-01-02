@@ -15,6 +15,8 @@ interface EngineBridgePlugin {
   openNotificationChannelSettings?(opts?: { channelId?: string }): Promise<void>;
   requestNotificationPermission?(): Promise<{ granted: boolean }>;
   addListener?(eventName: 'fgsTimeout', listener: (ev: { reason?: string }) => void): Promise<{ remove: () => Promise<void> }>;
+  addListener?(eventName: 'fgsStateChanged', listener: (ev: { active?: boolean; reason?: string }) => void): Promise<{ remove: () => Promise<void> }>;
+  addListener?(eventName: 'engineExited', listener: (ev: { exitCode?: number }) => void): Promise<{ remove: () => Promise<void> }>;
 }
 
 const EngineBridge = registerPlugin<EngineBridgePlugin>('EngineBridge');
@@ -101,17 +103,17 @@ export function reconnectAndroidEngine(): Promise<boolean> {
   return reconnectInFlight;
 }
 
-/**
- * Subscribes to Android 15/16 dataSync foreground-service timeout broadcasts.
- */
-export function subscribeAndroidFgsTimeout(onTimeout: (reason: string) => void): () => void {
+function subscribeBridgeEvent<T>(
+  eventName: 'fgsTimeout' | 'fgsStateChanged' | 'engineExited',
+  handler: (ev: T) => void
+): () => void {
   if (!Capacitor.isNativePlatform() || !EngineBridge.addListener) {
     return () => undefined;
   }
   let disposed = false;
   let removeFn: (() => Promise<void>) | null = null;
-  void EngineBridge.addListener('fgsTimeout', (ev) => {
-    if (!disposed) onTimeout(ev?.reason || 'fgs_timeout');
+  void (EngineBridge.addListener as (name: string, fn: (ev: T) => void) => Promise<{ remove: () => Promise<void> }>)(eventName, (ev) => {
+    if (!disposed) handler(ev);
   })
     .then((handle) => {
       if (disposed) {
@@ -128,4 +130,33 @@ export function subscribeAndroidFgsTimeout(onTimeout: (reason: string) => void):
       removeFn = null;
     }
   };
+}
+
+/**
+ * Subscribes to Android 15/16 dataSync foreground-service timeout broadcasts.
+ */
+export function subscribeAndroidFgsTimeout(onTimeout: (reason: string) => void): () => void {
+  return subscribeBridgeEvent<{ reason?: string }>('fgsTimeout', (ev) => {
+    onTimeout(ev?.reason || 'fgs_timeout');
+  });
+}
+
+/**
+ * Subscribes to Android foreground-service active/demoted/rejected state changes.
+ */
+export function subscribeAndroidFgsStateChanged(
+  onChange: (active: boolean, reason?: string) => void
+): () => void {
+  return subscribeBridgeEvent<{ active?: boolean; reason?: string }>('fgsStateChanged', (ev) => {
+    onChange(Boolean(ev?.active), ev?.reason);
+  });
+}
+
+/**
+ * Subscribes to unexpected embedded Go engine exit broadcasts.
+ */
+export function subscribeAndroidEngineExited(onExit: (exitCode: number) => void): () => void {
+  return subscribeBridgeEvent<{ exitCode?: number }>('engineExited', (ev) => {
+    onExit(typeof ev?.exitCode === 'number' ? ev.exitCode : -1);
+  });
 }

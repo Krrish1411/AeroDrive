@@ -24,9 +24,10 @@ type zipBundleCommitParams struct {
 	msgID       int64
 	zipBytes    int64
 	totalSize   int64
-	isEnc       int
-	entries     []zipEntryMeta
-	emptyDirs   []string
+	isEnc           int
+	entries         []zipEntryMeta
+	emptyDirs       []string
+	startVaultEpoch uint64
 }
 
 func (s *Server) commitZipBundleUpload(w http.ResponseWriter, p zipBundleCommitParams) {
@@ -85,6 +86,12 @@ VALUES (?, ?, ?, 'zip_folder', 'application/zip', 'other', ?, ?, 0, ?, ?)`,
 			return
 		}
 	}
+	if p.drive == "vault" && (s.vaultHolder == nil || !s.vaultHolder.IsUnlocked() || s.VaultEpoch() != p.startVaultEpoch) {
+		rollbackBlob()
+		s.emitZipStatus(p.jobID, bundleName, p.drive, "failed")
+		writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault was locked during upload.")
+		return
+	}
 	if p.ctx.Err() != nil {
 		rollbackBlob()
 		s.emitZipStatus(p.jobID, bundleName, p.drive, "cancelled")
@@ -96,8 +103,8 @@ VALUES (?, ?, ?, 'zip_folder', 'application/zip', 'other', ?, ?, 0, ?, ?)`,
 		writeError(w, http.StatusInternalServerError, "TX_COMMIT_FAILED", err.Error())
 		return
 	}
-	if p.drive == "vault" {
-		s.persistVaultIfUnlocked(p.ctx)
+	if !s.mustPersistVault(w, p.ctx, p.drive) {
+		return
 	}
 	s.markDriveDirty(p.drive)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": p.drive})

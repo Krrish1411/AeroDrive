@@ -66,7 +66,7 @@ export function SelectionActionBar({
     <div
       role="toolbar"
       aria-label="Selection actions"
-      className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-4 left-1/2 ${drawerShift} -translate-x-1/2 z-40 max-w-[calc(100vw-1.5rem)] px-3 py-1.5 sm:py-2 rounded-2xl bg-surface/95 sm:backdrop-blur-md border border-[var(--accent-drive-border)] shadow-2xl flex items-center justify-between gap-2 sm:gap-2.5 aero-enter`}
+      className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-4 left-1/2 ${drawerShift} -translate-x-1/2 z-[var(--z-fab)] max-w-[calc(100vw-1.5rem)] px-3 py-1.5 sm:py-2 rounded-2xl bg-surface/95 sm:backdrop-blur-md border border-[var(--accent-drive-border)] shadow-2xl flex items-center justify-between gap-2 sm:gap-2.5 aero-enter`}
     >
       <div className="flex items-center gap-2 shrink-0">
         <span className="text-xs font-mono font-semibold text-drive tabular-nums inline-flex items-center gap-1">

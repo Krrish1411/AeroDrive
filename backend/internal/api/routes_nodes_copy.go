@@ -46,8 +46,8 @@ func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "DELETE_FAILED", err.Error())
 		return
 	}
-	if body.Drive == "vault" {
-		s.persistVaultIfUnlocked(r.Context())
+	if !s.mustPersistVault(w, r.Context(), body.Drive) {
+		return
 	}
 	allDeletedIDs := res.DeletedNodeIDs
 	refs := append([]vfs.TelegramBlobRef(nil), res.TelegramBlobsToDelete...)
@@ -134,8 +134,8 @@ func (s *Server) handleCopyNodes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, statusErr, errCode, errMsg)
 		return
 	}
-	if body.Drive == "vault" {
-		s.persistVaultIfUnlocked(r.Context())
+	if !s.mustPersistVault(w, r.Context(), body.Drive) {
+		return
 	}
 	s.markDriveDirty(body.Drive)
 	for _, id := range body.NodeIDs {

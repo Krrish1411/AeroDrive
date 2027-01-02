@@ -27,7 +27,14 @@ func (c *cappedTempWriter) Write(p []byte) (int, error) {
 	}
 	n, err := c.f.Write(p)
 	c.written += int64(n)
-	return n, err
+	if err != nil {
+		// Gracefully skip optional local video thumbnail extraction on /tmp ENOSPC or write failure.
+		c.overflow = true
+		_ = c.f.Close()
+		c.f = nil
+		return len(p), nil
+	}
+	return n, nil
 }
 
 type activeTransfer struct {

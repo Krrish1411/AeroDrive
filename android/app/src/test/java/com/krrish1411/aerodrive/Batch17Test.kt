@@ -12,10 +12,18 @@ class Batch17Test {
     @Test
     fun streamAndUploadPathAllowlistsBlockInjection() {
         assertTrue(SafZipValidator.isSafeStreamPath("/api/v1/stream/normal/n1"))
+        assertTrue(SafZipValidator.isSafeStreamPath("/api/v1/stream/normal/n1?job_id=dl-a-123"))
         assertTrue(SafZipValidator.isSafeStreamPath("/api/v1/download/normal/n1"))
+        assertTrue(SafZipValidator.isSafeStreamPath("/api/v1/download/vault/n2?job_id=dl-a-456"))
+        assertTrue(SafZipValidator.isSafeStreamPath("/api/v1/transfers/download-batch-zip?drive=normal&ids=n1,n2&name=bundle.zip&job_id=dl-b-1"))
+        assertFalse(SafZipValidator.isSafeStreamPath("/api/v1/transfers/download-batch-zip/extra"))
         assertFalse(SafZipValidator.isSafeStreamPath("/api/v1/config/export"))
         assertFalse(SafZipValidator.isSafeStreamPath("/api/v1/nodes"))
         assertFalse(SafZipValidator.isSafeStreamPath("/api/v1/stream/normal/n1?foo=bar"))
+        assertFalse(SafZipValidator.isSafeStreamPath("/api/v1/stream/normal/n1?job_id=1&evil=2"))
+        assertFalse(SafZipValidator.isSafeStreamPath("/api/v1/stream/normal/n1?job_id=1\nX-Inject: 1"))
+        assertFalse(SafZipValidator.isSafeStreamPath("/api/v1/stream/normal/n1?job_id=1%0d%0a"))
+        assertFalse(SafZipValidator.isSafeStreamPath("/api/v1/stream/normal/n1?"))
         assertFalse(SafZipValidator.isSafeStreamPath("/api/v1/stream/%2e%2e/nodes"))
         assertFalse(SafZipValidator.isSafeStreamPath("/api/v1/stream/a\\b"))
 

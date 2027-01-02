@@ -56,17 +56,18 @@ func (s *Server) buildAndBroadcastQueuedItems(drive string, filePaths []string, 
 }
 
 type dirFileUploadParams struct {
-	drive      string
-	db         *sql.DB
-	fp         string
-	fi         os.FileInfo
-	pID        string
-	name       string
-	mime       string
-	cat        string
-	jobID      string
-	vaultMK    []byte
-	reportFail func(jobID, name string, size int64, reason string)
+	drive           string
+	db              *sql.DB
+	fp              string
+	fi              os.FileInfo
+	pID             string
+	name            string
+	mime            string
+	cat             string
+	jobID           string
+	vaultMK         []byte
+	startVaultEpoch uint64
+	reportFail      func(jobID, name string, size int64, reason string)
 }
 
 func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadParams) (bool, bool) {
@@ -78,6 +79,9 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 	}
 	if fi.Size() > splitPartBytes {
 		p.name = name
+		if p.startVaultEpoch == 0 {
+			p.startVaultEpoch = s.VaultEpoch()
+		}
 		return s.uploadLargeLocalFile(batchCtx, p), false
 	}
 	var preHash string
@@ -248,7 +252,10 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 			}
 			committed = true
 			if drive == "vault" {
-				s.persistVaultIfUnlocked(batchCtx)
+				if pErr := s.persistVaultIfUnlocked(batchCtx); pErr != nil {
+					reportFail(jobID, name, counter.n, "VAULT_PERSIST_FAILED: "+pErr.Error())
+					return false, false
+				}
 			}
 			s.markDriveDirty(drive)
 			if (cat == "photo" || strings.HasPrefix(mime, "image/")) && fi.Size() <= 15*1024*1024 {

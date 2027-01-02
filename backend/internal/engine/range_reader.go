@@ -124,9 +124,8 @@ func readEncryptedRange(ctx context.Context, blobID string, fetcher BlobRangeFet
 				return []byte{}, nil
 			}
 			end := min(int64(len(raw)), cOff+cLen)
-			out := make([]byte, end-cOff)
-			copy(out, raw[cOff:end])
-			return out, nil
+			// Safe to return subslice directly: DecryptRangeWithHeader and readEncryptedRange both clear it on return.
+			return raw[cOff:end], nil
 		}, masterKey, hdr, 0, ln)
 	}
 	hdr, err := getOrFetchADVCHeader(ctx, blobID, fetcher)
@@ -167,6 +166,9 @@ func ReadNodeRange(
 	}
 	if length > node.SizeBytes-start {
 		length = node.SizeBytes - start
+	}
+	if length > maxReadRangeBytes {
+		return nil, fmt.Errorf("engine.rangeReader: requested range %d exceeds max %d bytes", length, maxReadRangeBytes)
 	}
 
 	blobID := *node.BlobID

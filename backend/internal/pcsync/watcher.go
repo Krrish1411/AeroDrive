@@ -234,12 +234,7 @@ func (fw *FolderWatcher) Start() {
 						log.Printf("pcsync: watchTree warning for %s: %v", ev.Name, wErr)
 					}
 					if f, ok := fw.matchFolder(ev.Name); ok && ev.Name != f.LocalPath {
-						fw.mu.Lock()
-						fn := fw.onDirReady
-						fw.mu.Unlock()
-						if fn != nil {
-							fn(f, ev.Name)
-						}
+						fw.walkAndEnqueueDir(f, ev.Name)
 					}
 					continue
 				}

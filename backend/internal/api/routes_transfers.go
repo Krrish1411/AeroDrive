@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -143,14 +142,9 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 					tmpVidW    *cappedTempWriter
 					srcReader  io.Reader = io.LimitReader(nextPart, splitPartBytes+1)
 				)
-				if drive == "normal" && inferCategory(fileName) == "video" && len(thumbWebP) == 0 && hintTotal > 0 && hintTotal <= maxFfmpegThumbSrcBytes {
-					if tf, tfErr := os.CreateTemp("", "aerodrive-vthumb-*"+filepath.Ext(fileName)); tfErr == nil {
-						tmpVidPath = tf.Name()
-						_ = os.Chmod(tmpVidPath, 0o600)
-						tmpVidW = &cappedTempWriter{f: tf, limit: maxFfmpegThumbSrcBytes}
-						srcReader = io.TeeReader(io.LimitReader(nextPart, splitPartBytes+1), tmpVidW)
-						defer func(w *cappedTempWriter, p string) { if w.f != nil { _ = w.f.Close(); w.f = nil }; _ = os.Remove(p) }(tmpVidW, tmpVidPath)
-					}
+				srcReader, tmpVidW, tmpVidPath = startOptionalVideoThumbTemp(drive, fileName, thumbWebP, hintTotal, srcReader)
+				if tmpVidW != nil {
+					defer cleanupOptionalVideoThumbTemp(tmpVidW, tmpVidPath)
 				}
 				hasher := blake3.New()
 				emitID := jobID
@@ -239,17 +233,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 				hashHex = hex.EncodeToString(sum)
 				sizeBytes = counter.n
 				blobID, chatID, topicID, msgID = bID, cID, tID, mID
-				if tmpVidW != nil {
-					if tmpVidW.f != nil {
-						_ = tmpVidW.f.Close()
-						tmpVidW.f = nil
-					}
-					if !tmpVidW.overflow && tmpVidW.written > 0 && len(thumbWebP) == 0 {
-						if fb, fErr := thumbs.ExtractVideoThumbFFmpeg(r.Context(), tmpVidPath); fErr == nil && len(fb) > 0 {
-							thumbWebP = fb
-						}
-					}
-				}
+				thumbWebP = finishOptionalVideoThumb(r.Context(), tmpVidW, tmpVidPath, thumbWebP)
 			} else {
 				hashHex, sizeBytes, err = engine.ComputeBLAKE3Stream(part)
 				_ = part.Close()
@@ -281,7 +265,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 			if len(thumbWebP) > 0 && s.thumbCache != nil && (drive != "vault" || (s.vaultHolder != nil && s.vaultHolder.IsUnlocked() && s.VaultEpoch() == startVaultEpoch)) {
 				s.thumbCache.Put(drive, nodeID, thumbWebP)
 			}
-			if drive == "vault" { clear(thumbWebP); s.persistVaultIfUnlocked(r.Context()) }
+			if drive == "vault" { clear(thumbWebP); if !s.mustPersistVault(w, r.Context(), drive) { return } }
 			writeJSON(w, http.StatusCreated, map[string]any{"node_id": nodeID, "deduped": true})
 			return
 		}

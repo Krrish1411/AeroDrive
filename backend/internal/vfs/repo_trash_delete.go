@@ -87,15 +87,16 @@ func permanentDeleteInner(ctx context.Context, db *sql.DB, nodeIDs []string, rep
 		}
 		var deletedInfos []deletedNodeInfo
 		touchedVolumes := make(map[string]struct{})
+		touchedThumbs := make(map[string]struct{})
 		blobsToDelete := make(map[string]TelegramBlobRef)
 		seenZipOffsets := make(map[zipOffsetKey]bool)
 
 		for _, id := range allIDs {
 			var nodeType string
 			var sizeBytes, zipCompSize, zipOffset int64
-			var blobID sql.NullString
-			if err := tx.QueryRowContext(ctx, `SELECT node_type, blob_id, size_bytes, zip_comp_size, zip_offset FROM nodes WHERE id = ?`, id).
-				Scan(&nodeType, &blobID, &sizeBytes, &zipCompSize, &zipOffset); err != nil {
+			var blobID, thumbBlobID sql.NullString
+			if err := tx.QueryRowContext(ctx, `SELECT node_type, blob_id, thumb_blob_id, size_bytes, zip_comp_size, zip_offset FROM nodes WHERE id = ?`, id).
+				Scan(&nodeType, &blobID, &thumbBlobID, &sizeBytes, &zipCompSize, &zipOffset); err != nil {
 				continue
 			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, id); err != nil {
@@ -104,12 +105,33 @@ func permanentDeleteInner(ctx context.Context, db *sql.DB, nodeIDs []string, rep
 			if blobID.Valid && blobID.String != "" {
 				deletedInfos = append(deletedInfos, deletedNodeInfo{nodeType: nodeType, blobID: blobID.String, sizeBytes: sizeBytes, zipCompSize: zipCompSize, zipOffset: zipOffset})
 			}
+			if thumbBlobID.Valid && thumbBlobID.String != "" {
+				touchedThumbs[thumbBlobID.String] = struct{}{}
+			}
 			result.DeletedNodes++
 			result.DeletedNodeIDs = append(result.DeletedNodeIDs, id)
 		}
 		for _, info := range deletedInfos {
 			if err := reconcileDeletedBlob(ctx, tx, info.nodeType, info.blobID, info.sizeBytes, info.zipCompSize, info.zipOffset, touchedVolumes, blobsToDelete, seenZipOffsets); err != nil {
 				return fmt.Errorf("vfs.permanentDelete: blob %s: %w", info.blobID, err)
+			}
+		}
+		for tbID := range touchedThumbs {
+			if _, already := blobsToDelete[tbID]; already {
+				continue
+			}
+			var kind string
+			var chID, topicID, msgID int64
+			if err := tx.QueryRowContext(ctx, `SELECT kind, channel_id, topic_id, message_id FROM blobs WHERE id = ?`, tbID).
+				Scan(&kind, &chID, &topicID, &msgID); err != nil {
+				continue
+			}
+			var rem int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE thumb_blob_id = ? OR blob_id = ?`, tbID, tbID).Scan(&rem); err != nil {
+				return fmt.Errorf("vfs.permanentDelete: count thumb refs for %s: %w", tbID, err)
+			}
+			if rem == 0 {
+				blobsToDelete[tbID] = TelegramBlobRef{BlobID: tbID, Kind: kind, ChannelID: chID, TopicID: topicID, MessageID: msgID}
 			}
 		}
 

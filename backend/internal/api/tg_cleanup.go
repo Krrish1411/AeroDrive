@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"log"
 	"strings"
 	"sync"
@@ -37,6 +38,15 @@ func ResetPendingDeleteBackoff() {
 	pendingDeleteMu.Unlock()
 }
 
+func isChannelPermanentTGDeleteErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToUpper(err.Error())
+	return strings.Contains(msg, "CHANNEL_INVALID") ||
+		strings.Contains(msg, "CHAT_WRITE_FORBIDDEN")
+}
+
 func isPermanentTGDeleteErr(err error) bool {
 	if err == nil {
 		return false
@@ -44,8 +54,46 @@ func isPermanentTGDeleteErr(err error) bool {
 	msg := strings.ToUpper(err.Error())
 	return strings.Contains(msg, "MESSAGE_ID_INVALID") ||
 		strings.Contains(msg, "MESSAGE_DELETE_FORBIDDEN") ||
-		strings.Contains(msg, "CHANNEL_INVALID") ||
-		strings.Contains(msg, "CHAT_WRITE_FORBIDDEN")
+		isChannelPermanentTGDeleteErr(err)
+}
+
+func (s *Server) drainChannelDeletesWithBisect(ctx context.Context, db *sql.DB, chID int64, msgIDs []int, rowIDs []int64) int {
+	if len(msgIDs) == 0 || ctx.Err() != nil {
+		return 0
+	}
+	delCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	err := s.deleteMsgs(delCtx, chID, msgIDs)
+	cancel()
+	if err == nil {
+		clearDeleteBackoff(rowIDs)
+		for _, id := range msgIDs {
+			_, _ = db.ExecContext(ctx, `DELETE FROM pending_tg_deletes WHERE channel_id = ? AND message_id = ?`, chID, int64(id))
+		}
+		return len(msgIDs)
+	}
+	if isChannelPermanentTGDeleteErr(err) || (isPermanentTGDeleteErr(err) && len(msgIDs) == 1) {
+		log.Printf("aerodrive: drain pending telegram deletes dropping permanent failure (ch=%d count=%d): %v", chID, len(msgIDs), err)
+		clearDeleteBackoff(rowIDs)
+		for _, rowID := range rowIDs {
+			_, _ = db.ExecContext(ctx, `DELETE FROM pending_tg_deletes WHERE id = ?`, rowID)
+		}
+		return 0
+	}
+	if isPermanentTGDeleteErr(err) && len(msgIDs) > 1 {
+		mid := len(msgIDs) / 2
+		return s.drainChannelDeletesWithBisect(ctx, db, chID, msgIDs[:mid], rowIDs[:mid]) +
+			s.drainChannelDeletesWithBisect(ctx, db, chID, msgIDs[mid:], rowIDs[mid:])
+	}
+	log.Printf("aerodrive: drain pending telegram deletes (ch=%d) failed: %v", chID, err)
+	errMsg := err.Error()
+	if len(errMsg) > 200 {
+		errMsg = errMsg[:200]
+	}
+	recordDeleteBackoff(rowIDs, time.Now())
+	for _, rowID := range rowIDs {
+		_, _ = db.ExecContext(ctx, `UPDATE pending_tg_deletes SET attempts = attempts + 1, last_error = ? WHERE id = ?`, errMsg, rowID)
+	}
+	return 0
 }
 
 func recordDeleteBackoff(ids []int64, now time.Time) {
@@ -107,7 +155,11 @@ func (s *Server) deleteTelegramBlobs(ctx context.Context, refs []vfs.TelegramBlo
 			s.enqueuePendingTelegramDeletes(ctx, chID, msgIDs)
 			continue
 		}
-		delCtx, cancel := context.WithTimeout(s.baseCtx, 25*time.Second)
+		base := s.baseCtx
+		if base == nil {
+			base = context.Background()
+		}
+		delCtx, cancel := context.WithTimeout(base, 25*time.Second)
 		err := s.deleteMsgs(delCtx, chID, msgIDs)
 		cancel()
 		if err != nil {
@@ -191,33 +243,7 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 		}
 		batchDrained := 0
 		for chID, msgIDs := range byChannel {
-			delCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
-			err := s.deleteMsgs(delCtx, chID, msgIDs)
-			cancel()
-			if err != nil {
-				log.Printf("aerodrive: drain pending telegram deletes (ch=%d) failed: %v", chID, err)
-				errMsg := err.Error()
-				if len(errMsg) > 200 {
-					errMsg = errMsg[:200]
-				}
-				if isPermanentTGDeleteErr(err) {
-					clearDeleteBackoff(rowIDsByCh[chID])
-					for _, rowID := range rowIDsByCh[chID] {
-						_, _ = db.ExecContext(ctx, `DELETE FROM pending_tg_deletes WHERE id = ?`, rowID)
-					}
-					continue
-				}
-				recordDeleteBackoff(rowIDsByCh[chID], time.Now())
-				for _, rowID := range rowIDsByCh[chID] {
-					_, _ = db.ExecContext(ctx, `UPDATE pending_tg_deletes SET attempts = attempts + 1, last_error = ? WHERE id = ?`, errMsg, rowID)
-				}
-				continue
-			}
-			clearDeleteBackoff(rowIDsByCh[chID])
-			for _, id := range msgIDs {
-				_, _ = db.ExecContext(ctx, `DELETE FROM pending_tg_deletes WHERE channel_id = ? AND message_id = ?`, chID, int64(id))
-				batchDrained++
-			}
+			batchDrained += s.drainChannelDeletesWithBisect(ctx, db, chID, msgIDs, rowIDsByCh[chID])
 		}
 		totalDrained += batchDrained
 		if rowCount < 200 {

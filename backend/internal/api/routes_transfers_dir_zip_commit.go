@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 )
 
 type localDirZipCommit struct {
@@ -15,6 +17,7 @@ type localDirZipCommit struct {
 	isEnc                           int
 	entries                         []zipEntryMeta
 	emptyDirs                       []string
+	vaultGuard                      func() bool
 }
 
 func commitLocalDirZipTx(ctx context.Context, db *sql.DB, c localDirZipCommit) error {
@@ -52,6 +55,9 @@ VALUES (?, ?, ?, ?, ?, 'other', ?, ?, 0, ?, ?)`,
 	}
 	if err := insertEmptySubfolders(ctx, tx, c.zipNodeID, c.emptyDirs, now); err != nil {
 		return fmt.Errorf("insert empty subfolders: %w", err)
+	}
+	if c.vaultGuard != nil && !c.vaultGuard() {
+		return crypto.ErrVaultLocked
 	}
 	return tx.Commit()
 }

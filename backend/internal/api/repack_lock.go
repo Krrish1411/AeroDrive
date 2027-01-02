@@ -1,32 +1,73 @@
 package api
 
 import (
+	"context"
+	"database/sql"
 	"log"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
 func (s *Server) tryAcquireRepackLock(drive, targetID string) (release func(), ok bool) {
+	return s.tryAcquireRepackLocks(drive, targetID)
+}
+
+func (s *Server) tryAcquireRepackLocks(drive string, targetIDs ...string) (release func(), ok bool) {
 	if drive == "" {
 		drive = "normal"
 	}
-	key := drive + ":" + targetID
+	seen := make(map[string]bool, len(targetIDs))
+	keys := make([]string, 0, len(targetIDs))
+	for _, id := range targetIDs {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		k := drive + ":" + id
+		if !seen[k] {
+			seen[k] = true
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	if len(keys) == 0 {
+		return func() {}, true
+	}
 	s.repackMu.Lock()
 	if s.repackInFlight == nil {
 		s.repackInFlight = make(map[string]struct{})
 	}
-	if _, exists := s.repackInFlight[key]; exists {
-		s.repackMu.Unlock()
-		return nil, false
+	for _, k := range keys {
+		if _, exists := s.repackInFlight[k]; exists {
+			s.repackMu.Unlock()
+			return nil, false
+		}
 	}
-	s.repackInFlight[key] = struct{}{}
+	for _, k := range keys {
+		s.repackInFlight[k] = struct{}{}
+	}
 	s.repackMu.Unlock()
 	return func() {
 		s.repackMu.Lock()
-		delete(s.repackInFlight, key)
+		for _, k := range keys {
+			delete(s.repackInFlight, k)
+		}
 		s.repackMu.Unlock()
 	}, true
+}
+
+func resolveFolderRepackLockIDs(ctx context.Context, db *sql.DB, nodeID string) []string {
+	ids := []string{nodeID}
+	if db == nil {
+		return ids
+	}
+	var blobNull sql.NullString
+	if db.QueryRowContext(ctx, `SELECT blob_id FROM nodes WHERE id = ? AND is_trashed = 0`, nodeID).Scan(&blobNull) == nil && blobNull.Valid && blobNull.String != "" {
+		ids = append(ids, blobNull.String)
+	}
+	return ids
 }
 
 func zipSpoolDir(dataDir string) string {

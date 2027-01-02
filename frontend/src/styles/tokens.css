@@ -197,6 +197,9 @@
   --input: var(--border-strong);
   --ring: var(--accent-drive);
   --radius: 0.75rem;
+  --z-backdrop: 30;
+  --z-fab: 40;
+  --z-overlay: 50;
   --z-modal: 60;
   --z-menu: 70;
   --z-nested-modal: 80;

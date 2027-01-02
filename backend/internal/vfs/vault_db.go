@@ -33,6 +33,7 @@ type VaultDB struct {
 	vdbPath   string
 	db        *sql.DB
 	unlocked  bool
+	epoch     uint64
 }
 
 // NewVaultDB returns a locked VaultDB handle bound to vdbPath.
@@ -143,6 +144,7 @@ func (v *VaultDB) Unlock(ctx context.Context, masterKey []byte) error {
 	}
 	v.db = memDB
 	v.unlocked = true
+	v.epoch++
 	v.mu.Unlock()
 	return nil
 }
@@ -158,6 +160,7 @@ func (v *VaultDB) Persist(ctx context.Context, masterKey []byte) error {
 	v.mu.RLock()
 	db := v.db
 	unlocked := v.unlocked
+	startEpoch := v.epoch
 	if !unlocked || db == nil {
 		v.mu.RUnlock()
 		return ErrVaultLocked
@@ -178,7 +181,14 @@ func (v *VaultDB) Persist(ctx context.Context, masterKey []byte) error {
 	if err := os.MkdirAll(filepath.Dir(v.vdbPath), 0o700); err != nil {
 		return fmt.Errorf("vfs.vaultPersist: mkdir: %w", err)
 	}
-	if err := atomicWriteVDB(v.vdbPath, sealed); err != nil {
+	v.mu.RLock()
+	if !v.unlocked || v.db == nil || v.epoch != startEpoch {
+		v.mu.RUnlock()
+		return ErrVaultLocked
+	}
+	err = atomicWriteVDB(v.vdbPath, sealed)
+	v.mu.RUnlock()
+	if err != nil {
 		return fmt.Errorf("vfs.vaultPersist: %w", err)
 	}
 	return nil
@@ -188,6 +198,7 @@ func (v *VaultDB) Persist(ctx context.Context, masterKey []byte) error {
 func (v *VaultDB) Lock() error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	v.epoch++
 	if v.db != nil {
 		EvictDBWriteMu(v.db)
 		_ = v.db.Close()

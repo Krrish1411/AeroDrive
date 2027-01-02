@@ -43,7 +43,7 @@ func newCloudSyncWire(
 		if isOffline || blobStore == nil || channelMgr == nil {
 			return nil
 		}
-		syncCtx, cancel := context.WithTimeout(context.Background(), syncTimeoutForContext(ctx))
+		syncCtx, cancel := context.WithTimeout(ctx, syncTimeoutForContext(ctx))
 		defer cancel()
 
 		chID, _ := channelMgr.ActiveChannel(syncCtx)
@@ -172,7 +172,27 @@ func newCloudSyncWire(
 					return fmt.Errorf("wal checkpoint before snapshot upload: %w", cpErr)
 				}
 			}
-			raw, rErr := os.ReadFile(paths.NormalDBPath())
+			var raw []byte
+			var rErr error
+			if ndb != nil {
+				tmpFile, tfErr := os.CreateTemp(paths.DataDir, "ad-snap-*.db")
+				if tfErr == nil {
+					tmpPath := tmpFile.Name()
+					_ = tmpFile.Close()
+					_ = os.Remove(tmpPath)
+					defer func() { _ = os.Remove(tmpPath) }()
+					if _, vErr := ndb.ExecContext(syncCtx, `VACUUM INTO ?`, tmpPath); vErr == nil {
+						_ = os.Chmod(tmpPath, 0o600)
+						raw, rErr = os.ReadFile(tmpPath)
+					} else {
+						raw, rErr = os.ReadFile(paths.NormalDBPath())
+					}
+				} else {
+					raw, rErr = os.ReadFile(paths.NormalDBPath())
+				}
+			} else {
+				raw, rErr = os.ReadFile(paths.NormalDBPath())
+			}
 			if rErr != nil {
 				err = rErr
 			} else if enc, zErr := zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedDefault)); zErr != nil {
@@ -204,10 +224,8 @@ func newCloudSyncWire(
 			return err
 		}
 		if ndb != nil {
-			var curGen string
-			_ = ndb.QueryRowContext(syncCtx, `SELECT value FROM meta WHERE key = ?`, genKey).Scan(&curGen)
-			if curGen == startGen {
-				execMetaSet(syncCtx, ndb, dirtyKey, "0")
+			if _, err := ndb.ExecContext(syncCtx, `UPDATE meta SET value = '0' WHERE key = ? AND EXISTS (SELECT 1 FROM meta WHERE key = ? AND value = ?)`, dirtyKey, genKey, startGen); err != nil {
+				log.Printf("aerodrive: sync: clear %s failed: %v", dirtyKey, err)
 			}
 		}
 		if srv != nil {

@@ -11,7 +11,13 @@ import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { useVaultAutoLock } from './hooks/useVaultAutoLock';
 import { useDesktopShortcuts } from './hooks/useDesktopShortcuts';
 import { useNativeFileDrop, isExternalFileDrag } from './hooks/useNativeFileDrop';
-import { connectAndroidEngine, subscribeAndroidFgsTimeout } from './lib/androidBridge';
+import {
+  connectAndroidEngine,
+  reconnectAndroidEngine,
+  subscribeAndroidEngineExited,
+  subscribeAndroidFgsStateChanged,
+  subscribeAndroidFgsTimeout,
+} from './lib/androidBridge';
 import { SafTransfer } from './lib/download';
 import { runLocalDirsUpload } from './lib/localDirUpload';
 import { isAndroidNative } from './lib/platform';
@@ -165,6 +171,16 @@ export default function App() {
     useTransferStore.getState().pauseAllActive('Android background limit reached. Reopen to resume.');
     showToast('Background time limit reached — transfers paused. Tap Resume to continue.');
   }), [showToast]);
+  useEffect(() => subscribeAndroidEngineExited((code) => {
+    useTransferStore.getState().pauseAllActive(`Background engine exited (${code}). Reconnecting...`);
+    showToast('Background engine stopped unexpectedly — reconnecting...');
+    void reconnectAndroidEngine().catch(() => undefined);
+  }), [showToast]);
+  useEffect(() => subscribeAndroidFgsStateChanged((active, reason) => {
+    if (!active && reason && reason !== 'idle') {
+      showToast('Background transfer service paused by Android.');
+    }
+  }), [showToast]);
   useEffect(() => {
     if (drive === 'vault' || activeView === 'vault') {
       acquireSecureScreen('vault-view');
@@ -243,7 +259,7 @@ export default function App() {
 
       <main className="flex-1 flex flex-col min-w-0 min-h-0 relative">
         {fileDropActive && (
-          <div className="fixed inset-0 z-50 pointer-events-none p-4 sm:p-6 bg-canvas/55 backdrop-blur-[2px] flex items-center justify-center aero-backdrop-in">
+          <div className="fixed inset-0 z-[var(--z-overlay)] pointer-events-none p-4 sm:p-6 bg-canvas/55 backdrop-blur-[2px] flex items-center justify-center aero-backdrop-in">
             <div className="w-full h-full rounded-2xl border-2 border-dashed border-drive bg-drive/10 flex flex-col items-center justify-center gap-3 shadow-2xl aero-modal-pop">
               <div className="w-14 h-14 rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] flex items-center justify-center text-drive shadow-lg">
                 <UploadCloud className="w-7 h-7" />

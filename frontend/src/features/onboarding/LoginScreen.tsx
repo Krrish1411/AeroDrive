@@ -107,6 +107,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (twoFactorOpen) { twoFactorDismissedRef.current = true; setTwoFactorOpen(false); setHint(''); return; }
+      if (guideOpen) return;
       if (qrDataUrl || qrUri) cancelQr();
     };
     const onCloseOverlays = (e: Event) => {

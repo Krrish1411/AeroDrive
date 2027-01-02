@@ -236,7 +236,12 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
           setBuffering(false); probeCtrlRef.current?.abort(); const ctrl = new AbortController(); probeCtrlRef.current = ctrl;
           void probeStreamError(effectiveStreamUrl, ctrl.signal, Boolean(onRefreshTicket && !ticketRefreshedRef.current)).then((kind) => {
             if (ctrl.signal.aborted) return;
-            if (kind === 'refresh_ticket' && onRefreshTicket) { ticketRefreshedRef.current = true; void Promise.resolve(onRefreshTicket()).then(() => { setBuffering(true); setRetryNonce((n) => n + 1); }); }
+            if (kind === 'refresh_ticket' && onRefreshTicket) {
+              ticketRefreshedRef.current = true;
+              void Promise.resolve(onRefreshTicket())
+                .then(() => { if (!ctrl.signal.aborted) { setBuffering(true); setRetryNonce((n) => n + 1); } })
+                .catch(() => { if (!ctrl.signal.aborted) setStreamErrorMsg('Failed to refresh stream ticket — Retry'); });
+            }
             else if (kind === 'auth_locked') setStreamErrorMsg('Vault locked');
             else if (kind === 'not_found') setStreamErrorMsg('File not found on server');
             else if (kind === 'rate_limited') setStreamErrorMsg('Rate limited — please wait and retry');

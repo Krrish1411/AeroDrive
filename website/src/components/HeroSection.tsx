@@ -139,7 +139,7 @@ export function HeroSection({ release }: HeroSectionProps) {
               href="#download"
               onPointerMove={handleMagneticMove}
               onPointerLeave={handleMagneticLeave}
-              className="min-h-[48px] px-6 rounded-xl bg-gradient-to-r from-[#0EA5E9] to-[#06B6D4] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-lg shadow-[#0EA5E9]/20 active:scale-[0.97] transition-transform"
+              className="min-h-[48px] px-6 rounded-xl bg-gradient-to-r from-[#0369A1] to-[#0E7490] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-lg shadow-[#0369A1]/25 active:scale-[0.97] transition-transform"
             >
               <Download className="w-4 h-4" />
               {OS_LABELS[release.detectedOS]}

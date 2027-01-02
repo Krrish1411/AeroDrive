@@ -34,8 +34,13 @@ export function MediaPlayerFooter({
     ? 'min-h-[44px] px-3 rounded-full bg-elevated hover:bg-danger/15 hover:text-danger text-ink border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5'
     : 'min-h-[44px] px-3 rounded-full bg-white/15 hover:bg-danger-bg hover:text-white text-white text-xs font-medium inline-flex items-center gap-1.5';
 
+  const hidden = !isVideo && !hudVisible;
+  const tabIdx = hidden ? -1 : undefined;
+
   return (
     <div
+      aria-hidden={hidden || undefined}
+      inert={hidden || undefined}
       className={`${
         isVideo
           ? 'shrink-0 bg-surface/95 border-t border-[var(--border-subtle)] pt-2 pb-[calc(0.65rem+env(safe-area-inset-bottom,0px))]'
@@ -44,28 +49,30 @@ export function MediaPlayerFooter({
             }`
       } flex items-center justify-center gap-2 sm:gap-4 pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))]`}
     >
-      <button type="button" onClick={onDownload} className={btnCls}>
+      <button type="button" tabIndex={tabIdx} aria-label="Download" onClick={onDownload} className={btnCls}>
         <Download className="w-4 h-4" /> <span className="hidden sm:inline">Download</span>
       </button>
-      <button type="button" onClick={onCopyLink} className={btnCls}>
+      <button type="button" tabIndex={tabIdx} aria-label={copied ? 'Copied link' : 'Copy link'} onClick={onCopyLink} className={btnCls}>
         {copied ? <Check className="w-4 h-4 text-vault" /> : <Copy className="w-4 h-4" />}
         <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy Link'}</span>
       </button>
       {isImage && (
-        <button type="button" onClick={onRotate} className={btnCls}>
+        <button type="button" tabIndex={tabIdx} aria-label="Rotate image" onClick={onRotate} className={btnCls}>
           <RotateCw className="w-4 h-4" /> <span className="hidden sm:inline">Rotate</span>
         </button>
       )}
       {(isVideo || isAudio) && (
         <button
           type="button"
+          tabIndex={tabIdx}
+          aria-label={`Play in ${playerLabel}`}
           onClick={onOpenExternal}
           className="min-h-[44px] px-3 rounded-full bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5"
         >
           <ExternalLink className="w-4 h-4" /> Play in {playerLabel}
         </button>
       )}
-      <button type="button" onClick={onTrash} className={delCls}>
+      <button type="button" tabIndex={tabIdx} aria-label="Delete" onClick={onTrash} className={delCls}>
         <Trash2 className="w-4 h-4" /> <span className="hidden sm:inline">Delete</span>
       </button>
     </div>

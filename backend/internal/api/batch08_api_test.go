@@ -67,7 +67,7 @@ func TestLocalDirZipUploadOrphanCleanupAndIncompleteGuard(t *testing.T) {
 		_, _ = io.Copy(io.Discard, r)
 		return "B-FAIL", 1001, 2, 777, errors.New("simulated network failure")
 	}
-	srv.runLocalDirZipUpload("zf-err", "normal", vfs.NormalRootID, dir, "err-bundle", ndb.DB(), nil, []string{srcFile}, nil)
+	srv.runLocalDirZipUpload("zf-err", "normal", vfs.NormalRootID, dir, "err-bundle", ndb.DB(), nil, 0, []string{srcFile}, nil)
 
 	mu.Lock()
 	gotDeleted := append([]int(nil), deletedMsgIDs...)
@@ -81,7 +81,7 @@ func TestLocalDirZipUploadOrphanCleanupAndIncompleteGuard(t *testing.T) {
 		_, _ = io.Copy(io.Discard, r)
 		return "", 1001, 2, 0, nil
 	}
-	srv.runLocalDirZipUpload("zf-inc", "normal", vfs.NormalRootID, dir, "inc-bundle", ndb.DB(), nil, []string{srcFile}, nil)
+	srv.runLocalDirZipUpload("zf-inc", "normal", vfs.NormalRootID, dir, "inc-bundle", ndb.DB(), nil, 0, []string{srcFile}, nil)
 	var cnt int
 	if err := ndb.DB().QueryRowContext(context.Background(), `SELECT COUNT(*) FROM nodes WHERE id = 'zf-inc'`).Scan(&cnt); err != nil {
 		t.Fatalf("query node: %v", err)

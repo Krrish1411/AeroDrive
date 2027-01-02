@@ -13,9 +13,16 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
-func countUserNodes(ctx context.Context, db *sql.DB) int {
+func countUserNodesChecked(ctx context.Context, db *sql.DB) (int, error) {
 	var n int
-	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE id != 'root'`).Scan(&n)
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE id != 'root'`).Scan(&n); err != nil {
+		return 0, fmt.Errorf("tg.countUserNodes: %w", err)
+	}
+	return n, nil
+}
+
+func countUserNodes(ctx context.Context, db *sql.DB) int {
+	n, _ := countUserNodesChecked(ctx, db)
 	return n
 }
 
@@ -38,7 +45,12 @@ func writeTempSQLiteAndCount(ctx context.Context, raw []byte) (int, string, erro
 		return 0, "", err
 	}
 	defer func() { _ = src.Close() }()
-	return countUserNodes(ctx, src), tmpPath, nil
+	n, cErr := countUserNodesChecked(ctx, src)
+	if cErr != nil {
+		_ = os.Remove(tmpPath)
+		return 0, "", cErr
+	}
+	return n, tmpPath, nil
 }
 
 func restoreNormalSnapshot(ctx context.Context, dst *sql.DB, srcPath string) (int, error) {

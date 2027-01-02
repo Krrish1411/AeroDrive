@@ -69,27 +69,27 @@ func TestFuseAtomicRenamePDFReplacesTarget(t *testing.T) {
 
 	var blobID, mimeType, cat string
 	var sizeBytes, zipOff, zipComp, zipMeth int64
-	if err := db.QueryRowContext(ctx, `SELECT blob_id, size_bytes, mime_type, category, zip_offset, zip_comp_size, zip_comp_method FROM nodes WHERE id = 'dst-pdf'`).
+	if err := db.QueryRowContext(ctx, `SELECT blob_id, size_bytes, mime_type, category, zip_offset, zip_comp_size, zip_comp_method FROM nodes WHERE id = 'src-tmp'`).
 		Scan(&blobID, &sizeBytes, &mimeType, &cat, &zipOff, &zipComp, &zipMeth); err != nil {
-		t.Fatalf("query dst-pdf: %v", err)
+		t.Fatalf("query src-tmp: %v", err)
 	}
 	if blobID != "b-new" || sizeBytes != 240 || mimeType != "application/pdf" || cat != "doc" || zipOff != 0 || zipComp != 0 || zipMeth != 0 {
-		t.Fatalf("unexpected dst-pdf row: blob=%s size=%d mime=%s cat=%s zip=(%d,%d,%d) now=%d", blobID, sizeBytes, mimeType, cat, zipOff, zipComp, zipMeth, now)
+		t.Fatalf("unexpected src-tmp row: blob=%s size=%d mime=%s cat=%s zip=(%d,%d,%d) now=%d", blobID, sizeBytes, mimeType, cat, zipOff, zipComp, zipMeth, now)
 	}
-	var tmpCount int
-	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE id = 'src-tmp'`).Scan(&tmpCount); err != nil {
-		t.Fatalf("count src-tmp: %v", err)
+	var dstCount int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE id = 'dst-pdf'`).Scan(&dstCount); err != nil {
+		t.Fatalf("count dst-pdf: %v", err)
 	}
-	if tmpCount != 0 {
-		t.Fatalf("expected src-tmp to be deleted, got count=%d", tmpCount)
+	if dstCount != 0 {
+		t.Fatalf("expected dst-pdf to be deleted, got count=%d", dstCount)
 	}
 	select {
 	case got := <-thumbCh:
-		if got != "dst-pdf" {
-			t.Fatalf("EnqueueThumb got %q, want dst-pdf", got)
+		if got != "src-tmp" {
+			t.Fatalf("EnqueueThumb got %q, want src-tmp", got)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatalf("expected EnqueueThumb to be called for dst-pdf")
+		t.Fatalf("expected EnqueueThumb to be called for src-tmp")
 	}
 	var oldBlobCount int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM blobs WHERE id = 'b-old'`).Scan(&oldBlobCount); err != nil {

@@ -48,11 +48,11 @@ func (d *fuseDirNode) renameLocked(ctx context.Context, name string, newParent f
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var srcID, srcType, srcMime, srcCat string
+	var srcID, srcType, srcMime string
 	var srcBlob, srcThumbBlob, srcPartGrp sql.NullString
-	var srcSize, srcZipOff, srcZipComp, srcZipMeth, srcPartIdx, srcThumbOff, srcThumbSize int64
-	if err := tx.QueryRowContext(ctx, `SELECT id, node_type, mime_type, category, size_bytes, blob_id, COALESCE(zip_offset, 0), COALESCE(zip_comp_size, 0), COALESCE(zip_comp_method, 0), COALESCE(part_index, 0), part_group_id, thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).
-		Scan(&srcID, &srcType, &srcMime, &srcCat, &srcSize, &srcBlob, &srcZipOff, &srcZipComp, &srcZipMeth, &srcPartIdx, &srcPartGrp, &srcThumbBlob, &srcThumbOff, &srcThumbSize); err != nil {
+	var srcThumbSize int64
+	if err := tx.QueryRowContext(ctx, `SELECT id, node_type, mime_type, blob_id, part_group_id, thumb_blob_id, thumb_size FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).
+		Scan(&srcID, &srcType, &srcMime, &srcBlob, &srcPartGrp, &srcThumbBlob, &srcThumbSize); err != nil {
 		return syscall.ENOENT
 	}
 	srcIsDir := srcType == "folder" || srcType == "zip_folder"
@@ -70,8 +70,9 @@ func (d *fuseDirNode) renameLocked(ctx context.Context, name string, newParent f
 	finalCat := inferMountCategory(newName, finalMime)
 	isPdf := finalMime == "application/pdf" || strings.HasSuffix(strings.ToLower(newName), ".pdf")
 	var dstID, dstType string
-	var dstOldBlob sql.NullString
-	dstErr := tx.QueryRowContext(ctx, `SELECT id, node_type, blob_id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 AND id != ? LIMIT 1`, np.nodeID, newName, srcID).Scan(&dstID, &dstType, &dstOldBlob)
+	var dstOldBlob, dstOldPartGrp, dstOldThumbBlob sql.NullString
+	dstErr := tx.QueryRowContext(ctx, `SELECT id, node_type, blob_id, part_group_id, thumb_blob_id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 AND id != ? LIMIT 1`, np.nodeID, newName, srcID).
+		Scan(&dstID, &dstType, &dstOldBlob, &dstOldPartGrp, &dstOldThumbBlob)
 	if dstErr != nil && !errors.Is(dstErr, sql.ErrNoRows) {
 		return syscall.EIO
 	}
@@ -98,41 +99,60 @@ func (d *fuseDirNode) renameLocked(ctx context.Context, name string, newParent f
 		}
 	}
 	needThumb := ""
-	var delChID, delMsgID int64
+	var pendingDeletes []fusePendingDelete
 	if dstID != "" {
-		var tBlob, bVal, pGrp any
-		if srcThumbBlob.Valid && srcThumbBlob.String != "" && srcThumbSize > 0 {
-			tBlob = srcThumbBlob.String
-		} else if finalCat == "photo" || strings.HasPrefix(finalMime, "image/") || isPdf {
-			needThumb = dstID
-		}
-		if srcBlob.Valid {
-			bVal = srcBlob.String
-		}
-		if srcPartGrp.Valid && srcPartGrp.String != "" {
-			pGrp = srcPartGrp.String
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET node_type = ?, mime_type = ?, category = ?, size_bytes = ?, blob_id = ?, zip_offset = ?, zip_comp_size = ?, zip_comp_method = ?, part_index = ?, part_group_id = ?, thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = ? WHERE id = ?`, srcType, finalMime, finalCat, srcSize, bVal, srcZipOff, srcZipComp, srcZipMeth, srcPartIdx, pGrp, tBlob, srcThumbOff, srcThumbSize, now, dstID); err != nil {
-			return syscall.EIO
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, srcID); err != nil {
-			return syscall.EIO
-		}
+		candidateBlobs := make(map[string]struct{})
 		if dstOldBlob.Valid && dstOldBlob.String != "" && (!srcBlob.Valid || dstOldBlob.String != srcBlob.String) {
-			var refs int
-			if rErr := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE blob_id = ?`, dstOldBlob.String).Scan(&refs); rErr != nil {
+			candidateBlobs[dstOldBlob.String] = struct{}{}
+		}
+		if dstOldThumbBlob.Valid && dstOldThumbBlob.String != "" && (!srcThumbBlob.Valid || dstOldThumbBlob.String != srcThumbBlob.String) {
+			candidateBlobs[dstOldThumbBlob.String] = struct{}{}
+		}
+		if dstOldPartGrp.Valid && dstOldPartGrp.String != "" && (!srcPartGrp.Valid || dstOldPartGrp.String != srcPartGrp.String) {
+			pRows, pErr := tx.QueryContext(ctx, `SELECT blob_id, thumb_blob_id FROM nodes WHERE part_group_id = ? AND node_type = 'file_part'`, dstOldPartGrp.String)
+			if pErr != nil {
 				return syscall.EIO
 			}
-			if refs == 0 {
-				var kind string
-				if qErr := tx.QueryRowContext(ctx, `SELECT kind, channel_id, message_id FROM blobs WHERE id = ?`, dstOldBlob.String).Scan(&kind, &delChID, &delMsgID); qErr == nil && kind == "individual" {
-					if _, dErr := tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, dstOldBlob.String); dErr != nil {
-						delChID, delMsgID = 0, 0
-					}
-				} else {
-					delChID, delMsgID = 0, 0
+			for pRows.Next() {
+				var pBlob, pThumb sql.NullString
+				if sErr := pRows.Scan(&pBlob, &pThumb); sErr != nil {
+					_ = pRows.Close()
+					return syscall.EIO
+				}
+				if pBlob.Valid && pBlob.String != "" && (!srcBlob.Valid || pBlob.String != srcBlob.String) {
+					candidateBlobs[pBlob.String] = struct{}{}
+				}
+				if pThumb.Valid && pThumb.String != "" && (!srcThumbBlob.Valid || pThumb.String != srcThumbBlob.String) {
+					candidateBlobs[pThumb.String] = struct{}{}
 				}
 			}
+			if rErr := pRows.Err(); rErr != nil {
+				_ = pRows.Close()
+				return syscall.EIO
+			}
+			_ = pRows.Close()
+			if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE part_group_id = ? AND node_type = 'file_part'`, dstOldPartGrp.String); err != nil {
+				return syscall.EIO
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, dstID); err != nil {
+			return syscall.EIO
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, name = ?, mime_type = ?, category = ?, updated_at = ? WHERE id = ?`, np.nodeID, newName, finalMime, finalCat, now, srcID); err != nil {
+			return syscall.EIO
+		}
+		if srcPartGrp.Valid && srcPartGrp.String != "" {
+			if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, np.nodeID, now, srcPartGrp.String); err != nil {
+				return syscall.EIO
+			}
+		}
+		if srcThumbSize == 0 && (finalCat == "photo" || strings.HasPrefix(finalMime, "image/") || isPdf) {
+			needThumb = srcID
+		}
+		var cErr syscall.Errno
+		pendingDeletes, cErr = cleanupReplacedBlobsTx(ctx, tx, candidateBlobs)
+		if cErr != 0 {
+			return cErr
 		}
 		if d.mgr.cache != nil {
 			d.mgr.cache.InvalidatePrefix(d.drive + ":" + srcID + ":")
@@ -141,6 +161,11 @@ func (d *fuseDirNode) renameLocked(ctx context.Context, name string, newParent f
 	} else {
 		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, name = ?, mime_type = ?, category = ?, updated_at = ? WHERE id = ?`, np.nodeID, newName, finalMime, finalCat, now, srcID); err != nil {
 			return syscall.EIO
+		}
+		if srcPartGrp.Valid && srcPartGrp.String != "" {
+			if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, np.nodeID, now, srcPartGrp.String); err != nil {
+				return syscall.EIO
+			}
 		}
 		if srcThumbSize == 0 && (finalCat == "photo" || strings.HasPrefix(finalMime, "image/") || isPdf) {
 			needThumb = srcID
@@ -152,15 +177,29 @@ func (d *fuseDirNode) renameLocked(ctx context.Context, name string, newParent f
 	if err := tx.Commit(); err != nil {
 		return syscall.EIO
 	}
-	if delChID != 0 && delMsgID > 0 {
+	if len(pendingDeletes) > 0 {
 		if h := d.mgr.getWriteHooks(); h.DeleteMessages != nil {
 			if bgCtx, ok := d.mgr.tryStartBG(); ok {
-				go func(ch, msg int64) {
+				go func(items []fusePendingDelete) {
 					defer d.mgr.bgWG.Done()
+					byCh := make(map[int64][]int)
+					for _, it := range items {
+						if it.chID != 0 && it.msgID > 0 {
+							byCh[it.chID] = append(byCh[it.chID], int(it.msgID))
+						}
+					}
 					dCtx, cancel := context.WithTimeout(bgCtx, 20*time.Second)
 					defer cancel()
-					_ = h.DeleteMessages(dCtx, ch, []int{int(msg)})
-				}(delChID, delMsgID)
+					for ch, msgs := range byCh {
+						for i := 0; i < len(msgs); i += 100 {
+							end := i + 100
+							if end > len(msgs) {
+								end = len(msgs)
+							}
+							_ = h.DeleteMessages(dCtx, ch, msgs[i:end])
+						}
+					}
+				}(pendingDeletes)
 			}
 		}
 	}
@@ -176,4 +215,36 @@ func (d *fuseDirNode) renameLocked(ctx context.Context, name string, newParent f
 	}
 	d.mgr.notifyChanged(ctx, d.drive)
 	return 0
+}
+
+func cleanupReplacedBlobsTx(ctx context.Context, tx *sql.Tx, candidateBlobs map[string]struct{}) ([]fusePendingDelete, syscall.Errno) {
+	var pending []fusePendingDelete
+	for bid := range candidateBlobs {
+		var refs int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE blob_id = ? OR thumb_blob_id = ?`, bid, bid).Scan(&refs); err != nil {
+			return nil, syscall.EIO
+		}
+		if refs > 0 {
+			_, _ = tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ? WHERE id = ?`, refs, bid)
+			continue
+		}
+		var kind string
+		var chID, msgID int64
+		qErr := tx.QueryRowContext(ctx, `SELECT kind, channel_id, message_id FROM blobs WHERE id = ?`, bid).Scan(&kind, &chID, &msgID)
+		if qErr != nil {
+			if errors.Is(qErr, sql.ErrNoRows) {
+				continue
+			}
+			return nil, syscall.EIO
+		}
+		if kind == "individual" || kind == "file_part" || kind == "thumb_pack" {
+			if _, dErr := tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, bid); dErr != nil {
+				return nil, syscall.EIO
+			}
+			if chID != 0 && msgID > 0 {
+				pending = append(pending, fusePendingDelete{chID: chID, msgID: msgID})
+			}
+		}
+	}
+	return pending, 0
 }

@@ -13,13 +13,37 @@ object SafZipValidator {
     private const val SPEED_WINDOW_MS = 1_500L
 
     private val ALLOWED_UPLOAD_PATHS = setOf("/api/v1/transfers/upload", "/api/v1/transfers/upload-zip")
+    private val ALLOWED_STREAM_QUERY_KEYS = setOf("job_id", "drive", "ids", "name")
+    private const val EXACT_BATCH_ZIP_PATH = "/api/v1/transfers/download-batch-zip"
 
     fun isSafeStreamPath(path: String?): Boolean {
         if (path.isNullOrBlank()) return false
-        if (!path.startsWith("/api/v1/stream/") && !path.startsWith("/api/v1/download/")) return false
-        val lower = path.lowercase()
-        if (path.contains("..") || path.contains("://") || path.contains("?") || path.contains("#") || path.contains("\\")) return false
-        if (lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c")) return false
+        if (path.any { it.code < 0x20 || it.code == 0x7F }) return false
+        if (path.contains("#") || path.contains("\\") || path.contains("://")) return false
+        val qIdx = path.indexOf('?')
+        val pathPart = if (qIdx >= 0) path.substring(0, qIdx) else path
+        val queryPart = if (qIdx >= 0) path.substring(qIdx + 1) else null
+        val pathAllowed =
+            pathPart.startsWith("/api/v1/stream/") ||
+                pathPart.startsWith("/api/v1/download/") ||
+                pathPart == EXACT_BATCH_ZIP_PATH
+        if (!pathAllowed) return false
+        val lowerPath = pathPart.lowercase()
+        if (pathPart.contains("..") || lowerPath.contains("%2e") || lowerPath.contains("%2f") || lowerPath.contains("%5c")) {
+            return false
+        }
+        if (queryPart != null) {
+            if (queryPart.contains("?")) return false
+            if (queryPart.isEmpty()) return false
+            for (pair in queryPart.split('&')) {
+                if (pair.isEmpty()) return false
+                val eqIdx = pair.indexOf('=')
+                val rawKey = if (eqIdx >= 0) pair.substring(0, eqIdx) else pair
+                if (rawKey !in ALLOWED_STREAM_QUERY_KEYS) return false
+                val lowerPair = pair.lowercase()
+                if (lowerPair.contains("%00") || lowerPair.contains("%0d") || lowerPair.contains("%0a")) return false
+            }
+        }
         return true
     }
 

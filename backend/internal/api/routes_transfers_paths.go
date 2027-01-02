@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -219,6 +220,7 @@ func (s *Server) handleUploadLocalPaths(w http.ResponseWriter, r *http.Request) 
 			})
 		}
 		queuedItems := s.buildAndBroadcastQueuedItems(drive, files, func(_ string) string { return parentID })
+		startVaultEpoch := s.VaultEpoch()
 		for _, item := range queuedItems {
 			if batchCtx.Err() != nil {
 				return
@@ -226,14 +228,17 @@ func (s *Server) handleUploadLocalPaths(w http.ResponseWriter, r *http.Request) 
 			if up, _ := s.uploadSingleDirFile(batchCtx, dirFileUploadParams{
 				drive: drive, db: db, fp: item.fp, fi: item.fi, pID: item.pID,
 				name: item.name, mime: inferMimeType(item.name), cat: inferCategory(item.name),
-				jobID: item.jobID, vaultMK: vaultMK, reportFail: reportFail,
+				jobID: item.jobID, vaultMK: vaultMK, startVaultEpoch: startVaultEpoch, reportFail: reportFail,
 			}); up {
 				uploadedAny = true
 			}
 		}
 		if uploadedAny {
 			if drive == "vault" {
-				s.persistVaultIfUnlocked(batchCtx)
+				if pErr := s.persistVaultIfUnlocked(batchCtx); pErr != nil {
+					log.Printf("aerodrive: uploadLocalPaths vault persist failed: %v", pErr)
+					reportFail(batchJobID, "Vault batch", 0, "VAULT_PERSIST_FAILED: "+pErr.Error())
+				}
 			}
 			s.markDriveDirty(drive)
 			s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})

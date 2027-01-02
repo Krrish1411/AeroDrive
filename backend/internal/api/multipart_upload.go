@@ -240,6 +240,7 @@ func (s *Server) uploadLargeLocalFile(batchCtx context.Context, p dirFileUploadP
 	_, mpErr := s.uploadMultiPartStream(fileCtx, multiPartUploadReq{
 		drive: p.drive, parentID: p.pID, fileName: p.name, mimeType: p.mime, cat: p.cat,
 		jobID: p.jobID, totalSize: p.fi.Size(), db: p.db, src: f, vaultMK: p.vaultMK,
+		startVaultEpoch: p.startVaultEpoch,
 	})
 	fileCancel()
 	s.unregisterTransferCancel(p.jobID)

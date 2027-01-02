@@ -89,8 +89,8 @@ VALUES (?, ?, ?, 'file', ?, ?, 0, NULL, 0, ?, ?)`,
 		writeError(w, http.StatusInternalServerError, "DB_COMMIT_FAILED", err.Error())
 		return
 	}
-	if drive == "vault" {
-		s.persistVaultIfUnlocked(ctx)
+	if !s.mustPersistVault(w, ctx, drive) {
+		return
 	}
 	s.markDriveDirty(drive)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})
@@ -123,7 +123,9 @@ func (s *Server) commitEmptyLocalFileNode(ctx context.Context, db *sql.DB, drive
 		return err
 	}
 	if drive == "vault" {
-		_ = s.persistVaultIfUnlocked(ctx)
+		if err := s.persistVaultIfUnlocked(ctx); err != nil {
+			return err
+		}
 	}
 	s.markDriveDirty(drive)
 	s.hub.Broadcast("transfer.progress", map[string]any{"job_id": jobID, "name": name, "drive": drive, "direction": "upload", "bytes_done": 0, "bytes_total": 0, "parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed"})

@@ -229,10 +229,15 @@ func (b *GotdBlobStore) ProbeChannelHasFiles(ctx context.Context) (hasNormal boo
 			if topicID <= 0 {
 				return false
 			}
-			replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
-				Peer:  peer,
-				MsgID: int(topicID),
-				Limit: 1,
+			var replies tg.MessagesMessagesClass
+			rErr := withFloodWaitRetry(runCtx, func() error {
+				var e error
+				replies, e = client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
+					Peer:  peer,
+					MsgID: int(topicID),
+					Limit: 1,
+				})
+				return e
 			})
 			if rErr != nil {
 				return false

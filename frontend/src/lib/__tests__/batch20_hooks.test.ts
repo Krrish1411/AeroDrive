@@ -15,7 +15,7 @@ describe('Batch 20 frontend hooks, render-storm & mobile performance', () => {
 
   it('M-H44 & M-H45: useAuthedMediaUrl deduplicates in-flight fetches and protects refcounted URLs', () => {
     const code = src('hooks/useAuthedMediaUrl.ts');
-    expect(code).toContain('const inFlightByKey = new Map<string, Promise<string>>();');
+    expect(code).toContain('const inFlightByKey = new Map<string, InFlightEntry>();');
     expect(code).toContain('(blobRefCounts.get(key) ?? 0) > 1');
     expect(code).not.toContain('blobCache.size > MAX_CACHE * 2');
     expect(code).toContain("document.visibilityState !== 'hidden'");

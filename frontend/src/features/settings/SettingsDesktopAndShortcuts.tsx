@@ -46,7 +46,7 @@ function formatCombo(e: KeyboardEvent): string | null {
   if (e.ctrlKey || e.metaKey) parts.push('Ctrl');
   if (e.shiftKey) parts.push('Shift');
   if (e.altKey) parts.push('Alt');
-  const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+  const k = e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key;
   parts.push(k);
   return parts.join('+');
 }

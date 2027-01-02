@@ -1,18 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Command } from 'cmdk';
-import {
-  File,
-  Folder,
-  FolderPlus,
-  Grid3X3,
-  HardDrive,
-  Lock,
-  Palette,
-  Search,
-  Settings,
-  Trash2,
-} from 'lucide-react';
+import { File, Folder, Search } from 'lucide-react';
+import { buildQuickActions } from './commandPaletteActions';
 import { apiRequest } from '../../lib/api';
 import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { formatUserError } from '../../lib/formatUserError';
@@ -20,7 +10,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { useVaultStore } from '../../stores/useVaultStore';
-import type { NodeDTO, ThemeMode } from '../../lib/types';
+import type { NodeDTO } from '../../lib/types';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -28,7 +18,6 @@ interface CommandPaletteProps {
   onNewFolder: () => void;
 }
 
-const THEMES: ThemeMode[] = ['dark', 'light', 'high-contrast'];
 const ITEM_CLS =
   'flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs text-ink cursor-pointer select-none data-[selected=true]:bg-[var(--accent-drive-soft)] data-[selected=true]:text-drive';
 
@@ -38,7 +27,6 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
   const [searchError, setSearchError] = useState<string | null>(null);
   const drive = useDriveStore((s) => s.drive);
   const vaultUnlocked = useVaultStore((s) => s.unlocked);
-  const items = useDriveStore((s) => s.items);
   const setDrive = useDriveStore((s) => s.setDrive);
   const setViewMode = useDriveStore((s) => s.setViewMode);
   const viewMode = useDriveStore((s) => s.viewMode);
@@ -63,7 +51,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
     const q = query.trim();
     if (!q) {
       setSearchError(null);
-      setResults(items.slice(0, 8).map((node) => ({ node, drive })));
+      setResults(useDriveStore.getState().items.slice(0, 8).map((node) => ({ node, drive })));
       return;
     }
     setSearchError(null);
@@ -110,7 +98,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [open, query, drive, items, vaultUnlocked]);
+  }, [open, query, drive, vaultUnlocked]);
 
   const { rendered, exiting } = useAnimatedPresence(open);
   if (!rendered) return null;
@@ -119,6 +107,21 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
     onClose();
     fn();
   };
+
+  const normQuery = query.trim().toLowerCase();
+  const quickActions = buildQuickActions({
+    drive,
+    vaultUnlocked,
+    viewMode,
+    theme,
+    onNewFolder,
+    fetchNodes,
+    lockVault: () => { void useVaultStore.getState().lockNow(false); },
+    switchDrive: (next) => { setDrive(next); setActiveView(next === 'vault' ? 'vault' : 'drive'); void fetchNodes(); },
+    setViewMode,
+    setTheme,
+    openView: (v) => setActiveView(v),
+  }).filter((a) => !normQuery || a.label.toLowerCase().includes(normQuery) || a.value.includes(normQuery));
 
   return createPortal(
     <div
@@ -222,66 +225,18 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
               </Command.Group>
             )}
 
-            <Command.Group
-              heading="Quick Actions"
-              className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-ink-muted"
-            >
-              <Command.Item value="new-folder" className={ITEM_CLS} onSelect={() => run(onNewFolder)}>
-                <FolderPlus className="w-4 h-4 text-drive shrink-0" /> New Folder
-              </Command.Item>
-              <Command.Item value="refresh-drive" className={ITEM_CLS} onSelect={() => run(() => { void fetchNodes(); })}>
-                <Search className="w-4 h-4 text-drive shrink-0" /> Refresh Drive
-              </Command.Item>
-              {vaultUnlocked && (
-                <Command.Item value="lock-vault" className={ITEM_CLS} onSelect={() => run(() => { void useVaultStore.getState().lockNow(false); })}>
-                  <Lock className="w-4 h-4 text-vault shrink-0" /> Lock Vault
-                </Command.Item>
-              )}
-              <Command.Item
-                value="switch-drive"
-                className={ITEM_CLS}
-                onSelect={() =>
-                  run(() => {
-                    const next = drive === 'normal' ? 'vault' : 'normal';
-                    setDrive(next);
-                    setActiveView(next === 'vault' ? 'vault' : 'drive');
-                    void fetchNodes();
-                  })
-                }
+            {quickActions.length > 0 && (
+              <Command.Group
+                heading="Quick Actions"
+                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-ink-muted"
               >
-                {drive === 'normal' ? (
-                  <Lock className="w-4 h-4 text-vault shrink-0" />
-                ) : (
-                  <HardDrive className="w-4 h-4 text-drive shrink-0" />
-                )}
-                Switch to {drive === 'normal' ? 'Encrypted Vault' : 'Normal Drive'}
-              </Command.Item>
-              <Command.Item
-                value="toggle-view"
-                className={ITEM_CLS}
-                onSelect={() => run(() => setViewMode(viewMode === 'grid' ? 'list' : 'grid'))}
-              >
-                <Grid3X3 className="w-4 h-4 shrink-0" /> Toggle Grid / List View
-              </Command.Item>
-              <Command.Item
-                value="cycle-theme"
-                className={ITEM_CLS}
-                onSelect={() =>
-                  run(() => {
-                    const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] ?? 'dark';
-                    setTheme(next);
-                  })
-                }
-              >
-                <Palette className="w-4 h-4 shrink-0" /> Cycle Theme ({theme})
-              </Command.Item>
-              <Command.Item value="open-trash" className={ITEM_CLS} onSelect={() => run(() => setActiveView('trash'))}>
-                <Trash2 className="w-4 h-4 text-warn shrink-0" /> Open Trash &amp; Cleanup
-              </Command.Item>
-              <Command.Item value="open-settings" className={ITEM_CLS} onSelect={() => run(() => setActiveView('settings'))}>
-                <Settings className="w-4 h-4 shrink-0" /> Open Settings
-              </Command.Item>
-            </Command.Group>
+                {quickActions.map((action) => (
+                  <Command.Item key={action.value} value={action.value} className={ITEM_CLS} onSelect={() => run(action.onSelect)}>
+                    {action.icon} {action.label}
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
           </Command.List>
         </Command>
       </div>

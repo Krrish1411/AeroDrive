@@ -112,7 +112,7 @@ object SafFolderHelper {
             }
             val code = conn.responseCode
             if (code !in 200..299) {
-                if (code in 500..599) throw IOException("zip_upload_http_$code")
+                if (SafUploadRetryHelper.isRetryableHttpStatus(code)) throw IOException("zip_upload_http_$code")
                 throw IllegalStateException("zip_upload_http_$code")
             }
             onProgress?.invoke(scan.totalBytes, scan.totalBytes, scan.entries.size, scan.entries.size, scan.rootName)

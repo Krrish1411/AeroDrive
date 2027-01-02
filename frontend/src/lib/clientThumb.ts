@@ -118,7 +118,7 @@ export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
   try {
     const shouldDownscale = isAndroidNative() || file.size > 2 * 1024 * 1024;
     const bmp = shouldDownscale
-      ? await createImageBitmap(file, { resizeWidth: 640, resizeHeight: 640, resizeQuality: 'medium', imageOrientation: 'from-image' })
+      ? await createImageBitmap(file, { resizeWidth: 640, resizeQuality: 'medium', imageOrientation: 'from-image' })
       : await createImageBitmap(file, { imageOrientation: 'from-image' });
     const canvas = document.createElement('canvas');
     try {

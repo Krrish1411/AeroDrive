@@ -89,23 +89,28 @@ func (p *WorkerPool) Register(w *Worker) {
 	p.workers[w.ID] = w
 }
 
-// DrainAndClearBots disables all bot workers, waits until active chunks finish (or ctx expires),
-// then removes and closes them while preserving non-bot workers.
+// DrainAndClearBots removes all bot workers from the pool under lock, waits until active chunks finish
+// (or ctx expires), then closes them while preserving non-bot workers.
 func (p *WorkerPool) DrainAndClearBots(ctx context.Context) {
-	p.mu.RLock()
+	p.mu.Lock()
 	var bots []*Worker
+	kept := make([]string, 0, len(p.order))
 	for _, id := range p.order {
-		if w := p.workers[id]; w != nil && w.IsBot {
+		w := p.workers[id]
+		if w != nil && w.IsBot {
 			bots = append(bots, w)
+			delete(p.workers, id)
+			continue
 		}
+		kept = append(kept, id)
 	}
-	p.mu.RUnlock()
+	p.order = kept
+	p.mu.Unlock()
 	for _, w := range bots {
 		w.mu.Lock()
 		w.Enabled = false
 		w.mu.Unlock()
 	}
-
 	if len(bots) > 0 && ctx != nil {
 		for {
 			active := false
@@ -120,13 +125,17 @@ func (p *WorkerPool) DrainAndClearBots(ctx context.Context) {
 			}
 			select {
 			case <-ctx.Done():
-				goto clearNow
-			case <-time.After(50 * time.Millisecond):
+				goto closeNow
+			case <-time.After(10 * time.Millisecond):
 			}
 		}
 	}
-clearNow:
-	p.ClearBots()
+closeNow:
+	for _, w := range bots {
+		if w.Client != nil {
+			w.Client.Close()
+		}
+	}
 }
 
 // ClearBots removes and closes all bot workers from the pool while keeping non-bot workers.
@@ -176,14 +185,23 @@ func (p *WorkerPool) MarkDegraded(id string, degraded bool) {
 	}
 }
 
-// RemoveWorker disables the worker, drains in-flight chunks until ctx expires, and always removes it.
+// RemoveWorker removes the worker under lock, drains in-flight chunks until ctx expires, and closes its client.
 func (p *WorkerPool) RemoveWorker(ctx context.Context, id string) error {
-	p.mu.RLock()
+	p.mu.Lock()
 	w, ok := p.workers[id]
-	p.mu.RUnlock()
 	if !ok {
+		p.mu.Unlock()
 		return fmt.Errorf("tg.pool.remove: %w", ErrWorkerNotFound)
 	}
+	delete(p.workers, id)
+	nextOrder := make([]string, 0, len(p.order))
+	for _, wid := range p.order {
+		if wid != id {
+			nextOrder = append(nextOrder, wid)
+		}
+	}
+	p.order = nextOrder
+	p.mu.Unlock()
 
 	w.mu.Lock()
 	w.Enabled = false
@@ -194,22 +212,12 @@ func (p *WorkerPool) RemoveWorker(ctx context.Context, id string) error {
 		select {
 		case <-ctx.Done():
 			drainErr = fmt.Errorf("tg.pool.remove: drain timeout: %w", ctx.Err())
-			goto removeNow
+			goto closeWorker
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
 
-removeNow:
-	p.mu.Lock()
-	delete(p.workers, id)
-	nextOrder := make([]string, 0, len(p.order))
-	for _, wid := range p.order {
-		if wid != id {
-			nextOrder = append(nextOrder, wid)
-		}
-	}
-	p.order = nextOrder
-	p.mu.Unlock()
+closeWorker:
 	if w.Client != nil {
 		w.Client.Close()
 	}
@@ -232,33 +240,40 @@ func (p *WorkerPool) PickDownloadWorker() (*Worker, func(), error) {
 }
 
 func (p *WorkerPool) pick() (*Worker, func(), error) {
-	p.mu.RLock()
-	mode := p.mode
-	snapshot := make([]*Worker, 0, len(p.order))
-	for _, id := range p.order {
-		snapshot = append(snapshot, p.workers[id])
-	}
-	var chosen *Worker
-	if mode == config.ModeHybridBot {
-		chosen = selectLeastInFlight(snapshot, true, p.limiter)
-	}
-	if chosen == nil {
-		chosen = selectLeastInFlight(snapshot, false, p.limiter)
-	}
-	if chosen == nil {
+	for attempt := 0; attempt < 3; attempt++ {
+		p.mu.RLock()
+		mode := p.mode
+		snapshot := make([]*Worker, 0, len(p.order))
+		for _, id := range p.order {
+			snapshot = append(snapshot, p.workers[id])
+		}
+		var chosen *Worker
+		if mode == config.ModeHybridBot {
+			chosen = selectLeastInFlight(snapshot, true, p.limiter)
+		}
+		if chosen == nil {
+			chosen = selectLeastInFlight(snapshot, false, p.limiter)
+		}
+		if chosen == nil {
+			p.mu.RUnlock()
+			return nil, func() {}, ErrNoHealthyWorker
+		}
+		chosen.inFlight.Add(1)
+		stillUsable := chosen.isUsable()
 		p.mu.RUnlock()
-		return nil, func() {}, ErrNoHealthyWorker
-	}
-	chosen.inFlight.Add(1)
-	p.mu.RUnlock()
-
-	var once sync.Once
-	release := func() {
-		once.Do(func() {
+		if !stillUsable {
 			chosen.inFlight.Add(-1)
-		})
+			continue
+		}
+		var once sync.Once
+		release := func() {
+			once.Do(func() {
+				chosen.inFlight.Add(-1)
+			})
+		}
+		return chosen, release, nil
 	}
-	return chosen, release, nil
+	return nil, func() {}, ErrNoHealthyWorker
 }
 
 func selectLeastInFlight(workers []*Worker, botsOnly bool, limiter *WorkerLimiter) *Worker {

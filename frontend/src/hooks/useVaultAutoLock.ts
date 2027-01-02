@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { apiRequest } from '../lib/api';
 import { isExternalVaultMediaActive } from '../features/player/openExternalMedia';
 import { useTransferStore } from '../stores/useTransferStore';
@@ -20,9 +20,16 @@ function isMediaActivelyPlaying(): boolean {
 export function useVaultAutoLock(): void {
   const unlocked = useVaultStore((s) => s.unlocked);
   const autoLockSec = useVaultStore((s) => s.autoLockSec);
+  const hasAutoLock = useVaultStore((s) => s.autoLockSec > 0);
   const tickCountdown = useVaultStore((s) => s.tickCountdown);
   const setAutoLockSec = useVaultStore((s) => s.setAutoLockSec);
   const hasActiveVaultTransfer = useTransferStore((s) => s.activeOrPausedVaultCount > 0);
+
+  const autoLockSecRef = useRef(autoLockSec);
+  autoLockSecRef.current = autoLockSec;
+  const lastMediaTouchRef = useRef(0);
+  const lastResetRef = useRef(0);
+  const lastBackendTouchRef = useRef(0);
 
   useEffect(() => {
     if (!unlocked || (!hasActiveVaultTransfer && !isExternalVaultMediaActive())) return;
@@ -36,13 +43,12 @@ export function useVaultAutoLock(): void {
   }, [unlocked, hasActiveVaultTransfer]);
 
   useEffect(() => {
-    if (!unlocked || autoLockSec <= 0 || hasActiveVaultTransfer) return;
-    let lastMediaTouch = 0;
+    if (!unlocked || !hasAutoLock || hasActiveVaultTransfer) return;
     const id = window.setInterval(() => {
       if (isMediaActivelyPlaying() || isExternalVaultMediaActive()) {
         const now = Date.now();
-        if (now - lastMediaTouch >= 45_000) {
-          lastMediaTouch = now;
+        if (now - lastMediaTouchRef.current >= 45_000) {
+          lastMediaTouchRef.current = now;
           void apiRequest('/api/v1/vault/keepalive', { method: 'POST' }).catch(() => undefined);
         }
         return;
@@ -50,19 +56,17 @@ export function useVaultAutoLock(): void {
       tickCountdown();
     }, 1000);
     return () => window.clearInterval(id);
-  }, [unlocked, autoLockSec, hasActiveVaultTransfer, tickCountdown]);
+  }, [unlocked, hasAutoLock, hasActiveVaultTransfer, tickCountdown]);
 
   useEffect(() => {
-    if (!unlocked || autoLockSec <= 0) return;
-    let lastReset = 0;
-    let lastBackendTouch = 0;
+    if (!unlocked || !hasAutoLock) return;
     const onActivity = () => {
       const now = Date.now();
-      if (now - lastReset < 1000) return;
-      lastReset = now;
-      setAutoLockSec(autoLockSec);
-      if (now - lastBackendTouch >= 30_000) {
-        lastBackendTouch = now;
+      if (now - lastResetRef.current < 1000) return;
+      lastResetRef.current = now;
+      if (autoLockSecRef.current > 0) setAutoLockSec(autoLockSecRef.current);
+      if (now - lastBackendTouchRef.current >= 30_000) {
+        lastBackendTouchRef.current = now;
         void apiRequest('/api/v1/vault/touch', { method: 'POST' }).catch(() => undefined);
       }
     };
@@ -78,5 +82,5 @@ export function useVaultAutoLock(): void {
       window.removeEventListener('touchstart', onActivity);
       window.removeEventListener('scroll', onActivity, { capture: true });
     };
-  }, [unlocked, autoLockSec, setAutoLockSec]);
+  }, [unlocked, hasAutoLock, setAutoLockSec]);
 }

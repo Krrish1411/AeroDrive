@@ -27,6 +27,15 @@ interface DesktopBatchResponse {
 
 export const activeBatchChildIds = new Map<string, string>();
 const inFlightBatchKeys = new Set<string>();
+const desktopBatchControllers = new Map<string, AbortController>();
+
+export function abortDesktopBatchDownload(jobId: string): boolean {
+  const ctrl = desktopBatchControllers.get(jobId);
+  if (!ctrl) return false;
+  desktopBatchControllers.delete(jobId);
+  ctrl.abort();
+  return true;
+}
 
 export async function downloadBatch(
   drive: DriveType,
@@ -56,7 +65,7 @@ export async function downloadBatch(
   if (isAndroidNative()) {
     useTransferStore.getState().addJob({
       id: jobId, name: mode === 'zip' ? `${label}.zip` : label, drive, direction: 'download',
-      bytes_done: 0, bytes_total: 0, speed_bps: 0, parts_done: 0, parts_total: nodeIds.length, status: 'running',
+      bytes_done: 0, bytes_total: 0, speed_bps: 0, parts_done: 0, parts_total: effectiveNodeIds.length, status: 'running',
     });
     useUiStore.getState().setTransferWidgetOpen(true);
     let dlListener: { remove: () => Promise<void> } | null = null;
@@ -66,7 +75,7 @@ export async function downloadBatch(
       if (mode === 'zip') {
         dlListener = await subscribeSafDownloadProgress(jobId);
         const zipFileName = label.toLowerCase().endsWith('.zip') ? label : `${label}.zip`;
-        const qs = new URLSearchParams({ drive, ids: nodeIds.join(','), name: zipFileName, job_id: jobId });
+        const qs = new URLSearchParams({ drive, ids: effectiveNodeIds.join(','), name: zipFileName, job_id: jobId });
         const res = await SafTransfer.downloadToMediaStore({
           streamPath: `/api/v1/transfers/download-batch-zip?${qs.toString()}`,
           fileName: zipFileName, mimeType: 'application/zip', jobId,
@@ -75,14 +84,14 @@ export async function downloadBatch(
         return `Saved ZIP to Downloads: ${res.file_name || zipFileName}`;
       }
       const byId = new Map<string, NodeDTO>(useDriveStore.getState().items.map((n) => [n.id, n]));
-      if (nodeIds.some((id) => !byId.has(id))) {
+      if (effectiveNodeIds.some((id) => !byId.has(id))) {
         const pId = useDriveStore.getState().parentId;
         const items = await fetchAllNodesPaginated(
           `/api/v1/nodes?drive=${encodeURIComponent(drive)}&parent_id=${encodeURIComponent(pId)}`
         ).catch(() => [] as NodeDTO[]);
         for (const n of items) byId.set(n.id, n);
       }
-      const selectedNodes = nodeIds.map((id) => byId.get(id)).filter((n): n is NodeDTO => !!n);
+      const selectedNodes = effectiveNodeIds.map((id) => byId.get(id)).filter((n): n is NodeDTO => !!n);
       const hasFolder = selectedNodes.some((n) => n.node_type === 'folder' || n.node_type === 'zip_folder');
       if (hasFolder) {
         throw new Error('Folders cannot be downloaded individually on Android — please choose ZIP download mode.');
@@ -163,12 +172,16 @@ export async function downloadBatch(
   if (mode === 'zip') {
     useTransferStore.getState().addJob({
       id: jobId, name: `${label}.zip`, drive, direction: 'download',
-      bytes_done: 0, bytes_total: 0, speed_bps: 0, parts_done: 0, parts_total: nodeIds.length, status: 'running',
+      bytes_done: 0, bytes_total: 0, speed_bps: 0, parts_done: 0, parts_total: effectiveNodeIds.length, status: 'running',
     });
     useUiStore.getState().setTransferWidgetOpen(true);
   }
   const desktopAbortCtrl = new AbortController();
+  desktopBatchControllers.set(jobId, desktopAbortCtrl);
   try {
+    if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status === 'cancelled') {
+      return 'Download cancelled';
+    }
     const res = await apiRequest<DesktopBatchResponse>(
       '/api/v1/transfers/download-batch',
       { method: 'POST', body: JSON.stringify({ drive, node_ids: effectiveNodeIds, mode, job_id: jobId }), signal: desktopAbortCtrl.signal }
@@ -206,6 +219,7 @@ export async function downloadBatch(
     }
     throw err;
   } finally {
+    desktopBatchControllers.delete(jobId);
     inFlightBatchKeys.delete(batchKey);
   }
 }

@@ -70,7 +70,7 @@ func reconcileDeletedBlob(
 		if dead <= 0 {
 			dead = sizeBytes
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE blobs SET dead_bytes = dead_bytes + ? WHERE id = ?`, dead, blobID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE blobs SET dead_bytes = CASE WHEN size_bytes > 0 AND dead_bytes + ? > size_bytes THEN size_bytes ELSE dead_bytes + ? END WHERE id = ?`, dead, dead, blobID); err != nil {
 			return err
 		}
 		touchedVolumes[blobID] = struct{}{}

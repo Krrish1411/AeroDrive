@@ -166,6 +166,7 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 		if shouldSkipNormalPull(force, restoreOverrideNormal) {
 			normalCands = nil
 		}
+		var lastNormalErr error
 		for idx, cand := range normalCands {
 			if !force && localCount > 0 && cand.msgID <= lastPulledNormal {
 				break
@@ -180,14 +181,17 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 				FileReference: cand.doc.FileReference,
 			}
 			if _, dErr := dl.Download(client.API(), loc).Stream(runCtx, &buf); dErr != nil {
+				lastNormalErr = dErr
 				continue
 			}
 			rawDB, zErr := vfs.DecompressSnapshot(buf.Bytes())
 			if zErr != nil {
+				lastNormalErr = zErr
 				continue
 			}
 			nCount, tmpPath, tErr := writeTempSQLiteAndCount(runCtx, rawDB)
 			if tErr != nil {
+				lastNormalErr = tErr
 				continue
 			}
 			if nCount == 0 && idx < len(normalCands)-1 {
@@ -197,8 +201,11 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 			restored, conflicts, rsErr := restoreNormalSnapshotWithConflicts(runCtx, normalDB, tmpPath)
 			_ = os.Remove(tmpPath)
 			if rsErr != nil {
-				return rsErr
+				log.Printf("tg.pullVFSSnapshots: skipping invalid normal snapshot msg %d: %v", cand.msgID, rsErr)
+				lastNormalErr = rsErr
+				continue
 			}
+			lastNormalErr = nil
 			res.RestoredNodes = restored
 			res.NormalMsgID = cand.msgID
 			res.Conflicts = append(res.Conflicts, conflicts...)
@@ -214,6 +221,9 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 				}
 			}
 			break
+		}
+		if lastNormalErr != nil {
+			return lastNormalErr
 		}
 
 		dirtyVault := b.metaInt(runCtx, "dirty_vault") == 1

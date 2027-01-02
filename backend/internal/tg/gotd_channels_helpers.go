@@ -103,7 +103,33 @@ func (m *ChannelManager) provisionTopicsOnChannel(
 	batch[MetaStorageChannelID] = strconv.FormatInt(inputCh.ChannelID, 10)
 	batch["storage_channel_access_hash"] = strconv.FormatInt(inputCh.AccessHash, 10)
 	batch[MetaStorageChannelTitle] = title
-	if sErr := m.meta.SetMetaBatch(ctx, batch); sErr != nil {
+	prevID, _ := m.ActiveChannel(ctx)
+	if m.db != nil && prevID != inputCh.ChannelID {
+		tx, txErr := m.db.BeginTx(ctx, nil)
+		if txErr != nil {
+			return StorageTopology{}, fmt.Errorf("tg.provisionTopics: begin atomic switch tx: %w", txErr)
+		}
+		defer func() { _ = tx.Rollback() }()
+		for _, q := range []string{
+			`DELETE FROM node_props`,
+			`DELETE FROM nodes WHERE id != 'root'`,
+			`DELETE FROM blobs`,
+			`DELETE FROM sync_deltas`,
+			`DELETE FROM meta WHERE key IN ('last_vfs_msg_id_normal', 'last_vfs_msg_id_vault', 'last_weekly_snapshot_normal', 'last_weekly_snapshot_vault', 'last_pulled_vault_header_msg_id', 'last_pulled_normal_msg_id', 'last_pulled_vault_msg_id', 'rollback_epoch', 'dirty_normal', 'dirty_vault', 'dirty_vault_header', 'last_synced_node_count', 'has_ever_synced_non_empty')`,
+		} {
+			if _, eErr := tx.ExecContext(ctx, q); eErr != nil {
+				return StorageTopology{}, fmt.Errorf("tg.provisionTopics: reset local vfs: %w", eErr)
+			}
+		}
+		for k, v := range batch {
+			if _, eErr := tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`, k, v); eErr != nil {
+				return StorageTopology{}, fmt.Errorf("tg.provisionTopics: set meta %s: %w", k, eErr)
+			}
+		}
+		if cErr := tx.Commit(); cErr != nil {
+			return StorageTopology{}, fmt.Errorf("tg.provisionTopics: commit topology switch: %w", cErr)
+		}
+	} else if sErr := m.meta.SetMetaBatch(ctx, batch); sErr != nil {
 		return StorageTopology{}, fmt.Errorf("tg.provisionTopics: persist topology batch: %w", sErr)
 	}
 	CacheChannelAccessHash(inputCh.ChannelID, inputCh.AccessHash)

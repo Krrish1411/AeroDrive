@@ -29,14 +29,31 @@ export async function dropNodesToRoot(dt: DataTransfer, targetDrive: 'normal' | 
     showToast('Cannot move items between Normal Drive and Vault.');
     return;
   }
+  const rootParentId = targetDrive === 'vault' ? 'vault_root' : 'root';
   try {
-    await apiRequest('/api/v1/nodes/move', {
-      method: 'POST',
-      body: JSON.stringify({ drive: targetDrive, node_ids: ids, target_parent_id: 'root' }),
-    });
-    clearSelection();
-    showToast(`Moved ${ids.length} item${ids.length === 1 ? '' : 's'} to root`);
-    await fetchNodes();
+    const results = await Promise.allSettled(
+      ids.map((id) =>
+        apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ drive: targetDrive, parent_id: rootParentId }),
+        })
+      )
+    );
+    const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    const moved = ids.length - failed.length;
+    if (moved > 0) {
+      clearSelection();
+      await fetchNodes();
+    }
+    if (failed.length > 0 && moved === 0) {
+      showToast(formatUserError(failed[0].reason, 'Move to root failed'));
+      return;
+    }
+    if (failed.length > 0) {
+      showToast(`Moved ${moved} of ${ids.length} items to root; ${failed.length} failed.`);
+      return;
+    }
+    showToast(`Moved ${moved} item${moved === 1 ? '' : 's'} to root`);
   } catch (err) {
     showToast(formatUserError(err, 'Move to root failed'));
   }

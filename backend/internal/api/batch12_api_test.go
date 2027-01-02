@@ -121,7 +121,7 @@ func TestPauseAndResumeRequireActiveTransfer(t *testing.T) {
 	}
 }
 
-func TestCappedTempWriterReturnsActualWritten(t *testing.T) {
+func TestCappedTempWriterSkipsGracefullyOnWriteError(t *testing.T) {
 	f, err := os.CreateTemp(t.TempDir(), "cap-*")
 	if err != nil {
 		t.Fatal(err)
@@ -129,11 +129,14 @@ func TestCappedTempWriterReturnsActualWritten(t *testing.T) {
 	_ = f.Close()
 	w := &cappedTempWriter{f: f, limit: 1024}
 	n, err := w.Write([]byte("hello"))
-	if err == nil {
-		t.Fatalf("expected write error on closed file")
+	if err != nil {
+		t.Fatalf("expected nil error on optional thumb temp write failure, got %v", err)
 	}
-	if n != 0 {
-		t.Fatalf("expected actual bytes written=0 on error, got %d", n)
+	if n != 5 {
+		t.Fatalf("expected len(p)=5 so TeeReader continues upload, got %d", n)
+	}
+	if !w.overflow || w.f != nil {
+		t.Fatalf("expected overflow=true and f=nil after write failure, got overflow=%v f=%v", w.overflow, w.f)
 	}
 }
 

@@ -94,26 +94,17 @@ WHERE id = ?`, now, folderID); err != nil {
 		}
 		var refs []vfs.TelegramBlobRef
 		if oldBlobID != "" {
-			if opt.PurgeTrashed {
-				if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND is_trashed = 1`, oldBlobID); err != nil {
-					return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: purge trashed entries: %w", err)
-				}
-			} else {
-				var trashedMid int
-				if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND is_trashed = 1`, oldBlobID).Scan(&trashedMid); err != nil || trashedMid > 0 {
-					if err != nil { return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: recheck trashed: %w", err) }
-					return RepackFolderResult{}, ErrRepackHasTrashedEntries
-				}
-			}
-			var left int
-			if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ?`, oldBlobID).Scan(&left); err == nil && left == 0 {
-				if _, err := tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, oldBlobID); err == nil && oldRef.MessageID > 0 {
-					refs = append(refs, oldRef)
-				}
+			var fErr error
+			refs, fErr = finalizeOldRepackBlobTx(ctx, tx, oldBlobID, oldRef, opt.PurgeTrashed)
+			if fErr != nil {
+				return RepackFolderResult{}, fErr
 			}
 		}
 		if err := tx.Commit(); err != nil {
 			return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: commit empty tx: %w", err)
+		}
+		if opt.PurgeTrashed {
+			_ = vfs.AllowExplicitBulkDrop(ctx, db, 2*time.Minute)
 		}
 		return RepackFolderResult{
 			OldBlobID:       oldBlobID,
@@ -238,28 +229,17 @@ WHERE id = ?`, folderBlobVal, blobSize, now, folderID); err != nil {
 		return RepackFolderResult{}, recErr
 	}
 	if oldBlobID != "" && oldBlobID != newBlobID {
-		if opt.PurgeTrashed {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND is_trashed = 1`, oldBlobID); err != nil {
-				return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: purge trashed entries: %w", err)
-			}
-		} else {
-			var trashedMid int
-			if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND is_trashed = 1`, oldBlobID).Scan(&trashedMid); err != nil {
-				return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: recheck trashed: %w", err)
-			}
-			if trashedMid > 0 {
-				return RepackFolderResult{}, ErrRepackHasTrashedEntries
-			}
+		extra, fErr := finalizeOldRepackBlobTx(ctx, tx, oldBlobID, oldRef, opt.PurgeTrashed)
+		if fErr != nil {
+			return RepackFolderResult{}, fErr
 		}
-		var left int
-		if qErr := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ?`, oldBlobID).Scan(&left); qErr == nil && left == 0 {
-			if _, dErr := tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, oldBlobID); dErr == nil && oldRef.MessageID > 0 {
-				refsToDelete = append(refsToDelete, oldRef)
-			}
-		}
+		refsToDelete = append(refsToDelete, extra...)
 	}
 	if err := tx.Commit(); err != nil {
 		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: commit tx: %w", err)
+	}
+	if opt.PurgeTrashed {
+		_ = vfs.AllowExplicitBulkDrop(ctx, db, 2*time.Minute)
 	}
 	committed = true
 	repackDone = true

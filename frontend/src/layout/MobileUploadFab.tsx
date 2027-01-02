@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FileUp, FolderPlus, FolderUp, Plus } from 'lucide-react';
 import { registerOverlayCloseHandler } from '../lib/androidBackNav';
+import { useDriveStore } from '../stores/useDriveStore';
 
 interface MobileUploadFabProps {
   onUploadFiles: () => void;
@@ -14,6 +15,7 @@ export function MobileUploadFab({
   onNewFolder,
 }: MobileUploadFabProps) {
   const [open, setOpen] = useState(false);
+  const hasSelection = useDriveStore((s) => s.selectedIds.length > 0);
 
   useEffect(() => {
     if (!open) return;
@@ -33,17 +35,19 @@ export function MobileUploadFab({
     fn();
   };
 
+  if (hasSelection) return null;
+
   return (
     <>
       {open && (
         <div
-          className="md:hidden fixed inset-0 z-30 bg-black/25"
+          className="md:hidden fixed inset-0 z-[var(--z-backdrop)] bg-black/25"
           onClick={() => setOpen(false)}
           role="presentation"
         />
       )}
 
-      <div className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] right-4 z-40 flex flex-col items-end gap-2.5 pointer-events-none">
+      <div className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] right-4 z-[var(--z-fab)] flex flex-col items-end gap-2.5 pointer-events-none">
         {open && (
           <div
             className="pointer-events-auto origin-bottom-right rounded-2xl bg-surface border border-[var(--border-subtle)] shadow-2xl p-1.5 min-w-[180px] aero-enter"

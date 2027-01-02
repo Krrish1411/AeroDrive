@@ -271,17 +271,25 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), 0, ?, ?)`,
 		return RebuildReport{}, err
 	}
 
-	if prevSynced >= SuddenDropMinNodes && report.RebuiltNodes < prevSynced {
-		if float64(prevSynced-report.RebuiltNodes)/float64(prevSynced) > SuddenDropMaxRatio {
-			return RebuildReport{}, fmt.Errorf("%w: rebuild dropped nodes from %d to %d", ErrVFSSuddenDrop, prevSynced, report.RebuiltNodes)
+	var actualNodes int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE id NOT IN ('root', 'vault_root')`).Scan(&actualNodes); err != nil {
+		return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: count actual nodes: %w", err)
+	}
+	report.RebuiltNodes = actualNodes
+
+	if prevSynced >= SuddenDropMinNodes && actualNodes < prevSynced {
+		if float64(prevSynced-actualNodes)/float64(prevSynced) > SuddenDropMaxRatio {
+			return RebuildReport{}, fmt.Errorf("%w: rebuild dropped nodes from %d to %d", ErrVFSSuddenDrop, prevSynced, actualNodes)
 		}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`, MetaLastSyncedNodeCount, strconv.Itoa(actualNodes)); err != nil {
+		return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: record node count: %w", err)
 	}
 
 	if err := tx.Commit(); err != nil {
 		return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: commit: %w", err)
 	}
 	_, _ = RepairOrphanAndCycleNodes(ctx, db)
-	_ = RecordLastSyncedNodeCount(ctx, db, report.RebuiltNodes)
 	sort.Strings(report.IncompleteGroups)
 	return report, nil
 }

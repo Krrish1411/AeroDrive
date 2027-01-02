@@ -47,8 +47,8 @@ VALUES
 	}
 	var nt string
 	var zo, zc int64
-	if err := db.QueryRowContext(ctx, `SELECT node_type, zip_offset, zip_comp_size FROM nodes WHERE id = 'f-dst'`).Scan(&nt, &zo, &zc); err != nil {
-		t.Fatalf("query f-dst: %v", err)
+	if err := db.QueryRowContext(ctx, `SELECT node_type, zip_offset, zip_comp_size FROM nodes WHERE id = 'z-src'`).Scan(&nt, &zo, &zc); err != nil {
+		t.Fatalf("query z-src: %v", err)
 	}
 	if nt != "zip_entry" || zo != 128 || zc != 12 {
 		t.Fatalf("M-H05: got type=%q off=%d comp=%d, want zip_entry/128/12", nt, zo, zc)

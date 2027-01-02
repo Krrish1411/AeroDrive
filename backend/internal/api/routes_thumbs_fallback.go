@@ -159,28 +159,41 @@ func (s *Server) serveThumbFallback(
 		var gErr error
 		thumbBytes, largeSrc, call.err, gErr = s.generateThumbFallbackBytes(fetchCtx, db, node, drive, isPdf, isVid, lowRAM, masterKey)
 		if call.err == nil && gErr == nil && len(thumbBytes) > 0 {
-			if drive == "vault" && (s.VaultEpoch() != startEpoch || (s.vaultHolder != nil && !s.vaultHolder.IsUnlocked())) {
-				clear(thumbBytes)
-				call.err = crypto.ErrVaultLocked
+			if drive == "vault" {
+				s.vaultStateMu.Lock()
+				locked := s.VaultEpoch() != startEpoch || (s.vaultHolder != nil && !s.vaultHolder.IsUnlocked())
+				if locked {
+					s.vaultStateMu.Unlock()
+					clear(thumbBytes)
+					call.err = crypto.ErrVaultLocked
+				} else {
+					call.data = thumbBytes
+					if s.thumbCache != nil {
+						s.thumbCache.Put(drive, nodeID, call.data)
+					}
+					s.vaultStateMu.Unlock()
+				}
 			} else {
 				call.data = thumbBytes
 				if s.thumbCache != nil {
-					if drive == "normal" && contentKey != "" {
+					if contentKey != "" {
 						s.thumbCache.PutByKey(contentKey, call.data, sniffThumbMIME(call.data))
 					} else {
 						s.thumbCache.Put(drive, nodeID, call.data)
 					}
 				}
-				if s.thumbSync != nil && (!blobID.Valid || blobID.String == "") {
-					cp := append([]byte(nil), call.data...)
-					go func(ep uint64) {
-						if drive == "vault" && (s.VaultEpoch() != ep || s.vaultHolder == nil || !s.vaultHolder.IsUnlocked()) {
-							clear(cp)
+			}
+			if call.err == nil && s.thumbSync != nil && (!blobID.Valid || blobID.String == "") {
+				cp := append([]byte(nil), call.data...)
+				go func(ep uint64) {
+					if drive == "vault" {
+						defer clear(cp)
+						if s.VaultEpoch() != ep || s.vaultHolder == nil || !s.vaultHolder.IsUnlocked() {
 							return
 						}
-						s.thumbSync(s.baseCtx, drive, nodeID, cp)
-					}(startEpoch)
-				}
+					}
+					s.thumbSync(s.baseCtx, drive, nodeID, cp)
+				}(startEpoch)
 			}
 		}
 	}

@@ -183,8 +183,8 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 			clear(thumbWebP)
 		}
 	}
-	if drive == "vault" {
-		s.persistVaultIfUnlocked(r.Context())
+	if !s.mustPersistVault(w, r.Context(), drive) {
+		return
 	}
 	s.markDriveDirty(drive)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})

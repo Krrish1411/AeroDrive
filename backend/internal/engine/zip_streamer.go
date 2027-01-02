@@ -101,10 +101,11 @@ func StreamZipVolumes(ctx context.Context, items []UploadItem, maxVolumeBytes in
 		batchStart := idx
 		var projected int64
 		for idx < len(items) {
-			itemEst := items[idx].Size() + 256
-			if itemEst > maxVolumeBytes {
-				return fmt.Errorf("engine.zipStreamer: %w: %s (%d bytes)", ErrFileExceedsZipVolume, items[idx].RelPath(), items[idx].Size())
+			sz := items[idx].Size()
+			if sz < 0 || maxVolumeBytes <= 256 || sz > maxVolumeBytes-256 {
+				return fmt.Errorf("engine.zipStreamer: %w: %s (%d bytes)", ErrFileExceedsZipVolume, items[idx].RelPath(), sz)
 			}
+			itemEst := sz + 256
 			if idx > batchStart && projected+itemEst > maxVolumeBytes {
 				break
 			}
@@ -180,14 +181,15 @@ func StreamZipVolumes(ctx context.Context, items []UploadItem, maxVolumeBytes in
 					_ = pw.CloseWithError(writeErr)
 					return
 				}
-				written, copyErr := io.Copy(entryWriter, io.LimitReader(rc, max(1, maxVolumeBytes-cw.n)+1))
+				limit := max(1, maxVolumeBytes-cw.n)
+				written, copyErr := io.Copy(entryWriter, io.LimitReader(rc, limit+1))
 				_ = rc.Close()
 				if copyErr != nil {
 					writeErr = fmt.Errorf("engine.zip.copy %s: %w", safeName, copyErr)
 					_ = pw.CloseWithError(writeErr)
 					return
 				}
-				if cw.n > maxVolumeBytes {
+				if written > limit || cw.n > maxVolumeBytes {
 					writeErr = fmt.Errorf("engine.zipStreamer: %w: %s exceeded volume cap (%d > %d)", ErrFileExceedsZipVolume, safeName, cw.n, maxVolumeBytes)
 					_ = pw.CloseWithError(writeErr)
 					return

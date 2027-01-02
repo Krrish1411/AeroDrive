@@ -1,12 +1,56 @@
 package api
 
 import (
+	"context"
 	"io"
 	"mime"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
 )
+
+func startOptionalVideoThumbTemp(drive, fileName string, existingThumb []byte, hintTotal int64, src io.Reader) (io.Reader, *cappedTempWriter, string) {
+	if drive != "normal" || inferCategory(fileName) != "video" || len(existingThumb) > 0 || hintTotal <= 0 || hintTotal > maxFfmpegThumbSrcBytes {
+		return src, nil, ""
+	}
+	tf, err := os.CreateTemp("", "aerodrive-vthumb-*"+filepath.Ext(fileName))
+	if err != nil {
+		return src, nil, ""
+	}
+	tmpPath := tf.Name()
+	_ = os.Chmod(tmpPath, 0o600)
+	tw := &cappedTempWriter{f: tf, limit: maxFfmpegThumbSrcBytes}
+	return io.TeeReader(src, tw), tw, tmpPath
+}
+
+func cleanupOptionalVideoThumbTemp(tw *cappedTempWriter, tmpPath string) {
+	if tw != nil && tw.f != nil {
+		_ = tw.f.Close()
+		tw.f = nil
+	}
+	if tmpPath != "" {
+		_ = os.Remove(tmpPath)
+	}
+}
+
+func finishOptionalVideoThumb(ctx context.Context, tw *cappedTempWriter, tmpPath string, existing []byte) []byte {
+	if tw == nil {
+		return existing
+	}
+	if tw.f != nil {
+		_ = tw.f.Close()
+		tw.f = nil
+	}
+	if !tw.overflow && tw.written > 0 && len(existing) == 0 && tmpPath != "" {
+		if fb, fErr := thumbs.ExtractVideoThumbFFmpeg(ctx, tmpPath); fErr == nil && len(fb) > 0 {
+			return fb
+		}
+	}
+	return existing
+}
 
 type countingReader struct {
 	r          io.Reader

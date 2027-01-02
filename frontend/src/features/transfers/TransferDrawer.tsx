@@ -4,7 +4,7 @@ import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { apiRequest, formatBytes } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
 import { cancelNativeDownload, cancelNativeUpload } from '../../lib/download';
-import { activeBatchChildIds } from '../../lib/downloadBatch';
+import { abortDesktopBatchDownload, activeBatchChildIds } from '../../lib/downloadBatch';
 import { wasUploadLocallyAborted } from '../../lib/uploadRunner';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -71,6 +71,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
       useUiStore.getState().showToast(formatUserError(err, 'Failed to cancel transfer'));
     });
     if (job?.direction === 'download') {
+      abortDesktopBatchDownload(id);
       void cancelNativeDownload(activeBatchChildIds.get(id) ?? id);
     } else if (job?.direction === 'upload' && id.startsWith('saf-')) {
       void cancelNativeUpload(id);
@@ -128,7 +129,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
           ? 'hidden md:flex flex-col w-[360px] shrink-0 border-l border-[var(--border-subtle)] bg-surface h-full'
           : compact
             ? 'flex flex-col bg-surface w-full h-full'
-            : 'hidden md:flex flex-col fixed bottom-4 left-4 z-40 w-[356px] max-w-[calc(100vw-2rem)] rounded-2xl bg-surface/95 backdrop-blur-md border border-[var(--border-strong)] shadow-2xl overflow-hidden aero-enter'
+            : 'hidden md:flex flex-col fixed bottom-4 left-4 z-[var(--z-fab)] w-[356px] max-w-[calc(100vw-2rem)] rounded-2xl bg-surface/95 backdrop-blur-md border border-[var(--border-strong)] shadow-2xl overflow-hidden aero-enter'
       }
     >
       <div className={compact ? 'p-4 border-b border-[var(--border-subtle)] space-y-2.5' : 'px-3.5 py-2.5 bg-elevated/90 border-b border-[var(--border-subtle)]'}>

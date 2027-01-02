@@ -102,6 +102,16 @@ func uploadFromReaderSafe(ctx context.Context, client *telegram.Client, fileName
 		defer clear(buf)
 		return uploadFromReaderSafe(ctx, client, fileName, bytes.NewReader(buf))
 	}
+	// Require explicit free space headroom before spooling a large non-seekable upload to /tmp.
+	const minSpoolFreeBytes int64 = 128 << 20
+	if free, ok := tempDirFreeBytes(os.TempDir()); ok && free < minSpoolFreeBytes {
+		mr := io.MultiReader(bytes.NewReader(buf), r)
+		defer clear(buf)
+		return uploader.NewUploader(client.API()).
+			WithThreads(4).
+			WithPartSize(512 * 1024).
+			FromReader(ctx, fileName, mr)
+	}
 	tf, fErr := os.CreateTemp("", "ad-upload-retry-*.bin")
 	if fErr != nil {
 		mr := io.MultiReader(bytes.NewReader(buf), r)

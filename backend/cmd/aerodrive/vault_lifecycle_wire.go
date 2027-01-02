@@ -12,7 +12,7 @@ import (
 
 func wireVaultBeforeLock(vaultHolder *crypto.VaultKeyHolder, getSrv func() *api.Server) {
 	vaultHolder.SetOnBeforeLock(func(reason string) {
-		if reason == "manual" {
+		if reason == "manual" || reason == "manual_flushed" || reason == "force_discard" {
 			return
 		}
 		if srv := getSrv(); srv != nil {

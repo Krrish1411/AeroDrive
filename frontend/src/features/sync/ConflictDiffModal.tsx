@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { GitMerge } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { GitMerge, X } from 'lucide-react';
 import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { apiRequest, formatBytes } from '../../lib/api';
@@ -54,11 +54,29 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
     if (closeTimerRef.current !== null) { window.clearTimeout(closeTimerRef.current); closeTimerRef.current = null; }
   }, []);
 
+  const defer = useCallback(() => {
+    if (busy) return;
+    setClosing(true);
+  }, [busy]);
+
   useEffect(() => {
-    const onBack = (e: Event) => { e.preventDefault(); };
+    const onBack = (e: Event) => {
+      e.preventDefault();
+      defer();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) {
+        e.preventDefault();
+        defer();
+      }
+    };
     window.addEventListener('aerodrive:close-local-overlays', onBack);
-    return () => window.removeEventListener('aerodrive:close-local-overlays', onBack);
-  }, []);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('aerodrive:close-local-overlays', onBack);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [busy, defer]);
 
   const resolve = async (choice: 'keep_local' | 'keep_cloud' | 'keep_both') => {
     if (busy) return;
@@ -89,9 +107,20 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
   return (
     <div className={`aero-modal-backdrop z-[var(--z-nested-modal)] ${exiting ? 'aero-exit pointer-events-none' : ''}`}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Resolve sync conflict" className={`aero-modal rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto p-5 space-y-4 ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}>
-        <div className="flex items-center gap-2">
-          <GitMerge className="w-5 h-5 text-warn" />
-          <h2 className="text-base font-semibold">Sync Conflict Detected</h2>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <GitMerge className="w-5 h-5 text-warn" />
+            <h2 className="text-base font-semibold">Sync Conflict Detected</h2>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={defer}
+            aria-label="Decide later and close conflict dialog"
+            className="min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px] inline-flex items-center justify-center rounded-lg hover:bg-hover text-ink-2 disabled:opacity-50"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
         <p className="text-xs text-ink-2">
           <span className="font-medium text-ink">{conflictItemName(conflict)}</span> was edited on two
@@ -115,7 +144,7 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
           </div>
         </div>
 
-        <button type="button" aria-expanded={showRaw} aria-controls="conflict-raw-diff" onClick={() => setShowRaw((v) => !v)} className="text-[11px] text-ink-muted hover:text-ink underline">
+        <button type="button" aria-expanded={showRaw} aria-controls="conflict-raw-diff" onClick={() => setShowRaw((v) => !v)} className="min-h-[44px] sm:min-h-0 py-1.5 inline-flex items-center text-[11px] text-ink-muted hover:text-ink underline">
           {showRaw ? 'Hide technical details' : 'Technical details'}
         </button>
         {showRaw && (
@@ -131,6 +160,11 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
           {conflict.drive !== 'vault' && (
             <button type="button" disabled={busy} onClick={() => void resolve('keep_both')} className="min-h-[44px] md:min-h-[42px] rounded-xl bg-elevated text-ink text-xs font-semibold disabled:opacity-50">Keep Both</button>
           )}
+        </div>
+        <div className="flex justify-end">
+          <button type="button" disabled={busy} onClick={defer} className="min-h-[44px] sm:min-h-[36px] px-3 rounded-lg text-xs text-ink-2 hover:text-ink disabled:opacity-50">
+            Decide Later
+          </button>
         </div>
       </div>
     </div>
