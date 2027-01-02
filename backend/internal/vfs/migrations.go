@@ -5,11 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io"
-	"log"
-	"os"
-	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -61,7 +56,7 @@ func applySchemaVersioned(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	if userVer > 0 && userVer < CurrentSchemaVersion {
+	if shouldBackupBeforeMigration(ctx, db, userVer) {
 		if err := backupDBBeforeMigration(ctx, db, userVer); err != nil {
 			return fmt.Errorf("vfs.applySchema: pre-migration backup failed: %w", err)
 		}
@@ -166,109 +161,5 @@ func ensureNodeColumnsTx(ctx context.Context, db *sql.Tx) error {
 			return fmt.Errorf("vfs.applySchema: add column %s: %w", col.name, err)
 		}
 	}
-	return nil
-}
-
-func backupDBBeforeMigration(ctx context.Context, db *sql.DB, fromVer int) error {
-	if err := CheckpointWALTruncate(ctx, db); err != nil {
-		log.Printf("vfs.migration: wal_checkpoint before backup failed: %v", err)
-		return err
-	}
-	rows, err := db.QueryContext(ctx, `PRAGMA database_list;`)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = rows.Close() }()
-	var mainPath string
-	for rows.Next() {
-		var seq int
-		var name, file string
-		if rows.Scan(&seq, &name, &file) == nil && name == "main" {
-			mainPath = file
-			break
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if mainPath == "" || mainPath == ":memory:" {
-		return nil
-	}
-	src, err := os.Open(mainPath)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = src.Close() }()
-	info, err := src.Stat()
-	if err != nil {
-		return err
-	}
-	if info.Size() == 0 {
-		return nil
-	}
-	bakPath := fmt.Sprintf("%s.pre-v%d.bak", mainPath, fromVer)
-	if err := streamCopyFileAtomic(src, bakPath, 0o600); err != nil {
-		log.Printf("vfs.migration: backup %s failed: %v", bakPath, err)
-		return err
-	}
-	dir := filepath.Dir(mainPath)
-	prefix := filepath.Base(mainPath) + ".pre-v"
-	if entries, err := os.ReadDir(dir); err == nil {
-		var baks []string
-		for _, e := range entries {
-			if !e.IsDir() && strings.HasPrefix(e.Name(), prefix) && strings.HasSuffix(e.Name(), ".bak") {
-				baks = append(baks, filepath.Join(dir, e.Name()))
-			}
-		}
-		sort.Slice(baks, func(i, j int) bool {
-			vi := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(baks[i]), prefix), ".bak")
-			vj := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(baks[j]), prefix), ".bak")
-			ni, ei := strconv.Atoi(vi)
-			nj, ej := strconv.Atoi(vj)
-			if ei == nil && ej == nil {
-				return ni < nj
-			}
-			return baks[i] < baks[j]
-		})
-		for len(baks) > 2 {
-			_ = os.Remove(baks[0])
-			baks = baks[1:]
-		}
-	}
-	return nil
-}
-
-func streamCopyFileAtomic(src io.Reader, dstPath string, perm os.FileMode) error {
-	dir := filepath.Dir(dstPath)
-	tmp, err := os.CreateTemp(dir, ".bak-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(tmpPath)
-		}
-	}()
-	if err := tmp.Chmod(perm); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if _, err := io.Copy(tmp, src); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpPath, dstPath); err != nil {
-		return err
-	}
-	cleanup = false
 	return nil
 }

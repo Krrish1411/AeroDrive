@@ -43,12 +43,13 @@ type RebuiltOp struct {
 
 // RebuildReport summarizes a Zero-VFS Telegram rebuild run.
 type RebuildReport struct {
-	Drive            string `json:"drive"`
-	ScannedMessages  int    `json:"scanned_messages"`
-	RebuiltBlobs     int    `json:"rebuilt_blobs"`
-	RebuiltNodes     int    `json:"rebuilt_nodes"`
-	AppliedOpsEvents int    `json:"applied_ops_events"`
-	SkippedUntagged  int    `json:"skipped_untagged"`
+	Drive            string   `json:"drive"`
+	ScannedMessages  int      `json:"scanned_messages"`
+	RebuiltBlobs     int      `json:"rebuilt_blobs"`
+	RebuiltNodes     int      `json:"rebuilt_nodes"`
+	AppliedOpsEvents int      `json:"applied_ops_events"`
+	SkippedUntagged  int      `json:"skipped_untagged"`
+	IncompleteGroups []string `json:"incomplete_groups,omitempty"`
 }
 
 // ApplyTelegramRebuild atomically clears and reconstructs a Drive's VFS tables from decoded Telegram messages and ops events.
@@ -61,6 +62,11 @@ func ApplyTelegramRebuild(ctx context.Context, db *sql.DB, drive string, msgs []
 		rootID, rootName = VaultRootID, VaultRootName
 	} else {
 		drive = "normal"
+	}
+
+	prevSynced := int(readMetaInt64(ctx, db, MetaLastSyncedNodeCount))
+	if prevSynced >= SuddenDropMinNodes && len(msgs) == 0 {
+		return RebuildReport{}, fmt.Errorf("%w: empty rebuild scan against %d synced nodes", ErrVFSSuddenDrop, prevSynced)
 	}
 
 	tx, err := db.BeginTx(ctx, nil)
@@ -141,6 +147,10 @@ VALUES (?, ?, ?, ?, ?, ?, NULL, 1, 0, ?, ?)`,
 			}
 			seenIdx[p.PartIdx] = true
 			parts = append(parts, p)
+		}
+		if len(parts) == 0 || parts[0].PartTot <= 1 || len(parts) != parts[0].PartTot || !isContiguousParts(parts, parts[0].PartTot) {
+			report.IncompleteGroups = append(report.IncompleteGroups, grp)
+			continue
 		}
 		var totalPlain int64
 		for _, p := range parts {
@@ -260,14 +270,17 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), 0, ?, ?)`,
 		return RebuildReport{}, err
 	}
 
+	if prevSynced >= SuddenDropMinNodes && report.RebuiltNodes < prevSynced {
+		if float64(prevSynced-report.RebuiltNodes)/float64(prevSynced) > SuddenDropMaxRatio {
+			return RebuildReport{}, fmt.Errorf("%w: rebuild dropped nodes from %d to %d", ErrVFSSuddenDrop, prevSynced, report.RebuiltNodes)
+		}
+	}
+
 	if err := tx.Commit(); err != nil {
 		return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: commit: %w", err)
 	}
 	_, _ = RepairOrphanAndCycleNodes(ctx, db)
-	// Never grant AllowExplicitBulkDrop on rebuild; only update baseline when node count didn't drop sharply.
-	prevSynced := int(readMetaInt64(ctx, db, MetaLastSyncedNodeCount))
-	if prevSynced < SuddenDropMinNodes || report.RebuiltNodes >= prevSynced || float64(prevSynced-report.RebuiltNodes)/float64(prevSynced) <= SuddenDropMaxRatio {
-		_ = RecordLastSyncedNodeCount(ctx, db, report.RebuiltNodes)
-	}
+	_ = RecordLastSyncedNodeCount(ctx, db, report.RebuiltNodes)
+	sort.Strings(report.IncompleteGroups)
 	return report, nil
 }

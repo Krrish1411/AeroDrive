@@ -2,6 +2,7 @@ package vfs
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -78,8 +79,8 @@ func TestRebuildDoesNotGrantBulkDropBypass(t *testing.T) {
 	msgs := []RebuiltMessage{
 		{MsgID: 1, ChannelID: 1, TopicID: 2, FileName: "only.txt", MimeType: "text/plain", SizeBytes: 10, CreatedAt: 100, NodeID: "n1", ParentID: NormalRootID},
 	}
-	if _, err := ApplyTelegramRebuild(ctx, ndb.DB(), "normal", msgs, nil); err != nil {
-		t.Fatalf("ApplyTelegramRebuild: %v", err)
+	if _, err := ApplyTelegramRebuild(ctx, ndb.DB(), "normal", msgs, nil); !errors.Is(err, ErrVFSSuddenDrop) {
+		t.Fatalf("expected ErrVFSSuddenDrop on sharp drop rebuild, got %v", err)
 	}
 	if allow := readMetaInt64(ctx, ndb.DB(), MetaAllowBulkDropUntil); allow > time.Now().Unix() {
 		t.Fatalf("expected rebuild NOT to grant AllowExplicitBulkDrop, got allowUntil=%d", allow)

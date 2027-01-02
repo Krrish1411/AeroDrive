@@ -68,7 +68,7 @@ SELECT COALESCE(SUM(size_bytes), 0) FROM nodes WHERE is_trashed = 1 AND node_typ
 		return stats, fmt.Errorf("vfs.getStorageStats: trash: %w", err)
 	}
 
-	if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(dead_bytes), 0) FROM blobs`).
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(CASE WHEN size_bytes > 0 AND dead_bytes > size_bytes THEN size_bytes ELSE dead_bytes END), 0) FROM blobs`).
 		Scan(&stats.DeadBytes); err != nil {
 		return stats, fmt.Errorf("vfs.getStorageStats: dead bytes: %w", err)
 	}
@@ -88,6 +88,24 @@ FROM (
 		Scan(&stats.DedupSavedBytes); err != nil {
 		return stats, fmt.Errorf("vfs.getStorageStats: dedup saved: %w", err)
 	}
+
+	var zipDedupSaved int64
+	if err := db.QueryRowContext(ctx, `
+SELECT COALESCE(SUM((cnt - 1) * size_bytes), 0)
+FROM (
+    SELECT MAX(n.size_bytes) AS size_bytes, COUNT(n.id) AS cnt
+    FROM nodes n
+    WHERE n.is_trashed = 0
+      AND n.node_type = 'zip_entry'
+      AND n.blob_id IS NOT NULL
+      AND n.blob_id != ''
+    GROUP BY n.blob_id, n.zip_offset
+    HAVING COUNT(n.id) > 1
+)`).
+		Scan(&zipDedupSaved); err != nil {
+		return stats, fmt.Errorf("vfs.getStorageStats: zip dedup saved: %w", err)
+	}
+	stats.DedupSavedBytes += zipDedupSaved
 
 	stats.ActualBytes = stats.TotalBytes - stats.DedupSavedBytes
 	if stats.ActualBytes < 0 {

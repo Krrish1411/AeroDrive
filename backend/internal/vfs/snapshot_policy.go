@@ -203,5 +203,16 @@ func SelectSnapshotsToDelete(entries []SnapshotEntry, policy RetentionPolicy) (k
 			deleteIDs = append(deleteIDs, e.MsgID)
 		}
 	}
+	if len(sorted) > 0 && len(keep) == 0 {
+		newest := sorted[0]
+		keep = append(keep, newest)
+		filtered := deleteIDs[:0]
+		for _, id := range deleteIDs {
+			if id != newest.MsgID {
+				filtered = append(filtered, id)
+			}
+		}
+		deleteIDs = filtered
+	}
 	return keep, deleteIDs
 }

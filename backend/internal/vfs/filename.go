@@ -32,11 +32,12 @@ func isWindowsReservedName(name string) bool {
 }
 
 // SanitizeNodeName validates and cleans a single path segment: NFC-normalizes Unicode,
-// strips NUL and bidi override controls, trims trailing dots/spaces, and rejects
-// path separators, Windows-reserved characters, and reserved device names.
+// strips ASCII control characters (0x00-0x1F, 0x7F) and bidi override controls, trims
+// trailing dots/spaces, caps UTF-8 byte length to MaxFilenameBytes preserving extension,
+// and rejects path separators, Windows-reserved characters, and reserved device names.
 func SanitizeNodeName(raw string) (string, error) {
 	s := strings.Map(func(r rune) rune {
-		if r == 0 || isBidiControlRune(r) {
+		if r < 0x20 || r == 0x7f || isBidiControlRune(r) {
 			return -1
 		}
 		return r
@@ -49,6 +50,9 @@ func SanitizeNodeName(raw string) (string, error) {
 	}
 	if isWindowsReservedName(s) {
 		return "", ErrInvalidFileName
+	}
+	if len(s) > MaxFilenameBytes {
+		s = truncateUTF8Name(s, MaxFilenameBytes, false)
 	}
 	return s, nil
 }

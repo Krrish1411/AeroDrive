@@ -7,7 +7,49 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
+
+const maxDownloadFilenameBytes = 220
+
+func truncateDownloadUTF8Name(name string, maxBytes int) string {
+	if maxBytes <= 0 || len(name) <= maxBytes {
+		return name
+	}
+	ext := filepath.Ext(name)
+	base := name
+	if ext != "" && ext != name && len(ext) < maxBytes-4 {
+		base = strings.TrimSuffix(name, ext)
+	} else {
+		ext = ""
+	}
+	budget := maxBytes - len(ext)
+	var b strings.Builder
+	b.Grow(budget + len(ext))
+	for _, r := range base {
+		rl := utf8.RuneLen(r)
+		if b.Len()+rl > budget {
+			break
+		}
+		b.WriteRune(r)
+	}
+	res := strings.TrimSpace(b.String())
+	if res == "" {
+		res = "file"
+	}
+	return res + ext
+}
+
+func truncateDownloadWithSuffix(base, ext, suffix string, maxBytes int) string {
+	if len(ext)+len(suffix) >= maxBytes-1 {
+		ext = ""
+	}
+	budget := maxBytes - len(ext) - len(suffix)
+	if budget < 1 {
+		return truncateDownloadUTF8Name(base+suffix, maxBytes)
+	}
+	return truncateDownloadUTF8Name(base, budget) + suffix + ext
+}
 
 func sanitizeDownloadFilename(raw string) string {
 	base := filepath.Base(strings.TrimSpace(raw))
@@ -23,7 +65,7 @@ func sanitizeDownloadFilename(raw string) string {
 	if clean == "" || clean == "." || clean == ".." {
 		return "aerodrive-download"
 	}
-	return clean
+	return truncateDownloadUTF8Name(clean, maxDownloadFilenameBytes)
 }
 
 func verifyDestContainmentNoSymlink(destRoot, relPath string) (string, error) {
@@ -84,17 +126,20 @@ func reserveDownloadPath(dir, name string) (finalPath, tmpPath string, f *os.Fil
 		return candidate, tp, hf, true
 	}
 
+	name = truncateDownloadUTF8Name(name, maxDownloadFilenameBytes)
 	if fp, tp, hf, ok := tryReserve(filepath.Join(dir, name)); ok {
 		return fp, tp, hf, nil
 	}
 	ext := filepath.Ext(name)
 	base := strings.TrimSuffix(name, ext)
 	for i := 1; i < 1000; i++ {
-		if fp, tp, hf, ok := tryReserve(filepath.Join(dir, fmt.Sprintf("%s (%d)%s", base, i, ext))); ok {
+		cand := truncateDownloadWithSuffix(base, ext, fmt.Sprintf(" (%d)", i), maxDownloadFilenameBytes)
+		if fp, tp, hf, ok := tryReserve(filepath.Join(dir, cand)); ok {
 			return fp, tp, hf, nil
 		}
 	}
-	tsCand := filepath.Join(dir, fmt.Sprintf("%s (%d)%s", base, time.Now().UnixMilli(), ext))
+	tsSuffix := fmt.Sprintf(" (%d)", time.Now().UnixMilli())
+	tsCand := filepath.Join(dir, truncateDownloadWithSuffix(base, ext, tsSuffix, maxDownloadFilenameBytes))
 	tp := tsCand + ".part"
 	hf, oErr := os.OpenFile(tp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if oErr != nil {

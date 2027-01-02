@@ -38,6 +38,22 @@ func inferRebuildCategory(name, mime string) string {
 	}
 }
 
+func isContiguousParts(parts []RebuiltMessage, expected int) bool {
+	if len(parts) != expected || expected <= 1 {
+		return false
+	}
+	base := parts[0].PartIdx
+	if base != 0 && base != 1 {
+		return false
+	}
+	for idx, p := range parts {
+		if p.PartIdx != base+idx {
+			return false
+		}
+	}
+	return true
+}
+
 func applyZipManifestEntries(
 	ctx context.Context,
 	tx *sql.Tx,
@@ -68,17 +84,19 @@ func applyZipManifestEntries(
 				cur = id
 				continue
 			}
-			dirID := uuid.NewString()
+			dirID := shortFolderHashID(zipFolderID, acc)
 			if _, err := tx.ExecContext(ctx, `
-INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, is_trashed, created_at, updated_at)
+INSERT OR IGNORE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`,
 				dirID, cur, seg, ts, ts); err != nil {
 				return "", fmt.Errorf("vfs.applyTelegramRebuild: zip subfolder %s: %w", acc, err)
 			}
+			if !existingNodes[dirID] {
+				existingNodes[dirID] = true
+				added++
+			}
 			dirCache[acc] = dirID
-			existingNodes[dirID] = true
 			cur = dirID
-			added++
 		}
 		return cur, nil
 	}
@@ -111,8 +129,10 @@ VALUES (?, ?, ?, 'zip_entry', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 			entryID, parentID, base, mime, inferRebuildCategory(base, mime), e.Size, blobID, e.Offset, e.CompSize, e.Method, ts, ts); err != nil {
 			return added, fmt.Errorf("vfs.applyTelegramRebuild: zip entry %s: %w", base, err)
 		}
-		existingNodes[entryID] = true
-		added++
+		if !existingNodes[entryID] {
+			existingNodes[entryID] = true
+			added++
+		}
 	}
 	for _, ed := range m.EmptyDirs {
 		if _, err := ensureDir(ed); err != nil {

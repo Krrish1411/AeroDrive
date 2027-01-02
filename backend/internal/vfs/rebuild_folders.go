@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"log"
 	"sort"
 	"strings"
 )
@@ -189,22 +190,41 @@ VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`,
 			}
 		case "rename":
 			if op.NewName != "" {
-				if _, err := tx.ExecContext(ctx, `UPDATE nodes SET name = ?, updated_at = ? WHERE id = ?`, op.NewName, ts, op.NodeID); err == nil {
+				res, err := tx.ExecContext(ctx, `UPDATE nodes SET name = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`, op.NewName, ts, op.NodeID)
+				if err != nil {
+					log.Printf("vfs.rebuild: rename op failed for %s: %v", op.NodeID, err)
+					return fmt.Errorf("vfs.applyTelegramRebuild: rename op %s: %w", op.NodeID, err)
+				}
+				if aff, rErr := res.RowsAffected(); rErr == nil && aff > 0 {
 					report.AppliedOpsEvents++
 				}
 			}
 		case "move":
 			if op.NewParentID != "" {
-				if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, name = COALESCE(NULLIF(?, ''), name), updated_at = ? WHERE id = ?`, op.NewParentID, op.NewName, ts, op.NodeID); err == nil {
+				res, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, name = COALESCE(NULLIF(?, ''), name), updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`, op.NewParentID, op.NewName, ts, op.NodeID)
+				if err != nil {
+					log.Printf("vfs.rebuild: move op failed for %s: %v", op.NodeID, err)
+					return fmt.Errorf("vfs.applyTelegramRebuild: move op %s: %w", op.NodeID, err)
+				}
+				aff, rErr := res.RowsAffected()
+				if rErr == nil && aff > 0 {
 					var partGrp sql.NullString
 					if qErr := tx.QueryRowContext(ctx, `SELECT part_group_id FROM nodes WHERE id = ? AND node_type != 'file_part'`, op.NodeID).Scan(&partGrp); qErr == nil && partGrp.Valid && partGrp.String != "" {
-						_, _ = tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, op.NewParentID, ts, partGrp.String)
+						if _, pErr := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE part_group_id = ? AND node_type = 'file_part'`, op.NewParentID, ts, partGrp.String); pErr != nil {
+							log.Printf("vfs.rebuild: move file_parts failed for %s: %v", partGrp.String, pErr)
+							return fmt.Errorf("vfs.applyTelegramRebuild: move file_parts %s: %w", partGrp.String, pErr)
+						}
 					}
 					report.AppliedOpsEvents++
 				}
 			}
 		case "delete":
-			if deleteNodeCascadeTx(ctx, tx, op.NodeID) == nil {
+			deleted, err := deleteNodeCascadeTx(ctx, tx, op.NodeID)
+			if err != nil {
+				log.Printf("vfs.rebuild: delete op failed for %s: %v", op.NodeID, err)
+				return fmt.Errorf("vfs.applyTelegramRebuild: delete op %s: %w", op.NodeID, err)
+			}
+			if deleted > 0 {
 				report.AppliedOpsEvents++
 			}
 		}
@@ -212,9 +232,9 @@ VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`,
 	return nil
 }
 
-func deleteNodeCascadeTx(ctx context.Context, tx *sql.Tx, rootNodeID string) error {
+func deleteNodeCascadeTx(ctx context.Context, tx *sql.Tx, rootNodeID string) (int64, error) {
 	if rootNodeID == "" {
-		return nil
+		return 0, nil
 	}
 	queue := []string{rootNodeID}
 	seen := map[string]bool{rootNodeID: true}
@@ -251,10 +271,15 @@ func deleteNodeCascadeTx(ctx context.Context, tx *sql.Tx, rootNodeID string) err
 			_ = cRows.Close()
 		}
 	}
+	var totalDeleted int64
 	for _, id := range toDelete {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, id); err != nil {
-			return err
+		res, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, id)
+		if err != nil {
+			return totalDeleted, err
+		}
+		if aff, rErr := res.RowsAffected(); rErr == nil {
+			totalDeleted += aff
 		}
 	}
-	return nil
+	return totalDeleted, nil
 }

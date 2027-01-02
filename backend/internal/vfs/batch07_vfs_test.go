@@ -193,12 +193,15 @@ func TestBackupDBBeforeMigrationStreamsAtomic(t *testing.T) {
 	if err := backupDBBeforeMigration(ctx, ndb.DB(), 1); err != nil {
 		t.Fatalf("backupDBBeforeMigration: %v", err)
 	}
-	bakPath := dbPath + ".pre-v1.bak"
-	info, err := os.Stat(bakPath)
+	matches, err := filepath.Glob(dbPath + ".pre-v1-*.bak")
+	if err != nil || len(matches) == 0 {
+		t.Fatalf("expected timestamped backup matching %s.pre-v1-*.bak, got matches=%v err=%v", dbPath, matches, err)
+	}
+	info, err := os.Stat(matches[0])
 	if err != nil {
-		t.Fatalf("expected backup file %s: %v", bakPath, err)
+		t.Fatalf("expected backup file %s: %v", matches[0], err)
 	}
 	if info.Size() == 0 {
-		t.Fatalf("expected non-empty backup file %s", bakPath)
+		t.Fatalf("expected non-empty backup file %s", matches[0])
 	}
 }

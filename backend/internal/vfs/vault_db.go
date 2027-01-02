@@ -64,10 +64,11 @@ func (v *VaultDB) Unlock(ctx context.Context, masterKey []byte) error {
 		return fmt.Errorf("vfs.vaultUnlock: expected %d-byte key, got %d", vaultKeySize, len(masterKey))
 	}
 
-	v.mu.Lock()
-	defer v.mu.Unlock()
-
-	if v.unlocked && v.db != nil {
+	v.mu.RLock()
+	alreadyUnlocked := v.unlocked && v.db != nil
+	vdbPath := v.vdbPath
+	v.mu.RUnlock()
+	if alreadyUnlocked {
 		return nil
 	}
 
@@ -84,12 +85,12 @@ func (v *VaultDB) Unlock(ctx context.Context, masterKey []byte) error {
 		}
 		return snap, nil
 	}
-	enc, err := os.ReadFile(v.vdbPath)
+	enc, err := os.ReadFile(vdbPath)
 	switch {
 	case err == nil:
 		rawSnapshot, err = decodeBlob(enc)
 		if err != nil {
-			if bakEnc, bakErr := os.ReadFile(v.vdbPath + ".bak"); bakErr == nil && len(bakEnc) > 0 {
+			if bakEnc, bakErr := os.ReadFile(vdbPath + ".bak"); bakErr == nil && len(bakEnc) > 0 {
 				if snap, bDecErr := decodeBlob(bakEnc); bDecErr == nil {
 					rawSnapshot = snap
 					err = nil
@@ -101,12 +102,13 @@ func (v *VaultDB) Unlock(ctx context.Context, masterKey []byte) error {
 		}
 		defer clear(rawSnapshot)
 	case errors.Is(err, os.ErrNotExist):
-		if bakEnc, bakErr := os.ReadFile(v.vdbPath + ".bak"); bakErr == nil && len(bakEnc) > 0 {
+		if bakEnc, bakErr := os.ReadFile(vdbPath + ".bak"); bakErr == nil && len(bakEnc) > 0 {
 			snap, bDecErr := decodeBlob(bakEnc)
-			if bDecErr == nil {
-				rawSnapshot = snap
-				defer clear(rawSnapshot)
+			if bDecErr != nil {
+				return fmt.Errorf("vfs.vaultUnlock: primary vdb missing and backup failed: %w", bDecErr)
 			}
+			rawSnapshot = snap
+			defer clear(rawSnapshot)
 		}
 	default:
 		return fmt.Errorf("vfs.vaultUnlock: read vdb: %w", err)
@@ -133,8 +135,15 @@ func (v *VaultDB) Unlock(ctx context.Context, masterKey []byte) error {
 		return fmt.Errorf("vfs.vaultUnlock: %w", err)
 	}
 
+	v.mu.Lock()
+	if v.unlocked && v.db != nil {
+		v.mu.Unlock()
+		_ = memDB.Close()
+		return nil
+	}
 	v.db = memDB
 	v.unlocked = true
+	v.mu.Unlock()
 	return nil
 }
 

@@ -127,9 +127,22 @@ func RestoreSnapshot(ctx context.Context, dst *sql.DB, rawJSON []byte) error {
 		return fmt.Errorf("vfs.restoreSnapshot: unmarshal: %w", err)
 	}
 	for _, m := range snap.Meta {
-		if m.Key == "min_reader_version" {
-			if minVer, pErr := strconv.Atoi(strings.TrimSpace(m.Value)); pErr == nil && minVer > CurrentSchemaVersion {
+		switch m.Key {
+		case "min_reader_version":
+			minVer, pErr := strconv.Atoi(strings.TrimSpace(m.Value))
+			if pErr != nil {
+				return fmt.Errorf("%w: malformed min_reader_version=%q", ErrVFSVersionTooNew, m.Value)
+			}
+			if minVer > CurrentSchemaVersion {
 				return fmt.Errorf("%w: snapshot min_reader_version=%d supported=%d", ErrVFSVersionTooNew, minVer, CurrentSchemaVersion)
+			}
+		case "schema_version":
+			schVer, pErr := strconv.Atoi(strings.TrimSpace(m.Value))
+			if pErr != nil {
+				return fmt.Errorf("%w: malformed schema_version=%q", ErrVFSVersionTooNew, m.Value)
+			}
+			if schVer > CurrentSchemaVersion {
+				return fmt.Errorf("%w: snapshot schema_version=%d supported=%d", ErrVFSVersionTooNew, schVer, CurrentSchemaVersion)
 			}
 		}
 	}

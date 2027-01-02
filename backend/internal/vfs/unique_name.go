@@ -73,6 +73,22 @@ func UniqueChildNameExcludingTx(ctx context.Context, tx *sql.Tx, parentID, desir
 	return uniqueChildNameQ(ctx, tx, parentID, desiredName, isFolder, excludeNodeID)
 }
 
+// truncateWithSuffix ensures base + suffix + ext never exceeds maxBytes,
+// dropping ext when len(ext)+len(suffix) leaves no room for base.
+func truncateWithSuffix(base, ext, suffix string, maxBytes int) string {
+	if maxBytes <= 0 {
+		maxBytes = MaxFilenameBytes
+	}
+	if len(ext)+len(suffix) >= maxBytes-1 {
+		ext = ""
+	}
+	baseBudget := maxBytes - len(ext) - len(suffix)
+	if baseBudget < 1 {
+		return truncateUTF8Name(base+suffix, maxBytes, true)
+	}
+	return truncateUTF8Name(base, baseBudget, true) + suffix + ext
+}
+
 func uniqueChildNameQ(ctx context.Context, q queryRower, parentID, desiredName string, isFolder bool, excludeID string) (string, error) {
 	trimmed := truncateUTF8Name(strings.TrimSpace(desiredName), MaxFilenameBytes, isFolder)
 	if trimmed == "" {
@@ -117,11 +133,10 @@ func uniqueChildNameQ(ctx context.Context, q queryRower, parentID, desiredName s
 	}
 	for n := 2; n < 10000; n++ {
 		suffix := fmt.Sprintf(" (%d)", n)
-		cappedBase := truncateUTF8Name(base, MaxFilenameBytes-len(ext)-len(suffix), true)
-		candidate := cappedBase + suffix + ext
+		candidate := truncateWithSuffix(base, ext, suffix, MaxFilenameBytes)
 		if _, exists := taken[strings.ToLower(candidate)]; !exists {
 			return candidate, nil
 		}
 	}
-	return truncateUTF8Name(base, MaxFilenameBytes-len(ext)-8, true) + " (10000)" + ext, nil
+	return truncateWithSuffix(base, ext, " (10000)", MaxFilenameBytes), nil
 }
