@@ -58,6 +58,16 @@ if [ -f website/src/hooks/useGitHubRelease.ts ]; then
   check_eq "website/src/hooks/useGitHubRelease.ts" "$WEB_VER"
 fi
 
+if [ -f website/package.json ]; then
+  WEB_PKG_VER="$(read_json_ver website/package.json version)"
+  check_eq "website/package.json" "$WEB_PKG_VER"
+fi
+
+if [ -f website/package-lock.json ]; then
+  WEB_LOCK_VER="$(read_json_ver website/package-lock.json version)"
+  check_eq "website/package-lock.json" "$WEB_LOCK_VER"
+fi
+
 if [ -f .github/workflows/release.yml ]; then
   REL_VER="$(grep -oE 'default:\s*v[0-9]+\.[0-9]+\.[0-9]+[^[:space:]]*' .github/workflows/release.yml | sed -E 's/.*default:\s*v//' | head -n1 || true)"
   check_eq ".github/workflows/release.yml" "$REL_VER"

@@ -17,9 +17,6 @@ contents:
     dst: /usr/bin/aerodrive-server
     file_info:
       mode: 0755
-  - src: ./frontend/dist
-    dst: /usr/share/aerodrive/dist
-    type: tree
   - src: ./packaging/linux/aerodrive.png
     dst: /usr/share/icons/hicolor/256x256/apps/aerodrive.png
     file_info:
@@ -44,3 +41,7 @@ overrides:
     depends:
       - gtk3
       - webkit2gtk4.1
+  archlinux:
+    depends:
+      - gtk3
+      - webkit2gtk-4.1

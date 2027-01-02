@@ -35,14 +35,16 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Backend vet & race tests
         working-directory: backend
-        run: go vet ./... && GOOS=windows go vet ./... && go test -race ./...
+        run: CGO_ENABLED=0 go vet ./... && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./... && CGO_ENABLED=0 GOOS=android GOARCH=arm64 go vet ./... && CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go vet ./... && go test -race -count=1 ./...
       - name: Frontend typecheck, lint & tests
         working-directory: frontend
-        run: npm ci && npx tsc -b --noEmit && npm run lint && npm test
+        run: npm ci && npx tsc -b --noEmit && npx eslint src --max-warnings 0 && npm test && npm run build
       - name: Static security & invariant checks
         run: |
           set -euo pipefail
-          if grep -rnE 'dangerouslySetInnerHTML|allowMixedContent:\s*true|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_' frontend/src frontend/capacitor.config.ts android/app/src 2>/dev/null | grep -v 'WRITE_EXTERNAL_STORAGE.*maxSdkVersion="28"' | grep -v 'SafTransferPlugin\.kt:.*WRITE_EXTERNAL_STORAGE'; then
+          if grep -rnE 'dangerouslySetInnerHTML|allowMixedContent:\s*true|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_' frontend/src frontend/capacitor.config.ts android/app/src 2>/dev/null \
+            | grep -v 'WRITE_EXTERNAL_STORAGE.*maxSdkVersion="28"' \
+            | grep -vE 'SafTransferPlugin\.kt:.*(Permission\(alias = "storage"|checkSelfPermission\(context, Manifest\.permission\.WRITE_EXTERNAL_STORAGE\))'; then
             echo "::error::Forbidden security or permission pattern detected"
             exit 1
           fi
@@ -51,8 +53,21 @@ jobs:
             exit 1
           fi
       - name: Version parity, topic guardrail & 300-line cap
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          TAG="${{ github.event_name == 'workflow_dispatch' && github.event.inputs.version || github.ref_name }}"
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_VERSION"
+          else
+            TAG="$REF_NAME"
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid release tag format: '${TAG}'"
+            exit 1
+          fi
           PKG_VER="$(node -p "require('./frontend/package.json').version")"
           if [ "$TAG" != "v${PKG_VER}" ]; then
             echo "::error::Release tag '${TAG}' does not match frontend/package.json 'v${PKG_VER}'"
@@ -151,10 +166,9 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
           set -euo pipefail
-          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/aerodrive
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications
           cp build/aerodrive-desktop AppDir/usr/bin/aerodrive-desktop
           cp build/aerodrive-server-linux-amd64 AppDir/usr/bin/aerodrive-server
-          cp -r frontend/dist AppDir/usr/share/aerodrive/dist
           cp packaging/linux/aerodrive.png AppDir/aerodrive.png
           cp packaging/linux/aerodrive.png AppDir/.DirIcon
           cp packaging/linux/AppRun AppDir/AppRun
@@ -218,7 +232,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          choco install nsis -y --no-progress
+          choco install nsis --version=3.10 -y --no-progress
           echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
 
       - name: Build Windows Wails WebView2 binary, Portable ZIP & NSIS Setup EXE
@@ -299,6 +313,7 @@ jobs:
           set -euo pipefail
           mkdir -p android/app/src/main/jniLibs/arm64-v8a android/app/src/main/jniLibs/armeabi-v7a
           cd backend
+          # arm64-v8a uses Pure Go (CGO_ENABLED=0); armeabi-v7a requires NDK clang (CGO_ENABLED=1) for Android linker compatibility.
           GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o ../android/app/src/main/jniLibs/arm64-v8a/libaerodrive.so ./cmd/aerodrive
           NDK_BIN="$(ls -d "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin | sort -V | tail -n 1)"
           CC="${NDK_BIN}/armv7a-linux-androideabi26-clang" \

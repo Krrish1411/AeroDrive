@@ -59,7 +59,9 @@ jobs:
       - name: Static security & invariant grep checks
         run: |
           set -euo pipefail
-          if grep -rnE 'dangerouslySetInnerHTML|allowMixedContent:\s*true|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_' frontend/src frontend/capacitor.config.ts android/app/src 2>/dev/null | grep -v 'WRITE_EXTERNAL_STORAGE.*maxSdkVersion="28"' | grep -v 'SafTransferPlugin\.kt:.*WRITE_EXTERNAL_STORAGE'; then
+          if grep -rnE 'dangerouslySetInnerHTML|allowMixedContent:\s*true|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_' frontend/src frontend/capacitor.config.ts android/app/src 2>/dev/null \
+            | grep -v 'WRITE_EXTERNAL_STORAGE.*maxSdkVersion="28"' \
+            | grep -vE 'SafTransferPlugin\.kt:.*(Permission\(alias = "storage"|checkSelfPermission\(context, Manifest\.permission\.WRITE_EXTERNAL_STORAGE\))'; then
             echo "::error::Forbidden security or permission pattern detected"
             exit 1
           fi
@@ -151,11 +153,14 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: backend/go.mod
+          go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.sum
 
       - name: Vet desktop shell
         run: cd desktop && go vet ./...
+
+      - name: Test desktop shell
+        run: cd desktop && go test ./...
 
       - name: Cross-vet desktop shell (Windows)
         run: cd desktop && GOOS=windows GOARCH=amd64 go vet ./...
@@ -168,3 +173,24 @@ jobs:
 
       - name: Build marketing website
         run: cd website && npm ci && npm run build
+
+  android-test:
+    name: Android JVM Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Run Android unit tests
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew :app:testDebugUnitTest --no-daemon

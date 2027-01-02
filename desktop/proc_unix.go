@@ -21,7 +21,7 @@ func readSafeGPUConfig() bool {
 		}
 		cfgHome = filepath.Join(home, ".config")
 	}
-	raw, err := os.ReadFile(filepath.Join(cfgHome, "aerodrive", "config.json"))
+	raw, err := os.ReadFile(filepath.Join(cfgHome, "AeroDrive", "config.json"))
 	if err != nil {
 		return false
 	}

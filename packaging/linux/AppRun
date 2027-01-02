@@ -14,7 +14,7 @@ if [ -z "${WEBKIT_DISABLE_DMABUF_RENDERER+x}" ]; then
   fi
   # Auto-enable ONLY on known broken Linux WebKitGTK stacks:
   # (1) Missing DRI render node (VM / legacy GPU) OR (2) NVIDIA proprietary on Wayland
-  if [ ! -e /dev/dri/renderD128 ]; then
+  if ! compgen -G "/dev/dri/renderD*" >/dev/null; then
     SAFE_GPU=1
   elif [ "${XDG_SESSION_TYPE:-}" = "wayland" ] && [ -e /proc/driver/nvidia/version ]; then
     SAFE_GPU=1

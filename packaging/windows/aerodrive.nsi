@@ -1,3 +1,5 @@
+!include "LogicLib.nsh"
+
 !ifndef VERSION
   !define VERSION "0.9.0-rc43"
 !endif
@@ -21,17 +23,18 @@ UninstPage uninstConfirm
 UninstPage instfiles
 
 Section "Install"
-  nsExec::ExecToLog 'taskkill /IM "${EXEC_NAME}"'
+  ; Gracefully ask only processes running from $INSTDIR to close before forced cleanup.
+  nsExec::ExecToLog 'powershell -NoProfile -Command "$$p=[IO.Path]::GetFullPath(\"$INSTDIR\").TrimEnd(\"\\\"); Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue }"'
   Sleep 2000
-  nsExec::ExecToLog 'taskkill /F /IM "${EXEC_NAME}" /T'
-  nsExec::ExecToLog 'taskkill /F /IM "${SERVER_NAME}" /T'
+  nsExec::ExecToLog 'powershell -NoProfile -Command "$$p=[IO.Path]::GetFullPath(\"$INSTDIR\").TrimEnd(\"\\\"); Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"'
 
   ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
   ${If} $0 == ""
     ReadRegStr $0 HKCU "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
   ${EndIf}
   ${If} $0 == ""
-    MessageBox MB_ICONINFORMATION "Microsoft Edge WebView2 Runtime was not detected. AeroDrive requires WebView2 to display its desktop window."
+    MessageBox MB_YESNO|MB_ICONINFORMATION "Microsoft Edge WebView2 Runtime was not detected. Open the official Microsoft download page now?" IDNO +2
+      ExecShell "open" "https://developer.microsoft.com/en-us/microsoft-edge/webview2/"
   ${EndIf}
 
   SetOutPath "$INSTDIR"
@@ -56,11 +59,12 @@ Section "Install"
 SectionEnd
 
 Section "Uninstall"
-  nsExec::ExecToLog 'taskkill /IM "${EXEC_NAME}"'
+  nsExec::ExecToLog 'powershell -NoProfile -Command "$$p=[IO.Path]::GetFullPath(\"$INSTDIR\").TrimEnd(\"\\\"); Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue }"'
   Sleep 2000
-  nsExec::ExecToLog 'taskkill /F /IM "${EXEC_NAME}" /T'
-  nsExec::ExecToLog 'taskkill /F /IM "${SERVER_NAME}" /T'
+  nsExec::ExecToLog 'powershell -NoProfile -Command "$$p=[IO.Path]::GetFullPath(\"$INSTDIR\").TrimEnd(\"\\\"); Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"'
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "AeroDrive"
+  ; Remove stale AeroDrive autostart values across loaded user hives when elevated.
+  nsExec::ExecToLog 'powershell -NoProfile -Command "Get-ChildItem Registry::HKEY_USERS -ErrorAction SilentlyContinue | ForEach-Object { $$k=\"Registry::$$($$_.Name)\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\"; Remove-ItemProperty -Path $$k -Name AeroDrive -ErrorAction SilentlyContinue }"'
 
   Delete "$DESKTOP\${APP_NAME}.lnk"
   Delete "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk"
