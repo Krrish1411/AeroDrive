@@ -16,9 +16,7 @@ export function VaultTopBanner() {
   const setPendingLockAfterTransfers = useVaultStore((s) => s.setPendingLockAfterTransfers);
   const lockNow = useVaultStore((s) => s.lockNow);
   const showToast = useUiStore((s) => s.showToast);
-  const hasActiveVaultTransfer = useTransferStore((s) =>
-    s.jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused'))
-  );
+  const hasActiveVaultTransfer = useTransferStore((s) => s.activeOrPausedVaultCount > 0);
 
   const [confirmLockOpen, setConfirmLockOpen] = useState(false);
   const [noticeDismissed, setNoticeDismissed] = useState<boolean>(() => {

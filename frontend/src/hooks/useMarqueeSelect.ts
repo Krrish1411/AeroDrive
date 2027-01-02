@@ -60,17 +60,22 @@ export function useMarqueeSelect(
     const startY = e.clientY;
     const prevUserSelect = document.body.style.userSelect;
     let moved = false;
+    let rafId: number | null = null;
+    let lastClientX = startX;
+    let lastClientY = startY;
+    let prevHitKey = baseIds.join('\0');
 
-    const onMove = (ev: MouseEvent) => {
-      const dx = ev.clientX - startX;
-      const dy = ev.clientY - startY;
+    const flushMove = () => {
+      rafId = null;
+      const dx = lastClientX - startX;
+      const dy = lastClientY - startY;
       if (!moved && Math.hypot(dx, dy) < 4) return;
       if (!moved) {
         moved = true;
         document.body.style.userSelect = 'none';
       }
-      const left = Math.min(startX, ev.clientX);
-      const top = Math.min(startY, ev.clientY);
+      const left = Math.min(startX, lastClientX);
+      const top = Math.min(startY, lastClientY);
       const width = Math.abs(dx);
       const height = Math.abs(dy);
       setRect({ left, top, width, height });
@@ -87,16 +92,44 @@ export function useMarqueeSelect(
           if (id) hit.add(id);
         }
       });
-      onSelectIds(Array.from(hit));
+      const nextIds = Array.from(hit);
+      const nextKey = nextIds.join('\0');
+      if (nextKey !== prevHitKey) {
+        prevHitKey = nextKey;
+        onSelectIds(nextIds);
+      }
+    };
+
+    const onMove = (ev: MouseEvent) => {
+      lastClientX = ev.clientX;
+      lastClientY = ev.clientY;
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(flushMove);
+      }
     };
 
     const cleanupDrag = () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('blur', onCancel);
+      window.removeEventListener('keydown', onKeyDown);
       if (activeCleanupRef.current === cleanupDrag) activeCleanupRef.current = null;
       if (moved) {
         document.body.style.userSelect = prevUserSelect;
       }
+    };
+
+    const onCancel = () => {
+      cleanupDrag();
+      setRect(null);
+    };
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') onCancel();
     };
 
     const onUp = () => {
@@ -116,6 +149,8 @@ export function useMarqueeSelect(
     activeCleanupRef.current = cleanupDrag;
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
+    window.addEventListener('blur', onCancel);
+    window.addEventListener('keydown', onKeyDown);
   };
 
   return { rect, onMouseDown, consumeJustDragged };

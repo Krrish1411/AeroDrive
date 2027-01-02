@@ -6,8 +6,8 @@ export function useAnimatedPresence(open: boolean, exitMs = 120) {
 
   useEffect(() => {
     if (open) {
-      setRendered(true);
-      setExiting(false);
+      if (!rendered) setRendered(true);
+      if (exiting) setExiting(false);
       return;
     }
     if (!rendered) return;
@@ -17,7 +17,7 @@ export function useAnimatedPresence(open: boolean, exitMs = 120) {
       setExiting(false);
     }, exitMs);
     return () => window.clearTimeout(t);
-  }, [open, rendered, exitMs]);
+  }, [open, rendered, exiting, exitMs]);
 
   return { rendered, exiting };
 }

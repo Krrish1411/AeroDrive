@@ -114,6 +114,12 @@ export function useTouchDrag(
   }, [cancel, onDropToFolder, stopAutoScroll]);
 
   useEffect(() => {
+    return () => {
+      cancel();
+    };
+  }, [cancel]);
+
+  useEffect(() => {
     if (!drag.active) {
       stopAutoScroll();
       return;

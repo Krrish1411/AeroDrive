@@ -156,7 +156,7 @@ export function ImageLightbox({
         </button>
         <button
           type="button"
-          onClick={g.zoom100}
+          onClick={g.zoom200}
           className="px-2 min-h-[44px] md:min-h-[30px] rounded-full hover:bg-white/15"
         >
           {Math.round(g.zoom * 100)}%

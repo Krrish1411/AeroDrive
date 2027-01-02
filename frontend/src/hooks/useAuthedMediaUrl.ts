@@ -6,6 +6,7 @@ const MAX_CACHE = 120;
 const MAX_CONCURRENT = 6;
 const blobCache = new Map<string, string>();
 const blobRefCounts = new Map<string, number>();
+const inFlightByKey = new Map<string, Promise<string>>();
 let inFlightFetches = 0;
 const waitQueue: Array<{ resolve: () => void; reject: (err: Error) => void; signal: AbortSignal; onAbort: () => void }> = [];
 
@@ -53,9 +54,15 @@ function releaseKey(key: string) {
   else blobRefCounts.set(key, next);
 }
 
-function putCache(key: string, objUrl: string) {
+function putCache(key: string, objUrl: string): string {
   const prev = blobCache.get(key);
   if (prev && prev !== objUrl) {
+    if ((blobRefCounts.get(key) ?? 0) > 1) {
+      URL.revokeObjectURL(objUrl);
+      blobCache.delete(key);
+      blobCache.set(key, prev);
+      return prev;
+    }
     URL.revokeObjectURL(prev);
   }
   if (blobCache.has(key)) blobCache.delete(key);
@@ -69,16 +76,19 @@ function putCache(key: string, objUrl: string) {
       }
     }
   }
-  if (blobCache.size > MAX_CACHE * 2) {
+  return objUrl;
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') return;
     for (const [candidate, val] of blobCache) {
-      if (candidate !== key) {
+      if ((blobRefCounts.get(candidate) ?? 0) === 0) {
         URL.revokeObjectURL(val);
         blobCache.delete(candidate);
-        blobRefCounts.delete(candidate);
-        if (blobCache.size <= MAX_CACHE * 2) break;
       }
     }
-  }
+  });
 }
 
 export function clearVaultAuthedMediaCache(): void {
@@ -146,23 +156,41 @@ export function useAuthedMediaUrl(
     };
     if (ephemeral) document.addEventListener('visibilitychange', onVis);
 
-    void acquireFetchSlot(ctrl.signal)
-      .then(() =>
-        fetch(rawUrl, {
-          headers: { Authorization: `Bearer ${getLaunchToken()}` },
-          signal: ctrl.signal,
-        })
-          .then(async (res) => {
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const blob = await res.blob();
-            if (ctrl.signal.aborted || (ephemeral && document.visibilityState === 'hidden')) return;
-            const objUrl = URL.createObjectURL(blob);
-            if (ephemeral) createdObjUrl = objUrl;
-            else putCache(cacheKey, objUrl);
-            setState({ src: objUrl, failed: false });
-          })
-          .finally(() => releaseFetchSlot())
-      )
+    const fetchPromise: Promise<string> = !ephemeral && inFlightByKey.has(cacheKey)
+      ? inFlightByKey.get(cacheKey)!
+      : (() => {
+          const p = acquireFetchSlot(ctrl.signal).then(() =>
+            fetch(rawUrl, {
+              headers: { Authorization: `Bearer ${getLaunchToken()}` },
+              signal: ctrl.signal,
+            })
+              .then(async (res) => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const blob = await res.blob();
+                if (ctrl.signal.aborted || (ephemeral && document.visibilityState === 'hidden')) {
+                  throw new Error('aborted');
+                }
+                const objUrl = URL.createObjectURL(blob);
+                if (ephemeral) {
+                  createdObjUrl = objUrl;
+                  return objUrl;
+                }
+                return putCache(cacheKey, objUrl);
+              })
+              .finally(() => {
+                releaseFetchSlot();
+                if (!ephemeral) inFlightByKey.delete(cacheKey);
+              })
+          );
+          if (!ephemeral) inFlightByKey.set(cacheKey, p);
+          return p;
+        })();
+
+    void fetchPromise
+      .then((objUrl) => {
+        if (ctrl.signal.aborted || (ephemeral && document.visibilityState === 'hidden')) return;
+        setState({ src: objUrl, failed: false });
+      })
       .catch(() => {
         if (!ctrl.signal.aborted) setState({ src: null, failed: true });
       });

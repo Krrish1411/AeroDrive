@@ -190,6 +190,7 @@ export function usePhotoGestures({ rotation = 0, onPrev, onNext, onClose, onTogg
   };
 
   const onWheel = (e: React.WheelEvent) => {
+    if (e.deltaY === 0) return;
     const delta = e.deltaY < 0 ? 0.25 : -0.25;
     setZoomClamped(zoom + delta);
   };
@@ -227,7 +228,7 @@ export function usePhotoGestures({ rotation = 0, onPrev, onNext, onClose, onTogg
     reset,
     toggleZoom,
     fitZoom: () => setZoomClamped(1),
-    zoom100: () => setZoomClamped(2),
+    zoom200: () => setZoomClamped(2),
     zoomIn,
     zoomOut,
     handlers: {

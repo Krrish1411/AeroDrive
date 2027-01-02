@@ -73,7 +73,7 @@ export function useNativeFileDrop({
           depthRef.current = 0;
           setFileDropActive(false);
         }
-      }, 450);
+      }, 2500);
     };
     const onEnter = (e: DragEvent) => {
       if (!canDrop || !isExternalFileDrag(e.dataTransfer)) return;
@@ -92,6 +92,10 @@ export function useNativeFileDrop({
     };
     const onLeave = (e: DragEvent) => {
       if (!canDrop || !isExternalFileDrag(e.dataTransfer)) return;
+      if (e.relatedTarget === null) {
+        resetOverlay();
+        return;
+      }
       depthRef.current = Math.max(0, depthRef.current - 1);
       if (depthRef.current === 0) resetOverlay();
     };
@@ -168,6 +172,10 @@ export function useNativeFileDrop({
               return;
             }
             if (onDropFolder && mapped[0]) {
+              const skippedCount = Math.max(0, mapped.length - 1) + looseFiles.length;
+              if (skippedCount > 0) {
+                showToast(`Opened "${mapped[0].name}" — ${skippedCount} extra dropped item${skippedCount === 1 ? '' : 's'} skipped.`);
+              }
               onDropFolder(mapped[0]);
               return;
             }

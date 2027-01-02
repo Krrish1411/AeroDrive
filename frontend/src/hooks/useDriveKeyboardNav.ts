@@ -138,6 +138,7 @@ export function useDriveKeyboardNav({
           `[data-file-card="true"][data-node-id="${CSS.escape(nextNode.id)}"]`
         );
         scrollIntoViewRespectingMotion(cardEl, { block: 'nearest', behavior: 'auto' });
+        cardEl?.focus({ preventScroll: true });
       });
     };
 

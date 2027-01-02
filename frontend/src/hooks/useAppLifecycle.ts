@@ -66,18 +66,26 @@ export function useAppLifecycle({
         purgeRAM();
       }, 2000);
     };
+    const onWindowFocus = () => {
+      if (blurPurgeTimer !== null) {
+        window.clearTimeout(blurPurgeTimer);
+        blurPurgeTimer = null;
+      }
+    };
     const handleSessionExpired = () => {
       useUiStore.getState().setChannelModalOpen(false);
       onSessionExpired();
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('focus', onWindowFocus);
     window.addEventListener('aerodrive:session-expired', handleSessionExpired);
     return () => {
       if (blurPurgeTimer !== null) window.clearTimeout(blurPurgeTimer);
       unbindBack();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('focus', onWindowFocus);
       window.removeEventListener('aerodrive:session-expired', handleSessionExpired);
     };
   }, [authStateRef, newFolderOpenRef, closeNewFolder, onSessionExpired]);

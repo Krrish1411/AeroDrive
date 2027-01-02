@@ -7,7 +7,12 @@ import { useVaultStore } from '../stores/useVaultStore';
 function isMediaActivelyPlaying(): boolean {
   const els = document.querySelectorAll('video, audio');
   for (const el of els) {
-    if (!(el as HTMLMediaElement).paused && !(el as HTMLMediaElement).ended) return true;
+    const media = el as HTMLMediaElement;
+    const isVaultMedia =
+      el.getAttribute('data-aero-drive') === 'vault' ||
+      media.currentSrc.includes('/api/v1/stream/vault/') ||
+      media.src.includes('/api/v1/stream/vault/');
+    if (isVaultMedia && !media.paused && !media.ended) return true;
   }
   return false;
 }
@@ -17,9 +22,7 @@ export function useVaultAutoLock(): void {
   const autoLockSec = useVaultStore((s) => s.autoLockSec);
   const tickCountdown = useVaultStore((s) => s.tickCountdown);
   const setAutoLockSec = useVaultStore((s) => s.setAutoLockSec);
-  const hasActiveVaultTransfer = useTransferStore((s) =>
-    s.jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused'))
-  );
+  const hasActiveVaultTransfer = useTransferStore((s) => s.activeOrPausedVaultCount > 0);
 
   useEffect(() => {
     if (!unlocked || (!hasActiveVaultTransfer && !isExternalVaultMediaActive())) return;

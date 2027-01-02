@@ -3,12 +3,15 @@ import { useEffect, type RefObject } from 'react';
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+const trapStack: HTMLElement[] = [];
+
 export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active: boolean): void {
   useEffect(() => {
     if (!active) return;
     const container = containerRef.current;
     if (!container) return;
 
+    trapStack.push(container);
     const prevFocused = document.activeElement as HTMLElement | null;
     const getFocusable = () =>
       Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
@@ -22,6 +25,7 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return;
+      if (trapStack[trapStack.length - 1] !== container) return;
       const nodes = getFocusable();
       if (nodes.length === 0) return;
       const first = nodes[0];
@@ -40,7 +44,11 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, active
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      if (prevFocused && typeof prevFocused.focus === 'function') {
+      const idx = trapStack.lastIndexOf(container);
+      if (idx >= 0) trapStack.splice(idx, 1);
+      const activeEl = document.activeElement;
+      const focusMovedOutside = activeEl && activeEl !== document.body && !container.contains(activeEl);
+      if (!focusMovedOutside && prevFocused && prevFocused.isConnected && typeof prevFocused.focus === 'function') {
         prevFocused.focus();
       }
     };
