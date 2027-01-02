@@ -58,6 +58,8 @@ export function PdfPageCanvas({
     }
     let cancelled = false;
     let renderTask: { cancel?: () => void; promise: Promise<void> } | null = null;
+    const effectCanvas = canvasRef.current;
+    const effectTextLayer = textLayerRef.current;
 
     const render = async () => {
       try {
@@ -129,6 +131,8 @@ export function PdfPageCanvas({
     return () => {
       cancelled = true;
       try { renderTask?.cancel?.(); } catch { /* ignore */ }
+      if (effectCanvas && (effectCanvas.width > 0 || effectCanvas.height > 0)) { effectCanvas.width = 0; effectCanvas.height = 0; }
+      if (effectTextLayer && effectTextLayer.innerHTML !== '') effectTextLayer.innerHTML = '';
     };
   }, [doc, pageNumber, containerWidth, zoomFactor, inView, retryKey]);
 

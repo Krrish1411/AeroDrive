@@ -109,6 +109,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
                   <button
                     key={mb}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => update('local_cache_cap_mb', mb)}
                     className={`min-h-[44px] md:min-h-[28px] px-2.5 rounded-lg text-[11px] font-mono border transition-colors ${
                       active

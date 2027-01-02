@@ -8,6 +8,7 @@ import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespecti
 import { buildTicketedStreamUrl, fetchStreamTicket } from '../../lib/streamTickets';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { PdfPageCanvas } from './PdfPageCanvas';
+import { isAuthTicketError, readResponseChunksZeroed } from './pdfViewerFetch';
 import { usePdfPinchZoom } from './usePdfPinchZoom';
 
 interface PdfViewerProps {
@@ -72,20 +73,14 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
             if ((resp.status === 401 || resp.status === 403) && !forceRefresh) return openWithTicket(true);
             if (!resp.ok) throw new Error(`Unable to fetch PDF (HTTP ${resp.status})`);
             const total = Number(resp.headers.get('Content-Length') || node.size_bytes || 0);
-            let data: Uint8Array;
-            if (resp.body) {
-              const reader = resp.body.getReader();
-              const chunks: Uint8Array[] = [];
-              let loaded = 0;
-              while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                if (value) { chunks.push(value); loaded += value.byteLength; if (!cancelled) setLoadProgress({ loaded, total }); }
-              }
-              data = new Uint8Array(loaded);
-              let off = 0;
-              for (const c of chunks) { data.set(c, off); off += c.byteLength; c.fill(0); }
-            } else { data = new Uint8Array(await resp.arrayBuffer()); }
+            const data = resp.body
+              ? await readResponseChunksZeroed(
+                  resp.body,
+                  total,
+                  () => cancelled,
+                  (loaded, t) => setLoadProgress({ loaded, total: t }),
+                )
+              : new Uint8Array(await resp.arrayBuffer());
             if (drive === 'vault') vaultBufRef.current = data;
             if (cancelled) { zeroVaultBuf(); throw new DOMException('Aborted', 'AbortError'); }
             const workerData = drive === 'vault' ? data.slice() : data;
@@ -112,8 +107,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
         };
         let loaded: PDFDocumentProxy;
         try { loaded = await openWithTicket(false); } catch (firstErr) {
-          const status = (firstErr as { status?: number })?.status;
-          if (!cancelled && (status === 401 || status === 403)) loaded = await openWithTicket(true);
+          if (!cancelled && isAuthTicketError(firstErr)) loaded = await openWithTicket(true);
           else throw firstErr;
         }
         if (cancelled) { void loaded.destroy(); zeroVaultBuf(); return; }
@@ -227,6 +221,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
           </button>
           <button
             type="button"
+            aria-pressed={invert}
             onClick={() => setInvert((v) => !v)}
             className={`min-h-[44px] md:min-h-[32px] px-2.5 rounded-lg text-xs inline-flex items-center gap-1 ${
               invert ? 'bg-drive text-canvas font-semibold' : 'bg-elevated text-ink hover:bg-hover'
