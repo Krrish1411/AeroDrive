@@ -13,6 +13,7 @@ export interface DriveClipboard {
 interface PasteOpts {
   clipboard: DriveClipboard;
   clearClipboard: () => void;
+  updateClipboard?: (next: DriveClipboard | null) => void;
   clearSelection: () => void;
   showToast: (msg: string) => void;
   refresh: () => Promise<void>;
@@ -25,6 +26,7 @@ interface PasteOpts {
 export async function pasteClipboardNodes({
   clipboard,
   clearClipboard,
+  updateClipboard,
   clearSelection,
   showToast,
   refresh,
@@ -49,7 +51,6 @@ export async function pasteClipboardNodes({
           target_parent_id: targetParentId,
         }),
       });
-      clearClipboard();
       clearSelection();
       showToast(`Copied ${clipboard.ids.length} item${clipboard.ids.length === 1 ? '' : 's'}`);
       await refresh();
@@ -73,11 +74,13 @@ export async function pasteClipboardNodes({
     let movedCount = 0;
     let invalidMoveHit = false;
     let lastError = '';
+    const failedIds: string[] = [];
 
     for (let i = 0; i < candidates.length; i++) {
       const id = candidates[i];
       if (id === targetParentId) {
         invalidMoveHit = true;
+        failedIds.push(id);
         continue;
       }
       if (candidates.length > 3 && (i === 0 || (i + 1) % 5 === 0)) {
@@ -91,6 +94,7 @@ export async function pasteClipboardNodes({
         });
         movedCount++;
       } catch (err) {
+        failedIds.push(id);
         const msg = formatUserError(err, 'Move failed');
         if (msg.includes('ERR_INVALID_MOVE') || msg.toLowerCase().includes('itself') || msg.toLowerCase().includes('descendant')) {
           invalidMoveHit = true;
@@ -101,7 +105,8 @@ export async function pasteClipboardNodes({
     }
 
     if (movedCount > 0) {
-      if (invalidMoveHit || lastError) {
+      if (failedIds.length > 0) {
+        updateClipboard?.({ ...clipboard, ids: failedIds });
         showToast(
           `Moved ${movedCount} of ${candidates.length} items — some failed: ${invalidMoveHit ? 'cannot move folder into itself' : lastError}`
         );

@@ -48,7 +48,7 @@ export function AeroToaster() {
           cancelButton:
             'rounded-lg bg-elevated text-ink-2 px-2 py-1 text-[11px] shrink-0',
           closeButton:
-            'opacity-60 hover:opacity-100 bg-elevated border border-[var(--border-subtle)] text-ink-2 hover:bg-hover',
+            'bg-elevated border border-[var(--border-subtle)] text-ink-muted hover:text-ink hover:bg-hover',
         },
       }}
     />

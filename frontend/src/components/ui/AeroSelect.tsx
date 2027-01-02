@@ -58,11 +58,19 @@ export function AeroSelect<T extends string>({
         if (opt) { e.preventDefault(); onChange(opt.value); setOpen(false); triggerRef.current?.focus(); }
       }
     };
+    const onCloseOverlays = (e: Event) => {
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
     window.addEventListener('mousedown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('aerodrive:close-local-overlays', onCloseOverlays);
     return () => {
       window.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('aerodrive:close-local-overlays', onCloseOverlays);
     };
   }, [open, activeIdx, options, onChange]);
 

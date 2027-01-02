@@ -16,11 +16,11 @@ interface FileCardProps {
   drive: DriveType;
   listMode?: boolean;
   selected?: boolean;
-  selectedCount?: number;
+  hasSelection?: boolean;
   focused?: boolean;
   onOpen: (node: NodeDTO) => void;
   onSelectSingle?: (nodeId: string) => void;
-  onToggleSelect?: (nodeId: string, shiftKey?: boolean) => void;
+  onToggleSelect?: (nodeId: string, shiftKey?: boolean, additive?: boolean) => void;
   onLongPress?: (node: NodeDTO) => void;
   onOpenMenu?: (node: NodeDTO, e: React.MouseEvent<HTMLElement>) => void;
   onDropSelectedHere?: (targetFolder: NodeDTO) => void;
@@ -68,7 +68,7 @@ export const FileCard = memo(function FileCard({
   drive,
   listMode,
   selected = false,
-  selectedCount = 0,
+  hasSelection = false,
   focused = false,
   onOpen, onSelectSingle, onToggleSelect, onLongPress, onOpenMenu, onDropIdsOnFolder,
   isDropTarget = false, isBeingDragged = false, isCut = false,
@@ -87,35 +87,35 @@ export const FileCard = memo(function FileCard({
   useEffect(() => { if (node.thumb_available) setThumbFailed(false); }, [node.thumb_available, thumbCacheVersion]);
   useEffect(() => () => { if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current); }, []);
 
-  const clearPressTimer = () => {
+  const clearPressTimer = useCallback(() => {
     if (pressTimerRef.current !== null) { window.clearTimeout(pressTimerRef.current); pressTimerRef.current = null; }
     startPosRef.current = null;
-  };
+  }, []);
 
-  const handleTouchStart = (e: React.TouchEvent) => {
+  const handleTouchStart = useCallback((e: React.TouchEvent) => {
     if (e.touches.length !== 1) return;
     clearPressTimer();
     startPosRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     didLongPressRef.current = false;
-    if (selectedCount > 0 && selected) return;
+    if (hasSelection && selected) return;
     pressTimerRef.current = window.setTimeout(() => {
       didLongPressRef.current = true;
       pressTimerRef.current = null;
-      if (selectedCount > 0 && onToggleSelect) onToggleSelect(node.id);
+      if (hasSelection && onToggleSelect) onToggleSelect(node.id);
       else onLongPress?.(node);
     }, 420);
-  };
-  const handleTouchMove = (e: React.TouchEvent) => {
+  }, [clearPressTimer, hasSelection, node, onLongPress, onToggleSelect, selected]);
+  const handleTouchMove = useCallback((e: React.TouchEvent) => {
     if (!startPosRef.current || e.touches.length !== 1) return;
     if (Math.hypot(e.touches[0].clientX - startPosRef.current.x, e.touches[0].clientY - startPosRef.current.y) > 8) clearPressTimer();
-  };
-  const openOnce = () => {
+  }, [clearPressTimer]);
+  const openOnce = useCallback(() => {
     const now = Date.now();
     if (lastOpenedRef.current.id === node.id && now - lastOpenedRef.current.ts < 180) return;
     lastOpenedRef.current = { id: node.id, ts: now };
     onOpen(node);
-  };
-  const handleClick = (e: React.MouseEvent) => {
+  }, [node, onOpen]);
+  const handleClick = useCallback((e: React.MouseEvent) => {
     if (didLongPressRef.current) { didLongPressRef.current = false; e.preventDefault(); e.stopPropagation(); return; }
     if (!isTouchDevice) {
       if (e.detail >= 2) {
@@ -125,25 +125,25 @@ export const FileCard = memo(function FileCard({
       }
       if ((e.ctrlKey || e.metaKey || e.shiftKey) && onToggleSelect) {
         e.preventDefault();
-        onToggleSelect(node.id, e.shiftKey);
+        onToggleSelect(node.id, e.shiftKey, e.ctrlKey || e.metaKey);
         return;
       }
       if (onSelectSingle) onSelectSingle(node.id); else useDriveStore.getState().setSelectedIds([node.id]);
       return;
     }
-    if (selectedCount > 0 && onToggleSelect) {
+    if (hasSelection && onToggleSelect) {
       e.preventDefault();
-      onToggleSelect(node.id, e.shiftKey);
+      onToggleSelect(node.id, e.shiftKey, e.ctrlKey || e.metaKey);
       return;
     }
     openOnce();
-  };
-  const handleDoubleClick = (e: React.MouseEvent) => {
+  }, [hasSelection, node.id, onSelectSingle, onToggleSelect, openOnce]);
+  const handleDoubleClick = useCallback((e: React.MouseEvent) => {
     if (isTouchDevice) return;
     e.preventDefault();
     openOnce();
-  };
-  const handleDragStart = (e: React.DragEvent) => {
+  }, [openOnce]);
+  const handleDragStart = useCallback((e: React.DragEvent) => {
     e.dataTransfer.effectAllowed = 'move';
     const curSelected = useDriveStore.getState().selectedIds;
     const ids = selected && curSelected.length > 0 ? curSelected : [node.id];
@@ -155,35 +155,35 @@ export const FileCard = memo(function FileCard({
     document.body.appendChild(canvas);
     e.dataTransfer.setDragImage(canvas, -16, -16);
     window.requestAnimationFrame(() => canvas.remove());
-  };
+  }, [node.id, node.name, node.node_type, selected]);
   const isFolder = node.node_type === 'folder' || node.node_type === 'zip_folder';
-  const handleDragEnd = () => { activeDraggedIds.clear(); setDragOver(false); };
-  const handleDragOver = (e: React.DragEvent) => {
-    if (!isFolder || activeDraggedIds.has(node.id)) return;
+  const handleDragEnd = useCallback(() => { activeDraggedIds.clear(); setDragOver(false); }, []);
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    if (!isFolder || activeDraggedIds.has(node.id) || !e.dataTransfer.types.includes('application/x-aerodrive-nodes')) return;
     e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDragOver(true);
-  };
-  const handleDrop = (e: React.DragEvent) => {
+  }, [isFolder, node.id]);
+  const handleDrop = useCallback((e: React.DragEvent) => {
     if (!isFolder || activeDraggedIds.has(node.id)) { setDragOver(false); return; }
     e.preventDefault(); setDragOver(false);
     try {
       const ids = JSON.parse(e.dataTransfer.getData('application/x-aerodrive-nodes')) as string[];
       if (Array.isArray(ids) && ids.length > 0 && !ids.includes(node.id)) onDropIdsOnFolder?.(node, ids);
     } catch { /* ignore invalid drag data */ }
-  };
-  const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
+  }, [isFolder, node, onDropIdsOnFolder]);
+  const handleContextMenu = useCallback((e: React.MouseEvent<HTMLElement>) => {
     e.preventDefault();
     if (isTouchDevice || didLongPressRef.current) { e.stopPropagation(); return; }
     if (!selected) {
       if (onSelectSingle) onSelectSingle(node.id); else useDriveStore.getState().setSelectedIds([node.id]);
     }
     onOpenMenu?.(node, e);
-  };
+  }, [node, onOpenMenu, onSelectSingle, selected]);
 
   const handleDragLeave = useCallback(() => setDragOver(false), []);
-  const onTouchS = (e: React.TouchEvent) => { handleTouchStart(e); if (selected) onCardTouchStart?.(node, e); };
-  const onTouchM = (e: React.TouchEvent) => { handleTouchMove(e); if (selected) onCardTouchMove?.(node, e); };
-  const onTouchE = () => { clearPressTimer(); onCardTouchEnd?.(); };
-  const onTouchC = () => { clearPressTimer(); onCardTouchCancel?.(); };
+  const onTouchS = useCallback((e: React.TouchEvent) => { handleTouchStart(e); if (selected) onCardTouchStart?.(node, e); }, [handleTouchStart, node, onCardTouchStart, selected]);
+  const onTouchM = useCallback((e: React.TouchEvent) => { handleTouchMove(e); if (selected) onCardTouchMove?.(node, e); }, [handleTouchMove, node, onCardTouchMove, selected]);
+  const onTouchE = useCallback(() => { clearPressTimer(); onCardTouchEnd?.(); }, [clearPressTimer, onCardTouchEnd]);
+  const onTouchC = useCallback(() => { clearPressTimer(); onCardTouchCancel?.(); }, [clearPressTimer, onCardTouchCancel]);
 
   if (thumbCacheVersion !== lastThumbCacheVersion) {
     loadedThumbUrls.clear();
@@ -207,7 +207,7 @@ export const FileCard = memo(function FileCard({
     return (
       <FileCardListRow
         node={node} listMode={listMode} isZipFolder={isZipFolder} isTouchDevice={isTouchDevice}
-        selected={selected} selectedCount={selectedCount} focused={focused} dragOver={dragOver} isDropTarget={isDropTarget} isCut={isCut}
+        selected={selected} hasSelection={hasSelection} focused={focused} dragOver={dragOver} isDropTarget={isDropTarget} isCut={isCut}
         onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
         onClick={handleClick} onDoubleClick={handleDoubleClick} onOpen={onOpen} onOpenMenu={onOpenMenu}
         onTouchStart={onTouchS} onTouchMove={onTouchM} onTouchEnd={onTouchE} onTouchCancel={onTouchC} onContextMenu={handleContextMenu}
@@ -242,7 +242,7 @@ export const FileCard = memo(function FileCard({
       style={{ WebkitTouchCallout: 'none' }}
     >
       <div className="relative aspect-[16/10] w-full bg-elevated/90 dark:bg-black/35 p-1 flex items-center justify-center overflow-hidden">
-        {selectedCount > 0 && (
+        {hasSelection && (
           <span
             className={`absolute top-2 left-2 z-10 w-[22px] h-[22px] rounded-full inline-flex items-center justify-center ${
               selected ? 'bg-drive text-canvas border border-drive' : 'bg-black/45 border-2 border-white/80'

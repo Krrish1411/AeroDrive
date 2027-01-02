@@ -33,8 +33,9 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
       setError('Please enter a folder name.');
       return;
     }
-    if (trimmed.includes('/') || trimmed.includes('\\') || trimmed === '.' || trimmed === '..') {
-      setError('Folder name cannot contain slashes or be "." / "..".');
+    const byteLen = new TextEncoder().encode(trimmed).length;
+    if (/[<>:"/\\|?*\x00-\x1f]/.test(trimmed) || trimmed === '.' || trimmed === '..' || byteLen > 220) { // eslint-disable-line no-control-regex
+      setError('Invalid name — avoid \\ / : * ? " < > | and keep under 220 UTF-8 bytes.');
       return;
     }
     submittingRef.current = true;
@@ -70,7 +71,6 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
           onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
           disabled={submitting}
           placeholder="Folder name"
-          maxLength={128}
           className="min-h-[44px] h-auto rounded-[8px] border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 text-sm text-[var(--text-primary)]"
         />
         <FolderColorPicker value={color} onChange={setColor} />

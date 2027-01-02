@@ -2,12 +2,17 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 
 interface TouchDragState {
   active: boolean;
-  x: number;
-  y: number;
   ids: string[];
   label: string;
   hoveredFolderId: string | null;
 }
+
+const IDLE_DRAG: TouchDragState = {
+  active: false,
+  ids: [],
+  label: '',
+  hoveredFolderId: null,
+};
 
 const EDGE_ZONE_PX = 84;
 const MIN_SCROLL_PX = 3;
@@ -17,14 +22,8 @@ export function useTouchDrag(
   onDropToFolder: (targetFolderId: string, ids: string[]) => void,
   scrollRef?: RefObject<HTMLElement | null>
 ) {
-  const [drag, setDrag] = useState<TouchDragState>({
-    active: false,
-    x: 0,
-    y: 0,
-    ids: [],
-    label: '',
-    hoveredFolderId: null,
-  });
+  const [drag, setDrag] = useState<TouchDragState>(IDLE_DRAG);
+  const ghostRef = useRef<HTMLDivElement | null>(null);
   const timerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const activeRef = useRef(false);
@@ -48,6 +47,14 @@ export function useTouchDrag(
     return fid && !idsRef.current.includes(fid) ? fid : null;
   }, []);
 
+  const applyGhostTransform = useCallback((x: number, y: number) => {
+    const el = ghostRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const clampedX = Math.max(12, Math.min(x - 40, window.innerWidth - 180));
+    const clampedY = Math.max(48, Math.min(y - 56, window.innerHeight - 64));
+    el.style.transform = `translate3d(${Math.round(clampedX)}px, ${Math.round(clampedY)}px, 0)`;
+  }, []);
+
   const cancel = useCallback(() => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
@@ -58,7 +65,7 @@ export function useTouchDrag(
     hoveredRef.current = null;
     startPosRef.current = null;
     edgeHoldStartRef.current = null;
-    setDrag({ active: false, x: 0, y: 0, ids: [], label: '', hoveredFolderId: null });
+    setDrag((prev) => (prev.active || prev.hoveredFolderId !== null ? IDLE_DRAG : prev));
   }, [stopAutoScroll]);
 
   const startPending = useCallback((x: number, y: number, ids: string[], label: string) => {
@@ -71,9 +78,10 @@ export function useTouchDrag(
       timerRef.current = null;
       activeRef.current = true;
       try { navigator.vibrate?.(15); } catch { /* ignore */ }
-      setDrag({ active: true, x, y, ids, label, hoveredFolderId: null });
+      setDrag({ active: true, ids, label, hoveredFolderId: null });
+      window.requestAnimationFrame(() => applyGhostTransform(pointerRef.current.x, pointerRef.current.y));
     }, 260);
-  }, [cancel]);
+  }, [applyGhostTransform, cancel]);
 
   const move = useCallback((x: number, y: number) => {
     pointerRef.current = { x, y };
@@ -84,10 +92,13 @@ export function useTouchDrag(
       }
     }
     if (!activeRef.current) return;
+    applyGhostTransform(x, y);
     const validFid = hitTestFolder(x, y);
-    hoveredRef.current = validFid;
-    setDrag((prev) => ({ ...prev, x, y, hoveredFolderId: validFid }));
-  }, [cancel, hitTestFolder]);
+    if (validFid !== hoveredRef.current) {
+      hoveredRef.current = validFid;
+      setDrag((prev) => (prev.hoveredFolderId === validFid ? prev : { ...prev, hoveredFolderId: validFid }));
+    }
+  }, [applyGhostTransform, cancel, hitTestFolder]);
 
   const end = useCallback(() => {
     if (timerRef.current !== null) {
@@ -171,5 +182,5 @@ export function useTouchDrag(
     };
   }, [cancel, drag.active, end, hitTestFolder, move, scrollRef, stopAutoScroll]);
 
-  return { drag, startPending, move, end, cancel };
+  return { drag, ghostRef, startPending, move, end, cancel };
 }

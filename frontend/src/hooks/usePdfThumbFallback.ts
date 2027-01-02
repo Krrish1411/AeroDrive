@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { buildStreamUrl, getLaunchToken } from '../lib/api';
 import type { DriveType, NodeDTO } from '../lib/types';
 
@@ -92,8 +91,11 @@ async function renderPdfPage1(drive: DriveType, nodeId: string, signal: AbortSig
     return null;
   }
 
-  const pdfjs = await import('pdfjs-dist');
-  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+  const [pdfjs, workerMod] = await Promise.all([
+    import('pdfjs-dist'),
+    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+  ]);
+  pdfjs.GlobalWorkerOptions.workerSrc = workerMod.default;
   const loadingTask = pdfjs.getDocument({ data: bytes, useSystemFonts: true });
   let doc: { destroy: () => Promise<void> } | null = null;
   const canvas = document.createElement('canvas');

@@ -10,7 +10,6 @@ export interface ToastOptions {
   duration?: number;
 }
 
-const activeToastTimers = new Map<string | number, number>();
 let lastToastMeta: { msg: string; at: number } = { msg: '', at: 0 };
 
 export type ActiveView = 'drive' | 'vault' | 'transfers' | 'trash' | 'settings';
@@ -192,13 +191,7 @@ export const useUiStore = create<UiState>((set) => ({
       duration,
       ...(opts?.onAction ? { action: { label: opts.actionLabel ?? 'Undo', onClick: opts.onAction } } : {}),
     };
-    const id = isErr ? sonnerToast.error(msg, toastOpts) : sonnerToast(msg, toastOpts);
-    const existing = activeToastTimers.get(id);
-    if (existing !== undefined) window.clearTimeout(existing);
-    const timer = window.setTimeout(() => {
-      sonnerToast.dismiss(id);
-      activeToastTimers.delete(id);
-    }, duration + 500);
-    activeToastTimers.set(id, timer);
+    if (isErr) sonnerToast.error(msg, toastOpts);
+    else sonnerToast(msg, toastOpts);
   },
 }));

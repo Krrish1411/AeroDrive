@@ -1,5 +1,4 @@
 import { isAndroidNative, isDesktopPlatform } from './platform';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 function isLinuxDesktopWebKit(): boolean {
   if (!isDesktopPlatform() || isAndroidNative() || typeof navigator === 'undefined') {
@@ -159,8 +158,11 @@ export async function extractPdfThumbWebP(file: File): Promise<Blob | null> {
   let timedOut = false;
   try {
     const task = (async () => {
-      const pdfjs = await import('pdfjs-dist');
-      pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+      const [pdfjs, workerMod] = await Promise.all([
+        import('pdfjs-dist'),
+        import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+      ]);
+      pdfjs.GlobalWorkerOptions.workerSrc = workerMod.default;
       pdfBytes = new Uint8Array(await file.arrayBuffer());
       const lt = pdfjs.getDocument({
         data: pdfBytes,

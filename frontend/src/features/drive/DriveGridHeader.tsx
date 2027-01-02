@@ -118,6 +118,7 @@ export function DriveGridHeader({
                     type="button"
                     onClick={() => handleCrumbClick(idx)}
                     onDragOver={(e) => {
+                      if (bc.id === '__category__' || !e.dataTransfer.types.includes('application/x-aerodrive-nodes')) return;
                       e.preventDefault();
                       e.dataTransfer.dropEffect = 'move';
                     }}

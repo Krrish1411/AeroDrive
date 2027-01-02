@@ -5,6 +5,8 @@ interface UseDriveKeyboardNavOpts {
   nodes: NodeDTO[];
   scopeKey: string;
   cols: number;
+  folderCount?: number;
+  folderCols?: number;
   scrollToNodeIndex?: (nodeIndex: number) => void;
   focusedId: string | null;
   setFocusedId: (id: string | null) => void;
@@ -30,10 +32,30 @@ function measureGridColumns(container: HTMLElement | null, isListView: boolean):
   return Math.max(1, cols);
 }
 
+export function computeKeyboardNavNextIndex(
+  key: string,
+  curIdx: number,
+  total: number,
+  fileCols: number,
+  folderCount = 0,
+  folderCols = fileCols
+): number {
+  if (total <= 0) return -1;
+  if (curIdx < 0) return 0;
+  const activeCols = curIdx < folderCount ? Math.max(1, folderCols) : Math.max(1, fileCols);
+  if (key === 'ArrowRight') return Math.min(total - 1, curIdx + 1);
+  if (key === 'ArrowLeft') return Math.max(0, curIdx - 1);
+  if (key === 'ArrowDown') return Math.min(total - 1, curIdx + activeCols);
+  if (key === 'ArrowUp') return Math.max(0, curIdx - activeCols);
+  return curIdx;
+}
+
 export function useDriveKeyboardNav({
   nodes,
   scopeKey,
   cols: propCols,
+  folderCount = 0,
+  folderCols,
   scrollToNodeIndex,
   focusedId,
   setFocusedId,
@@ -91,19 +113,7 @@ export function useDriveKeyboardNav({
 
       const curIdx = focusedId ? nodes.findIndex((n) => n.id === focusedId) : -1;
       const cols = propCols >= 1 ? propCols : measureGridColumns(containerRef.current, isListView);
-      let nextIdx = curIdx;
-
-      if (curIdx < 0) {
-        nextIdx = 0;
-      } else if (e.key === 'ArrowRight') {
-        nextIdx = Math.min(nodes.length - 1, curIdx + 1);
-      } else if (e.key === 'ArrowLeft') {
-        nextIdx = Math.max(0, curIdx - 1);
-      } else if (e.key === 'ArrowDown') {
-        nextIdx = Math.min(nodes.length - 1, curIdx + cols);
-      } else if (e.key === 'ArrowUp') {
-        nextIdx = Math.max(0, curIdx - cols);
-      }
+      const nextIdx = computeKeyboardNavNextIndex(e.key, curIdx, nodes.length, cols, folderCount, folderCols ?? cols);
 
       const nextNode = nodes[nextIdx];
       if (!nextNode) return;
@@ -132,5 +142,5 @@ export function useDriveKeyboardNav({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [nodes, scopeKey, propCols, scrollToNodeIndex, focusedId, setFocusedId, selectedIds, setSelectedIds, onOpenNode, onGoUp, canGoUp, containerRef, isListView]);
+  }, [nodes, scopeKey, propCols, folderCount, folderCols, scrollToNodeIndex, focusedId, setFocusedId, selectedIds, setSelectedIds, onOpenNode, onGoUp, canGoUp, containerRef, isListView]);
 }

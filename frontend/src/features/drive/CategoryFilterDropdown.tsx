@@ -31,11 +31,17 @@ export function CategoryFilterDropdown() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    const onCloseOverlays = (e: Event) => {
+      e.preventDefault();
+      setOpen(false);
+    };
     document.addEventListener('mousedown', onPointer);
     window.addEventListener('keydown', onKey);
+    window.addEventListener('aerodrive:close-local-overlays', onCloseOverlays);
     return () => {
       document.removeEventListener('mousedown', onPointer);
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('aerodrive:close-local-overlays', onCloseOverlays);
     };
   }, [open]);
 

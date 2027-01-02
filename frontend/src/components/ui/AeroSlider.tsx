@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 interface AeroSliderProps {
   label: string;
   value: number;
@@ -21,19 +23,21 @@ export function AeroSlider({
   formatValue,
   onChange,
 }: AeroSliderProps) {
+  const id = useId();
   const pct = max > min ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0;
   const display = formatValue ? formatValue(value) : `${value}${unit ? ` ${unit}` : ''}`;
 
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="text-ink font-medium">{label}</span>
+        <label htmlFor={id} className="text-ink font-medium">{label}</label>
         <span className="px-2 py-0.5 rounded-md bg-elevated border border-[var(--border-subtle)] font-mono text-[11px] tabular-nums text-drive">
           {display}
         </span>
       </div>
 
       <input
+        id={id}
         type="range"
         min={min}
         max={max}

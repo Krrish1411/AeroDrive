@@ -244,10 +244,11 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
 
         {showCreateForm ? (
           <form onSubmit={(e) => void createChannel(e)} className="space-y-2.5 border-t border-[var(--border-subtle)] pt-4">
-            <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+            <label htmlFor="storage-channel-new-title" className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
               Create New Drive Channel
             </label>
             <input
+              id="storage-channel-new-title"
               type="text"
               enterKeyHint="done"
               value={newTitle}
@@ -285,7 +286,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
             onError={setError}
           />
         )}
-        {error && <p className="text-xs text-[var(--status-danger)] text-center">{error}</p>}
+        {error && <p role="alert" className="text-xs text-[var(--status-danger)] text-center">{error}</p>}
       </div>
     </div>
   );

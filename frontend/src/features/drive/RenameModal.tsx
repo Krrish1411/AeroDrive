@@ -65,7 +65,9 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
       onRenamed();
       onClose();
     } catch (err) {
-      onError(formatUserError(err, 'Rename failed'));
+      const msg = formatUserError(err, 'Rename failed');
+      setError(msg);
+      onError(msg);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -83,15 +85,16 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
         <input
           ref={inputRef}
           type="text"
+          aria-label="New name"
+          placeholder="Enter new name"
           value={name}
-          maxLength={220}
           onChange={(e) => { setName(e.target.value); if (error) setError(null); }}
           enterKeyHint="done"
           onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
           className="w-full min-h-[44px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
         />
 
-        {error && <p className="text-xs text-danger">{error}</p>}
+        {error && <p role="alert" className="text-xs text-danger">{error}</p>}
 
         {extChanged && (
           <div className="rounded-xl bg-warn/15 border border-warn/35 px-3 py-2 flex items-start gap-2 text-[11px] text-warn">

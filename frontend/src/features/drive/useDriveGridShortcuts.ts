@@ -45,6 +45,7 @@ export function useDriveGridShortcuts({
       }
     };
     const onClose = (e: Event) => {
+      if (e.defaultPrevented || document.querySelector('[role="dialog"]')) return;
       if (menuState) { e.preventDefault(); setMenuState(null); }
       else if (renameTarget) { e.preventDefault(); setRenameTarget(null); }
       else if (moveTargets) { e.preventDefault(); setMoveTargets(null); }

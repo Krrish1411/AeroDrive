@@ -62,6 +62,7 @@ export function FileActionMenu({
 
   useEffect(() => {
     if (isMobile || showDownloadChoice || showOptimizeModal) return;
+    const prevFocus = document.activeElement as HTMLElement | null;
     const getItems = () =>
       Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not([disabled])') ?? []);
     const raf = requestAnimationFrame(() => { getItems()[0]?.focus(); });
@@ -77,7 +78,11 @@ export function FileActionMenu({
       else if (e.key === 'End') { e.preventDefault(); e.stopPropagation(); list[list.length - 1]?.focus(); }
     };
     window.addEventListener('keydown', onKey);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', onKey); };
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', onKey);
+      prevFocus?.focus?.();
+    };
   }, [isMobile, showDownloadChoice, showOptimizeModal, onClose]);
   const menuW = 216;
   const menuH = 360;
@@ -96,10 +101,12 @@ export function FileActionMenu({
       ? { left: computedLeft, top: computedTop, width: menuW }
       : { width: menuW };
 
+  const itemRole = isMobile ? undefined : 'menuitem';
   const actions = (
     <div className="py-1.5 text-sm">
       <button
         type="button"
+        role={itemRole}
         onClick={() => {
           onOpen(node);
           onClose();
@@ -110,6 +117,7 @@ export function FileActionMenu({
       </button>
       <button
         type="button"
+        role={itemRole}
         onClick={() => {
           if (isFolder) {
             setShowDownloadChoice(true);
@@ -127,6 +135,7 @@ export function FileActionMenu({
       {node.node_type === 'zip_folder' && (
         <button
           type="button"
+          role={itemRole}
           onClick={() => setShowOptimizeModal(true)}
           className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover"
         >
@@ -135,6 +144,7 @@ export function FileActionMenu({
       )}
       <button
         type="button"
+        role={itemRole}
         onClick={() => {
           onRename(node);
           onClose();
@@ -145,6 +155,7 @@ export function FileActionMenu({
       </button>
       <button
         type="button"
+        role={itemRole}
         onClick={() => {
           onMove([node.id]);
           onClose();
@@ -155,6 +166,7 @@ export function FileActionMenu({
       </button>
       <button
         type="button"
+        role={itemRole}
         onClick={() => {
           onCut([node.id]);
           onClose();
@@ -165,6 +177,7 @@ export function FileActionMenu({
       </button>
       <button
         type="button"
+        role={itemRole}
         onClick={() => {
           onCopy([node.id]);
           onClose();
@@ -176,6 +189,7 @@ export function FileActionMenu({
       {hasClipboard && (
         <button
           type="button"
+          role={itemRole}
           onClick={() => {
             onPaste();
             onClose();
@@ -194,6 +208,7 @@ export function FileActionMenu({
       <div className="my-1 border-t border-[var(--border-subtle)]" />
       <button
         type="button"
+        role={itemRole}
         onClick={() => {
           onTrash([node.id]);
           onClose();

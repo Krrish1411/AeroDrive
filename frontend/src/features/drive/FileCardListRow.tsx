@@ -24,7 +24,7 @@ interface FileCardListRowProps {
   isZipFolder: boolean;
   isTouchDevice: boolean;
   selected: boolean;
-  selectedCount: number;
+  hasSelection: boolean;
   focused?: boolean;
   dragOver: boolean;
   isDropTarget: boolean;
@@ -51,7 +51,7 @@ export const FileCardListRow = memo(function FileCardListRow({
   isZipFolder,
   isTouchDevice,
   selected,
-  selectedCount,
+  hasSelection,
   focused = false,
   dragOver,
   isDropTarget,
@@ -113,7 +113,7 @@ export const FileCardListRow = memo(function FileCardListRow({
       }`}
       style={{ WebkitTouchCallout: 'none' }}
     >
-      {selectedCount > 0 && (
+      {hasSelection && (
         <span
           className={`shrink-0 w-[22px] h-[22px] rounded-full inline-flex items-center justify-center ${
             selected

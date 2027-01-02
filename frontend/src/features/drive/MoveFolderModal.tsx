@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, Folder, HardDrive, Lock } from 'lucide-react';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { apiRequest } from '../../lib/api';
@@ -33,6 +33,8 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
 
   const current = pathStack[pathStack.length - 1];
   const excluded = new Set(nodeIds);
+  const insideExcluded = pathStack.some((c) => excluded.has(c.id));
+  const movingRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -62,7 +64,9 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drive, current.id, reloadTick]);
 
-  const handleMove = async () => {
+  const handleMove = useCallback(async () => {
+    if (movingRef.current || insideExcluded) return;
+    movingRef.current = true;
     setMoving(true);
     setProgress({ done: 0, total: nodeIds.length });
     let movedCount = 0;
@@ -89,37 +93,42 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
         onClose();
       }
     } finally {
+      movingRef.current = false;
       setMoving(false);
       setProgress(null);
     }
-  };
+  }, [current.id, drive, insideExcluded, nodeIds, onClose, onError, onMoved]);
+
+  const navStateRef = useRef({ moving, folders, pathStackLength: pathStack.length, focusedIdx, handleMove });
+  navStateRef.current = { moving, folders, pathStackLength: pathStack.length, focusedIdx, handleMove };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (moving || e.isComposing || e.keyCode === 229) return;
+      const s = navStateRef.current;
+      if (s.moving || e.isComposing || e.keyCode === 229) return;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setFocusedIdx((i) => (folders.length === 0 ? -1 : Math.min(folders.length - 1, i + 1)));
+        setFocusedIdx((i) => (s.folders.length === 0 ? -1 : Math.min(s.folders.length - 1, i + 1)));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         setFocusedIdx((i) => Math.max(-1, i - 1));
-      } else if (e.key === 'Backspace' && pathStack.length > 1) {
+      } else if (e.key === 'Backspace' && s.pathStackLength > 1) {
         e.preventDefault();
-        setPathStack((s) => s.slice(0, -1));
+        setPathStack((prev) => prev.slice(0, -1));
       } else if (e.key === 'Enter') {
         if (e.target instanceof HTMLElement && e.target.closest('button, a, input, textarea, select, [role="button"]')) return;
         e.preventDefault();
-        if (!e.ctrlKey && !e.metaKey && focusedIdx >= 0 && folders[focusedIdx]) {
-          const f = folders[focusedIdx];
-          setPathStack((s) => [...s, { id: f.id, name: f.name }]);
+        if (!e.ctrlKey && !e.metaKey && s.focusedIdx >= 0 && s.folders[s.focusedIdx]) {
+          const f = s.folders[s.focusedIdx];
+          setPathStack((prev) => [...prev, { id: f.id, name: f.name }]);
         } else {
-          void handleMove();
+          void s.handleMove();
         }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
 
   const RootIcon = drive === 'vault' ? Lock : HardDrive;
 
@@ -135,9 +144,10 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
           {pathStack.length > 1 && (
             <button
               type="button"
+              disabled={moving}
               onClick={() => setPathStack((s) => s.slice(0, -1))}
               aria-label="Go back"
-              className="min-h-[44px] min-w-[44px] md:min-h-[30px] md:min-w-[30px] rounded-lg bg-elevated hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0 aero-press mr-0.5"
+              className="min-h-[44px] min-w-[44px] md:min-h-[30px] md:min-w-[30px] rounded-lg bg-elevated hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0 aero-press mr-0.5 disabled:opacity-50"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
             </button>
@@ -147,8 +157,9 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
               {idx > 0 && <ChevronRight className="w-3 h-3 text-ink-muted" />}
               <button
                 type="button"
+                disabled={moving}
                 onClick={() => setPathStack((s) => s.slice(0, idx + 1))}
-                className={`px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1.5 truncate max-w-[150px] transition-colors ${
+                className={`px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1.5 truncate max-w-[150px] transition-colors disabled:opacity-50 ${
                   idx === pathStack.length - 1
                     ? 'bg-[var(--accent-drive-soft)] text-drive'
                     : 'text-ink-2 hover:bg-hover'
@@ -184,9 +195,10 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
               <button
                 key={f.id}
                 type="button"
+                disabled={moving}
                 onMouseEnter={() => setFocusedIdx(idx)}
                 onClick={() => setPathStack((s) => [...s, { id: f.id, name: f.name }])}
-                className={`w-full min-h-[44px] px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-sm text-left text-ink aero-press ${
+                className={`w-full min-h-[44px] px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-sm text-left text-ink aero-press disabled:opacity-50 ${
                   idx === focusedIdx ? 'bg-[var(--accent-drive-soft)] ring-1 ring-drive/40' : 'bg-elevated hover:bg-hover'
                 }`}
               >
@@ -211,7 +223,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
           </button>
           <button
             type="button"
-            disabled={moving}
+            disabled={moving || insideExcluded}
             title={`Move to "${current.name}"`}
             onClick={() => void handleMove()}
             className="min-h-[44px] md:min-h-[36px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold disabled:opacity-50 aero-press min-w-0 max-w-full truncate"

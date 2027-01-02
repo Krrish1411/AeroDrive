@@ -167,7 +167,28 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
                         if (entry.node.node_type === 'folder' || entry.node.node_type === 'zip_folder') {
                           useUiStore.getState().setActiveView(entry.drive === 'vault' ? 'vault' : 'drive');
                           const root = entry.drive === 'vault' ? { id: 'vault_root', name: 'Encrypted Vault' } : { id: 'root', name: 'Normal Drive' };
-                          useDriveStore.setState({ parentId: entry.node.id, breadcrumbs: [root, { id: entry.node.id, name: entry.node.name }], category: 'all', searchQuery: '', hasMore: false, selectedIds: [] });
+                          const parentId = entry.node.parent_id;
+                          const chain = [root, { id: entry.node.id, name: entry.node.name }];
+                          useDriveStore.setState({ parentId: entry.node.id, breadcrumbs: chain, category: 'all', searchQuery: '', hasMore: false, selectedIds: [] });
+                          if (parentId && parentId !== root.id) {
+                            void (async () => {
+                              const ancestors: Array<{ id: string; name: string }> = [{ id: entry.node.id, name: entry.node.name }];
+                              let cur: string | null = parentId;
+                              const seen = new Set<string>([entry.node.id]);
+                              for (let depth = 0; depth < 16 && cur && cur !== root.id && !seen.has(cur); depth++) {
+                                seen.add(cur);
+                                try {
+                                  const res: { node?: NodeDTO } = await apiRequest<{ node?: NodeDTO }>(`/api/v1/nodes/${encodeURIComponent(cur)}?drive=${entry.drive}`);
+                                  if (!res.node) break;
+                                  ancestors.unshift({ id: res.node.id, name: res.node.name });
+                                  cur = res.node.parent_id;
+                                } catch { break; }
+                              }
+                              if (useDriveStore.getState().parentId === entry.node.id) {
+                                useDriveStore.setState({ breadcrumbs: [root, ...ancestors] });
+                              }
+                            })();
+                          }
                           void fetchNodes();
                         } else {
                           openPlayer(entry.node, entry.drive);
