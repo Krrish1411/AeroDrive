@@ -46,6 +46,8 @@ export function VideoControlsBar({
 }: VideoControlsBarProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement | null>(null);
+  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
+  const subInputRef = useRef<HTMLInputElement | null>(null);
   const safeDuration = duration > 0 ? duration : 0;
   const bufferedPct = safeDuration > 0 ? Math.min(100, (bufferedEnd / safeDuration) * 100) : 0;
   const playedPct = safeDuration > 0 ? Math.min(100, (currentTime / safeDuration) * 100) : 0;
@@ -59,14 +61,18 @@ export function VideoControlsBar({
     const onDown = (e: MouseEvent) => {
       if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMoreOpen(false); moreBtnRef.current?.focus(); }
+    };
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey); };
   }, [moreOpen]);
 
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3.5 pt-8 pb-3 space-y-1.5 transition-opacity duration-200 ${
+      className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3.5 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] space-y-1.5 transition-opacity duration-200 ${
         visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
       }`}
     >
@@ -121,7 +127,8 @@ export function VideoControlsBar({
           />
         </div>
 
-        <div className="flex items-center gap-1 shrink-0 relative" ref={moreRef}>
+        <input ref={subInputRef} type="file" accept=".srt,.vtt,*/*" aria-label="Load subtitle file" className="sr-only" onChange={onLoadSubtitle} />
+        <div className="flex items-center gap-2 sm:gap-1 shrink-0 relative" ref={moreRef}>
           {onPip && (
             <button
               type="button"
@@ -133,7 +140,10 @@ export function VideoControlsBar({
             </button>
           )}
           <button
+            ref={moreBtnRef}
             type="button"
+            aria-haspopup="menu"
+            aria-expanded={moreOpen}
             onClick={() => setMoreOpen((v) => !v)}
             aria-label="More options"
             className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] rounded-full hover:bg-white/15 inline-flex items-center justify-center"
@@ -141,23 +151,25 @@ export function VideoControlsBar({
             <MoreVertical className="w-4 h-4" />
           </button>
           {moreOpen && (
-            <div className="absolute right-0 bottom-[calc(100%+8px)] w-48 rounded-xl bg-surface/95 border border-[var(--border-strong)] shadow-2xl p-1 text-xs text-ink z-30">
+            <div role="menu" aria-label="Video options" className="absolute right-0 bottom-[calc(100%+8px)] w-48 rounded-xl bg-surface/95 border border-[var(--border-strong)] shadow-2xl p-1 text-xs text-ink z-30">
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => onCycleSpeed()}
-                className="w-full px-3 py-2 rounded-lg hover:bg-hover flex items-center justify-between"
+                className="w-full min-h-[44px] sm:min-h-[36px] px-3 py-2 rounded-lg hover:bg-hover flex items-center justify-between"
               >
                 <span>Playback speed</span>
-                <span className="font-mono text-drive font-semibold">{speed}x</span>
+                <span className="font-mono tabular-nums text-drive font-semibold">{speed}x</span>
               </button>
-              <label
-                onClick={() => { onOpenSubtitlePicker(); setMoreOpen(false); }}
-                className="w-full px-3 py-2 rounded-lg hover:bg-hover flex items-center justify-between cursor-pointer"
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => { onOpenSubtitlePicker(); setMoreOpen(false); subInputRef.current?.click(); }}
+                className="w-full min-h-[44px] sm:min-h-[36px] px-3 py-2 rounded-lg hover:bg-hover flex items-center justify-between"
               >
                 <span className="inline-flex items-center gap-2"><Subtitles className="w-3.5 h-3.5" /> Subtitles</span>
                 <span className="text-[11px] text-ink-muted">Load</span>
-                <input type="file" accept=".srt,.vtt,*/*" className="hidden" onChange={onLoadSubtitle} />
-              </label>
+              </button>
             </div>
           )}
           <button

@@ -69,9 +69,15 @@ export async function downloadBatch(
         ).catch(() => [] as NodeDTO[]);
         for (const n of items) byId.set(n.id, n);
       }
-      const files = nodeIds
-        .map((id) => byId.get(id))
-        .filter((n): n is NodeDTO => !!n && n.node_type !== 'folder' && n.node_type !== 'zip_folder');
+      const selectedNodes = nodeIds.map((id) => byId.get(id)).filter((n): n is NodeDTO => !!n);
+      const hasFolder = selectedNodes.some((n) => n.node_type === 'folder' || n.node_type === 'zip_folder');
+      if (hasFolder) {
+        throw new Error('Folders cannot be downloaded individually on Android — please choose ZIP download mode.');
+      }
+      const files = selectedNodes.filter((n) => n.node_type !== 'folder' && n.node_type !== 'zip_folder');
+      if (files.length === 0) {
+        throw new Error('No downloadable files found in selection.');
+      }
       const totalBatchBytes = files.reduce((acc, f) => acc + (f.size_bytes || 0), 0);
       let completedBytes = 0;
       let saved = 0;
@@ -100,7 +106,10 @@ export async function downloadBatch(
         });
       }).catch(() => null);
       for (const item of files) {
-        while (useTransferStore.getState().queuePaused) {
+        while (
+          useTransferStore.getState().queuePaused ||
+          useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status === 'paused'
+        ) {
           if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status === 'cancelled') return 'Download cancelled';
           await new Promise((r) => window.setTimeout(r, 300));
         }

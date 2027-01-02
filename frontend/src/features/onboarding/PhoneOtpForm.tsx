@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
 import { COUNTRY_CODES, composeE164Phone } from './countryCodes';
 
 interface PhoneOtpFormProps {
@@ -78,7 +79,7 @@ export function PhoneOtpForm({
               setLocalNumber(nextLocal);
               onPhoneChange(composeE164Phone(dialCode, nextLocal));
             }}
-            onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+            onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget)}
             placeholder="98765 43210"
             className="flex-1 min-w-0 min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-drive"
           />

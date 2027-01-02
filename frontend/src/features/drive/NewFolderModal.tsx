@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatUserError } from '../../lib/formatUserError';
+import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
 import { Button } from '../../components/ui/button';
 import { FolderColorPicker } from '../../components/ui/FolderColorPicker';
 import { Input } from '../../components/ui/input';
@@ -68,7 +69,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
           enterKeyHint="done"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+          onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget)}
           disabled={submitting}
           placeholder="Folder name"
           className="min-h-[44px] h-auto rounded-[8px] border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 text-sm text-[var(--text-primary)]"

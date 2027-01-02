@@ -20,7 +20,10 @@ export default function TrashAndRepackView() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<RepackCandidateDTO[]>([]);
   const [repackingId, setRepackingId] = useState<string | null>(null);
+  const [restoringIds, setRestoringIds] = useState<Set<string>>(() => new Set());
+  const [visibleLimit, setVisibleLimit] = useState(60);
   const repackLockRef = useRef<Set<string>>(new Set());
+  const restoringLockRef = useRef<Set<string>>(new Set());
   const [repackConfirm, setRepackConfirm] = useState<{ blobId: string; folderName: string } | null>(null);
   const [trashError, setTrashError] = useState<string | null>(null);
   const [repackError, setRepackError] = useState<string | null>(null);
@@ -85,10 +88,17 @@ export default function TrashAndRepackView() {
   };
 
   const restore = async (id: string) => {
+    if (restoringLockRef.current.has(id)) return;
+    restoringLockRef.current.add(id);
+    setRestoringIds((s) => new Set(s).add(id));
     try {
       await apiRequest('/api/v1/nodes/restore', { method: 'POST', body: JSON.stringify({ drive: 'normal', node_ids: [id] }) });
       showToast('Restored from Trash.'); await loadData();
     } catch (err) { showToast(formatUserError(err, 'Restore failed')); }
+    finally {
+      restoringLockRef.current.delete(id);
+      setRestoringIds((s) => { const n = new Set(s); n.delete(id); return n; });
+    }
   };
 
   const handleRepack = async (blobId: string, folderName: string, purgeTrashed = false) => {
@@ -123,25 +133,13 @@ export default function TrashAndRepackView() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-24 md:pb-8 space-y-4 max-w-6xl w-full">
+    <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-8 space-y-4 max-w-6xl w-full">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-xl bg-surface border border-[var(--border-subtle)] p-1">
-          <button
-            type="button"
-            onClick={() => setTab('trash')}
-            className={`min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${
-              tab === 'trash' ? 'bg-elevated text-ink' : 'text-ink-2'
-            }`}
-          >
+        <div role="tablist" aria-label="Trash and cleanup tabs" className="inline-flex rounded-xl bg-surface border border-[var(--border-subtle)] p-1">
+          <button type="button" role="tab" aria-selected={tab === 'trash'} onClick={() => setTab('trash')} className={`min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${tab === 'trash' ? 'bg-elevated text-ink' : 'text-ink-2'}`}>
             <Trash2 className="w-3.5 h-3.5" /> 30-Day Trash ({topLevelTrashed.length})
           </button>
-          <button
-            type="button"
-            onClick={() => setTab('repack')}
-            className={`min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${
-              tab === 'repack' ? 'bg-elevated text-drive' : 'text-ink-2'
-            }`}
-          >
+          <button type="button" role="tab" aria-selected={tab === 'repack'} onClick={() => setTab('repack')} className={`min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${tab === 'repack' ? 'bg-elevated text-drive' : 'text-ink-2'}`}>
             <PackageCheck className="w-3.5 h-3.5" /> Clean Up Space ({candidates.length})
           </button>
         </div>
@@ -149,26 +147,14 @@ export default function TrashAndRepackView() {
         {tab === 'trash' && (
           <div className="flex items-center gap-2">
             <div className="inline-flex rounded-lg bg-surface border border-[var(--border-subtle)] p-0.5">
-              <button
-                type="button"
-                aria-label="Grid view"
-                onClick={() => setViewMode('grid')}
-                className={`min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 p-1.5 rounded-md inline-flex items-center justify-center ${viewMode === 'grid' ? 'bg-elevated text-drive' : 'text-ink-2'}`}
-              >
+              <button type="button" aria-label="Grid view" aria-pressed={viewMode === 'grid'} onClick={() => setViewMode('grid')} className={`min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 p-1.5 rounded-md inline-flex items-center justify-center ${viewMode === 'grid' ? 'bg-elevated text-drive' : 'text-ink-2'}`}>
                 <LayoutGrid className="w-3.5 h-3.5" />
               </button>
-              <button
-                type="button"
-                aria-label="List view"
-                onClick={() => setViewMode('list')}
-                className={`min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 p-1.5 rounded-md inline-flex items-center justify-center ${viewMode === 'list' ? 'bg-elevated text-drive' : 'text-ink-2'}`}
-              >
+              <button type="button" aria-label="List view" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')} className={`min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 p-1.5 rounded-md inline-flex items-center justify-center ${viewMode === 'list' ? 'bg-elevated text-drive' : 'text-ink-2'}`}>
                 <List className="w-3.5 h-3.5" />
               </button>
             </div>
-            {trashed.length > 0 && (
-              <HoldToConfirmButton label="Hold to Empty Trash" onConfirmed={() => emptyTrash()} />
-            )}
+            {trashed.length > 0 && <HoldToConfirmButton label="Hold to Empty Trash" onConfirmed={() => emptyTrash()} />}
           </div>
         )}
       </div>
@@ -221,23 +207,20 @@ export default function TrashAndRepackView() {
               {currentFolderId ? 'This trashed folder is empty.' : 'Trash is empty.'}
             </p>
           ) : (
-            <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3' : 'space-y-2'}>
-              {visibleItems.map((n) => (
-                <TrashItemCard
-                  key={n.id}
-                  node={n}
-                  drive="normal"
-                  listMode={viewMode === 'list'}
-                  childCount={(childrenByParent.get(n.id) ?? []).length}
-                  selected={selectedId === n.id}
-                  onSelect={setSelectedId}
-                  onOpenFolder={(folder) => setCurrentFolderId(folder.id)}
-                  onPreviewFile={(file) => useUiStore.getState().openPlayer(file)}
-                  onRestore={(id) => void restore(id)}
-                  onDeletePermanent={deleteSingle}
-                />
-              ))}
-            </div>
+            <>
+              <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3' : 'space-y-2'}>
+                {visibleItems.slice(0, visibleLimit).map((n) => (
+                  <TrashItemCard key={n.id} node={n} drive="normal" listMode={viewMode === 'list'} childCount={(childrenByParent.get(n.id) ?? []).length} selected={selectedId === n.id} restoring={restoringIds.has(n.id)} onSelect={setSelectedId} onOpenFolder={(folder) => setCurrentFolderId(folder.id)} onPreviewFile={(file) => useUiStore.getState().openPlayer(file)} onRestore={(id) => void restore(id)} onDeletePermanent={deleteSingle} />
+                ))}
+              </div>
+              {visibleItems.length > visibleLimit && (
+                <div className="flex justify-center pt-1">
+                  <button type="button" onClick={() => setVisibleLimit((n) => n + 60)} className="min-h-[44px] md:min-h-[36px] px-4 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink hover:bg-hover">
+                    Show more ({visibleItems.length - visibleLimit} remaining)
+                  </button>
+                </div>
+              )}
+            </>
           )}
           <VaultTrashSection viewMode={viewMode} />
         </div>

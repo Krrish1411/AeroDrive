@@ -115,7 +115,9 @@ export const useTransferStore = create<TransferState>((set) => {
   const applyProgressBatch = (batch: Record<string, unknown>[]) =>
     set((state) => {
       if (batch.length === 0) return state;
-      let nextJobs = state.jobs;
+      const nextJobs = [...state.jobs];
+      const idxById = new Map<string, number>();
+      for (let i = 0; i < nextJobs.length; i++) idxById.set(nextJobs[i].id, i);
       let ramUsedMB = state.ramUsedMB;
       const nowMs = Date.now();
       pruneTombstones(nowMs);
@@ -132,27 +134,26 @@ export const useTransferStore = create<TransferState>((set) => {
         const errorMsg = typeof payload.error_msg === 'string' ? payload.error_msg : typeof payload.error === 'string' ? payload.error : undefined;
         const partsDone = typeof payload.parts_done === 'number' ? payload.parts_done : undefined;
         const partsTotal = typeof payload.parts_total === 'number' ? payload.parts_total : undefined;
-        const existingIdx = nextJobs.findIndex((j) => j.id === id);
+        const existingIdx = idxById.get(id) ?? -1;
         if (existingIdx < 0 && (incomingStatus === 'running' || incomingStatus === 'queued' || incomingStatus === 'paused') && isTombstoned(id, nowMs)) continue;
         if (existingIdx >= 0) {
-          nextJobs = nextJobs.map((j, idx) => {
-            if (idx !== existingIdx) return j;
-            const isExistingTerminal =
-              j.status === 'cancelled' || j.status === 'completed' || j.status === 'deduped' || j.status === 'failed';
-            const isIncomingTerminal =
-              incomingStatus === 'cancelled' || incomingStatus === 'completed' || incomingStatus === 'deduped' || incomingStatus === 'failed';
-            const nextStatus =
-              j.status === 'cancelled'
-                ? 'cancelled'
-                : isExistingTerminal && !isIncomingTerminal
-                  ? j.status
-                  : incomingStatus;
-            const keepTerminal = isExistingTerminal && nextStatus === j.status;
-            const nextBytesDone = nextStatus === 'cancelled' || keepTerminal ? Math.max(j.bytes_done, hasBytesDone ? bytesDone : 0) : hasBytesDone ? bytesDone : j.bytes_done;
-            return { ...j, id, bytes_done: nextBytesDone, bytes_total: hasBytesTotal && Number(payload.bytes_total) > 0 ? Number(payload.bytes_total) : j.bytes_total, speed_bps: nextStatus === 'cancelled' || keepTerminal ? 0 : speedBps, parts_done: partsDone ?? j.parts_done, parts_total: partsTotal ?? j.parts_total, status: nextStatus, phase: keepTerminal ? j.phase : incomingPhase ?? j.phase, error_msg: errorMsg ?? (nextStatus === 'failed' ? j.error_msg : undefined), updated_at: nowMs };
-          });
+          const j = nextJobs[existingIdx];
+          const isExistingTerminal =
+            j.status === 'cancelled' || j.status === 'completed' || j.status === 'deduped' || j.status === 'failed';
+          const isIncomingTerminal =
+            incomingStatus === 'cancelled' || incomingStatus === 'completed' || incomingStatus === 'deduped' || incomingStatus === 'failed';
+          const nextStatus =
+            j.status === 'cancelled'
+              ? 'cancelled'
+              : isExistingTerminal && !isIncomingTerminal
+                ? j.status
+                : incomingStatus;
+          const keepTerminal = isExistingTerminal && nextStatus === j.status;
+          const nextBytesDone = nextStatus === 'cancelled' || keepTerminal ? Math.max(j.bytes_done, hasBytesDone ? bytesDone : 0) : hasBytesDone ? bytesDone : j.bytes_done;
+          nextJobs[existingIdx] = { ...j, id, bytes_done: nextBytesDone, bytes_total: hasBytesTotal && Number(payload.bytes_total) > 0 ? Number(payload.bytes_total) : j.bytes_total, speed_bps: nextStatus === 'cancelled' || keepTerminal ? 0 : speedBps, parts_done: partsDone ?? j.parts_done, parts_total: partsTotal ?? j.parts_total, status: nextStatus, phase: keepTerminal ? j.phase : incomingPhase ?? j.phase, error_msg: errorMsg ?? (nextStatus === 'failed' ? j.error_msg : undefined), updated_at: nowMs };
         } else {
-          nextJobs = [{ id, name: String(payload.name ?? id), drive: payload.drive === 'vault' ? 'vault' : 'normal', direction: payload.direction === 'download' ? 'download' : payload.direction === 'repack' ? 'repack' : 'upload', bytes_done: bytesDone, bytes_total: bytesTotal, speed_bps: speedBps, parts_done: Number(payload.parts_done ?? 0), parts_total: Number(payload.parts_total ?? 0), status: incomingStatus, phase: incomingPhase, error_msg: errorMsg, updated_at: nowMs }, ...nextJobs];
+          nextJobs.unshift({ id, name: String(payload.name ?? id), drive: payload.drive === 'vault' ? 'vault' : 'normal', direction: payload.direction === 'download' ? 'download' : payload.direction === 'repack' ? 'repack' : 'upload', bytes_done: bytesDone, bytes_total: bytesTotal, speed_bps: speedBps, parts_done: Number(payload.parts_done ?? 0), parts_total: Number(payload.parts_total ?? 0), status: incomingStatus, phase: incomingPhase, error_msg: errorMsg, updated_at: nowMs });
+          for (let i = 0; i < nextJobs.length; i++) idxById.set(nextJobs[i].id, i);
         }
         if (typeof payload.ram_used_bytes === 'number') ramUsedMB = Math.round(payload.ram_used_bytes / (1024 * 1024));
       }
@@ -256,7 +257,14 @@ export const useTransferStore = create<TransferState>((set) => {
     set((state) => {
       const now = Date.now();
       for (const j of state.jobs) {
-        if (j.status === 'cancelled') recordTombstone(j.id, now);
+        if (j.status !== 'running' && j.status !== 'queued' && j.status !== 'paused') {
+          pendingProgress.delete(j.id);
+          if (j.status === 'cancelled') recordTombstone(j.id, now);
+        }
+      }
+      if (pendingProgress.size === 0 && progressFlushTimer !== null) {
+        window.clearTimeout(progressFlushTimer);
+        progressFlushTimer = null;
       }
       return pruneAndSummarize(
         state.jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused')
@@ -266,6 +274,11 @@ export const useTransferStore = create<TransferState>((set) => {
   clearAll: () =>
     set((state) => {
       const now = Date.now();
+      pendingProgress.clear();
+      if (progressFlushTimer !== null) {
+        window.clearTimeout(progressFlushTimer);
+        progressFlushTimer = null;
+      }
       for (const j of state.jobs) {
         if (j.status === 'cancelled') recordTombstone(j.id, now);
       }

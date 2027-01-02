@@ -80,16 +80,35 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, true);
 
+  const handleTrash = useCallback(async () => {
+    try {
+      await apiRequest('/api/v1/nodes/trash', { method: 'POST', body: JSON.stringify({ drive, node_ids: [node.id] }) });
+      showToast('Moved to Trash', {
+        actionLabel: 'Undo',
+        onAction: () => {
+          void apiRequest('/api/v1/nodes/restore', {
+            method: 'POST',
+            body: JSON.stringify({ drive, node_ids: [node.id] }),
+          }).then(() => Promise.all([fetchNodes(), fetchStats()]));
+        },
+      });
+      await Promise.all([fetchNodes(), fetchStats()]);
+      onClose();
+    } catch (err) { showToast(formatUserError(err, 'Delete failed')); }
+  }, [drive, fetchNodes, fetchStats, node.id, onClose, showToast]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
       if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
-      else if (e.key === 'Delete') { e.stopPropagation(); }
-      else if (!isVideo && e.key === 'ArrowLeft') { e.stopPropagation(); goPrev(); }
-      else if (!isVideo && e.key === 'ArrowRight') { e.stopPropagation(); goNext(); }
+      else if (e.key === 'Delete' && !inInput) { e.stopPropagation(); void handleTrash(); }
+      else if (!isVideo && !isPdf && !inInput && e.key === 'ArrowLeft') { e.stopPropagation(); goPrev(); }
+      else if (!isVideo && !isPdf && !inInput && e.key === 'ArrowRight') { e.stopPropagation(); goNext(); }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose, goPrev, goNext, isVideo]);
+  }, [onClose, goPrev, goNext, isVideo, isPdf, handleTrash]);
 
   const ticketState = useMediaStreamTicket(drive, node.id);
   const streamUrl = ticketState.inlineUrl ?? undefined;
@@ -117,24 +136,9 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
       await navigator.clipboard.writeText(url);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
-    } catch { /* ignore */ }
-  };
-
-  const handleTrash = async () => {
-    try {
-      await apiRequest('/api/v1/nodes/trash', { method: 'POST', body: JSON.stringify({ drive, node_ids: [node.id] }) });
-      showToast('Moved to Trash', {
-        actionLabel: 'Undo',
-        onAction: () => {
-          void apiRequest('/api/v1/nodes/restore', {
-            method: 'POST',
-            body: JSON.stringify({ drive, node_ids: [node.id] }),
-          }).then(() => Promise.all([fetchNodes(), fetchStats()]));
-        },
-      });
-      await Promise.all([fetchNodes(), fetchStats()]);
-      onClose();
-    } catch (err) { showToast(formatUserError(err, 'Delete failed')); }
+    } catch (err) {
+      showToast(formatUserError(err, 'Could not copy link'));
+    }
   };
 
   const handleDownload = async () => {
@@ -156,23 +160,23 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
       className="fixed inset-0 z-50 aero-modal-backdrop bg-black flex flex-col select-none aero-backdrop-in outline-none"
     >
       <div className={isPdf
-        ? 'relative shrink-0 z-20 flex items-center gap-2 px-4 pt-[max(0.75rem,calc(0.5rem+env(safe-area-inset-top,0px)))] pb-3 bg-black/95 border-b border-white/10'
-        : 'absolute top-0 inset-x-0 z-20 flex items-center gap-2 px-3 pt-[max(2rem,calc(0.65rem+env(safe-area-inset-top,0px)))] pb-6 bg-gradient-to-b from-black/80 to-transparent pointer-events-none'
+        ? 'relative shrink-0 z-20 flex items-center gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3 bg-black/95 border-b border-white/10'
+        : 'absolute top-0 inset-x-0 z-20 flex items-center gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-6 bg-gradient-to-b from-black/80 to-transparent pointer-events-none'
       }>
         <button
           type="button"
           onClick={onClose}
           aria-label="Back"
-          className={`pointer-events-auto h-10 w-10 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 backdrop-blur-md inline-flex items-center justify-center text-white shrink-0 transition-opacity duration-200 ${hudVisible || isPdf ? 'opacity-100' : 'opacity-85'}`}
+          className={`pointer-events-auto h-11 w-11 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 backdrop-blur-md inline-flex items-center justify-center text-white shrink-0 transition-opacity duration-200 ${hudVisible || isPdf ? 'opacity-100' : 'opacity-85'}`}
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
         <div className={`min-w-0 flex-1 transition-opacity duration-200 ${hudVisible || isPdf ? 'opacity-100' : 'opacity-0'}`}>
           <p className="text-sm font-medium text-white truncate">{node.name}</p>
-          <p className="text-[11px] font-mono text-white/70">{formatBytes(node.size_bytes)}</p>
+          <p className="text-[11px] font-mono tabular-nums text-white/70">{formatBytes(node.size_bytes)}</p>
         </div>
         {idx >= 0 && gallery.length > 1 && (
-          <span className={`text-[11px] font-mono px-2.5 py-1 rounded-full bg-white/15 text-white shrink-0 transition-opacity duration-200 ${hudVisible || isPdf ? 'opacity-100' : 'opacity-0'}`}>
+          <span className={`text-[11px] font-mono tabular-nums px-2.5 py-1 rounded-full bg-white/15 text-white shrink-0 transition-opacity duration-200 ${hudVisible || isPdf ? 'opacity-100' : 'opacity-0'}`}>
             {idx + 1} / {gallery.length}
           </span>
         )}

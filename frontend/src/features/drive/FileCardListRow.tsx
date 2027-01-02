@@ -74,7 +74,8 @@ export const FileCardListRow = memo(function FileCardListRow({
   const isFolderTarget = node.node_type === 'folder' || node.node_type === 'zip_folder';
   return (
     <div
-      role="button"
+      role="group"
+      aria-label={node.name}
       tabIndex={0}
       draggable={!isTouchDevice}
       data-file-card="true"

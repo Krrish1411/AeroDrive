@@ -136,6 +136,10 @@ export default function App() {
     if (pickerFallbackTimerRef.current !== null) { window.clearTimeout(pickerFallbackTimerRef.current); pickerFallbackTimerRef.current = null; }
     markFilePickerClosed();
   }, [markFilePickerClosed]);
+  useEffect(() => () => {
+    if (pickerFallbackTimerRef.current !== null) { window.clearTimeout(pickerFallbackTimerRef.current); pickerFallbackTimerRef.current = null; }
+    window.removeEventListener('focus', closePickerSafely);
+  }, [closePickerSafely]);
 
   const triggerUploadPicker = useCallback(() => {
     markFilePickerOpened();

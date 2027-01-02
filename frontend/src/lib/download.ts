@@ -1,5 +1,6 @@
 import { registerPlugin } from '@capacitor/core';
-import { apiRequest, buildStreamUrl, getLaunchToken } from './api';
+import { apiRequest } from './api';
+import { buildTicketedStreamUrl, fetchStreamTicket } from './streamTickets';
 import { isAndroidNative, isDesktopPlatform } from './platform';
 import { formatNativeTransferError } from './nativeErrorMap';
 import { formatUserError } from './formatUserError';
@@ -116,7 +117,16 @@ export async function downloadDriveFile(
   fileName: string
 ): Promise<string> {
   const dlKey = `${drive}:${nodeId}`;
-  if (activeDownloadKeys.has(dlKey)) {
+  const hasActiveJob = useTransferStore
+    .getState()
+    .jobs.some(
+      (j) =>
+        j.direction === 'download' &&
+        j.drive === drive &&
+        j.name === fileName &&
+        (j.status === 'running' || j.status === 'queued')
+    );
+  if (activeDownloadKeys.has(dlKey) || hasActiveJob) {
     return `Already downloading ${fileName}...`;
   }
   activeDownloadKeys.add(dlKey);
@@ -179,20 +189,15 @@ export async function downloadDriveFile(
     }
   }
 
-  const streamUrl = buildStreamUrl(drive, nodeId);
-  const res = await fetch(streamUrl, {
-    headers: { Authorization: `Bearer ${getLaunchToken()}` },
-  });
-  if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
-  const blob = await res.blob();
-  const objUrl = URL.createObjectURL(blob);
+  const ticket = await fetchStreamTicket(drive, nodeId, 'external');
+  const ticketUrl = buildTicketedStreamUrl(drive, nodeId, ticket);
   const a = document.createElement('a');
-  a.href = objUrl;
+  a.href = ticketUrl;
   a.download = fileName;
+  a.rel = 'noopener noreferrer';
   document.body.appendChild(a);
   a.click();
   a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(objUrl), 15000);
   return `Downloading ${fileName}`;
   } finally {
     activeDownloadKeys.delete(dlKey);

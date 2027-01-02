@@ -219,6 +219,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
               type="button"
               onClick={() => setViewMode('grid')}
               aria-label="Grid View"
+              aria-pressed={viewMode === 'grid'}
               className={`min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px] rounded-lg inline-flex items-center justify-center aero-press ${
                 viewMode === 'grid' ? 'bg-surface text-drive' : 'text-ink-muted'
               }`}
@@ -234,6 +235,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
               type="button"
               onClick={() => setViewMode('list')}
               aria-label="List View"
+              aria-pressed={viewMode === 'list'}
               className={`min-h-[44px] min-w-[44px] md:min-h-[32px] md:min-w-[32px] rounded-lg inline-flex items-center justify-center aero-press ${
                 viewMode === 'list' ? 'bg-surface text-drive' : 'text-ink-muted'
               }`}

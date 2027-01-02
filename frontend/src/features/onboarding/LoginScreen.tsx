@@ -226,7 +226,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                   {qrDataUrl ? (
                     <img src={qrDataUrl} alt="Telegram QR Login" className="w-[220px] h-[220px]" />
                   ) : (
-                    <QrCode className="w-16 h-16 text-slate-400" />
+                    <QrCode className="w-16 h-16 text-ink-muted" />
                   )}
                 </div>
                 <p className="text-xs text-ink-2">

@@ -13,6 +13,7 @@ interface TrashItemCardProps {
   listMode: boolean;
   childCount: number;
   selected?: boolean;
+  restoring?: boolean;
   onSelect?: (id: string) => void;
   onOpenFolder: (node: NodeDTO) => void;
   onPreviewFile: (node: NodeDTO) => void;
@@ -40,6 +41,7 @@ export function TrashItemCard({
   listMode,
   childCount,
   selected = false,
+  restoring = false,
   onSelect,
   onOpenFolder,
   onPreviewFile,
@@ -81,7 +83,8 @@ export function TrashItemCard({
   if (listMode) {
     return (
       <div
-        role="button"
+        role="group"
+        aria-label={node.name}
         tabIndex={0}
         onClick={handleCardClick}
         onDoubleClick={handleCardDoubleClick}
@@ -101,7 +104,7 @@ export function TrashItemCard({
             <p className="text-[11px] font-mono text-ink-muted tabular-nums">{subtitle} • Soft-deleted</p>
           </div>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
           {!isDir && (
             <button
               type="button"
@@ -114,10 +117,11 @@ export function TrashItemCard({
           )}
           <button
             type="button"
+            disabled={restoring}
             onClick={() => onRestore(node.id)}
-            className="min-h-[44px] md:min-h-[34px] px-2.5 rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-drive inline-flex items-center gap-1 aero-press"
+            className="min-h-[44px] md:min-h-[34px] px-2.5 rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-drive inline-flex items-center gap-1 aero-press disabled:opacity-50"
           >
-            <RotateCcw className="w-3 h-3" /> Restore
+            <RotateCcw className="w-3 h-3" /> {restoring ? 'Restoring...' : 'Restore'}
           </button>
           <HoldToConfirmButton
             label="Hold to Delete"
@@ -132,11 +136,12 @@ export function TrashItemCard({
 
   return (
     <div
-      role="button"
+      role="group"
+      aria-label={node.name}
       tabIndex={0}
       onClick={handleCardClick}
       onDoubleClick={handleCardDoubleClick}
-      onKeyDown={(e) => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleOpen(); } }}
+      onKeyDown={(e) => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleOpen(); } }}
       className={`group rounded-xl bg-surface border border-[var(--border-subtle)] hover:border-[var(--border-strong)] overflow-hidden flex flex-col cursor-pointer transition-colors aero-hover-lift ${selectedClass}`}
     >
       <div className="relative aspect-[16/10] w-full bg-elevated/90 dark:bg-black/35 p-1 flex items-center justify-center overflow-hidden">
@@ -163,14 +168,15 @@ export function TrashItemCard({
           <p className="text-xs font-medium text-ink line-clamp-2 break-words leading-snug" title={node.name}>{node.name}</p>
           <p className="text-[11px] font-mono text-ink-muted tabular-nums mt-0.5">{subtitle}</p>
         </div>
-        <div className="flex flex-col gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
+        <div className="flex flex-col gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
           <button
             type="button"
+            disabled={restoring}
             onClick={() => onRestore(node.id)}
-            className="w-full min-h-[44px] md:min-h-[32px] px-2.5 rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-drive inline-flex items-center justify-center gap-1.5 aero-press"
+            className="w-full min-h-[44px] md:min-h-[32px] px-2.5 rounded-lg bg-elevated hover:bg-hover text-[11px] font-medium text-drive inline-flex items-center justify-center gap-1.5 aero-press disabled:opacity-50"
           >
             <RotateCcw className="w-3 h-3 shrink-0" />
-            <span>Restore</span>
+            <span>{restoring ? 'Restoring...' : 'Restore'}</span>
           </button>
           <HoldToConfirmButton
             label="Hold to Delete"

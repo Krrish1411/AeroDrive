@@ -102,8 +102,7 @@ export async function runUploadBatch({
     return;
   }
 
-  const apiMode = mode === 'zip_folder' ? 'zip' : 'individual';
-  const folderCache = new Map<string, Promise<string | null>>();
+  const folderCache = new Map<string, Promise<string>>();
   const ensureSubfolders = async (relPath: string, signal?: AbortSignal): Promise<string> => {
     const parts = relPath.split('/').filter(Boolean);
     if (parts.length <= 1) return parentId;
@@ -120,17 +119,19 @@ export async function runUploadBatch({
           method: 'POST',
           body: JSON.stringify({ drive, parent_id: parentForCreate, name: nameForCreate }),
           signal,
-        })
-          .then((created) => created?.node?.id ?? created?.id ?? null)
-          .catch(() => null);
+        }).then((created) => {
+          const id = created?.node?.id ?? created?.id ?? '';
+          if (!id) throw new Error(`Folder creation returned no ID for "${nameForCreate}"`);
+          return id;
+        });
         folderCache.set(acc, pending);
       }
-      const nextId = await pending;
-      if (!nextId) {
+      try {
+        curParent = await pending;
+      } catch (err) {
         folderCache.delete(acc);
-        break;
+        throw err;
       }
-      curParent = nextId;
     }
     return curParent;
   };
@@ -245,7 +246,7 @@ export async function runUploadBatch({
       const qs = new URLSearchParams({
         drive,
         parent_id: targetParentId,
-        mode: apiMode,
+        mode: 'individual',
         name: file.name,
         size_bytes: String(file.size),
         job_id: jobId,

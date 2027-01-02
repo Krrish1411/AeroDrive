@@ -25,7 +25,11 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const pickerFocusRef = useRef<(() => void) | null>(null);
   useFocusTrap(dialogRef, true);
+  useEffect(() => () => {
+    if (pickerFocusRef.current) { window.removeEventListener('focus', pickerFocusRef.current); pickerFocusRef.current = null; }
+  }, []);
   const markFilePickerOpened = useVaultStore((s) => s.markFilePickerOpened);
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
   const passphraseValid = passphrase.length >= 8;
@@ -159,6 +163,8 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
     markFilePickerClosed();
     const file = e.target.files?.[0];
     if (!file) return;
+    setBusy(true);
+    setError(null);
     try {
       if (!passphrase.trim()) { setError('Enter the export passphrase before selecting the .aeroconfig file.'); return; }
       if (!isAeroConfigFileName(file.name)) { setError('Please select a valid .aeroconfig file.'); return; }
@@ -168,7 +174,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
       for (const byte of buf) bin += String.fromCharCode(byte);
       await applyImportedPayload(btoa(bin));
     } catch (err) { setError(formatUserError(err, 'Import failed')); }
-    finally { e.target.value = ''; }
+    finally { setBusy(false); e.target.value = ''; }
   };
 
   if (!rendered) return null;
@@ -191,35 +197,12 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
         </div>
 
         <div className="p-5 space-y-4">
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated">
-            <button
-              type="button"
-              onClick={() => switchTab('export')}
-              className={`min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-medium ${
-                tab === 'export' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
-              }`}
-            >
-              Export Local
-            </button>
-            <button
-              type="button"
-              onClick={() => switchTab('import')}
-              className={`min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-medium ${
-                tab === 'import' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
-              }`}
-            >
-              Import .aeroconfig
-            </button>
+          <div role="tablist" aria-label="Config transfer mode" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated">
+            <button type="button" role="tab" aria-selected={tab === 'export'} onClick={() => switchTab('export')} className={`min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-medium ${tab === 'export' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'}`}>Export Local</button>
+            <button type="button" role="tab" aria-selected={tab === 'import'} onClick={() => switchTab('import')} className={`min-h-[44px] md:min-h-[36px] rounded-lg text-xs font-medium ${tab === 'import' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'}`}>Import .aeroconfig</button>
           </div>
-
           <div className="space-y-1">
-            <input
-              type="password"
-              value={passphrase}
-              onChange={(e) => setPassphrase(e.target.value)}
-              placeholder="Temporary transfer passphrase (min 8 chars)"
-              className="w-full min-h-[46px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-drive"
-            />
+            <input type="password" aria-label="Temporary transfer passphrase" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder="Temporary transfer passphrase (min 8 chars)" className="w-full min-h-[46px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50" />
             {passphrase.length > 0 && !passphraseValid && (
               <p className="text-[11px] text-warn px-1">Minimum 8 characters required</p>
             )}
@@ -254,37 +237,35 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
           ) : (
             <div className="space-y-3">
               <label
-                onClick={() => { markFilePickerOpened(); window.addEventListener('focus', () => markFilePickerClosed(), { once: true }); }}
+                onClick={() => {
+                  markFilePickerOpened();
+                  if (pickerFocusRef.current) window.removeEventListener('focus', pickerFocusRef.current);
+                  const onFocus = () => { pickerFocusRef.current = null; markFilePickerClosed(); };
+                  pickerFocusRef.current = onFocus;
+                  window.addEventListener('focus', onFocus, { once: true });
+                }}
                 className="w-full min-h-[84px] rounded-xl border-2 border-dashed border-[var(--border-strong)] bg-elevated flex flex-col items-center justify-center gap-2 cursor-pointer text-xs text-ink-2"
               >
                 <Upload className="w-5 h-5 text-drive" />
                 <span>Select .aeroconfig file</span>
-                <input type="file" className="hidden" onChange={handleImportFile} />
+                <input type="file" aria-label="Select .aeroconfig backup file" disabled={busy} className="hidden" onChange={handleImportFile} />
               </label>
               <textarea
+                aria-label="Encrypted QR config payload"
                 value={pastedPayload}
                 onChange={(e) => setPastedPayload(e.target.value)}
                 rows={3}
                 placeholder="Or paste encrypted QR config payload..."
-                className="w-full px-3 py-2 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:outline-none focus:border-drive"
+                className="w-full px-3 py-2 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
               />
-              <button
-                type="button"
-                onClick={() => void handleImportPasted()}
-                disabled={busy || !pastedPayload.trim() || !passphrase.trim()}
-                className="w-full min-h-[44px] md:min-h-[38px] rounded-xl bg-drive text-canvas font-semibold text-xs disabled:opacity-40"
-              >
+              <button type="button" onClick={() => void handleImportPasted()} disabled={busy || !pastedPayload.trim() || !passphrase.trim()} className="w-full min-h-[44px] md:min-h-[38px] rounded-xl bg-drive text-canvas font-semibold text-xs disabled:opacity-40">
                 Import Pasted QR Payload
               </button>
             </div>
           )}
 
-          {status && (
-            <div className="rounded-xl border border-vault/30 bg-[var(--accent-vault-soft)] px-3 py-2 text-xs text-vault text-center font-medium">
-              {status}
-            </div>
-          )}
-          {error && <p className="text-xs text-danger text-center">{error}</p>}
+          {status && <div role="status" aria-live="polite" className="rounded-xl border border-vault/30 bg-[var(--accent-vault-soft)] px-3 py-2 text-xs text-vault text-center font-medium">{status}</div>}
+          {error && <p role="alert" className="text-xs text-danger text-center">{error}</p>}
         </div>
       </div>
     </div>

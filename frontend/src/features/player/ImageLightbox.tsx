@@ -35,7 +35,7 @@ export function ImageLightbox({
   const [retryKey, setRetryKey] = useState(0);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const baseUrl = streamUrl || null;
-  const { src: thumbSrc } = useAuthedMediaUrl(buildThumbUrl(drive, node.id), 0);
+  const { src: thumbSrc } = useAuthedMediaUrl(buildThumbUrl(drive, node.id), 0, { ephemeral: drive === 'vault' });
   const { src: imgSrc, failed: fetchFailed } = useAuthedMediaUrl(isTicketReady && baseUrl ? baseUrl : null, retryKey, { ephemeral: drive === 'vault' });
   const g = usePhotoGestures({ rotation, onPrev, onNext, onClose, onToggleHud });
 
@@ -98,7 +98,7 @@ export function ImageLightbox({
             <button
               type="button"
               onClick={() => setRetryKey((k) => k + 1)}
-              className="min-h-[36px] px-3.5 rounded-lg bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5"
+              className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-lg bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Retry
             </button>
@@ -109,7 +109,7 @@ export function ImageLightbox({
                   .then((t) => window.open(buildTicketedStreamUrl(drive, node.id, t), '_blank', 'noopener,noreferrer'))
                   .catch(() => undefined);
               }}
-              className="min-h-[36px] px-3.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5"
+              className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5"
             >
               <ExternalLink className="w-3.5 h-3.5" /> Open Stream URL
             </button>
@@ -135,7 +135,7 @@ export function ImageLightbox({
         onDoubleClick={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
-        className={`absolute bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-2 py-1 rounded-full bg-black/65 border border-white/15 backdrop-blur-md text-white text-[11px] font-mono tabular-nums transition-opacity duration-200 ${
+        className={`absolute bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 sm:gap-1 px-2 py-1 rounded-full bg-black/65 border border-white/15 backdrop-blur-md text-white text-[11px] font-mono tabular-nums transition-opacity duration-200 ${
           hudVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
       >

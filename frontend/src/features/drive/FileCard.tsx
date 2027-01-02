@@ -217,7 +217,8 @@ export const FileCard = memo(function FileCard({
 
   return (
     <div
-      role="button"
+      role="group"
+      aria-label={node.name}
       tabIndex={0}
       draggable={!isTouchDevice}
       data-file-card="true"

@@ -49,7 +49,13 @@ export function MobileTransferBanner() {
   const label = activeCount > 1 ? `${dirLabel} ${activeCount} transfers · ${latestName}` : latestName;
 
   return (
-    <div className={`md:hidden fixed ${hasSelection ? 'bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))]' : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'} left-3 right-20 z-30 flex items-center gap-2 px-3 py-2 rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] shadow-xl aero-enter motion-reduce:transition-none`}>
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => { setVisible(false); setActiveView('transfers'); }}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setVisible(false); setActiveView('transfers'); } }}
+      className={`md:hidden fixed ${hasSelection ? 'bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))]' : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'} left-3 right-20 z-30 flex items-center gap-2 px-3 py-2 rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] shadow-xl aero-enter motion-reduce:transition-none cursor-pointer`}
+    >
       {isFailed ? (
         <AlertCircle className="w-4 h-4 text-danger shrink-0" />
       ) : isDone ? (
@@ -65,18 +71,20 @@ export function MobileTransferBanner() {
       </div>
       <button
         type="button"
-        onClick={() => {
+        onClick={(e) => {
+          e.stopPropagation();
           setVisible(false);
           setActiveView('transfers');
         }}
-        className="shrink-0 min-h-[44px] px-3 rounded-lg bg-drive/15 text-drive text-[11px] font-semibold"
+        className="hidden min-[400px]:inline-flex items-center justify-center shrink-0 min-h-[44px] px-3 rounded-lg bg-drive/15 text-drive text-[11px] font-semibold"
       >
         View
       </button>
       <button
         type="button"
         aria-label="Dismiss"
-        onClick={() => {
+        onClick={(e) => {
+          e.stopPropagation();
           setDismissedSig(sig);
           setVisible(false);
         }}

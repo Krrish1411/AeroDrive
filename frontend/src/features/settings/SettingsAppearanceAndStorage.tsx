@@ -204,15 +204,15 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
             <div className="rounded-lg bg-elevated border border-[var(--border-subtle)] p-2.5">
               <span className="text-ink-muted block">Cloud Used</span>
-              <span className="font-mono font-semibold text-ink">{formatBytes(stats?.total_bytes ?? 0)}</span>
+              <span className="font-mono tabular-nums font-semibold text-ink">{formatBytes(stats?.total_bytes ?? 0)}</span>
             </div>
             <div className="rounded-lg bg-elevated border border-[var(--border-subtle)] p-2.5">
               <span className="text-ink-muted block">Files</span>
-              <span className="font-mono font-semibold text-ink">{stats?.total_files ?? 0}</span>
+              <span className="font-mono tabular-nums font-semibold text-ink">{stats?.total_files ?? 0}</span>
             </div>
             <div className="rounded-lg bg-elevated border border-[var(--border-subtle)] p-2.5 col-span-2 sm:col-span-1">
               <span className="text-ink-muted block">Dedup Saved</span>
-              <span className="font-mono font-semibold text-vault">{formatBytes(stats?.dedup_saved_bytes ?? 0)}</span>
+              <span className="font-mono tabular-nums font-semibold text-vault">{formatBytes(stats?.dedup_saved_bytes ?? 0)}</span>
             </div>
           </div>
         </div>

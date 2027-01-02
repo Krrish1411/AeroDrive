@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatUserError } from '../../lib/formatUserError';
 import { ArrowLeft, ChevronDown, ChevronRight, Lock, Shield } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
@@ -21,24 +21,35 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
   const [items, setItems] = useState<NodeDTO[]>([]);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [restoringIds, setRestoringIds] = useState<Set<string>>(() => new Set());
+  const [visibleLimit, setVisibleLimit] = useState(60);
+  const loadSeqRef = useRef(0);
+  const restoringLockRef = useRef<Set<string>>(new Set());
 
   const loadVaultTrash = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     if (!unlocked) {
       setItems([]);
       setCurrentFolderId(null);
+      setLoadError(null);
       return;
     }
     setLoading(true);
+    setLoadError(null);
     try {
       const list = await fetchAllNodesPaginated('/api/v1/nodes?drive=vault&trashed=true');
+      if (seq !== loadSeqRef.current) return;
       setItems(list);
       setCurrentFolderId((cur) => (cur && list.some((n) => n.id === cur) ? cur : null));
-    } catch {
+    } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setItems([]);
       setCurrentFolderId(null);
+      setLoadError(formatUserError(err, 'Unable to load Vault Trash right now.'));
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [unlocked]);
 
@@ -60,6 +71,9 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
   }, [unlocked, loadVaultTrash]);
 
   const restoreVaultNode = async (id: string) => {
+    if (restoringLockRef.current.has(id)) return;
+    restoringLockRef.current.add(id);
+    setRestoringIds((s) => new Set(s).add(id));
     try {
       await apiRequest('/api/v1/nodes/restore', {
         method: 'POST',
@@ -69,6 +83,9 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
       await loadVaultTrash();
     } catch (err) {
       showToast(formatUserError(err, 'Vault restore failed'));
+    } finally {
+      restoringLockRef.current.delete(id);
+      setRestoringIds((s) => { const n = new Set(s); n.delete(id); return n; });
     }
   };
 
@@ -103,8 +120,9 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
     <section className="rounded-xl bg-surface border border-[var(--border-subtle)] overflow-hidden">
       <button
         type="button"
+        aria-expanded={expanded}
         onClick={() => setExpanded((v) => !v)}
-        className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-hover/40 transition-colors"
+        className="w-full min-h-[44px] px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-hover/40 transition-colors"
       >
         <div className="flex items-center gap-2 min-w-0">
           {unlocked ? (
@@ -120,7 +138,7 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
                 : 'bg-elevated text-ink-2 border-[var(--border-subtle)]'
             }`}
           >
-            {unlocked ? `${items.length} item${items.length === 1 ? '' : 's'}` : 'Locked'}
+            {unlocked ? `${topLevelTrashed.length} item${topLevelTrashed.length === 1 ? '' : 's'}` : 'Locked'}
           </span>
         </div>
         {expanded ? (
@@ -143,7 +161,7 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
                   useDriveStore.getState().setDrive('vault');
                   useUiStore.getState().setActiveView('vault');
                 }}
-                className="min-h-[34px] px-3 rounded-lg bg-vault text-canvas text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                className="min-h-[44px] md:min-h-[34px] px-3 rounded-lg bg-vault text-canvas text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
               >
                 <Lock className="w-3.5 h-3.5" /> Unlock Vault
               </button>
@@ -160,17 +178,17 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
                           const parent = breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2].id : null;
                           setCurrentFolderId(parent);
                         }}
-                        className="min-h-[30px] px-2 rounded-lg bg-elevated hover:bg-hover text-xs text-ink inline-flex items-center gap-1"
+                        className="min-h-[44px] md:min-h-[30px] px-2.5 rounded-lg bg-elevated hover:bg-hover text-xs text-ink inline-flex items-center gap-1"
                       >
                         <ArrowLeft className="w-3.5 h-3.5" /> Back
                       </button>
-                      <button type="button" onClick={() => setCurrentFolderId(null)} className="text-[11px] text-ink-2 hover:text-ink underline">
+                      <button type="button" onClick={() => setCurrentFolderId(null)} className="min-h-[44px] md:min-h-0 px-1.5 text-[11px] text-ink-2 hover:text-ink underline">
                         Vault Trash
                       </button>
                       {breadcrumbs.map((b) => (
                         <span key={b.id} className="inline-flex items-center gap-1 text-[11px] text-ink">
                           <ChevronRight className="w-3 h-3 text-ink-muted" />
-                          <button type="button" onClick={() => setCurrentFolderId(b.id)} className="hover:underline truncate max-w-[140px]">
+                          <button type="button" onClick={() => setCurrentFolderId(b.id)} className="min-h-[44px] md:min-h-0 px-1 hover:underline truncate max-w-[140px]">
                             {b.name}
                           </button>
                         </span>
@@ -189,26 +207,43 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
                   />
                 )}
               </div>
-              {loading ? (
+              {loadError ? (
+                <div className="py-6 text-center space-y-2">
+                  <p role="alert" className="text-xs text-danger">{loadError}</p>
+                  <button type="button" onClick={() => void loadVaultTrash()} className="min-h-[44px] md:min-h-[34px] px-3.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink">
+                    Retry
+                  </button>
+                </div>
+              ) : loading ? (
                 <p className="text-xs text-ink-muted py-4 text-center">Loading Vault Trash...</p>
               ) : items.length === 0 ? (
                 <p className="text-xs text-ink-muted py-4 text-center">Vault Trash is empty.</p>
               ) : (
-                <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3' : 'space-y-2'}>
-                  {visibleItems.map((n) => (
-                    <TrashItemCard
-                      key={n.id}
-                      node={n}
-                      drive="vault"
-                      listMode={viewMode === 'list'}
-                      childCount={childrenByParent.get(n.id)?.length ?? 0}
-                      onOpenFolder={(folder) => setCurrentFolderId(folder.id)}
-                      onPreviewFile={(file) => useUiStore.getState().openPlayer(file, 'vault')}
-                      onRestore={(id) => void restoreVaultNode(id)}
-                      onDeletePermanent={deleteVaultNode}
-                    />
-                  ))}
-                </div>
+                <>
+                  <div className={viewMode === 'grid' ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3' : 'space-y-2'}>
+                    {visibleItems.slice(0, visibleLimit).map((n) => (
+                      <TrashItemCard
+                        key={n.id}
+                        node={n}
+                        drive="vault"
+                        listMode={viewMode === 'list'}
+                        childCount={childrenByParent.get(n.id)?.length ?? 0}
+                        restoring={restoringIds.has(n.id)}
+                        onOpenFolder={(folder) => setCurrentFolderId(folder.id)}
+                        onPreviewFile={(file) => useUiStore.getState().openPlayer(file, 'vault')}
+                        onRestore={(id) => void restoreVaultNode(id)}
+                        onDeletePermanent={deleteVaultNode}
+                      />
+                    ))}
+                  </div>
+                  {visibleItems.length > visibleLimit && (
+                    <div className="flex justify-center pt-1">
+                      <button type="button" onClick={() => setVisibleLimit((n) => n + 60)} className="min-h-[44px] md:min-h-[34px] px-4 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink hover:bg-hover">
+                        Show more ({visibleItems.length - visibleLimit} remaining)
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </>
           )}

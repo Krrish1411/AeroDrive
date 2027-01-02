@@ -4,6 +4,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { formatBytes } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
+import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
 import { buildTicketedStreamUrl, fetchStreamTicket } from '../../lib/streamTickets';
 import type { DriveType, NodeDTO } from '../../lib/types';
 import { PdfPageCanvas } from './PdfPageCanvas';
@@ -98,7 +99,13 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
             loadingTask = task;
             return task.promise;
           }
-          const task = pdfjs.getDocument({ url: ticketUrl, rangeChunkSize: 65536, useSystemFonts: true });
+          const task = pdfjs.getDocument({
+            url: ticketUrl,
+            rangeChunkSize: drive === 'vault' ? 262144 : 65536,
+            useSystemFonts: true,
+            disableAutoFetch: drive === 'vault',
+            disableStream: drive === 'vault',
+          });
           loadingTask = task;
           task.onProgress = (p: { loaded: number; total: number }) => { if (!cancelled) setLoadProgress({ loaded: p.loaded, total: p.total || node.size_bytes }); };
           return task.promise;
@@ -162,7 +169,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
     setCurrentPage(clamped);
     setPageInput(String(clamped));
     const el = scrollRef.current?.querySelector(`[data-pdf-page="${clamped}"]`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollIntoViewRespectingMotion(el, { behavior: 'smooth', block: 'start' });
   };
 
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -194,7 +201,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
           <span className="text-ink-2">/ {totalPages || '–'}</span>
         </form>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-2 md:gap-1">
           <button
             type="button"
             aria-label="Zoom out"
