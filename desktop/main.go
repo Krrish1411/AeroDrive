@@ -11,10 +11,12 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v2"
@@ -182,7 +184,55 @@ func run() error {
 		AssetServer: &assetserver.Options{Assets: subFS, Middleware: middleware},
 		OnStartup: func(ctx context.Context) {
 			bridge.ctx = ctx
-			eng, eErr := startEngineProcess(engineArgs)
+			sigCtx, sigStop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+			go func() {
+				<-sigCtx.Done()
+				sigStop()
+				if ctx.Err() == nil {
+					forceQuit.Store(true)
+					wailsruntime.Quit(ctx)
+				}
+			}()
+			var crashCount atomic.Int32
+			var engineStartedAt atomic.Int64
+			var onEngineCrash func()
+			onEngineCrash = func() {
+				if forceQuit.Load() {
+					return
+				}
+				if prev := engineStartedAt.Load(); prev > 0 && time.Since(time.Unix(prev, 0)) >= 5*time.Minute {
+					crashCount.Store(0)
+				}
+				if crashCount.Add(1) > 3 {
+					_, _ = wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
+						Type:    wailsruntime.ErrorDialog,
+						Title:   "AeroDrive Engine Stopped",
+						Message: "The AeroDrive background engine stopped unexpectedly multiple times. Please relaunch AeroDrive.",
+					})
+					return
+				}
+				time.Sleep(2 * time.Second)
+				if forceQuit.Load() {
+					return
+				}
+				next, err := startEngineProcess(engineArgs, onEngineCrash)
+				if err != nil {
+					log.Printf("aerodrive-desktop: auto-restart engine failed: %v", err)
+					_, _ = wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
+						Type:    wailsruntime.ErrorDialog,
+						Title:   "AeroDrive Engine Restart Failed",
+						Message: fmt.Sprintf("Could not restart the AeroDrive background engine:\n\n%v", err),
+					})
+					return
+				}
+				engineStartedAt.Store(time.Now().Unix())
+				nr := next.Ready()
+				enginePtr.Store(next)
+				readyPtr.Store(&nr)
+				resyncTray(nr)
+				wailsruntime.WindowReloadApp(ctx)
+			}
+			eng, eErr := startEngineProcess(engineArgs, onEngineCrash)
 			if eErr != nil {
 				log.Printf("aerodrive-desktop: start engine failed: %v", eErr)
 				_, _ = wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
@@ -193,45 +243,12 @@ func run() error {
 				wailsruntime.Quit(ctx)
 				return
 			}
-			var crashCount atomic.Int32
-			var engineStartedAt atomic.Int64
 			engineStartedAt.Store(time.Now().Unix())
-			var attachCrashHandler func(e *EngineProcess)
-			attachCrashHandler = func(e *EngineProcess) {
-				e.SetOnCrash(func() {
-					if forceQuit.Load() {
-						return
-					}
-					if prev := engineStartedAt.Load(); prev > 0 && time.Since(time.Unix(prev, 0)) >= 5*time.Minute {
-						crashCount.Store(0)
-					}
-					if crashCount.Add(1) > 3 {
-						_, _ = wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
-							Type:    wailsruntime.ErrorDialog,
-							Title:   "AeroDrive Engine Stopped",
-							Message: "The AeroDrive background engine stopped unexpectedly multiple times. Please relaunch AeroDrive.",
-						})
-						return
-					}
-					time.Sleep(2 * time.Second)
-					if forceQuit.Load() {
-						return
-					}
-					if next, err := startEngineProcess(engineArgs); err == nil {
-						engineStartedAt.Store(time.Now().Unix())
-						attachCrashHandler(next)
-						nr := next.Ready()
-						enginePtr.Store(next)
-						readyPtr.Store(&nr)
-						resyncTray(nr)
-						wailsruntime.WindowReloadApp(ctx)
-					}
-				})
-			}
-			attachCrashHandler(eng)
 			r := eng.Ready()
 			enginePtr.Store(eng)
 			readyPtr.Store(&r)
+			go refreshMinimizeToTray(r)
+			go bridge.ProbeMediaSupport()
 			wailsruntime.WindowReloadApp(ctx)
 			stopTray = startSystemTray(ctx, func() (EngineReady, bool) {
 				if rp := readyPtr.Load(); rp != nil {
@@ -249,7 +266,7 @@ func run() error {
 			})
 		},
 		OnBeforeClose: func(ctx context.Context) bool {
-			if forceQuit.Load() {
+			if forceQuit.Load() || !trayReady.Load() {
 				return false
 			}
 			rp := readyPtr.Load()
@@ -258,7 +275,7 @@ func run() error {
 				if shouldShowTrayHintToday() && runtime.GOOS == "linux" {
 					go func() {
 						if bin, err := exec.LookPath("notify-send"); err == nil {
-							c := exec.Command(bin, "-a", "AeroDrive", "AeroDrive is running in the System Tray", "Click the tray icon to reopen, or right-click → Quit to exit completely.")
+							c := buildLinuxNotifyCmd(bin, "AeroDrive is running in the System Tray", "Click the tray icon to reopen, or right-click → Quit to exit completely.")
 							if c.Start() == nil { go func(cmd *exec.Cmd) { _ = cmd.Wait() }(c) }
 						}
 					}()

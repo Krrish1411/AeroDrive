@@ -59,6 +59,12 @@ func configureProcAttrs(cmd *exec.Cmd) {
 	}
 }
 
+func hideConsoleWindow(cmd *exec.Cmd) {
+	if cmd != nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	}
+}
+
 func assignJobObject(cmd *exec.Cmd) uintptr {
 	if cmd == nil || cmd.Process == nil {
 		return 0
@@ -77,10 +83,14 @@ func assignJobObject(cmd *exec.Cmd) uintptr {
 	h, oErr := syscall.OpenProcess(jobAssignAccess, false, uint32(cmd.Process.Pid))
 	if oErr != nil {
 		log.Printf("aerodrive-desktop: OpenProcess for job object failed: %v", oErr)
-		return job
+		closeJobObject(job)
+		return 0
 	}
 	if ok, _, aErr := procAssignProcToJobObj.Call(job, uintptr(h)); ok == 0 {
 		log.Printf("aerodrive-desktop: AssignProcessToJobObject failed: %v", aErr)
+		_ = syscall.CloseHandle(h)
+		closeJobObject(job)
+		return 0
 	}
 	_ = syscall.CloseHandle(h)
 	return job

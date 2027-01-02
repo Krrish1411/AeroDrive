@@ -65,6 +65,8 @@ func assignJobObject(_ *exec.Cmd) uintptr { return 0 }
 
 func closeJobObject(_ uintptr) {}
 
+func hideConsoleWindow(_ *exec.Cmd) {}
+
 func configureProcAttrs(cmd *exec.Cmd) {
 	if runtime.GOOS == "linux" && cmd != nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}

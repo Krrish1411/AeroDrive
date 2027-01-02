@@ -14,8 +14,9 @@ import (
 )
 
 var (
-	gstProbeOnce sync.Once
-	gstHasH264   bool
+	gstProbeMu     sync.Mutex
+	gstProbeDone   bool
+	gstHasH264     bool
 )
 
 func findWindowsExternalPlayer() (path string, name string) {
@@ -53,8 +54,11 @@ func (b *DesktopBridge) OpenExternalPlayer(streamURL string) error {
 		return fmt.Errorf("desktop.openExternalPlayer: invalid control character in URL")
 	}
 	u, err := url.Parse(clean)
-	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || !strings.HasPrefix(u.Path, "/api/v1/stream/") {
+	if err != nil || u.Scheme != "http" || u.User != nil || u.Hostname() != "127.0.0.1" || !strings.HasPrefix(u.Path, "/api/v1/stream/") {
 		return fmt.Errorf("desktop.openExternalPlayer: non-loopback or invalid stream URL rejected")
+	}
+	if u.Query().Has("token") {
+		return fmt.Errorf("desktop.openExternalPlayer: raw bearer token in URL rejected; use short-lived ?ticket=")
 	}
 	if b.readyPtr != nil {
 		if rp := b.readyPtr.Load(); rp != nil && rp.Port > 0 && u.Port() != fmt.Sprintf("%d", rp.Port) {
@@ -111,19 +115,29 @@ func (b *DesktopBridge) ProbeMediaSupport() MediaSupportInfo {
 			}
 		}
 		if gst, err := exec.LookPath("gst-inspect-1.0"); err == nil {
-			gstProbeOnce.Do(func() {
+			gstProbeMu.Lock()
+			if !gstProbeDone {
 				c1, cancel1 := context.WithTimeout(context.Background(), 3*time.Second)
-				ok := exec.CommandContext(c1, gst, "avdec_h264").Run() == nil
+				err1 := exec.CommandContext(c1, gst, "avdec_h264").Run()
+				timedOut := c1.Err() == context.DeadlineExceeded
 				cancel1()
-				if !ok {
+				ok := err1 == nil
+				if !ok && !timedOut {
 					c2, cancel2 := context.WithTimeout(context.Background(), 3*time.Second)
-					ok = exec.CommandContext(c2, gst, "openh264dec").Run() == nil
+					err2 := exec.CommandContext(c2, gst, "openh264dec").Run()
+					timedOut = c2.Err() == context.DeadlineExceeded
 					cancel2()
+					ok = err2 == nil
 				}
 				gstHasH264 = ok
-			})
-			info.HasInlineH264 = gstHasH264
-			if !gstHasH264 {
+				if !timedOut {
+					gstProbeDone = true
+				}
+			}
+			cached := gstHasH264
+			gstProbeMu.Unlock()
+			info.HasInlineH264 = cached
+			if !cached {
 				extName := info.ExternalPlayer
 				if extName == "" {
 					extName = "an external player"

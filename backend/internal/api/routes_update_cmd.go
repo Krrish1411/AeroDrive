@@ -60,7 +60,7 @@ func buildTailoredCommand(pkgFormat, assetName, downloadURL string) string {
 		return ""
 	}
 	inner := fmt.Sprintf(
-		`TMPD=$(mktemp -d) && %scurl -fsSL %s -o "$TMPD/"%s && curl -fsSL %s -o "$TMPD/SHA256SUMS.txt" && awk -v f=%s '$2 == f || $2 == "*" f { print; found=1; exit } END { exit !found }' "$TMPD/SHA256SUMS.txt" | (cd "$TMPD" && sha256sum -c -) && { pkill -TERM -f '(^|/)aerodrive-(desktop|server)([[:space:]]|$)' 2>/dev/null || true; sleep 1; %s; }; rc=$?; rm -rf "$TMPD"; exit $rc`,
+		`TMPD=$(mktemp -d) && %scurl -fsSL %s -o "$TMPD/"%s && curl -fsSL %s -o "$TMPD/SHA256SUMS.txt" && awk -v f=%s '$2 == f || $2 == "*" f { print; found=1; exit } END { exit !found }' "$TMPD/SHA256SUMS.txt" | (cd "$TMPD" && sha256sum -c -) && { pkill -TERM -f '(^|/)aerodrive-(desktop|server)([[:space:]]|$)' 2>/dev/null || true; i=0; while [ "$i" -lt 30 ] && pgrep -f '(^|/)aerodrive-(desktop|server)([[:space:]]|$)' >/dev/null 2>&1; do sleep 0.5; i=$((i+1)); done; %s; }; rc=$?; rm -rf "$TMPD"; exit $rc`,
 		preCheck, qURL, qAsset, qSums, qAsset, installCmd,
 	)
 	return fmt.Sprintf("sh -c %s", shellSingleQuote(inner))

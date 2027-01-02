@@ -34,7 +34,7 @@ type EngineProcess struct {
 	jobHandle uintptr
 }
 
-func startEngineProcess(extraArgs []string) (*EngineProcess, error) {
+func startEngineProcess(extraArgs []string, onCrash func()) (*EngineProcess, error) {
 	serverBin, err := locateServerBinary()
 	if err != nil {
 		return nil, err
@@ -49,7 +49,7 @@ func startEngineProcess(extraArgs []string) (*EngineProcess, error) {
 		return nil, fmt.Errorf("desktop.engine: stdout pipe: %w", err)
 	}
 
-	ep := &EngineProcess{cmd: cmd, done: make(chan struct{})}
+	ep := &EngineProcess{cmd: cmd, done: make(chan struct{}), onCrash: onCrash}
 	startedCh := make(chan error, 1)
 	go func() {
 		// Lock OS thread so Linux Pdeathsig tracks this goroutine's lifetime instead of a recycled M.
@@ -127,6 +127,14 @@ func (e *EngineProcess) SetOnCrash(fn func()) {
 	e.mu.Lock()
 	e.onCrash = fn
 	e.mu.Unlock()
+	if fn == nil || e.stopped.Load() {
+		return
+	}
+	select {
+	case <-e.done:
+		fn()
+	default:
+	}
 }
 
 func (e *EngineProcess) Ready() EngineReady {

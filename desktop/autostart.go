@@ -52,14 +52,19 @@ func (b *DesktopBridge) SetAutostart(enabled bool) error {
 		)
 		return os.WriteFile(p, []byte(entry), 0o644)
 	case "windows":
+		var cmd *exec.Cmd
 		if !enabled {
-			_ = exec.Command("reg.exe", "delete", autostartWinRegKey, "/v", autostartWinRegName, "/f").Run()
+			cmd = exec.Command("reg.exe", "delete", autostartWinRegKey, "/v", autostartWinRegName, "/f")
+			hideConsoleWindow(cmd)
+			_ = cmd.Run()
 			return nil
 		}
 		val := fmt.Sprintf(`"%s" --minimized`, exe)
-		return exec.Command("reg.exe", "add", autostartWinRegKey, "/v", autostartWinRegName, "/t", "REG_SZ", "/d", val, "/f").Run()
+		cmd = exec.Command("reg.exe", "add", autostartWinRegKey, "/v", autostartWinRegName, "/t", "REG_SZ", "/d", val, "/f")
+		hideConsoleWindow(cmd)
+		return cmd.Run()
 	default:
-		return nil
+		return fmt.Errorf("desktop.autostart: unsupported OS %s", runtime.GOOS)
 	}
 }
 
@@ -81,7 +86,9 @@ func (b *DesktopBridge) GetAutostart() bool {
 		}
 		return true
 	case "windows":
-		return exec.Command("reg.exe", "query", autostartWinRegKey, "/v", autostartWinRegName).Run() == nil
+		cmd := exec.Command("reg.exe", "query", autostartWinRegKey, "/v", autostartWinRegName)
+		hideConsoleWindow(cmd)
+		return cmd.Run() == nil
 	default:
 		return false
 	}
