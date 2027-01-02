@@ -31,18 +31,38 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          cache-dependency-path: |
+            backend/go.sum
+            desktop/go.sum
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            website/package-lock.json
+      - name: Enforce main branch on workflow_dispatch
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::workflow_dispatch releases must run from refs/heads/main (got '${GITHUB_REF}')."
+            exit 1
+          fi
       - name: Backend vet & race tests
         working-directory: backend
         run: CGO_ENABLED=0 go vet ./... && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet ./... && CGO_ENABLED=0 GOOS=android GOARCH=arm64 go vet ./... && CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go vet ./... && go test -race -count=1 ./...
+      - name: Desktop vet & unit tests
+        working-directory: desktop
+        run: go vet ./... && go test ./... && GOOS=windows GOARCH=amd64 go vet ./...
       - name: Frontend typecheck, lint & tests
         working-directory: frontend
-        run: npm ci && npx tsc -b --noEmit && npx eslint src --max-warnings 0 && npm test && npm run build
+        run: npm ci && npx tsc -b --noEmit && npx eslint src --max-warnings 0 && npm test && npx vite build
+      - name: Website build
+        working-directory: website
+        run: npm ci && npm run build
       - name: Static security & invariant checks
         run: |
           set -euo pipefail
@@ -90,6 +110,33 @@ jobs:
           sys.exit(1 if bad else 0)
           EOF
 
+  android-test:
+    name: Android JVM Unit Tests
+    needs: [verify]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-read-only: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install Capacitor Android deps
+        working-directory: frontend
+        run: mkdir -p dist ../android/app/src/main/assets && touch dist/index.html && npm ci && npx cap sync android
+      - name: Run Android unit tests
+        working-directory: android
+        run: chmod +x gradlew && ./gradlew :app:testDebugUnitTest --no-daemon
+
   build-linux:
     name: Build Linux (.deb, .rpm, Arch, AppImage)
     needs: [verify]
@@ -118,7 +165,9 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          cache-dependency-path: |
+            backend/go.sum
+            desktop/go.sum
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -141,12 +190,12 @@ jobs:
           set -euo pipefail
           mkdir -p build desktop/frontend/dist
           cd backend
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o ../build/aerodrive-server-linux-amd64 ./cmd/aerodrive
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../build/aerodrive-server-linux-amd64 ./cmd/aerodrive
           cd ..
           rm -rf desktop/frontend/dist/*
           cp -r frontend/dist/* desktop/frontend/dist/
           cd desktop
-          CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -tags "desktop,production,webkit2_41" -ldflags="-s -w" -o ../build/aerodrive-desktop .
+          CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build -trimpath -tags "desktop,production,webkit2_41" -ldflags="-s -w" -o ../build/aerodrive-desktop .
 
       - name: Install nfpm
         run: |
@@ -156,13 +205,17 @@ jobs:
 
       - name: Package .deb, .rpm, and Arch .pkg.tar.zst
         env:
-          AERODRIVE_VERSION: ${{ steps.ver.outputs.ver }}
+          VER: ${{ steps.ver.outputs.ver }}
         run: |
           set -euo pipefail
           mkdir -p dist-release
-          nfpm pkg -f packaging/linux/nfpm.yaml -p deb -t "dist-release/AeroDrive-${AERODRIVE_VERSION}-linux-amd64.deb"
-          nfpm pkg -f packaging/linux/nfpm.yaml -p rpm -t "dist-release/AeroDrive-${AERODRIVE_VERSION}-linux-amd64.rpm"
-          nfpm pkg -f packaging/linux/nfpm.yaml -p archlinux -t "dist-release/AeroDrive-${AERODRIVE_VERSION}-linux-amd64.pkg.tar.zst"
+          # dpkg and rpm treat '-' as a revision separator (0.9.0-rc44 > 0.9.0); '~' sorts pre-releases lower.
+          DEB_RPM_VER="${VER//-/\~}"
+          # Arch vercmp sorts 0.9.0rc44 < 0.9.0 (hyphens are invalid in pkgver, '_' sorts higher).
+          ARCH_VER="${VER//-/}"
+          AERODRIVE_VERSION="$DEB_RPM_VER" nfpm pkg -f packaging/linux/nfpm.yaml -p deb -t "dist-release/AeroDrive-${VER}-linux-amd64.deb"
+          AERODRIVE_VERSION="$DEB_RPM_VER" nfpm pkg -f packaging/linux/nfpm.yaml -p rpm -t "dist-release/AeroDrive-${VER}-linux-amd64.rpm"
+          AERODRIVE_VERSION="$ARCH_VER" nfpm pkg -f packaging/linux/nfpm.yaml -p archlinux -t "dist-release/AeroDrive-${VER}-linux-amd64.pkg.tar.zst"
 
       - name: Package AppImage with Smart GPU Guard AppRun
         env:
@@ -220,7 +273,9 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          cache-dependency-path: |
+            backend/go.sum
+            desktop/go.sum
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -246,17 +301,44 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist-release win-pkg desktop/frontend/dist
+          BASE_VER="${VER%%-*}"
+          WIN_VER="${BASE_VER}.0"
           cd backend
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o ../win-pkg/aerodrive-server.exe ./cmd/aerodrive
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o ../win-pkg/aerodrive-server.exe ./cmd/aerodrive
           cd ..
           rm -rf desktop/frontend/dist/*
           cp -r frontend/dist/* desktop/frontend/dist/
           cd desktop
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags "desktop,production" -ldflags="-s -w -H windowsgui" -o ../win-pkg/aerodrive-desktop.exe .
+          go install github.com/tc-hib/go-winres@v0.3.3
+          mkdir -p /tmp/winres-cfg
+          cat <<EOF > /tmp/winres-cfg/winres.json
+          {
+            "RT_GROUP_ICON": { "APP": { "0000": ["build/appicon.ico"] } },
+            "RT_VERSION": {
+              "#1": {
+                "0000": {
+                  "fixed": { "file_version": "${WIN_VER}", "product_version": "${WIN_VER}" },
+                  "info": {
+                    "0409": {
+                      "CompanyName": "AeroDrive Contributors",
+                      "FileDescription": "AeroDrive Desktop Client",
+                      "FileVersion": "${VER}",
+                      "ProductName": "AeroDrive",
+                      "ProductVersion": "${VER}"
+                    }
+                  }
+                }
+              }
+            }
+          }
+          EOF
+          "$(go env GOPATH)/bin/go-winres" make --in /tmp/winres-cfg/winres.json --arch amd64 --out rsrc
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -tags "desktop,production" -ldflags="-s -w -H windowsgui" -o ../win-pkg/aerodrive-desktop.exe .
+          rm -f rsrc_windows_amd64.syso
           cd ..
           powershell -Command "Compress-Archive -Path 'win-pkg/*' -DestinationPath 'dist-release/AeroDrive-${VER}-windows-amd64-portable.zip' -Force"
           MAKENSIS="$(command -v makensis || echo '/c/Program Files (x86)/NSIS/makensis.exe')"
-          "$MAKENSIS" -DVERSION="${VER}" packaging/windows/aerodrive.nsi
+          "$MAKENSIS" -DVERSION="${VER}" -DVIPRODUCTVERSION="${WIN_VER}" packaging/windows/aerodrive.nsi
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -267,7 +349,7 @@ jobs:
 
   build-android:
     name: Build Android (Signed Release APK)
-    needs: [verify]
+    needs: [verify, android-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -318,7 +400,7 @@ jobs:
           mkdir -p android/app/src/main/jniLibs/arm64-v8a android/app/src/main/jniLibs/armeabi-v7a
           cd backend
           # arm64-v8a uses Pure Go (CGO_ENABLED=0); armeabi-v7a requires NDK clang (CGO_ENABLED=1) for Android linker compatibility.
-          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o ../android/app/src/main/jniLibs/arm64-v8a/libaerodrive.so ./cmd/aerodrive
+          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../android/app/src/main/jniLibs/arm64-v8a/libaerodrive.so ./cmd/aerodrive
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           if [ ! -d "${SDK_ROOT}/ndk/${ANDROID_NDK_VERSION}" ]; then
             yes | "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" "ndk;${ANDROID_NDK_VERSION}" >/dev/null
@@ -326,7 +408,7 @@ jobs:
           NDK_BIN="${SDK_ROOT}/ndk/${ANDROID_NDK_VERSION}/toolchains/llvm/prebuilt/linux-x86_64/bin"
           CC="${NDK_BIN}/armv7a-linux-androideabi26-clang" \
             GOOS=android GOARCH=arm GOARM=7 CGO_ENABLED=1 \
-            go build -ldflags="-s -w" -o ../android/app/src/main/jniLibs/armeabi-v7a/libaerodrive.so ./cmd/aerodrive
+            go build -trimpath -ldflags="-s -w" -o ../android/app/src/main/jniLibs/armeabi-v7a/libaerodrive.so ./cmd/aerodrive
 
       - name: Build frontend & sync Capacitor
         working-directory: frontend
@@ -351,14 +433,23 @@ jobs:
             echo "::error::android/gradlew missing — cannot build release APK."
             exit 1
           fi
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "::error::ANDROID_KEYSTORE_BASE64 secret missing — release builds must fail fast."
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::One or more Android signing secrets (BASE64/PASSWORD/ALIAS/KEY_PASSWORD) are missing — release builds must fail fast."
             exit 1
           fi
+          umask 077
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > /tmp/release.jks
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace || (echo "::warning::Gradle failed (possible transient Maven 429); retrying once after 20s..." && sleep 20 && ./gradlew assembleRelease --no-daemon --stacktrace)
+          if ! ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-release.log; then
+            if grep -qiE '429|Too Many Requests|Connection reset|Read timed out|Could not GET|UnknownHostException' /tmp/gradle-release.log; then
+              echo "::warning::Gradle failed with transient network/429 error; retrying once after 20s..."
+              sleep 20
+              ./gradlew assembleRelease --no-daemon --stacktrace
+            else
+              exit 1
+            fi
+          fi
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           if [ ! -x "${SDK_ROOT}/build-tools/${ANDROID_BUILD_TOOLS_VERSION}/apksigner" ]; then
             yes | "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" "build-tools;${ANDROID_BUILD_TOOLS_VERSION}" >/dev/null
@@ -405,6 +496,17 @@ jobs:
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
+      - name: Enforce main branch on workflow_dispatch
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::workflow_dispatch releases must run from refs/heads/main (got '${GITHUB_REF}')."
+            exit 1
+          fi
+
       - name: Download all release artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -413,7 +515,10 @@ jobs:
 
       - name: Generate SHA256SUMS.txt
         working-directory: release-assets
-        run: sha256sum * > SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          rm -f SHA256SUMS.txt
+          sha256sum -- AeroDrive-* > SHA256SUMS.txt
 
       - name: Create single GitHub Release
         env:
@@ -466,6 +571,10 @@ jobs:
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "::error::Release ${TAG} already exists; refusing to overwrite via workflow_dispatch."
+              exit 1
+            fi
             echo "Existing release ${TAG} found — updating notes and assets in place..."
             gh release edit "$TAG" --title "AeroDrive ${TAG}" --notes-file /tmp/release-notes.md "$RELEASE_FLAG"
             gh release upload "$TAG" release-assets/* --clobber

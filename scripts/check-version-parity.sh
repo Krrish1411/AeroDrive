@@ -10,6 +10,7 @@ read_json_ver() {
 
 REF_VER="$(read_json_ver frontend/package.json version)"
 LOCK_VER="$(read_json_ver frontend/package-lock.json version)"
+LOCK_ROOT_VER="$(node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('frontend/package-lock.json','utf8'));console.log(d.packages?.['']?.version||'');")"
 WAILS_VER="$(read_json_ver desktop/wails.json info.productVersion)"
 
 FAIL=0
@@ -26,6 +27,7 @@ check_eq() {
 
 echo "Reference version (frontend/package.json): ${REF_VER}"
 check_eq "frontend/package-lock.json" "$LOCK_VER"
+check_eq "frontend/package-lock.json packages[\"\"]" "$LOCK_ROOT_VER"
 check_eq "desktop/wails.json" "$WAILS_VER"
 
 if [ -f frontend/src/lib/version.ts ]; then
@@ -41,6 +43,13 @@ fi
 if [ -f android/app/build.gradle ]; then
   AG_VER="$(grep -oE 'versionName\s+"[^"]+' android/app/build.gradle | sed -E 's/.*"//' | head -n1 || true)"
   check_eq "android/app/build.gradle" "$AG_VER"
+  AG_CODE="$(grep -oE 'versionCode\s+[0-9]+' android/app/build.gradle | awk '{print $2}' | head -n1 || true)"
+  if [ -n "$AG_CODE" ] && [ "$AG_CODE" -gt 0 ] 2>/dev/null; then
+    echo "OK   android/app/build.gradle versionCode: ${AG_CODE}"
+  else
+    echo "FAIL android/app/build.gradle versionCode: '${AG_CODE}' (must be positive integer)"
+    FAIL=1
+  fi
 fi
 
 if [ -f packaging/windows/aerodrive.nsi ]; then
@@ -65,7 +74,9 @@ fi
 
 if [ -f website/package-lock.json ]; then
   WEB_LOCK_VER="$(read_json_ver website/package-lock.json version)"
+  WEB_LOCK_ROOT_VER="$(node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('website/package-lock.json','utf8'));console.log(d.packages?.['']?.version||'');")"
   check_eq "website/package-lock.json" "$WEB_LOCK_VER"
+  check_eq "website/package-lock.json packages[\"\"]" "$WEB_LOCK_ROOT_VER"
 fi
 
 if [ -f .github/workflows/release.yml ]; then

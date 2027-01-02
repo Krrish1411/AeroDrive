@@ -143,14 +143,13 @@ CGO_ENABLED=0 go build -ldflags="-s -w" -o ../build/aerodrive-server ./cmd/aerod
 mkdir -p desktop/frontend/dist
 cp -r frontend/dist/* desktop/frontend/dist/
 cd desktop
-go mod tidy
 CGO_ENABLED=1 go build -tags "desktop,production,webkit2_41" -ldflags="-s -w" -o ../build/aerodrive-desktop .
 ```
 
 ### 4. Run Tests
 ```bash
 cd backend && go vet ./... && go test -race ./...
-cd ../frontend && npx tsc -b --noEmit && npm run lint && npm test && npm run build
+cd ../frontend && npx tsc -b --noEmit && npm run lint && npm test && npx vite build
 bash ../scripts/check-version-parity.sh
 ```
 

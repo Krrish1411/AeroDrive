@@ -9,10 +9,15 @@ permissions:
   actions: write
   contents: read
 
+concurrency:
+  group: cleanup-runs
+  cancel-in-progress: false
+
 jobs:
   prune-runs:
     name: Keep latest 10 runs per workflow
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Delete workflow runs older than latest 10
         env:
@@ -28,6 +33,13 @@ jobs:
               | jq -s "sort_by(.created_at) | reverse | .[$KEEP:][] | .id")
             for RUN_ID in $RUN_IDS; do
               echo "Deleting run ${RUN_ID} (workflow ${WF_ID})"
-              gh api -X DELETE "repos/${REPO}/actions/runs/${RUN_ID}" || true
+              if ! ERR_OUT=$(gh api -X DELETE "repos/${REPO}/actions/runs/${RUN_ID}" 2>&1); then
+                if echo "$ERR_OUT" | grep -q "HTTP 404"; then
+                  echo "Run ${RUN_ID} already deleted (404), skipping."
+                else
+                  echo "::error::Failed to delete run ${RUN_ID}: ${ERR_OUT}"
+                  exit 1
+                fi
+              fi
             done
           done

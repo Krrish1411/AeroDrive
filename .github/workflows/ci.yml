@@ -130,7 +130,7 @@ jobs:
         run: npm test
 
       - name: Production Vite build
-        run: npm run build
+        run: npx vite build
 
       - name: Audit dist/assets (lazy chunks, Latin woff2 only)
         run: |

@@ -3,6 +3,9 @@
 !ifndef VERSION
   !define VERSION "0.9.0-rc44"
 !endif
+!ifndef VIPRODUCTVERSION
+  !define VIPRODUCTVERSION "0.9.0.0"
+!endif
 
 !define APP_NAME "AeroDrive"
 !define COMPANY "AeroDrive Contributors"
@@ -17,16 +20,30 @@ InstallDirRegKey HKLM "${UNINST_KEY}" "InstallLocation"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 
+VIProductVersion "${VIPRODUCTVERSION}"
+VIAddVersionKey "ProductName" "${APP_NAME}"
+VIAddVersionKey "CompanyName" "${COMPANY}"
+VIAddVersionKey "FileDescription" "${APP_NAME} Setup Installer"
+VIAddVersionKey "FileVersion" "${VIPRODUCTVERSION}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+
 Page directory
 Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
 
-Section "Install"
-  ; Gracefully ask only processes running from $INSTDIR to close before forced cleanup.
-  nsExec::ExecToLog 'powershell -NoProfile -Command "$$p=[IO.Path]::GetFullPath(\"$INSTDIR\").TrimEnd(\"\\\"); Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue }"'
+!macro StopAeroDriveProcesses
+  ; Pass $INSTDIR via environment variable to avoid PowerShell string interpolation/injection,
+  ; and append a trailing backslash so sibling folders (e.g. Aero vs AeroDrive) never match.
+  System::Call 'kernel32::SetEnvironmentVariableW(w "AERO_INSTDIR", w "$INSTDIR")'
+  nsExec::ExecToLog 'powershell -NoProfile -Command "$$p=[IO.Path]::GetFullPath($$env:AERO_INSTDIR).TrimEnd([char]92)+[char]92; Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue }"'
   Sleep 2000
-  nsExec::ExecToLog 'powershell -NoProfile -Command "$$p=[IO.Path]::GetFullPath(\"$INSTDIR\").TrimEnd(\"\\\"); Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"'
+  nsExec::ExecToLog 'powershell -NoProfile -Command "$$p=[IO.Path]::GetFullPath($$env:AERO_INSTDIR).TrimEnd([char]92)+[char]92; Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"'
+!macroend
+
+Section "Install"
+  SetShellVarContext all
+  !insertmacro StopAeroDriveProcesses
 
   ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
   ${If} $0 == ""
@@ -59,9 +76,8 @@ Section "Install"
 SectionEnd
 
 Section "Uninstall"
-  nsExec::ExecToLog 'powershell -NoProfile -Command "$$p=[IO.Path]::GetFullPath(\"$INSTDIR\").TrimEnd(\"\\\"); Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue }"'
-  Sleep 2000
-  nsExec::ExecToLog 'powershell -NoProfile -Command "$$p=[IO.Path]::GetFullPath(\"$INSTDIR\").TrimEnd(\"\\\"); Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"'
+  SetShellVarContext all
+  !insertmacro StopAeroDriveProcesses
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "AeroDrive"
   ; Remove stale AeroDrive autostart values across loaded user hives when elevated.
   nsExec::ExecToLog 'powershell -NoProfile -Command "Get-ChildItem Registry::HKEY_USERS -ErrorAction SilentlyContinue | ForEach-Object { $$k=\"Registry::$$($$_.Name)\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\"; Remove-ItemProperty -Path $$k -Name AeroDrive -ErrorAction SilentlyContinue }"'

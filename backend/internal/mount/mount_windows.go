@@ -10,7 +10,7 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
-// Manager probes WinFsp dynamically on Windows without requiring CGO.
+// Manager is a stub on Windows until native WinFsp filesystem callbacks are implemented.
 type Manager struct {
 	mountPoint string
 	cache      *IdleFreeingLRUCache
