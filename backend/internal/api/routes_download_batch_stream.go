@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -94,10 +93,9 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 	}
 	safeName := filepath.Base(zipName)
 
-	asciiName := strings.NewReplacer("\r", "", "\n", "", `"`, "").Replace(safeName)
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Accept-Ranges", "none")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+asciiName+`"; filename*=UTF-8''`+url.PathEscape(asciiName))
+	w.Header().Set("Content-Disposition", formatContentDispositionAttachment(safeName))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if drive == "vault" {
 		w.Header().Set("Cache-Control", "no-store, private")

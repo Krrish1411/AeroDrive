@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
@@ -65,12 +66,18 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if node.SizeBytes == 0 && r.Header.Get("Range") != "" {
+	rangeHeader := r.Header.Get("Range")
+	if ifRange := strings.TrimSpace(r.Header.Get("If-Range")); ifRange != "" && rangeHeader != "" {
+		if strings.HasPrefix(ifRange, "W/") || ifRange != computeStreamETag(node) {
+			rangeHeader = ""
+		}
+	}
+	if node.SizeBytes == 0 && rangeHeader != "" {
 		w.Header().Set("Content-Range", "bytes */0")
 		writeError(w, http.StatusRequestedRangeNotSatisfiable, "INVALID_RANGE", "range start out of bounds")
 		return
 	}
-	start, end, isPartial, err := parseHTTPRange(r.Header.Get("Range"), node.SizeBytes)
+	start, end, isPartial, err := parseHTTPRange(rangeHeader, node.SizeBytes)
 	if err != nil {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", node.SizeBytes))
 		writeError(w, http.StatusRequestedRangeNotSatisfiable, "INVALID_RANGE", err.Error())
@@ -119,20 +126,7 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 				}
 				deflateStream = ds
 			}
-			buf := make([]byte, maxLen)
-			n, rErr := io.ReadFull(deflateStream, buf)
-			if n > 0 {
-				return buf[:n], nil
-			}
-			clear(buf)
-			if deflateStream != nil {
-				_ = deflateStream.Close()
-				deflateStream = nil
-			}
-			if rErr == io.EOF || rErr == io.ErrUnexpectedEOF {
-				return nil, io.EOF
-			}
-			return nil, rErr
+			return readDeflateChunk(&deflateStream, maxLen)
 		}
 		if !useCache {
 			return engine.ReadNodeRangeDB(ctx, db, node, s.blobFetcher, masterKey, logicalOff, maxLen)
@@ -214,19 +208,16 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		offset += n
 		remaining -= n
 		if useCache && offset < node.SizeBytes {
+			s.streamCache.CancelStalePrefetches(cacheKey, start, blockSz)
 			nextOff := (offset / blockSz) * blockSz
-			for step := int64(0); step < 1; step++ {
-				pOff := nextOff + step*blockSz
-				if pOff >= node.SizeBytes {
-					break
-				}
-				pLen := min(blockSz, node.SizeBytes-pOff)
+			if nextOff < node.SizeBytes {
+				pLen := min(blockSz, node.SizeBytes-nextOff)
 				prefKey := append([]byte(nil), masterKey...)
-				s.streamCache.PrefetchAsync(s.baseCtx, cacheKey, pOff, isVault, func(fCtx context.Context) ([]byte, error) {
+				s.streamCache.PrefetchAsync(s.baseCtx, cacheKey, nextOff, isVault, func(fCtx context.Context) ([]byte, error) {
 					if isVault && (s.VaultEpoch() != startEpoch || s.vaultHolder == nil || !s.vaultHolder.IsUnlocked()) {
 						return nil, crypto.ErrVaultLocked
 					}
-					return engine.ReadNodeRangeDB(fCtx, db, node, s.blobFetcher, prefKey, pOff, pLen)
+					return engine.ReadNodeRangeDB(fCtx, db, node, s.blobFetcher, prefKey, nextOff, pLen)
 				}, func() { clear(prefKey) })
 			}
 		}

@@ -42,10 +42,11 @@ type StreamChunkCache struct {
 	mu          sync.Mutex
 	curBytes    int64
 	vaultGen    uint64
-	ll          *list.List
-	entries     map[chunkKey]*list.Element
-	inflight    map[chunkKey]*chunkFlight
-	prefetchSem chan struct{}
+	ll              *list.List
+	entries         map[chunkKey]*list.Element
+	inflight        map[chunkKey]*chunkFlight
+	prefetchCancels map[string]map[int64]context.CancelFunc
+	prefetchSem     chan struct{}
 }
 
 // NewStreamChunkCache constructs a bounded StreamChunkCache.
@@ -54,11 +55,12 @@ func NewStreamChunkCache(maxBytes int64) *StreamChunkCache {
 		maxBytes = DefaultStreamCacheBytes
 	}
 	return &StreamChunkCache{
-		maxBytes:    maxBytes,
-		ll:          list.New(),
-		entries:     make(map[chunkKey]*list.Element),
-		inflight:    make(map[chunkKey]*chunkFlight),
-		prefetchSem: make(chan struct{}, maxPrefetchConcurrency),
+		maxBytes:        maxBytes,
+		ll:              list.New(),
+		entries:         make(map[chunkKey]*list.Element),
+		inflight:        make(map[chunkKey]*chunkFlight),
+		prefetchCancels: make(map[string]map[int64]context.CancelFunc),
+		prefetchSem:     make(chan struct{}, maxPrefetchConcurrency),
 	}
 }
 
@@ -205,13 +207,15 @@ func (c *StreamChunkCache) PrefetchAsync(
 	}
 	select {
 	case c.prefetchSem <- struct{}{}:
+		bgCtx, cancel := context.WithTimeout(parentCtx, streamFetchTimeout)
+		c.registerPrefetchCancel(blobID, nextAlignedOffset, cancel)
 		go func() {
 			defer func() {
+				c.removePrefetchCancel(blobID, nextAlignedOffset)
+				cancel()
 				cleanup()
 				<-c.prefetchSem
 			}()
-			bgCtx, cancel := context.WithTimeout(parentCtx, streamFetchTimeout)
-			defer cancel()
 			_, _ = c.GetOrFetch(bgCtx, blobID, nextAlignedOffset, isVault, fetchFn)
 		}()
 		return true

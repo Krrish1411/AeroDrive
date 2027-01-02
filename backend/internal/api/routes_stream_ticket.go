@@ -3,8 +3,10 @@ package api
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"hash"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,7 +15,7 @@ import (
 
 const (
 	streamTicketTTL         = 5 * time.Minute
-	inlineStreamTicketTTL   = 6 * time.Hour
+	inlineStreamTicketTTL   = 2 * time.Hour
 	externalStreamTicketTTL = 4 * time.Hour
 )
 
@@ -100,32 +102,44 @@ func VerifyStreamTicketScoped(secret, ticket, kind, drive, nodeID string, epoch 
 	return hmac.Equal([]byte(parts[1]), []byte(expected))
 }
 
+func writeLenPrefixed(h hash.Hash, s string) {
+	var lenBuf [4]byte
+	binary.BigEndian.PutUint32(lenBuf[:], uint32(len(s)))
+	h.Write(lenBuf[:])
+	h.Write([]byte(s))
+}
+
+func isValidTicketNodeID(nodeID string) bool {
+	if nodeID == "" || nodeID == "." || nodeID == ".." || strings.ContainsAny(nodeID, "/\\?&#|") {
+		return false
+	}
+	for i := 0; i < len(nodeID); i++ {
+		if nodeID[i] < 0x20 || nodeID[i] == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
 func computeStreamTicketMACScoped(secret, kind, drive, nodeID, expHex string, epoch uint64) string {
 	h := hmac.New(sha256.New, []byte(secret))
-	h.Write([]byte("aerodrive-stream-ticket|"))
-	h.Write([]byte(kind))
-	h.Write([]byte("|"))
-	h.Write([]byte(drive))
-	h.Write([]byte("|"))
-	h.Write([]byte(nodeID))
-	h.Write([]byte("|"))
-	h.Write([]byte(expHex))
-	h.Write([]byte("|"))
-	h.Write([]byte(strconv.FormatUint(epoch, 16)))
+	writeLenPrefixed(h, "aerodrive-stream-ticket-v2")
+	writeLenPrefixed(h, kind)
+	writeLenPrefixed(h, drive)
+	writeLenPrefixed(h, nodeID)
+	writeLenPrefixed(h, expHex)
+	writeLenPrefixed(h, strconv.FormatUint(epoch, 16))
 	return hex.EncodeToString(h.Sum(nil))
 }
 
 func computeStreamTicketMAC(secret, drive, nodeID, expHex string, vaultEpoch uint64) string {
 	h := hmac.New(sha256.New, []byte(secret))
-	h.Write([]byte("aerodrive-stream-ticket|"))
-	h.Write([]byte(drive))
-	h.Write([]byte("|"))
-	h.Write([]byte(nodeID))
-	h.Write([]byte("|"))
-	h.Write([]byte(expHex))
+	writeLenPrefixed(h, "aerodrive-stream-ticket-v1")
+	writeLenPrefixed(h, drive)
+	writeLenPrefixed(h, nodeID)
+	writeLenPrefixed(h, expHex)
 	if drive == "vault" {
-		h.Write([]byte("|"))
-		h.Write([]byte(strconv.FormatUint(vaultEpoch, 16)))
+		writeLenPrefixed(h, strconv.FormatUint(vaultEpoch, 16))
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -159,7 +173,7 @@ func (s *Server) handleIssueStreamTicket(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	nodeID := strings.TrimSpace(body.NodeID)
-	if (body.Drive != "normal" && body.Drive != "vault") || nodeID == "" || strings.ContainsAny(nodeID, "/\\?&#") || nodeID == "." || nodeID == ".." {
+	if (body.Drive != "normal" && body.Drive != "vault") || !isValidTicketNodeID(nodeID) {
 		writeError(w, http.StatusBadRequest, "INVALID_TICKET_SCOPE", "drive ('normal'|'vault') and valid node_id are required.")
 		return
 	}
@@ -168,8 +182,11 @@ func (s *Server) handleIssueStreamTicket(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	kind := body.Kind
-	if kind != "thumbs" {
+	if kind == "" {
 		kind = "stream"
+	} else if kind != "stream" && kind != "thumbs" {
+		writeError(w, http.StatusBadRequest, "INVALID_TICKET_KIND", "kind must be 'stream' or 'thumbs'.")
+		return
 	}
 	ttl := streamTicketTTL
 	switch body.Purpose {
