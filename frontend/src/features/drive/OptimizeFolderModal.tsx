@@ -65,7 +65,7 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-[3px] ${exiting ? 'aero-exit pointer-events-none' : 'aero-backdrop-in'}`}
+      className={`fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/65 backdrop-blur-[3px] ${exiting ? 'aero-backdrop-exit pointer-events-none' : 'aero-backdrop-in'}`}
       onClick={() => { if (!busy) onClose(); }}
       role="presentation"
     >

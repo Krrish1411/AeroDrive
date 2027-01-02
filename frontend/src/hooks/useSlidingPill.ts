@@ -46,8 +46,8 @@ export function useSlidingPill<T extends HTMLElement = HTMLDivElement>(triggerKe
   }, [triggerKey]);
 
   const indicatorStyle: React.CSSProperties = {
-    transform: `translate3d(${rect.x}px, ${rect.y}px, 0)`,
-    width: `${rect.width}px`,
+    transform: `translate3d(${rect.x}px, ${rect.y}px, 0) scaleX(${rect.visible ? rect.width / 100 : 0})`,
+    width: '100px',
     height: `${rect.height}px`,
     opacity: rect.visible ? 1 : 0,
   };

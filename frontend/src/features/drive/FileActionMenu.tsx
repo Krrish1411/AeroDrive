@@ -225,8 +225,8 @@ export function FileActionMenu({
       <>
         <Drawer.Root open onOpenChange={(v) => { if (!v && !showDownloadChoice && !showOptimizeModal) onClose(); }}>
           <Drawer.Portal>
-            <Drawer.Overlay className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[3px]" />
-            <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 flex flex-col max-h-[85%] rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,env(safe-area-inset-bottom))]">
+            <Drawer.Overlay className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-[3px]" />
+            <Drawer.Content className="fixed inset-x-0 bottom-0 z-[60] flex flex-col max-h-[85%] rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,env(safe-area-inset-bottom))]">
               <div className="mx-auto my-2.5 h-1.5 w-10 shrink-0 rounded-full bg-ink-muted/35" />
               <Drawer.Title className="px-4 pb-2.5 text-sm font-semibold text-ink truncate border-b border-[var(--border-subtle)]">
                 {node.name}
@@ -260,7 +260,7 @@ export function FileActionMenu({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-transparent aero-backdrop-in"
+      className="fixed inset-0 z-[60] bg-transparent aero-backdrop-in"
       onClick={() => { if (!showDownloadChoice && !showOptimizeModal) onClose(); }}
       role="presentation"
     >

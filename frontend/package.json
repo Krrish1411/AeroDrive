@@ -1,7 +1,7 @@
 {
   "name": "aerodrive-frontend",
   "private": true,
-  "version": "0.9.0-rc43",
+  "version": "0.9.0-rc44",
   "type": "module",
   "scripts": {
     "dev": "vite",

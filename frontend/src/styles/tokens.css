@@ -69,30 +69,7 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-* {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#root {
-  height: 100dvh;
-  min-height: 100%;
-  margin: 0;
-  background: var(--bg-canvas);
-  color: var(--text-primary);
-  font-family: "Figtree Variable", system-ui, -apple-system, sans-serif;
-}
-
-:is(button, a, input, select, textarea, [role="button"], [tabindex]):focus-visible {
-  outline: 2px solid var(--accent-drive);
-  outline-offset: 2px;
-}
-
-button,
-[role="button"] {
-  touch-action: manipulation;
-}
+/* Utility helpers */
 
 .safe-top {
   padding-top: env(safe-area-inset-top, 0px);
@@ -142,7 +119,7 @@ button,
   .aero-modal-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 50;
+    z-index: 60;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -228,7 +205,15 @@ button,
 
 @layer base {
   * {
+    box-sizing: border-box;
     @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    height: 100dvh;
+    min-height: 100%;
+    margin: 0;
   }
   body {
     @apply bg-background text-foreground;
@@ -236,6 +221,14 @@ button,
   }
   html {
     @apply font-sans;
+  }
+  :is(button, a, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid var(--accent-drive);
+    outline-offset: 2px;
+  }
+  button,
+  [role="button"] {
+    touch-action: manipulation;
   }
   input[type="password"]::-webkit-caps-lock-indicator,
   input[type="password"]::-webkit-credentials-auto-fill-button,

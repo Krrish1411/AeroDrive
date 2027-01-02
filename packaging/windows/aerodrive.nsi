@@ -1,7 +1,7 @@
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.9.0-rc43"
+  !define VERSION "0.9.0-rc44"
 !endif
 
 !define APP_NAME "AeroDrive"

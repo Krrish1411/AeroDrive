@@ -30,17 +30,6 @@
   }
 }
 
-@keyframes aero-sheet-up {
-  from {
-    opacity: 0.6;
-    transform: translate3d(0, 100%, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
 @keyframes aero-modal-pop {
   from {
     opacity: 0;
@@ -105,9 +94,10 @@
   animation: aero-fade-in var(--dur-base) var(--ease-out-quart) both;
 }
 
-.aero-dropdown {
-  transform-origin: top center;
-  animation: aero-dropdown-in 160ms var(--ease-out-quart) both;
+@layer components {
+  .aero-dropdown {
+    animation: aero-dropdown-in 160ms var(--ease-out-quart) both;
+  }
 }
 
 .aero-modal-pop {
@@ -125,12 +115,14 @@
   transform: scale(0.97);
 }
 
-button:not(:disabled),
-[role="button"] {
-  transition:
-    background-color 150ms ease,
-    border-color 150ms ease,
-    opacity 150ms ease;
+@layer base {
+  button:not(:disabled),
+  [role="button"] {
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      opacity 150ms ease;
+  }
 }
 
 @keyframes aero-skel-fade {
@@ -152,6 +144,10 @@ button:not(:disabled),
   animation: aero-fade-in 120ms var(--ease-exit) reverse both;
 }
 
+.aero-backdrop-exit {
+  animation: aero-backdrop-in 120ms var(--ease-exit) reverse both;
+}
+
 .aero-shake {
   animation: aero-shake 280ms var(--ease-out-quart);
 }
@@ -161,6 +157,7 @@ button:not(:disabled),
 }
 
 .aero-pill-indicator {
+  transform-origin: left top;
   transition:
     transform var(--dur-base) var(--ease-out-quart),
     opacity var(--dur-base) var(--ease-out-quart);
@@ -190,16 +187,6 @@ button:not(:disabled),
   }
 }
 
-@keyframes aero-icon-pop {
-  0% { transform: scale(1); }
-  45% { transform: scale(1.22) translateY(-1px); }
-  100% { transform: scale(1); }
-}
-
-.aero-nav-active svg {
-  animation: aero-icon-pop 240ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-
 .aero-transfer-collapse {
   display: grid;
   grid-template-rows: 1fr;
@@ -211,9 +198,9 @@ button:not(:disabled),
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .aero-nav-active svg { animation: none; }
   .aero-transfer-collapse { transition: none; }
-  .aero-shimmer, .aero-skeleton, .aero-skeleton-delayed { animation: none; background: var(--bg-surface-elevated); opacity: 1; }
+  .aero-shimmer, .aero-skeleton { animation: none; background: var(--bg-surface-elevated); opacity: 1; }
+  .aero-skeleton-delayed { background: var(--bg-surface-elevated); opacity: 0; animation: aero-skel-fade 0.01ms linear 150ms forwards; }
   *,
   *::before,
   *::after {
