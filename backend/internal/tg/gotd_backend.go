@@ -213,7 +213,7 @@ func (b *GotdAuthBackend) ExportQRToken(ctx context.Context, apiID int, apiHash 
 			return nil, 0, ErrQRAuthorized
 		}
 		if is2FANeeded(runErr) {
-			return nil, 0, ErrPasswordNeeded
+			return nil, 0, &PasswordNeededError{Hint: passwordHintFromErr(runErr)}
 		}
 		return nil, 0, friendlyMTProtoAuthError("exportQR", runErr)
 	}

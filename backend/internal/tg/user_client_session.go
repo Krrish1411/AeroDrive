@@ -22,6 +22,8 @@ func isPermanentSessionRevoked(err error) bool {
 		tgerr.Is(err, "USER_DEACTIVATED_BAN")
 }
 
+const healthyVerifyDedupWindow = 10 * time.Second
+
 // handlePotentialRevocation resets the client, waits briefly for stale sockets to close,
 // and probes UsersGetUsers(InputUserSelf) on the primary DC before declaring the session dead.
 // Returns true only when the primary DC definitively confirms the session is revoked.
@@ -31,6 +33,11 @@ func (u *UserClient) handlePotentialRevocation(triggerErr error) bool {
 	}
 	u.verifyMu.Lock()
 	defer u.verifyMu.Unlock()
+
+	if !u.lastVerifiedHealthyAt.IsZero() && time.Since(u.lastVerifiedHealthyAt) < healthyVerifyDedupWindow {
+		log.Printf("aerodrive: tg session recently verified healthy — skipping duplicate probe for (%v)", triggerErr)
+		return false
+	}
 
 	log.Printf("aerodrive: tg session error observed (%v) — verifying on primary DC before expiring", triggerErr)
 	u.Reset()
@@ -46,6 +53,7 @@ func (u *UserClient) handlePotentialRevocation(triggerErr error) bool {
 		}
 		cancel()
 		if err == nil {
+			u.lastVerifiedHealthyAt = time.Now()
 			log.Printf("aerodrive: tg session verified healthy on primary DC (attempt %d) — ignoring transient error", i+1)
 			return false
 		}

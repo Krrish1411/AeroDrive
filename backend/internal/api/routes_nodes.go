@@ -71,7 +71,8 @@ func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {
 		OnlyTrashed: onlyTrashed,
 	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "LIST_NODES_FAILED", err.Error())
+		log.Printf("api.nodes.list(%s): %v", drive, err)
+		writeError(w, http.StatusInternalServerError, "LIST_NODES_FAILED", "Failed to list drive items.")
 		return
 	}
 
@@ -133,7 +134,8 @@ func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 
 	node, err := vfs.CreateFolder(r.Context(), db, uuid.NewString(), parentID, body.Name)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "CREATE_FOLDER_FAILED", err.Error())
+		log.Printf("api.nodes.createFolder(%s): %v", body.Drive, err)
+		writeError(w, http.StatusBadRequest, "CREATE_FOLDER_FAILED", "Failed to create folder.")
 		return
 	}
 	if body.Color != "" {
@@ -194,12 +196,14 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "NODE_NOT_FOUND", "Node not found.")
 			return
 		}
-		writeError(w, http.StatusBadRequest, "UPDATE_NODE_FAILED", err.Error())
+		log.Printf("api.nodes.patch(%s): %v", body.Drive, err)
+		writeError(w, http.StatusBadRequest, "UPDATE_NODE_FAILED", "Failed to update item.")
 		return
 	}
 	if body.Color != nil {
 		if _, err := db.ExecContext(r.Context(), `UPDATE nodes SET color = ?, updated_at = strftime('%s','now') WHERE id = ?`, *body.Color, id); err != nil {
-			writeError(w, http.StatusInternalServerError, "UPDATE_COLOR_FAILED", err.Error())
+			log.Printf("api.nodes.patchColor(%s): %v", body.Drive, err)
+			writeError(w, http.StatusInternalServerError, "UPDATE_COLOR_FAILED", "Failed to update folder color.")
 			return
 		}
 		node.Color = *body.Color
@@ -242,7 +246,8 @@ func (s *Server) handleTrashNodes(w http.ResponseWriter, r *http.Request) {
 	}
 	updated, err := vfs.MoveToTrash(r.Context(), db, body.NodeIDs)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "TRASH_FAILED", err.Error())
+		log.Printf("api.nodes.trash(%s): %v", body.Drive, err)
+		writeError(w, http.StatusInternalServerError, "TRASH_FAILED", "Failed to move items to trash.")
 		return
 	}
 	if body.Drive == "vault" {
@@ -272,7 +277,8 @@ func (s *Server) handleRestoreNodes(w http.ResponseWriter, r *http.Request) {
 	}
 	updated, err := vfs.RestoreFromTrash(r.Context(), db, body.NodeIDs)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "RESTORE_FAILED", err.Error())
+		log.Printf("api.nodes.restore(%s): %v", body.Drive, err)
+		writeError(w, http.StatusInternalServerError, "RESTORE_FAILED", "Failed to restore items from trash.")
 		return
 	}
 	if body.Drive == "vault" {

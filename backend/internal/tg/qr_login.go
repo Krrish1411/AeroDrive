@@ -72,7 +72,8 @@ func (q *QRLoginManager) Start(parentCtx context.Context) (QRState, error) {
 			return QRState{Status: AuthStateAuthenticated}, nil
 		}
 		if errors.Is(err, ErrPasswordNeeded) {
-			if !q.authMgr.RequireQR2FAWithGen("", gen) {
+			hint := passwordHintFromErr(err)
+			if !q.authMgr.RequireQR2FAWithGen(hint, gen) {
 				return QRState{}, fmt.Errorf("tg.qr.start: %w", ErrAuthCancelled)
 			}
 			return QRState{Status: AuthStateAwaiting2FA}, nil
@@ -158,7 +159,8 @@ func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash str
 					return
 				}
 				if errors.Is(err, ErrPasswordNeeded) {
-					if !q.authMgr.RequireQR2FAWithGen("", gen) {
+					hint := passwordHintFromErr(err)
+					if !q.authMgr.RequireQR2FAWithGen(hint, gen) {
 						return
 					}
 					q.mu.Lock()
@@ -170,7 +172,11 @@ func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash str
 					q.state = QRState{Status: AuthStateAwaiting2FA}
 					q.mu.Unlock()
 					if q.emit != nil {
-						q.emit("auth.2fa_required", map[string]any{"status": AuthStateAwaiting2FA})
+						payload := map[string]any{"status": AuthStateAwaiting2FA}
+						if hint != "" {
+							payload["hint"] = hint
+						}
+						q.emit("auth.2fa_required", payload)
 					}
 					return
 				}

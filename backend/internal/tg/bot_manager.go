@@ -212,10 +212,12 @@ func (m *BotManager) RemoveBot(ctx context.Context, id string) error {
 	}
 
 	next := make([]secrets.BotCredential, 0, len(payload.BotTokens))
+	var removedToken string
 	found := false
 	for _, b := range payload.BotTokens {
 		if b.ID == id {
 			found = true
+			removedToken = b.Token
 			continue
 		}
 		next = append(next, b)
@@ -237,6 +239,7 @@ func (m *BotManager) RemoveBot(ctx context.Context, id string) error {
 	if m.pool != nil {
 		_ = m.pool.RemoveWorker(ctx, id)
 	}
+	m.forgetProvisionerUsername(removedToken)
 	PurgeRefCachesForWorker(id)
 
 	m.mu.Lock()

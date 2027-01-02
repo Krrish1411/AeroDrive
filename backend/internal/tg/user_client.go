@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
@@ -68,9 +69,10 @@ func AeroDriveDeviceConfig() telegram.DeviceConfig {
 type UserClient struct {
 	store      *secrets.Store
 	storeMu    *sync.Mutex
-	onExpired  func()
-	verifyMu   sync.Mutex
-	revoking   atomic.Bool
+	onExpired             func()
+	verifyMu              sync.Mutex
+	lastVerifiedHealthyAt time.Time
+	revoking              atomic.Bool
 	mu         sync.Mutex
 	client     *telegram.Client
 	readyCh    chan struct{}

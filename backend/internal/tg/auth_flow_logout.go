@@ -26,6 +26,7 @@ func (m *AuthManager) LogoutLocal() error {
 	m.mu.Lock()
 	qr := m.qrMgr
 	m.status, m.phone, m.phoneCodeHash, m.hint, m.user = AuthStateIdle, "", "", "", nil
+	m.hasSession = false
 	m.mu.Unlock()
 	if qr != nil {
 		qr.Cancel()
@@ -52,6 +53,7 @@ func (m *AuthManager) resetInMemoryAuth() {
 	m.mu.Lock()
 	qr := m.qrMgr
 	m.status, m.phone, m.phoneCodeHash, m.hint, m.user = AuthStateIdle, "", "", "", nil
+	m.hasSession = false
 	m.mu.Unlock()
 	if qr != nil {
 		qr.Cancel()

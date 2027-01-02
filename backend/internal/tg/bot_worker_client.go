@@ -5,25 +5,36 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/gotd/td/session"
 	"github.com/gotd/td/telegram"
 )
 
+const (
+	defaultBotRetryBase = 2 * time.Second
+	maxBotRetryDelay    = 60 * time.Second
+)
+
 // BotMTProtoClient maintains a lazy MTProto session authenticated via Auth().Bot.
 type BotMTProtoClient struct {
-	apiID   int
-	apiHash string
-	token   string
-	storage session.Storage
+	apiID     int
+	apiHash   string
+	token     string
+	storage   session.Storage
+	retryBase time.Duration
+	connectFn func(ctx context.Context, cl *telegram.Client, token string) error
 
-	mu      sync.Mutex
-	client  *telegram.Client
-	readyCh chan struct{}
-	stopFn  context.CancelFunc
-	running bool
-	closed  bool
-	lastErr error
+	mu          sync.Mutex
+	client      *telegram.Client
+	readyCh     chan struct{}
+	stopFn      context.CancelFunc
+	running     bool
+	closed      bool
+	lastErr     error
+	waiters     int
+	failStreak  int
+	nextRetryAt time.Time
 }
 
 // NewBotMTProtoClient constructs a lazy MTProto bot worker client.
@@ -33,7 +44,65 @@ func NewBotMTProtoClient(apiID int, apiHash, token string, storage ...session.St
 	if len(storage) > 0 {
 		st = storage[0]
 	}
-	return &BotMTProtoClient{apiID: apiID, apiHash: apiHash, token: token, storage: st}
+	return &BotMTProtoClient{apiID: apiID, apiHash: apiHash, token: token, storage: st, retryBase: defaultBotRetryBase}
+}
+
+func (c *BotMTProtoClient) recordConnectFailureLocked(err error) {
+	c.lastErr = err
+	c.failStreak++
+	base := c.retryBase
+	if base <= 0 {
+		base = defaultBotRetryBase
+	}
+	shift := c.failStreak - 1
+	if shift > 6 {
+		shift = 6
+	}
+	delay := base * time.Duration(1<<shift)
+	if delay > maxBotRetryDelay {
+		delay = maxBotRetryDelay
+	}
+	c.nextRetryAt = time.Now().Add(delay)
+}
+
+func (c *BotMTProtoClient) waitForReady(ctx context.Context, cl *telegram.Client, ch chan struct{}, cancel context.CancelFunc) (*telegram.Client, error) {
+	select {
+	case <-ch:
+		c.mu.Lock()
+		if c.waiters > 0 {
+			c.waiters--
+		}
+		live, err := c.client, c.lastErr
+		c.mu.Unlock()
+		if live == nil {
+			if err != nil {
+				return nil, err
+			}
+			return nil, errors.New("tg.botClient: disconnected before ready")
+		}
+		return cl, nil
+	case <-ctx.Done():
+		var toCancel context.CancelFunc
+		c.mu.Lock()
+		if c.waiters > 0 {
+			c.waiters--
+		}
+		if c.client == cl && c.waiters == 0 {
+			select {
+			case <-ch:
+			default:
+				c.running = false
+				c.client = nil
+				toCancel = c.stopFn
+				c.stopFn = nil
+			}
+		}
+		c.mu.Unlock()
+		if toCancel != nil {
+			toCancel()
+		}
+		return nil, ctx.Err()
+	}
 }
 
 func (c *BotMTProtoClient) ensureConnected(ctx context.Context) (*telegram.Client, error) {
@@ -43,23 +112,19 @@ func (c *BotMTProtoClient) ensureConnected(ctx context.Context) (*telegram.Clien
 		return nil, errors.New("tg.botClient: closed")
 	}
 	if c.running && c.client != nil && c.readyCh != nil {
-		ch, cl := c.readyCh, c.client
+		ch, cl, cancel := c.readyCh, c.client, c.stopFn
+		c.waiters++
 		c.mu.Unlock()
-		select {
-		case <-ch:
-			c.mu.Lock()
-			live, err := c.client, c.lastErr
-			c.mu.Unlock()
-			if live == nil {
-				if err != nil {
-					return nil, err
-				}
-				return nil, errors.New("tg.botClient: disconnected before ready")
-			}
-			return cl, nil
-		case <-ctx.Done():
-			return nil, ctx.Err()
+		return c.waitForReady(ctx, cl, ch, cancel)
+	}
+	if !c.nextRetryAt.IsZero() && time.Now().Before(c.nextRetryAt) {
+		err := c.lastErr
+		wait := time.Until(c.nextRetryAt).Round(time.Millisecond)
+		c.mu.Unlock()
+		if err != nil {
+			return nil, fmt.Errorf("tg.botClient: reconnect backoff (%s): %w", wait, err)
 		}
+		return nil, fmt.Errorf("tg.botClient: reconnect backoff (%s)", wait)
 	}
 	if c.apiID <= 0 || c.apiHash == "" || c.token == "" {
 		c.mu.Unlock()
@@ -80,55 +145,56 @@ func (c *BotMTProtoClient) ensureConnected(ctx context.Context) (*telegram.Clien
 	c.readyCh = readyCh
 	c.running = true
 	c.lastErr = nil
+	c.waiters = 1
+	connectFn := c.connectFn
 	c.mu.Unlock()
 
 	go func() {
 		var readyOnce sync.Once
 		closeReady := func() { readyOnce.Do(func() { close(readyCh) }) }
-		runErr := client.Run(connCtx, func(runCtx context.Context) error {
-			if _, err := client.Auth().Bot(runCtx, c.token); err != nil {
-				return fmt.Errorf("tg.botClient: auth bot: %w", err)
+		var runErr error
+		if connectFn != nil {
+			runErr = connectFn(connCtx, client, c.token)
+			if runErr == nil {
+				c.mu.Lock()
+				if c.client == client {
+					c.failStreak = 0
+					c.nextRetryAt = time.Time{}
+				}
+				c.mu.Unlock()
+				closeReady()
+				<-connCtx.Done()
 			}
-			closeReady()
-			<-runCtx.Done()
-			return nil
-		})
+		} else {
+			runErr = client.Run(connCtx, func(runCtx context.Context) error {
+				if _, err := client.Auth().Bot(runCtx, c.token); err != nil {
+					return fmt.Errorf("tg.botClient: auth bot: %w", err)
+				}
+				c.mu.Lock()
+				if c.client == client {
+					c.failStreak = 0
+					c.nextRetryAt = time.Time{}
+				}
+				c.mu.Unlock()
+				closeReady()
+				<-runCtx.Done()
+				return nil
+			})
+		}
 		c.mu.Lock()
 		if c.client == client {
 			c.running = false
 			c.client = nil
 			c.stopFn = nil
 			if runErr != nil && !errors.Is(runErr, context.Canceled) {
-				c.lastErr = runErr
+				c.recordConnectFailureLocked(runErr)
 			}
 		}
 		c.mu.Unlock()
 		closeReady()
 	}()
 
-	select {
-	case <-readyCh:
-		c.mu.Lock()
-		live, err := c.client, c.lastErr
-		c.mu.Unlock()
-		if live == nil {
-			if err != nil {
-				return nil, err
-			}
-			return nil, errors.New("tg.botClient: closed before ready")
-		}
-		return client, nil
-	case <-ctx.Done():
-		c.mu.Lock()
-		if c.client == client {
-			c.running = false
-			c.client = nil
-			c.stopFn = nil
-		}
-		c.mu.Unlock()
-		cancel()
-		return nil, ctx.Err()
-	}
+	return c.waitForReady(ctx, client, readyCh, cancel)
 }
 
 // Run executes fn against the authenticated bot MTProto client.

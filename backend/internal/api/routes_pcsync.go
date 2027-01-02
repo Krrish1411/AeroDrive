@@ -29,7 +29,8 @@ func (s *Server) handleListPCSyncFolders(w http.ResponseWriter, r *http.Request)
 	}
 	folders, err := s.pcSync.ListFolders(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "PCSYNC_LIST_FAILED", err.Error())
+		log.Printf("api.pcsync.list: %v", err)
+		writeError(w, http.StatusInternalServerError, "PCSYNC_LIST_FAILED", "Failed to list sync folders.")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"folders": folders})
@@ -82,7 +83,8 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' A
 		} else {
 			created, cErr := vfs.CreateFolder(r.Context(), targetDB, uuid.NewString(), rootID, folderName)
 			if cErr != nil {
-				writeError(w, http.StatusInternalServerError, "PCSYNC_FOLDER_CREATE_FAILED", cErr.Error())
+				log.Printf("api.pcsync.add.createFolder(%s): %v", body.Drive, cErr)
+				writeError(w, http.StatusInternalServerError, "PCSYNC_FOLDER_CREATE_FAILED", "Failed to create remote sync folder.")
 				return
 			}
 			body.RemoteFolderID = created.ID
@@ -92,7 +94,8 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' A
 	}
 	folder, err := s.pcSync.AddFolder(r.Context(), body.LocalPath, body.RemoteFolderID, body.Drive)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "PCSYNC_ADD_FAILED", err.Error())
+		log.Printf("api.pcsync.add(%s): %v", body.Drive, err)
+		writeError(w, http.StatusBadRequest, "PCSYNC_ADD_FAILED", "Could not add sync folder. Check that the folder exists and is accessible.")
 		return
 	}
 	if body.SyncMode != "" && s.pcSyncUploader != nil {
@@ -149,7 +152,8 @@ func (s *Server) handleDeletePCSyncFolder(w http.ResponseWriter, r *http.Request
 			writeError(w, http.StatusNotFound, "SYNC_FOLDER_NOT_FOUND", "Sync folder not found.")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "PCSYNC_DELETE_FAILED", err.Error())
+		log.Printf("api.pcsync.delete(%s): %v", id, err)
+		writeError(w, http.StatusInternalServerError, "PCSYNC_DELETE_FAILED", "Failed to remove sync folder.")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"removed": true})
@@ -161,7 +165,8 @@ func (s *Server) handlePCSyncScan(w http.ResponseWriter, r *http.Request) {
 	}
 	queued, err := s.pcSync.ScanNow(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "PCSYNC_SCAN_FAILED", err.Error())
+		log.Printf("api.pcsync.scan: %v", err)
+		writeError(w, http.StatusInternalServerError, "PCSYNC_SCAN_FAILED", "Failed to scan sync folders.")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"queued_files": queued})
@@ -239,7 +244,7 @@ WHERE n.parent_id = ? AND n.node_type = 'file' AND n.is_trashed = 0 AND b.kind =
 			log.Printf("aerodrive: pcsync repack failed (%s): %v", targetFolderID, err)
 			s.hub.Broadcast("transfer.progress", map[string]any{
 				"job_id": "repack-" + targetFolderID, "drive": targetDrive,
-				"direction": "repack", "phase": "failed", "status": "failed", "error": err.Error(),
+				"direction": "repack", "phase": "failed", "status": "failed", "error": "Folder optimization failed.",
 			})
 			return
 		}

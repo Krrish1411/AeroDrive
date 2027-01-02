@@ -66,6 +66,11 @@ type AuthManager struct {
 	user          *AuthUser
 	qrMgr         *QRLoginManager
 	authGen       atomic.Uint64
+	cacheReady    bool
+	hasCreds      bool
+	apiID         int
+	apiHashHint   string
+	hasSession    bool
 }
 
 // AuthGen returns the current monotonic auth generation counter.
@@ -119,6 +124,7 @@ func (m *AuthManager) SaveCredentials(apiID int, apiHash string) error {
 	if sealErr != nil {
 		return fmt.Errorf("tg.auth.saveCreds: seal: %w", sealErr)
 	}
+	m.updateStatusCache(true, apiID, hash, payload.AuthVerified && len(payload.UserSessionBlob) > 0)
 	if changed {
 		PurgeRefCaches()
 		m.resetInMemoryAuth()
@@ -141,32 +147,25 @@ func (m *AuthManager) LoadCredentials() (int, string, error) {
 	return payload.APIID, payload.APIHash, nil
 }
 
-// Status returns the current non-secret AuthSnapshot.
+// Status returns the current non-secret AuthSnapshot without blocking on OS keyring IPC.
 func (m *AuthManager) Status() AuthSnapshot {
-	m.storeMu.Lock()
-	payload, err := m.store.Unseal()
-	hasCreds := err == nil && payload.APIID > 0 && payload.APIHash != ""
-	hasSession := err == nil && payload.AuthVerified && len(payload.UserSessionBlob) > 0
-	m.storeMu.Unlock()
-
 	m.mu.Lock()
+	if !m.cacheReady {
+		m.mu.Unlock()
+		m.loadStatusCache()
+		m.mu.Lock()
+	}
 	defer m.mu.Unlock()
 	status := m.status
-	loggedIn := status == AuthStateAuthenticated || (status == AuthStateIdle && hasSession)
+	loggedIn := status == AuthStateAuthenticated || (status == AuthStateIdle && m.hasSession)
 	if loggedIn && status == AuthStateIdle {
 		status = AuthStateAuthenticated
 	}
-	var apiID int
-	var apiHashHint string
-	if hasCreds {
-		apiID = payload.APIID
-		apiHashHint = maskAPIHash(payload.APIHash)
-	}
 	return AuthSnapshot{
 		Status:         status,
-		HasCredentials: hasCreds,
-		APIID:          apiID,
-		APIHashHint:    apiHashHint,
+		HasCredentials: m.hasCreds,
+		APIID:          m.apiID,
+		APIHashHint:    m.apiHashHint,
 		LoggedIn:       loggedIn,
 		Hint:           m.hint,
 		User:           m.user,

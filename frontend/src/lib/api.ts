@@ -117,11 +117,15 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     let retryAfter = 0;
     try {
       const body = (await res.json()) as {
-        error?: { code?: string; message?: string; retry_after_sec?: number };
+        error?: string | { code?: string; message?: string; retry_after_sec?: number };
       };
-      if (body.error?.code) code = body.error.code;
-      if (body.error?.message) message = body.error.message;
-      if (body.error?.retry_after_sec) retryAfter = body.error.retry_after_sec;
+      if (typeof body.error === 'string' && body.error.trim()) {
+        message = body.error;
+      } else if (body.error && typeof body.error === 'object') {
+        if (body.error.code) code = body.error.code;
+        if (body.error.message) message = body.error.message;
+        if (body.error.retry_after_sec) retryAfter = body.error.retry_after_sec;
+      }
     } catch {
       // Ignore non-JSON error responses.
     }

@@ -3,10 +3,22 @@ package tg
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 )
+
+func (m *BotManager) forgetProvisionerUsername(token string) {
+	hp, ok := m.provisioner.(*HTTPBotProvisioner)
+	if !ok || hp == nil {
+		return
+	}
+	prefix := strings.SplitN(strings.TrimSpace(token), ":", 2)[0]
+	if uid, err := strconv.ParseInt(prefix, 10, 64); err == nil && uid > 0 {
+		hp.ForgetUsername(uid)
+	}
+}
 
 func (m *BotManager) checkBotCapAndDup(token, username string) error {
 	m.storeMu.Lock()

@@ -12,6 +12,32 @@ import (
 	"github.com/gotd/td/tgerr"
 )
 
+// PasswordNeededError carries the optional 2FA password hint while matching ErrPasswordNeeded.
+type PasswordNeededError struct {
+	Hint string
+}
+
+func (e *PasswordNeededError) Error() string { return ErrPasswordNeeded.Error() }
+func (e *PasswordNeededError) Unwrap() error { return ErrPasswordNeeded }
+
+func passwordHintFromErr(err error) string {
+	var pne *PasswordNeededError
+	if errors.As(err, &pne) && pne != nil {
+		return pne.Hint
+	}
+	return ""
+}
+
+func qr2FAError(ctx context.Context, client *telegram.Client) error {
+	var hint string
+	if client != nil {
+		if pwd, pErr := client.API().AccountGetPassword(ctx); pErr == nil {
+			hint = pwd.Hint
+		}
+	}
+	return &PasswordNeededError{Hint: hint}
+}
+
 func (b *GotdAuthBackend) exportQRTokenOnce(ctx context.Context, apiID int, apiHash string) ([]byte, int64, error) {
 	client := b.newClient(apiID, apiHash)
 	var token []byte
@@ -23,7 +49,7 @@ func (b *GotdAuthBackend) exportQRTokenOnce(ctx context.Context, apiID int, apiH
 		})
 		if eErr != nil {
 			if is2FANeeded(eErr) {
-				return ErrPasswordNeeded
+				return qr2FAError(runCtx, client)
 			}
 			return eErr
 		}
@@ -41,7 +67,7 @@ func (b *GotdAuthBackend) exportQRTokenOnce(ctx context.Context, apiID int, apiH
 			imp, iErr := client.API().AuthImportLoginToken(runCtx, lt.Token)
 			if iErr != nil {
 				if is2FANeeded(iErr) {
-					return ErrPasswordNeeded
+					return qr2FAError(runCtx, client)
 				}
 				return iErr
 			}

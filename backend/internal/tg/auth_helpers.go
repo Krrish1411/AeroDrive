@@ -73,13 +73,42 @@ func friendlyMTProtoAuthError(op string, err error) error {
 	}
 }
 
+func (m *AuthManager) loadStatusCache() {
+	m.storeMu.Lock()
+	payload, err := m.store.Unseal()
+	m.storeMu.Unlock()
+	hasCreds := err == nil && payload.APIID > 0 && payload.APIHash != ""
+	hasSession := err == nil && payload.AuthVerified && len(payload.UserSessionBlob) > 0
+	m.updateStatusCache(hasCreds, payload.APIID, payload.APIHash, hasSession)
+}
+
+func (m *AuthManager) updateStatusCache(hasCreds bool, apiID int, apiHash string, hasSession bool) {
+	m.mu.Lock()
+	m.cacheReady = true
+	m.hasCreds = hasCreds
+	if hasCreds {
+		m.apiID = apiID
+		m.apiHashHint = maskAPIHash(apiHash)
+	} else {
+		m.apiID = 0
+		m.apiHashHint = ""
+	}
+	m.hasSession = hasSession
+	m.mu.Unlock()
+}
+
 func (m *AuthManager) setAuthVerified(verified bool) {
 	m.storeMu.Lock()
-	defer m.storeMu.Unlock()
 	payload, err := m.store.Unseal()
 	if err != nil {
+		m.storeMu.Unlock()
 		return
 	}
 	payload.AuthVerified = verified
-	_ = m.store.Seal(payload)
+	sealErr := m.store.Seal(payload)
+	m.storeMu.Unlock()
+	if sealErr == nil {
+		hasCreds := payload.APIID > 0 && payload.APIHash != ""
+		m.updateStatusCache(hasCreds, payload.APIID, payload.APIHash, verified && len(payload.UserSessionBlob) > 0)
+	}
 }
