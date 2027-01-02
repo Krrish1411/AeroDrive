@@ -8,6 +8,14 @@ import (
 	"time"
 )
 
+func resolveDriveRootID(ctx context.Context, tx *sql.Tx) string {
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE id = ? LIMIT 1`, VaultRootID).Scan(&exists); err == nil && exists == 1 {
+		return VaultRootID
+	}
+	return NormalRootID
+}
+
 func PurgeExpiredTrash(ctx context.Context, db *sql.DB, retentionDays, repackThresholdPct int) (DeleteResult, error) {
 	if retentionDays <= 0 {
 		retentionDays = 30
@@ -59,6 +67,11 @@ func reconcileDeletedBlob(
 		if liveCount == 0 {
 			blobsToDelete[blobID] = TelegramBlobRef{BlobID: blobID, Kind: kind, ChannelID: chID, TopicID: topicID, MessageID: msgID}
 		}
+		return nil
+	}
+
+	if (kind == "zip_volume" || kind == "vault_volume") && nodeType == "zip_folder" {
+		touchedVolumes[blobID] = struct{}{}
 		return nil
 	}
 
@@ -182,9 +195,11 @@ func expandDeleteTargets(ctx context.Context, tx *sql.Tx, roots []string) ([]str
 	}
 
 	type rowState struct {
-		id  string
-		tr  int
-		grp sql.NullString
+		id       string
+		tr       int
+		grp      sql.NullString
+		name     string
+		nodeType string
 	}
 	states := make([]rowState, 0, len(all))
 	protectedGroups := make(map[string]bool)
@@ -195,10 +210,11 @@ func expandDeleteTargets(ctx context.Context, tx *sql.Tx, roots []string) ([]str
 		}
 		var tr int
 		var grp sql.NullString
-		if err := tx.QueryRowContext(ctx, `SELECT is_trashed, part_group_id FROM nodes WHERE id = ?`, id).Scan(&tr, &grp); err != nil {
+		var name, nodeType string
+		if err := tx.QueryRowContext(ctx, `SELECT is_trashed, part_group_id, name, node_type FROM nodes WHERE id = ?`, id).Scan(&tr, &grp, &name, &nodeType); err != nil {
 			continue
 		}
-		states = append(states, rowState{id: id, tr: tr, grp: grp})
+		states = append(states, rowState{id: id, tr: tr, grp: grp, name: name, nodeType: nodeType})
 		if tr == 0 && grp.Valid && grp.String != "" {
 			protectedGroups[grp.String] = true
 		}
@@ -212,9 +228,22 @@ func expandDeleteTargets(ctx context.Context, tx *sql.Tx, roots []string) ([]str
 	}
 	for _, st := range states {
 		if st.tr == 0 {
-			_, _ = tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE id = ?`, rootID, now, st.id)
+			rescueName := st.name
+			if st.nodeType != "file_part" && rootID != "" {
+				isFolder := st.nodeType == "folder" || st.nodeType == "zip_folder"
+				u, uErr := UniqueChildNameExcludingTx(ctx, tx, rootID, st.name, isFolder, st.id)
+				if uErr != nil {
+					return nil, fmt.Errorf("vfs.expandDeleteTargets: unique name %s: %w", st.id, uErr)
+				}
+				rescueName = u
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, name = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`, rootID, rescueName, now, st.id); err != nil {
+				return nil, fmt.Errorf("vfs.expandDeleteTargets: rescue %s: %w", st.id, err)
+			}
 			if st.grp.Valid && st.grp.String != "" {
-				_, _ = tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, rootID, now, st.grp.String)
+				if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE part_group_id = ? AND node_type = 'file_part'`, rootID, now, st.grp.String); err != nil {
+					return nil, fmt.Errorf("vfs.expandDeleteTargets: rescue parts %s: %w", st.id, err)
+				}
 			}
 			continue
 		}

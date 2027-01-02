@@ -75,14 +75,10 @@ func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.cfgMu.RLock()
-	offline := s.cfg.OfflineMode
-	s.cfgMu.RUnlock()
-
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items":       items,
 		"total_count": total,
-		"offline":     offline,
+		"offline":     s.IsOffline(),
 	})
 }
 
@@ -181,7 +177,15 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 	var node vfs.Node
 	var err error
 	if body.Name != nil || body.ParentID != nil {
-		node, err = vfs.RenameOrMoveNode(r.Context(), db, id, body.Name, body.ParentID)
+		parentID := body.ParentID
+		if parentID != nil && *parentID == "" {
+			root := vfs.NormalRootID
+			if body.Drive == "vault" {
+				root = vfs.VaultRootID
+			}
+			parentID = &root
+		}
+		node, err = vfs.RenameOrMoveNode(r.Context(), db, id, body.Name, parentID)
 	} else {
 		node, err = vfs.GetNode(r.Context(), db, id)
 	}

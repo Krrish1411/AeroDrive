@@ -5,14 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
-
-	"github.com/krrish1411/aerodrive/backend/internal/config"
 )
 
 type columnMigration struct {
@@ -195,15 +194,20 @@ func backupDBBeforeMigration(ctx context.Context, db *sql.DB, fromVer int) error
 	if mainPath == "" || mainPath == ":memory:" {
 		return nil
 	}
-	raw, err := os.ReadFile(mainPath)
+	src, err := os.Open(mainPath)
 	if err != nil {
 		return err
 	}
-	if len(raw) == 0 {
+	defer func() { _ = src.Close() }()
+	info, err := src.Stat()
+	if err != nil {
+		return err
+	}
+	if info.Size() == 0 {
 		return nil
 	}
 	bakPath := fmt.Sprintf("%s.pre-v%d.bak", mainPath, fromVer)
-	if err := config.AtomicWriteFile(bakPath, raw, 0o600); err != nil {
+	if err := streamCopyFileAtomic(src, bakPath, 0o600); err != nil {
 		log.Printf("vfs.migration: backup %s failed: %v", bakPath, err)
 		return err
 	}
@@ -231,5 +235,40 @@ func backupDBBeforeMigration(ctx context.Context, db *sql.DB, fromVer int) error
 			baks = baks[1:]
 		}
 	}
+	return nil
+}
+
+func streamCopyFileAtomic(src io.Reader, dstPath string, perm os.FileMode) error {
+	dir := filepath.Dir(dstPath)
+	tmp, err := os.CreateTemp(dir, ".bak-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := tmp.Chmod(perm); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := io.Copy(tmp, src); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, dstPath); err != nil {
+		return err
+	}
+	cleanup = false
 	return nil
 }

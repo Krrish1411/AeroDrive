@@ -99,3 +99,97 @@ func volumeTelegramRefs(vols []packedRepackVolume, kind string) []vfs.TelegramBl
 	}
 	return out
 }
+
+// groupRepackEntriesByOffset deduplicates zip_entry nodes sharing the same zip_offset
+// (created by copying entries within a volume) so each payload is streamed once.
+func groupRepackEntriesByOffset(nodes []vfs.Node) (unique []vfs.Node, nodeIDsByGroup [][]string) {
+	idxByOffset := make(map[int64]int, len(nodes))
+	for _, n := range nodes {
+		if idx, exists := idxByOffset[n.ZipOffset]; exists {
+			nodeIDsByGroup[idx] = append(nodeIDsByGroup[idx], n.ID)
+			continue
+		}
+		idxByOffset[n.ZipOffset] = len(unique)
+		unique = append(unique, n)
+		nodeIDsByGroup = append(nodeIDsByGroup, []string{n.ID})
+	}
+	return unique, nodeIDsByGroup
+}
+
+type repackEntryItem struct {
+	node      vfs.Node
+	ctx       context.Context
+	fetcher   BlobRangeFetcher
+	masterKey []byte
+}
+
+func (r *repackEntryItem) Name() string            { return r.node.Name }
+func (r *repackEntryItem) RelPath() string         { return r.node.ID + "/" + r.node.Name }
+func (r *repackEntryItem) Size() int64             { return r.node.SizeBytes }
+func (r *repackEntryItem) ClientThumbWebP() []byte { return nil }
+func (r *repackEntryItem) Open() (io.ReadCloser, error) {
+	return &chunkedNodeReader{
+		ctx:       r.ctx,
+		node:      r.node,
+		fetcher:   r.fetcher,
+		masterKey: r.masterKey,
+	}, nil
+}
+
+// chunkedNodeReader streams a node in bounded 512 KB reads without loading the whole file into RAM.
+type chunkedNodeReader struct {
+	ctx       context.Context
+	node      vfs.Node
+	fetcher   BlobRangeFetcher
+	masterKey []byte
+	offset    int64
+	buf       []byte
+	pos       int
+}
+
+func (c *chunkedNodeReader) Read(p []byte) (int, error) {
+	if c.pos < len(c.buf) {
+		n := copy(p, c.buf[c.pos:])
+		c.pos += n
+		if c.pos == len(c.buf) && len(c.masterKey) > 0 {
+			clear(c.buf)
+			c.buf = nil
+			c.pos = 0
+		}
+		return n, nil
+	}
+	if c.offset >= c.node.SizeBytes {
+		return 0, io.EOF
+	}
+	want := int64(ChunkSize)
+	if rem := c.node.SizeBytes - c.offset; rem < want {
+		want = rem
+	}
+	data, err := ReadNodeRange(c.ctx, c.node, c.fetcher, c.masterKey, c.offset, want)
+	if err != nil {
+		return 0, err
+	}
+	if len(data) == 0 {
+		return 0, io.EOF
+	}
+	c.offset += int64(len(data))
+	c.buf = data
+	c.pos = 0
+	n := copy(p, c.buf)
+	c.pos = n
+	if c.pos == len(c.buf) && len(c.masterKey) > 0 {
+		clear(c.buf)
+		c.buf = nil
+		c.pos = 0
+	}
+	return n, nil
+}
+
+func (c *chunkedNodeReader) Close() error {
+	if len(c.masterKey) > 0 && len(c.buf) > 0 {
+		clear(c.buf)
+	}
+	c.buf = nil
+	c.pos = 0
+	return nil
+}

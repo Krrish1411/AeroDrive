@@ -58,7 +58,7 @@ func MoveToTrash(ctx context.Context, db *sql.DB, nodeIDs []string) (int, error)
 		return 0, nil
 	}
 
-	stmt, err := tx.PrepareContext(ctx, `UPDATE nodes SET is_trashed = 1, trashed_at = ?, updated_at = ? WHERE id = ?`)
+	stmt, err := tx.PrepareContext(ctx, `UPDATE nodes SET is_trashed = 1, trashed_at = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`)
 	if err != nil {
 		return 0, fmt.Errorf("vfs.moveToTrash: prepare: %w", err)
 	}
@@ -78,14 +78,6 @@ func MoveToTrash(ctx context.Context, db *sql.DB, nodeIDs []string) (int, error)
 		return 0, fmt.Errorf("vfs.moveToTrash: commit: %w", err)
 	}
 	return updated, nil
-}
-
-func resolveDriveRootID(ctx context.Context, tx *sql.Tx) string {
-	var exists int
-	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM nodes WHERE id = ? LIMIT 1`, VaultRootID).Scan(&exists); err == nil && exists == 1 {
-		return VaultRootID
-	}
-	return NormalRootID
 }
 
 // RestoreFromTrash clears is_trashed on nodeIDs and their descendants.
@@ -116,13 +108,15 @@ func RestoreFromTrash(ctx context.Context, db *sql.DB, nodeIDs []string) (int, e
 	}
 	rootID := resolveDriveRootID(ctx, tx)
 
-	// Reparent any explicitly restored root whose parent is still trashed or missing.
+	// Reparent any explicitly restored root whose parent is still trashed or missing,
+	// and deduplicate colliding sibling names before clearing is_trashed=0.
 	for _, id := range nodeIDs {
 		if id == NormalRootID || id == VaultRootID {
 			continue
 		}
 		var parentID sql.NullString
-		if err := tx.QueryRowContext(ctx, `SELECT parent_id FROM nodes WHERE id = ?`, id).Scan(&parentID); err != nil {
+		var curName, nodeType string
+		if err := tx.QueryRowContext(ctx, `SELECT parent_id, name, node_type FROM nodes WHERE id = ?`, id).Scan(&parentID, &curName, &nodeType); err != nil {
 			continue
 		}
 		needsReparent := !parentID.Valid || parentID.String == ""
@@ -133,20 +127,37 @@ func RestoreFromTrash(ctx context.Context, db *sql.DB, nodeIDs []string) (int, e
 				needsReparent = true
 			}
 		}
+		targetParent := parentID.String
 		if needsReparent {
-			if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE id = ?`, rootID, now, id); err != nil {
+			targetParent = rootID
+		}
+		isFolder := nodeType == "folder" || nodeType == "zip_folder"
+		uniqueName := curName
+		if targetParent != "" && nodeType != "file_part" {
+			u, uErr := UniqueChildNameExcludingTx(ctx, tx, targetParent, curName, isFolder, id)
+			if uErr != nil {
+				return 0, fmt.Errorf("vfs.restoreFromTrash: unique name %s: %w", id, uErr)
+			}
+			uniqueName = u
+		}
+		if needsReparent {
+			if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, name = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`, rootID, uniqueName, now, id); err != nil {
 				return 0, fmt.Errorf("vfs.restoreFromTrash: reparent %s: %w", id, err)
 			}
 			var partGroup sql.NullString
 			if tx.QueryRowContext(ctx, `SELECT part_group_id FROM nodes WHERE id = ? AND node_type != 'file_part'`, id).Scan(&partGroup) == nil && partGroup.Valid && partGroup.String != "" {
-				if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, rootID, now, partGroup.String); err != nil {
+				if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE part_group_id = ? AND node_type = 'file_part'`, rootID, now, partGroup.String); err != nil {
 					return 0, fmt.Errorf("vfs.restoreFromTrash: reparent parts %s: %w", id, err)
 				}
+			}
+		} else if uniqueName != curName {
+			if _, err := tx.ExecContext(ctx, `UPDATE nodes SET name = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`, uniqueName, now, id); err != nil {
+				return 0, fmt.Errorf("vfs.restoreFromTrash: rename %s: %w", id, err)
 			}
 		}
 	}
 
-	stmt, err := tx.PrepareContext(ctx, `UPDATE nodes SET is_trashed = 0, trashed_at = NULL, updated_at = ? WHERE id = ?`)
+	stmt, err := tx.PrepareContext(ctx, `UPDATE nodes SET is_trashed = 0, trashed_at = NULL, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`)
 	if err != nil {
 		return 0, fmt.Errorf("vfs.restoreFromTrash: prepare: %w", err)
 	}

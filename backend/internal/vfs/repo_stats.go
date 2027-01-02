@@ -57,7 +57,7 @@ GROUP BY category`)
 	}
 
 	if err := db.QueryRowContext(ctx, `
-SELECT COUNT(*) FROM nodes WHERE is_trashed = 0 AND node_type IN ('folder','zip_folder')`).
+SELECT COUNT(*) FROM nodes WHERE is_trashed = 0 AND node_type IN ('folder','zip_folder') AND id NOT IN (?, ?)`, NormalRootID, VaultRootID).
 		Scan(&stats.TotalFolders); err != nil {
 		return stats, fmt.Errorf("vfs.getStorageStats: folders: %w", err)
 	}

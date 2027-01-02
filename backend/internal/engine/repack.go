@@ -56,84 +56,6 @@ ORDER BY (CAST(b.dead_bytes AS REAL) * 100.0 / b.size_bytes) DESC`, thresholdPct
 	return out, rows.Err()
 }
 
-type repackEntryItem struct {
-	node      vfs.Node
-	ctx       context.Context
-	fetcher   BlobRangeFetcher
-	masterKey []byte
-}
-
-func (r *repackEntryItem) Name() string            { return r.node.Name }
-func (r *repackEntryItem) RelPath() string         { return r.node.ID + "/" + r.node.Name }
-func (r *repackEntryItem) Size() int64             { return r.node.SizeBytes }
-func (r *repackEntryItem) ClientThumbWebP() []byte { return nil }
-func (r *repackEntryItem) Open() (io.ReadCloser, error) {
-	return &chunkedNodeReader{
-		ctx:       r.ctx,
-		node:      r.node,
-		fetcher:   r.fetcher,
-		masterKey: r.masterKey,
-	}, nil
-}
-
-// chunkedNodeReader streams a node in bounded 512 KB reads without loading the whole file into RAM.
-type chunkedNodeReader struct {
-	ctx       context.Context
-	node      vfs.Node
-	fetcher   BlobRangeFetcher
-	masterKey []byte
-	offset    int64
-	buf       []byte
-	pos       int
-}
-
-func (c *chunkedNodeReader) Read(p []byte) (int, error) {
-	if c.pos < len(c.buf) {
-		n := copy(p, c.buf[c.pos:])
-		c.pos += n
-		if c.pos == len(c.buf) && len(c.masterKey) > 0 {
-			clear(c.buf)
-			c.buf = nil
-			c.pos = 0
-		}
-		return n, nil
-	}
-	if c.offset >= c.node.SizeBytes {
-		return 0, io.EOF
-	}
-	want := int64(ChunkSize)
-	if rem := c.node.SizeBytes - c.offset; rem < want {
-		want = rem
-	}
-	data, err := ReadNodeRange(c.ctx, c.node, c.fetcher, c.masterKey, c.offset, want)
-	if err != nil {
-		return 0, err
-	}
-	if len(data) == 0 {
-		return 0, io.EOF
-	}
-	c.offset += int64(len(data))
-	c.buf = data
-	c.pos = 0
-	n := copy(p, c.buf)
-	c.pos = n
-	if c.pos == len(c.buf) && len(c.masterKey) > 0 {
-		clear(c.buf)
-		c.buf = nil
-		c.pos = 0
-	}
-	return n, nil
-}
-
-func (c *chunkedNodeReader) Close() error {
-	if len(c.masterKey) > 0 && len(c.buf) > 0 {
-		clear(c.buf)
-	}
-	c.buf = nil
-	c.pos = 0
-	return nil
-}
-
 // RepackVolume streams only active (non-trashed) entries from oldBlobID into a fresh compact volume,
 // re-encrypts via ADVC v2 when is_encrypted == 1, atomically re-points VFS nodes by ordered index,
 // deletes the old blob row, and returns its Telegram ref for cleanup.
@@ -178,8 +100,7 @@ ORDER BY zip_offset ASC`, oldBlobID)
 	if err != nil {
 		return RepackResult{}, fmt.Errorf("engine.repack: query active entries: %w", err)
 	}
-	var items []UploadItem
-	var activeNodeIDs []string
+	var activeNodes []vfs.Node
 	for rows.Next() {
 		var (
 			n                                        vfs.Node
@@ -197,12 +118,20 @@ ORDER BY zip_offset ASC`, oldBlobID)
 			v := blobID.String
 			n.BlobID = &v
 		}
-		items = append(items, &repackEntryItem{node: n, ctx: ctx, fetcher: fetcher, masterKey: masterKey})
-		activeNodeIDs = append(activeNodeIDs, n.ID)
+		activeNodes = append(activeNodes, n)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return RepackResult{}, fmt.Errorf("engine.repack: rows: %w", err)
 	}
 	_ = rows.Close()
-	if len(items) == 0 {
+	if len(activeNodes) == 0 {
 		return RepackResult{}, fmt.Errorf("engine.repack: no active entries remain in %s", oldBlobID)
+	}
+	uniqueNodes, nodeIDsByGroup := groupRepackEntriesByOffset(activeNodes)
+	items := make([]UploadItem, 0, len(uniqueNodes))
+	for _, n := range uniqueNodes {
+		items = append(items, &repackEntryItem{node: n, ctx: ctx, fetcher: fetcher, masterKey: masterKey})
 	}
 
 	vols, err := streamRepackVolumes(ctx, items, oldRef.Kind, int(isEncrypted), masterKey, commitVol, nil)
@@ -221,8 +150,8 @@ ORDER BY zip_offset ASC`, oldBlobID)
 		totalEntries += len(v.Entries)
 		totalBlobSize += v.BlobSize
 	}
-	if totalEntries != len(activeNodeIDs) {
-		return RepackResult{}, fmt.Errorf("engine.repack: entry count mismatch (%d vs %d)", totalEntries, len(activeNodeIDs))
+	if totalEntries != len(nodeIDsByGroup) {
+		return RepackResult{}, fmt.Errorf("engine.repack: entry count mismatch (%d vs %d)", totalEntries, len(nodeIDsByGroup))
 	}
 
 	tx, err := db.BeginTx(ctx, nil)
@@ -232,8 +161,15 @@ ORDER BY zip_offset ASC`, oldBlobID)
 	defer func() { _ = tx.Rollback() }()
 
 	now := time.Now().Unix()
+	updatedNodes := 0
 	for _, v := range vols {
-		refCnt := max(1, len(v.Entries))
+		refCnt := 0
+		for i := range v.Entries {
+			refCnt += len(nodeIDsByGroup[v.StartIndex+i])
+		}
+		if refCnt < 1 {
+			refCnt = 1
+		}
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
@@ -241,11 +177,13 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 			return RepackResult{}, fmt.Errorf("engine.repack: insert new blob: %w", err)
 		}
 		for i, e := range v.Entries {
-			nodeID := activeNodeIDs[v.StartIndex+i]
-			if _, err := tx.ExecContext(ctx, `
-UPDATE nodes SET blob_id = ?, zip_offset = ?, zip_comp_size = ?, zip_comp_method = ?, updated_at = ?
+			for _, nodeID := range nodeIDsByGroup[v.StartIndex+i] {
+				if _, err := tx.ExecContext(ctx, `
+UPDATE nodes SET blob_id = ?, zip_offset = ?, zip_comp_size = ?, zip_comp_method = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?)
 WHERE id = ?`, v.BlobID, e.DataOffset, e.CompSize, e.Method, now, nodeID); err != nil {
-				return RepackResult{}, fmt.Errorf("engine.repack: update node %s: %w", nodeID, err)
+					return RepackResult{}, fmt.Errorf("engine.repack: update node %s: %w", nodeID, err)
+				}
+				updatedNodes++
 			}
 		}
 	}
@@ -293,7 +231,7 @@ WHERE blob_id = ? AND node_type = 'zip_folder'`, newBlobID, blobSize, now, oldBl
 		OldSizeBytes:   oldSize,
 		NewSizeBytes:   blobSize,
 		ReclaimedBytes: reclaimed,
-		ActiveEntries:  totalEntries,
+		ActiveEntries:  updatedNodes,
 		OldTelegramRef: oldRef,
 	}, nil
 }

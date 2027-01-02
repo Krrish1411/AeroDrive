@@ -177,9 +177,9 @@ func copyNodeRecursive(ctx context.Context, tx *sql.Tx, srcID, targetParentID st
 		return 0, err
 	}
 	isFolder := nodeType == "folder" || nodeType == "zip_folder"
-	copyName := srcName
-	if u, uErr := vfs.UniqueChildNameTx(ctx, tx, targetParentID, srcName, isFolder); uErr == nil {
-		copyName = u
+	copyName, uErr := vfs.UniqueChildNameTx(ctx, tx, targetParentID, srcName, isFolder)
+	if uErr != nil {
+		return 0, fmt.Errorf("copyNodeRecursive: unique name: %w", uErr)
 	}
 	newID := uuid.NewString()
 	newPartGroup := partGroupID

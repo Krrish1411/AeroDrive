@@ -184,21 +184,11 @@ func (s *Server) PurgeExpiredTrashAll(ctx context.Context) {
 		retention = 30
 	}
 	if s.normalDB != nil && s.normalDB.DB() != nil {
-		cutoff := time.Now().Unix() - int64(retention)*86400
-		var expiredNormalIDs []string
-		if rows, qErr := s.normalDB.DB().QueryContext(ctx, `SELECT id FROM nodes WHERE is_trashed = 1 AND trashed_at IS NOT NULL AND trashed_at < ?`, cutoff); qErr == nil {
-			for rows.Next() {
-				var id string
-				if rows.Scan(&id) == nil {
-					expiredNormalIDs = append(expiredNormalIDs, id)
-				}
-			}
-			_ = rows.Close()
-		}
 		if res, err := vfs.PurgeExpiredTrash(ctx, s.normalDB.DB(), retention, threshold); err == nil && res.DeletedNodes > 0 {
 			s.deleteTelegramBlobs(ctx, res.TelegramBlobsToDelete)
-			if s.thumbPrune != nil && len(expiredNormalIDs) > 0 {
-				go s.thumbPrune(s.baseCtx, "normal", expiredNormalIDs)
+			if s.thumbPrune != nil && len(res.DeletedNodeIDs) > 0 {
+				idsCopy := append([]string(nil), res.DeletedNodeIDs...)
+				go s.thumbPrune(s.baseCtx, "normal", idsCopy)
 			}
 			s.markDriveDirty("normal")
 			s.hub.Broadcast("drive.refresh", map[string]any{"drive": "normal"})
@@ -206,22 +196,12 @@ func (s *Server) PurgeExpiredTrashAll(ctx context.Context) {
 	}
 	if s.vaultDB != nil && s.vaultDB.IsUnlocked() {
 		if vdb, err := s.vaultDB.DB(); err == nil && vdb != nil {
-			cutoff := time.Now().Unix() - int64(retention)*86400
-			var expiredVaultIDs []string
-			if rows, qErr := vdb.QueryContext(ctx, `SELECT id FROM nodes WHERE is_trashed = 1 AND trashed_at IS NOT NULL AND trashed_at < ?`, cutoff); qErr == nil {
-				for rows.Next() {
-					var id string
-					if rows.Scan(&id) == nil {
-						expiredVaultIDs = append(expiredVaultIDs, id)
-					}
-				}
-				_ = rows.Close()
-			}
 			if res, err := vfs.PurgeExpiredTrash(ctx, vdb, retention, threshold); err == nil && res.DeletedNodes > 0 {
 				s.persistVaultIfUnlocked(ctx)
 				s.deleteTelegramBlobs(ctx, res.TelegramBlobsToDelete)
-				if s.thumbPrune != nil && len(expiredVaultIDs) > 0 {
-					go s.thumbPrune(s.baseCtx, "vault", expiredVaultIDs)
+				if s.thumbPrune != nil && len(res.DeletedNodeIDs) > 0 {
+					idsCopy := append([]string(nil), res.DeletedNodeIDs...)
+					go s.thumbPrune(s.baseCtx, "vault", idsCopy)
 				}
 				s.markDriveDirty("vault")
 				s.hub.Broadcast("drive.refresh", map[string]any{"drive": "vault"})
