@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { formatUserError } from '../../lib/formatUserError';
 import { createPortal } from 'react-dom';
 import { Drawer } from 'vaul';
@@ -64,6 +64,26 @@ export function FileActionMenu({
   const [showOptimizeModal, setShowOptimizeModal] = useState(false);
   const isMobile = useIsMobile();
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const suppressRestoreFocusRef = useRef(false);
+  const dlGuardRef = useRef<string | null>(null);
+  const [menuPos, setMenuPos] = useState<{ left: number; top: number }>(() => ({
+    left: Math.max(12, x > 0 ? x : 12),
+    top: Math.max(12, y > 0 ? y : 12),
+  }));
+
+  useLayoutEffect(() => {
+    if (isMobile || !menuRef.current) return;
+    const rect = menuRef.current.getBoundingClientRect();
+    const w = rect.width || 216;
+    const h = rect.height || 300;
+    const left = x > 0
+      ? (x + w > window.innerWidth - 12 ? Math.max(12, x - w) : Math.max(12, Math.min(x, window.innerWidth - w - 12)))
+      : 12;
+    const top = y > 0
+      ? (y + h > window.innerHeight - 12 ? Math.max(12, Math.min(y - h, window.innerHeight - h - 12)) : Math.max(12, y))
+      : 12;
+    setMenuPos((prev) => (prev.left === left && prev.top === top ? prev : { left, top }));
+  }, [isMobile, x, y, hasClipboard, isBulk, node.node_type]);
 
   useEffect(() => {
     if (isMobile || showDownloadChoice || showOptimizeModal) return;
@@ -86,24 +106,13 @@ export function FileActionMenu({
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKey);
-      prevFocus?.focus?.();
+      if (!suppressRestoreFocusRef.current) prevFocus?.focus?.();
     };
   }, [isMobile, showDownloadChoice, showOptimizeModal, onClose]);
   const menuW = 216;
-  const menuH = 360;
-  const computedLeft =
-    x > 0
-      ? Math.max(12, Math.min(x - menuW + 24, window.innerWidth - menuW - 12))
-      : 12;
-  const computedTop =
-    y > 0
-      ? y + menuH > window.innerHeight - 16
-        ? Math.max(12, y - menuH)
-        : Math.max(12, y)
-      : 12;
   const menuStyle: React.CSSProperties =
     x > 0 && y > 0
-      ? { left: computedLeft, top: computedTop, width: menuW }
+      ? { left: menuPos.left, top: menuPos.top, width: menuW }
       : { width: menuW };
 
   const itemRole = isMobile ? undefined : 'menuitem';
@@ -117,7 +126,10 @@ export function FileActionMenu({
       )}
       {!isBulk && (
         <button type="button" role={itemRole} onClick={() => {
-          if (isFolder) { setShowDownloadChoice(true); return; }
+          if (isFolder) { suppressRestoreFocusRef.current = true; setShowDownloadChoice(true); return; }
+          if (dlGuardRef.current === node.id) return;
+          dlGuardRef.current = node.id;
+          window.setTimeout(() => { if (dlGuardRef.current === node.id) dlGuardRef.current = null; }, 500);
           onClose();
           void downloadDriveFile(drive, node.id, node.name)
             .then((msg) => useUiStore.getState().showToast(msg))
@@ -127,16 +139,16 @@ export function FileActionMenu({
         </button>
       )}
       {!isBulk && node.node_type === 'zip_folder' && (
-        <button type="button" role={itemRole} onClick={() => setShowOptimizeModal(true)} className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover">
+        <button type="button" role={itemRole} onClick={() => { suppressRestoreFocusRef.current = true; setShowOptimizeModal(true); }} className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover">
           <PackageCheck className="w-4 h-4 text-drive" /> Optimize Folder Storage
         </button>
       )}
       {!isBulk && (
-        <button type="button" role={itemRole} onClick={() => { onRename(node); onClose(); }} className={btnCls}>
+        <button type="button" role={itemRole} onClick={() => { suppressRestoreFocusRef.current = true; onRename(node); onClose(); }} className={btnCls}>
           <Pencil className="w-4 h-4 text-ink-2" /> Rename
         </button>
       )}
-      <button type="button" role={itemRole} onClick={() => { onMove(actionIds); onClose(); }} className={btnCls}>
+      <button type="button" role={itemRole} onClick={() => { suppressRestoreFocusRef.current = true; onMove(actionIds); onClose(); }} className={btnCls}>
         <FolderInput className="w-4 h-4 text-ink-2" /> Move to Folder{bulkSuffix}
       </button>
       <button type="button" role={itemRole} onClick={() => { onCut(actionIds); onClose(); }} className={btnCls}>
@@ -209,7 +221,7 @@ export function FileActionMenu({
     >
       <div
         ref={menuRef}
-        className="fixed rounded-xl bg-surface border border-[var(--border-subtle)] shadow-2xl overflow-hidden aero-dropdown"
+        className="fixed rounded-xl bg-surface border border-[var(--border-subtle)] shadow-2xl max-h-[calc(100vh-24px)] overflow-y-auto aero-dropdown"
         style={menuStyle}
         onClick={(e) => e.stopPropagation()}
         role="menu"

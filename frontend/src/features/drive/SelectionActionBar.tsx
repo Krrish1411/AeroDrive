@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatUserError } from '../../lib/formatUserError';
 import { Copy, Download, FolderInput, MoreVertical, Pencil, Scissors, Trash2, X } from 'lucide-react';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
@@ -38,6 +38,7 @@ export function SelectionActionBar({
 }: SelectionActionBarProps) {
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const dlGuardRef = useRef<string | null>(null);
   const transferWidgetOpen = useUiStore((s) => s.transferWidgetOpen);
   const transfersPanelOpen = useUiStore((s) => s.transfersPanelOpen);
 
@@ -90,6 +91,9 @@ export function SelectionActionBar({
               if (selectedIds.length === 1) {
                 const node = useDriveStore.getState().items.find((n) => n.id === selectedIds[0]);
                 if (node && node.node_type !== 'folder' && node.node_type !== 'zip_folder') {
+                  if (dlGuardRef.current === node.id) return;
+                  dlGuardRef.current = node.id;
+                  window.setTimeout(() => { if (dlGuardRef.current === node.id) dlGuardRef.current = null; }, 500);
                   void downloadDriveFile(drive, node.id, node.name)
                     .then((msg) => useUiStore.getState().showToast(msg))
                     .catch((err) => useUiStore.getState().showToast(formatUserError(err, 'Download failed')));

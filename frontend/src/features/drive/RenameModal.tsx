@@ -25,6 +25,7 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
   const savingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => { setName(node.name); setError(null); }, [node.id, node.name]);
   const isFile = node.node_type !== 'folder' && node.node_type !== 'zip_folder';
   const origExt = isFile ? getExt(node.name) : '';
   const newExt = isFile ? getExt(name.trim()) : '';

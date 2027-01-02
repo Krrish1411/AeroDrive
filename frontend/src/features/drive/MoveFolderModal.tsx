@@ -35,6 +35,11 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
   const excluded = new Set(nodeIds);
   const insideExcluded = pathStack.some((c) => excluded.has(c.id));
   const movingRef = useRef(false);
+  const folderRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    if (focusedIdx >= 0) folderRefs.current[focusedIdx]?.scrollIntoView({ block: 'nearest' });
+  }, [focusedIdx]);
 
   useEffect(() => {
     let active = true;
@@ -194,6 +199,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
             folders.map((f, idx) => (
               <button
                 key={f.id}
+                ref={(el) => { folderRefs.current[idx] = el; }}
                 type="button"
                 disabled={moving}
                 onMouseEnter={() => setFocusedIdx(idx)}

@@ -54,7 +54,7 @@ export function UploadDecisionModal({
   return (
     <ResponsiveSheet
       open
-      onOpenChange={(v) => { if (!v) onCancel(); }}
+      onOpenChange={(v) => { if (!v && !submittingRef.current) onCancel(); }}
       title={modalTitle}
     >
       <div className="space-y-4">
@@ -72,9 +72,11 @@ export function UploadDecisionModal({
             </p>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div role="radiogroup" aria-label="Upload mode" className="space-y-2">
             <button
               type="button"
+              role="radio"
+              aria-checked={mode === 'zip_folder'}
               onClick={() => setMode('zip_folder')}
               className={`w-full p-3.5 rounded-xl border text-left flex items-start gap-3 aero-press ${
                 mode === 'zip_folder'
@@ -98,6 +100,8 @@ export function UploadDecisionModal({
 
             <button
               type="button"
+              role="radio"
+              aria-checked={mode === 'individual'}
               onClick={() => setMode('individual')}
               className={`w-full p-3.5 rounded-xl border text-left flex items-start gap-3 aero-press ${
                 mode === 'individual'
@@ -117,8 +121,9 @@ export function UploadDecisionModal({
         <div className="flex gap-2 pt-1">
           <button
             type="button"
+            disabled={submitting}
             onClick={onCancel}
-            className="flex-1 min-h-[46px] rounded-xl bg-elevated text-ink text-sm font-medium aero-press"
+            className="flex-1 min-h-[46px] rounded-xl bg-elevated text-ink text-sm font-medium aero-press disabled:opacity-50"
           >
             Cancel
           </button>

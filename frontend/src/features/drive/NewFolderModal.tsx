@@ -22,6 +22,9 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
 
   useEffect(() => {
     if (!open) return;
+    setName('');
+    setColor('');
+    setError('');
     const id = window.setTimeout(() => inputRef.current?.focus(), 60);
     return () => window.clearTimeout(id);
   }, [open]);
@@ -75,7 +78,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
           className="min-h-[44px] h-auto rounded-[8px] border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 text-sm text-[var(--text-primary)]"
         />
         <FolderColorPicker value={color} onChange={setColor} />
-        {error && <p className="text-xs text-[var(--status-danger)]">{error}</p>}
+        {error && <p role="alert" className="text-xs text-[var(--status-danger)]">{error}</p>}
         <div className="flex items-center justify-end gap-2 pt-1">
           <Button
             type="button"

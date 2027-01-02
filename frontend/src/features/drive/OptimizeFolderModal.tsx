@@ -21,9 +21,15 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
   const [step, setStep] = useState<'confirm' | 'purge_trashed'>('confirm');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const busyRef = useRef(false);
   const showToast = useUiStore((s) => s.showToast);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, open);
+
+  useEffect(() => {
+    setStep('confirm');
+    setError(null);
+  }, [open, node.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -38,6 +44,8 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
   if (!rendered) return null;
 
   const runOptimize = async (purgeTrashed: boolean) => {
+    if (busyRef.current || busy) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -59,6 +67,7 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
       }
       setError(formatUserError(err, 'Optimization failed'));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
