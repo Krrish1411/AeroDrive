@@ -86,7 +86,7 @@ func NewWSHub() *WSHub {
 		CheckOrigin: func(r *http.Request) bool {
 			origin := r.Header.Get("Origin")
 			if origin == "" {
-				return true
+				return extractBearerToken(r.Header.Get("Authorization")) != "" || r.URL.Query().Get("token") != ""
 			}
 			h.mu.RLock()
 			portFn := h.allowedPortFn

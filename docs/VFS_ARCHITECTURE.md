@@ -1,7 +1,7 @@
 # AeroDrive — VFS v2 & Core Engine Architecture
 
 ## Current Verified Baseline
-- **Release:** `v0.9.0-rc44` (Android `versionCode 63`) — full Stage 3 hardening across Vault security, VFS sync, transfers, media streaming, thumbnails, bot pool, PC Sync, FUSE, desktop tray, Android SAF/IME/biometrics, mobile 360px/touch UX, desktop keyboard UX, a11y/contrast/motion, and CI/supply-chain gates.
+- **Release:** `v0.9.0-rc45` (Android `versionCode 64`) — full Stage 3 hardening across Vault security, VFS sync, transfers, media streaming, thumbnails, bot pool, PC Sync, FUSE, desktop tray, Android SAF/IME/biometrics, mobile 360px/touch UX, desktop keyboard UX, a11y/contrast/motion, and CI/supply-chain gates.
 
 ## Golden Pre-VFS Snap-Back Baseline
 - **Commit:** `6ce0a44` (`v0.9.0-rc28`, Android `versionCode 47`) — 0 open bugs verified across PC & Android.

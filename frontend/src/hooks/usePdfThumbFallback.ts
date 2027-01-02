@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { buildStreamUrl, getLaunchToken } from '../lib/api';
+import { buildAuthedStreamPath, getLaunchToken } from '../lib/api';
 import type { DriveType, NodeDTO } from '../lib/types';
 
 const MAX_PDF_FALLBACK_BYTES = Capacitor.isNativePlatform() ? 6 * 1024 * 1024 : 15 * 1024 * 1024;
@@ -115,7 +115,7 @@ function pump(): void {
 
 async function renderPdfPage1(drive: DriveType, nodeId: string, signal: AbortSignal): Promise<string | null> {
   const token = getLaunchToken();
-  const res = await fetch(buildStreamUrl(drive, nodeId), {
+  const res = await fetch(buildAuthedStreamPath(drive, nodeId), {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     signal,
   });

@@ -115,7 +115,7 @@ func (d *fuseDirNode) renameLocked(ctx context.Context, name string, newParent f
 		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET node_type = ?, mime_type = ?, category = ?, size_bytes = ?, blob_id = ?, zip_offset = ?, zip_comp_size = ?, zip_comp_method = ?, part_index = ?, part_group_id = ?, thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = ? WHERE id = ?`, srcType, finalMime, finalCat, srcSize, bVal, srcZipOff, srcZipComp, srcZipMeth, srcPartIdx, pGrp, tBlob, srcThumbOff, srcThumbSize, now, dstID); err != nil {
 			return syscall.EIO
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ? OR (parent_id = ? AND name = ? AND node_type = 'file' AND is_trashed = 0 AND id != ?)`, srcID, np.nodeID, newName, dstID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, srcID); err != nil {
 			return syscall.EIO
 		}
 		if dstOldBlob.Valid && dstOldBlob.String != "" && (!srcBlob.Valid || dstOldBlob.String != srcBlob.String) {
@@ -126,7 +126,9 @@ func (d *fuseDirNode) renameLocked(ctx context.Context, name string, newParent f
 			if refs == 0 {
 				var kind string
 				if qErr := tx.QueryRowContext(ctx, `SELECT kind, channel_id, message_id FROM blobs WHERE id = ?`, dstOldBlob.String).Scan(&kind, &delChID, &delMsgID); qErr == nil && kind == "individual" {
-					_, _ = tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, dstOldBlob.String)
+					if _, dErr := tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, dstOldBlob.String); dErr != nil {
+						delChID, delMsgID = 0, 0
+					}
 				} else {
 					delChID, delMsgID = 0, 0
 				}
@@ -152,23 +154,24 @@ func (d *fuseDirNode) renameLocked(ctx context.Context, name string, newParent f
 	}
 	if delChID != 0 && delMsgID > 0 {
 		if h := d.mgr.getWriteHooks(); h.DeleteMessages != nil {
-			bgCtx := d.mgr.managerBGCtx()
-			d.mgr.bgWG.Add(1)
-			go func(ch, msg int64) {
-				defer d.mgr.bgWG.Done()
-				dCtx, cancel := context.WithTimeout(bgCtx, 20*time.Second)
-				defer cancel()
-				_ = h.DeleteMessages(dCtx, ch, []int{int(msg)})
-			}(delChID, delMsgID)
+			if bgCtx, ok := d.mgr.tryStartBG(); ok {
+				go func(ch, msg int64) {
+					defer d.mgr.bgWG.Done()
+					dCtx, cancel := context.WithTimeout(bgCtx, 20*time.Second)
+					defer cancel()
+					_ = h.DeleteMessages(dCtx, ch, []int{int(msg)})
+				}(delChID, delMsgID)
+			}
 		}
 	}
 	if needThumb != "" {
 		if h := d.mgr.getWriteHooks(); h.EnqueueThumb != nil {
-			d.mgr.bgWG.Add(1)
-			go func(dr, nid string) {
-				defer d.mgr.bgWG.Done()
-				h.EnqueueThumb(dr, nid)
-			}(d.drive, needThumb)
+			if _, ok := d.mgr.tryStartBG(); ok {
+				go func(dr, nid string) {
+					defer d.mgr.bgWG.Done()
+					h.EnqueueThumb(dr, nid)
+				}(d.drive, needThumb)
+			}
 		}
 	}
 	d.mgr.notifyChanged(ctx, d.drive)

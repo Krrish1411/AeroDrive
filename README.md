@@ -60,21 +60,21 @@ Grab the latest build from the **[GitHub Releases](https://github.com/krrish1411
 
 #### Arch Linux / CachyOS / EndeavourOS
 ```bash
-# Replace <VER> with the release version (e.g. 0.9.0-rc44)
+# Replace <VER> with the release version (e.g. 0.9.0-rc45)
 curl -LO "https://github.com/krrish1411/AeroDrive/releases/download/v<VER>/AeroDrive-<VER>-linux-amd64.pkg.tar.zst"
 sudo pacman -U "./AeroDrive-<VER>-linux-amd64.pkg.tar.zst"
 ```
 
 #### Debian / Ubuntu / Linux Mint
 ```bash
-# Replace <VER> with the release version (e.g. 0.9.0-rc44)
+# Replace <VER> with the release version (e.g. 0.9.0-rc45)
 curl -LO "https://github.com/krrish1411/AeroDrive/releases/download/v<VER>/AeroDrive-<VER>-linux-amd64.deb"
 sudo apt install "./AeroDrive-<VER>-linux-amd64.deb"
 ```
 
 #### Fedora / RHEL / openSUSE
 ```bash
-# Replace <VER> with the release version (e.g. 0.9.0-rc44)
+# Replace <VER> with the release version (e.g. 0.9.0-rc45)
 curl -LO "https://github.com/krrish1411/AeroDrive/releases/download/v<VER>/AeroDrive-<VER>-linux-amd64.rpm"
 sudo dnf install "./AeroDrive-<VER>-linux-amd64.rpm"
 ```

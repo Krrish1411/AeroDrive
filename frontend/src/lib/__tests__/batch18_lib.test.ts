@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiError,
   apiRequest,
+  buildAuthedStreamPath,
+  buildAuthedThumbPath,
   buildStreamUrl,
   buildThumbUrl,
   getApiBaseUrl,
@@ -165,6 +169,33 @@ describe('Batch 18 lib regression tests', () => {
     } finally {
       Object.defineProperty(globalThis, 'window', { configurable: true, value: origWin });
       vi.useRealTimers();
+    }
+  });
+
+  it('B32-32.4: buildAuthedStreamPath/buildAuthedThumbPath return valid header-authed URLs and callers never omit tickets', () => {
+    const streamUrl = buildAuthedStreamPath('normal', 'n 1');
+    const thumbPlain = buildAuthedThumbPath('vault', 'v1');
+    const thumbQuery = buildAuthedThumbPath('normal', 'n1', 'v=2&u=10');
+
+    expect(streamUrl).toContain('/api/v1/stream/normal/n%201');
+    expect(streamUrl).not.toContain('?token=');
+    expect(thumbPlain).toContain('/api/v1/thumbs/vault/v1');
+    expect(thumbPlain).not.toContain('?');
+    expect(thumbPlain).not.toContain('&');
+    expect(thumbQuery).toContain('/api/v1/thumbs/normal/n1?v=2&u=10');
+    expect(thumbQuery.startsWith('&')).toBe(false);
+    expect(thumbQuery).not.toContain('?token=');
+
+    const callers = [
+      '../../features/drive/FileCard.tsx',
+      '../../features/trash/TrashItemCard.tsx',
+      '../../features/player/ImageLightbox.tsx',
+      '../../hooks/usePdfThumbFallback.ts',
+    ];
+    for (const rel of callers) {
+      const code = readFileSync(resolve(__dirname, rel), 'utf8');
+      expect(code).not.toContain('buildThumbUrl(');
+      expect(code).not.toContain('buildStreamUrl(');
     }
   });
 });

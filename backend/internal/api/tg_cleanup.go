@@ -26,6 +26,10 @@ var (
 	deleteBackoffSteps   = []time.Duration{30 * time.Second, 2 * time.Minute, 10 * time.Minute, time.Hour}
 )
 
+func init() {
+	vfs.RegisterResetLocalStateHook(ResetPendingDeleteBackoff)
+}
+
 // ResetPendingDeleteBackoff clears the in-memory retry backoff map.
 func ResetPendingDeleteBackoff() {
 	pendingDeleteMu.Lock()

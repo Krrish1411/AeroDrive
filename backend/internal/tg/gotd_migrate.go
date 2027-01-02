@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gotd/td/telegram"
@@ -20,8 +21,8 @@ type dcInvokerKey struct {
 }
 
 type cachedDCInvoker struct {
-	inv      telegram.CloseInvoker
-	lastUsed time.Time
+	inv              telegram.CloseInvoker
+	lastUsedUnixNano atomic.Int64
 }
 
 var (
@@ -40,11 +41,12 @@ func dcMigrateMutex(dc int) *sync.Mutex {
 
 func getOrDialDCInvoker(ctx context.Context, client *telegram.Client, targetDC int) (telegram.CloseInvoker, error) {
 	key := dcInvokerKey{client: client, dc: targetDC}
-	now := time.Now()
+	nowNano := time.Now().UnixNano()
+	ttlNano := dcInvokerIdleTTL.Nanoseconds()
 	if v, ok := dcInvokerCache.Load(key); ok {
 		entry := v.(*cachedDCInvoker)
-		if now.Sub(entry.lastUsed) < dcInvokerIdleTTL && entry.inv != nil {
-			entry.lastUsed = now
+		if nowNano-entry.lastUsedUnixNano.Load() < ttlNano && entry.inv != nil {
+			entry.lastUsedUnixNano.Store(nowNano)
 			return entry.inv, nil
 		}
 		dcInvokerCache.Delete(key)
@@ -57,8 +59,9 @@ func getOrDialDCInvoker(ctx context.Context, client *telegram.Client, targetDC i
 	defer mu.Unlock()
 	if v, ok := dcInvokerCache.Load(key); ok {
 		entry := v.(*cachedDCInvoker)
-		if time.Since(entry.lastUsed) < dcInvokerIdleTTL && entry.inv != nil {
-			entry.lastUsed = time.Now()
+		nowNano = time.Now().UnixNano()
+		if nowNano-entry.lastUsedUnixNano.Load() < ttlNano && entry.inv != nil {
+			entry.lastUsedUnixNano.Store(nowNano)
 			return entry.inv, nil
 		}
 	}
@@ -66,7 +69,9 @@ func getOrDialDCInvoker(ctx context.Context, client *telegram.Client, targetDC i
 	if dcErr != nil {
 		return nil, dcErr
 	}
-	dcInvokerCache.Store(key, &cachedDCInvoker{inv: inv, lastUsed: time.Now()})
+	entry := &cachedDCInvoker{inv: inv}
+	entry.lastUsedUnixNano.Store(time.Now().UnixNano())
+	dcInvokerCache.Store(key, entry)
 	return inv, nil
 }
 

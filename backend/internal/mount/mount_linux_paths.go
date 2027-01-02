@@ -151,17 +151,33 @@ func (m *Manager) managerBGCtx() context.Context {
 	return m.bgCtx
 }
 
+// tryStartBG registers a background goroutine on bgWG only if the mount has not begun shutting down.
+func (m *Manager) tryStartBG() (context.Context, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.bgShuttingDown {
+		return nil, false
+	}
+	if m.bgCtx == nil {
+		m.bgCtx, m.bgCancel = context.WithCancel(context.Background())
+	}
+	m.bgWG.Add(1)
+	return m.bgCtx, true
+}
+
 func (m *Manager) resetBGCtx() {
 	m.mu.Lock()
 	if m.bgCancel != nil {
 		m.bgCancel()
 	}
+	m.bgShuttingDown = false
 	m.bgCtx, m.bgCancel = context.WithCancel(context.Background())
 	m.mu.Unlock()
 }
 
 func (m *Manager) cancelBGCtx() {
 	m.mu.Lock()
+	m.bgShuttingDown = true
 	cancel := m.bgCancel
 	m.bgCancel = nil
 	m.bgCtx = nil

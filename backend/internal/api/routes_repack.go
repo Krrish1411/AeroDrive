@@ -117,6 +117,8 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 	}
 	if drive == "vault" {
 		if pErr := s.persistVaultIfUnlocked(r.Context()); pErr != nil {
+			// res.NewBlobID is already committed in the in-memory Vault DB; keep both old and new Telegram
+			// volumes alive and mark dirty so the next persist retry succeeds without orphaning live data.
 			s.markDriveDirty(drive)
 			writeError(w, http.StatusInternalServerError, "VAULT_PERSIST_FAILED", "Vault metadata could not be persisted; old volume was kept safe.")
 			return

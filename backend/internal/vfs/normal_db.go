@@ -75,6 +75,7 @@ func (n *NormalDB) Close() error {
 		log.Printf("vfs.normalDB.close: wal checkpoint: %v", err)
 	}
 	cancel()
+	EvictDBWriteMu(n.db)
 	if err := n.db.Close(); err != nil {
 		return fmt.Errorf("vfs.normalDB.close: %w", err)
 	}

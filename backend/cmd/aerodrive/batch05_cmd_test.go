@@ -65,9 +65,22 @@ func TestEnsurePCSyncParentDirsCreatesAndPropagatesErrors(t *testing.T) {
 
 func TestClaimSingleEngineInstanceCreatesAndReleasesLock(t *testing.T) {
 	dir := t.TempDir()
+	lockPath := filepath.Join(dir, "engine.lock")
 	release := claimSingleEngineInstance(dir)
-	defer release()
-	if dir == "" {
-		t.Fatal("unreachable")
+
+	// A second attempt to acquire the same lock while held must fail.
+	if rel2, locked := tryAcquireInstanceLock(lockPath); locked {
+		rel2()
+		release()
+		t.Fatalf("expected second lock acquisition to fail while lock is held")
 	}
+
+	release()
+
+	// After release, acquiring the lock again must succeed.
+	rel3, locked := tryAcquireInstanceLock(lockPath)
+	if !locked {
+		t.Fatalf("expected lock acquisition to succeed after release")
+	}
+	rel3()
 }

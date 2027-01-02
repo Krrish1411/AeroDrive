@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/gotd/td/bin"
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tgerr"
 	"github.com/krrish1411/aerodrive/backend/internal/config"
@@ -178,4 +180,35 @@ func TestVaultZipManifestUsesCipherSize(t *testing.T) {
 	if msg.CipherSizeBytes != 50000 || msg.SizeBytes != 100 {
 		t.Fatalf("expected distinct CipherSizeBytes and plaintext SizeBytes")
 	}
+}
+
+type noopCloseInvoker struct{}
+
+func (noopCloseInvoker) Invoke(context.Context, bin.Encoder, bin.Decoder) error { return nil }
+func (noopCloseInvoker) Close() error                                           { return nil }
+
+func TestDCInvokerCacheLastUsedNoRace(t *testing.T) {
+	client := &telegram.Client{}
+	const dc = 999
+	key := dcInvokerKey{client: client, dc: dc}
+	entry := &cachedDCInvoker{inv: noopCloseInvoker{}}
+	entry.lastUsedUnixNano.Store(time.Now().UnixNano())
+	dcInvokerCache.Store(key, entry)
+	defer dcInvokerCache.Delete(key)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 200; j++ {
+				inv, err := getOrDialDCInvoker(context.Background(), client, dc)
+				if err != nil || inv == nil {
+					t.Errorf("unexpected getOrDialDCInvoker error: %v", err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }

@@ -152,9 +152,12 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
             aria-label="Encrypted Vault"
             aria-current={isVaultActive ? 'page' : undefined}
             onClick={() => switchDrive('vault')}
+            onDragOver={(e) => { if (!vaultUnlocked || !hasNodeDragType(e.dataTransfer)) return; e.preventDefault(); setDragTarget('vault'); }}
+            onDragLeave={() => setDragTarget((t) => (t === 'vault' ? null : t))}
+            onDrop={(e) => { e.preventDefault(); setDragTarget(null); if (!vaultUnlocked) { useUiStore.getState().showToast('Unlock Vault first to move items there.'); return; } void dropNodesToRoot(e.dataTransfer, 'vault'); }}
             className={`${itemBase} min-h-[38px] text-xs font-medium flex items-center relative transition-colors duration-150 ${
               sidebarCollapsed ? '' : 'justify-between'
-            } ${
+            } ${dragTarget === 'vault' ? 'ring-2 ring-vault bg-[var(--accent-vault-soft)] ' : ''}${
               isVaultActive
                 ? 'bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)] before:content-[""] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-vault'
                 : 'text-ink-2 border border-transparent hover:bg-hover hover:text-ink'

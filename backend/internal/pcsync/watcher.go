@@ -112,7 +112,7 @@ func (fw *FolderWatcher) ScanNow(ctx context.Context) (int, error) {
 		if !f.Enabled {
 			continue
 		}
-		rootInfo, rootErr := os.Stat(f.LocalPath)
+		rootInfo, rootErr := os.Lstat(f.LocalPath)
 		rootDev, hasRootDev := uint64(0), false
 		if rootErr == nil {
 			rootDev, hasRootDev = fileDeviceID(rootInfo)

@@ -49,8 +49,10 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
   const setTheme = useUiStore((s) => s.setTheme);
 
   const searchSeqRef = useRef(0);
+  const breadcrumbAbortRef = useRef<AbortController | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, open);
+  useEffect(() => () => { breadcrumbAbortRef.current?.abort(); }, []);
   useEffect(() => {
     if (!open) {
       setQuery('');
@@ -177,21 +179,24 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
                           const chain = [root, { id: entry.node.id, name: entry.node.name }];
                           useDriveStore.setState({ parentId: entry.node.id, breadcrumbs: chain, category: 'all', searchQuery: '', hasMore: false, selectedIds: [] });
                           if (parentId && parentId !== root.id) {
+                            breadcrumbAbortRef.current?.abort();
+                            const ctrl = new AbortController();
+                            breadcrumbAbortRef.current = ctrl;
                             void (async () => {
                               const ancestors: Array<{ id: string; name: string }> = [{ id: entry.node.id, name: entry.node.name }];
                               let cur: string | null = parentId;
                               const seen = new Set<string>([entry.node.id]);
                               for (let depth = 0; depth < 16 && cur && cur !== root.id && !seen.has(cur); depth++) {
-                                if (useDriveStore.getState().parentId !== entry.node.id) return;
+                                if (ctrl.signal.aborted || useDriveStore.getState().parentId !== entry.node.id) return;
                                 seen.add(cur);
                                 try {
-                                  const res: { node?: NodeDTO } = await apiRequest<{ node?: NodeDTO }>(`/api/v1/nodes/${encodeURIComponent(cur)}?drive=${entry.drive}`);
+                                  const res: { node?: NodeDTO } = await apiRequest<{ node?: NodeDTO }>(`/api/v1/nodes/${encodeURIComponent(cur)}?drive=${entry.drive}`, { signal: ctrl.signal });
                                   if (!res.node) break;
                                   ancestors.unshift({ id: res.node.id, name: res.node.name });
                                   cur = res.node.parent_id;
                                 } catch { break; }
                               }
-                              if (useDriveStore.getState().parentId === entry.node.id) {
+                              if (!ctrl.signal.aborted && useDriveStore.getState().parentId === entry.node.id) {
                                 useDriveStore.setState({ breadcrumbs: [root, ...ancestors] });
                               }
                             })();

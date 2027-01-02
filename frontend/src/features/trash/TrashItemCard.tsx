@@ -1,6 +1,6 @@
 import { memo, useEffect, useState } from 'react';
 import { Archive, Eye, File, FileText, Film, Folder, Image as ImageIcon, Music, Play, RotateCcw } from 'lucide-react';
-import { buildThumbUrl, formatBytes } from '../../lib/api';
+import { buildAuthedThumbPath, formatBytes } from '../../lib/api';
 import { folderIconColorClass, folderIconStyle } from '../../lib/folderColors';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
 import { useUiStore } from '../../stores/useUiStore';
@@ -58,7 +58,7 @@ export const TrashItemCard = memo(function TrashItemCard({
   const isVideo = node.category === 'video' || node.mime_type.startsWith('video/');
   const isPdf = node.mime_type === 'application/pdf' || /\.pdf$/i.test(node.name);
   const wantsThumb = !isDir && !thumbFailed && ((node.thumb_available && (isImage || isVideo || isPdf)) || isImage);
-  const thumbUrl = wantsThumb ? `${buildThumbUrl(drive, node.id)}${thumbCacheVersion > 0 ? `&v=${thumbCacheVersion}` : ''}` : null;
+  const thumbUrl = wantsThumb ? buildAuthedThumbPath(drive, node.id, thumbCacheVersion > 0 ? `v=${thumbCacheVersion}` : undefined) : null;
   const { src: thumbSrc, failed: fetchFailed } = useAuthedMediaUrl(thumbUrl, `${node.updated_at || node.id}:${thumbCacheVersion}`);
   const showThumb = wantsThumb && Boolean(thumbSrc) && !fetchFailed;
 

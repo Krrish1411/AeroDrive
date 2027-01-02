@@ -11,13 +11,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal object SafTransferRegistry {
-    data class ActiveDownload(
+    class ActiveDownload(
         @Volatile var conn: HttpURLConnection? = null,
         @Volatile var itemUri: Uri? = null,
         @Volatile var cancelled: Boolean = false
     )
 
-    data class ActiveUpload(
+    class ActiveUpload(
         @Volatile var conn: HttpURLConnection? = null,
         @Volatile var cancelled: Boolean = false
     )

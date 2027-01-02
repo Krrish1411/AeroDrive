@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
-import { buildThumbUrl } from '../../lib/api';
+import { buildAuthedThumbPath } from '../../lib/api';
 import { buildTicketedStreamUrl, fetchStreamTicket } from '../../lib/streamTickets';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
 import { usePhotoGestures } from '../../hooks/usePhotoGestures';
@@ -37,7 +37,7 @@ export function ImageLightbox({
   const [retryKey, setRetryKey] = useState(0);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const baseUrl = streamUrl || null;
-  const { src: thumbSrc } = useAuthedMediaUrl(buildThumbUrl(drive, node.id), 0, { ephemeral: drive === 'vault' });
+  const { src: thumbSrc } = useAuthedMediaUrl(buildAuthedThumbPath(drive, node.id), 0, { ephemeral: drive === 'vault' });
   const { src: imgSrc, failed: fetchFailed } = useAuthedMediaUrl(isTicketReady && baseUrl ? baseUrl : null, retryKey, { ephemeral: drive === 'vault' });
   const g = usePhotoGestures({ rotation, onPrev, onNext, onClose, onToggleHud });
 

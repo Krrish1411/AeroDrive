@@ -3,7 +3,7 @@ export function shouldIgnoreVideoKey(e: KeyboardEvent, blockInline: boolean): bo
   const target = e.target as HTMLElement | null;
   const tag = target?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return true;
-  if (target?.isContentEditable || target?.getAttribute('role') === 'textbox') return true;
+  if (target?.isContentEditable || target?.getAttribute?.('role') === 'textbox') return true;
   return false;
 }
 

@@ -40,15 +40,15 @@ export function ResponsiveSheet({
 }: ResponsiveSheetProps) {
   const isMobile = useIsMobile();
 
-  useEffect(() => {
-    if (!open) return;
-    return registerOverlayCloseHandler(() => onOpenChange(false));
-  }, [open, onOpenChange]);
-
   const handleOpenChange = (next: boolean) => {
     if (!next && isDirty) return;
     onOpenChange(next);
   };
+
+  useEffect(() => {
+    if (!open) return;
+    return registerOverlayCloseHandler(() => handleOpenChange(false));
+  });
 
   if (isMobile) {
     return (
@@ -67,7 +67,7 @@ export function ResponsiveSheet({
               <Drawer.Title className="text-base font-semibold text-ink truncate">
                 {title}
               </Drawer.Title>
-              <button type="button" onClick={() => onOpenChange(false)} aria-label="Close" className="min-h-[44px] min-w-[44px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0">
+              <button type="button" onClick={() => handleOpenChange(false)} aria-label="Close" className="min-h-[44px] min-w-[44px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -79,7 +79,7 @@ export function ResponsiveSheet({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className={`min-w-0 z-[var(--z-modal)] overflow-hidden bg-surface border border-[var(--border-strong)] text-ink rounded-2xl p-5 shadow-2xl ${maxWidthClass}`}>
         <DialogHeader className="min-w-0 pb-2 border-b border-[var(--border-subtle)]">
           <DialogTitle className="text-base font-semibold text-ink truncate">{title}</DialogTitle>

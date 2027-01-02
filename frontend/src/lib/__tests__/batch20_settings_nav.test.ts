@@ -48,7 +48,7 @@ describe('Batch 20 settings, PC sync UI, nav, and onboarding fixes', () => {
 
   it('M-M56, M-M58, M-M75, M-M79, M2-L29, M3-M15: command bar, shortcuts, snapshots, and theme previews', () => {
     const topBar = src('layout/TopCommandBar.tsx');
-    expect(topBar).toContain('if (cmdOpen) { e.preventDefault(); setCmdOpen(false); return; }');
+    expect(topBar).toContain('if (cmdOpenRef.current) { e.preventDefault(); setCmdOpen(false); return; }');
     expect(topBar).toContain('aria-expanded={syncOpen}');
     expect(topBar).toContain('aria-haspopup="dialog"');
     expect(topBar).toContain('useEffect(() => () => {');
@@ -66,8 +66,8 @@ describe('Batch 20 settings, PC sync UI, nav, and onboarding fixes', () => {
     expect(snap).toContain('if (seq !== loadSeqRef.current) return;');
 
     const appearance = src('features/settings/SettingsAppearanceAndStorage.tsx');
-    expect(appearance).toContain('bg-[#0b0f17]');
-    expect(appearance).toContain('bg-[#131926]');
+    expect(appearance).toContain('bg-[var(--bg-canvas)]');
+    expect(appearance).toContain('bg-[var(--bg-surface)]');
     expect(appearance).toContain('aria-label="Custom accent hex color"');
     expect(appearance).toContain('aria-pressed={active}');
 

@@ -12,6 +12,7 @@ import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -55,7 +56,7 @@ class VaultBiometricPlugin : Plugin() {
             call.reject("invalid_base64_secret"); return
         }
         val appCtx = context.applicationContext
-        val pendingAlias = "${VaultBiometricKeyStore.KEYSTORE_ALIAS}_${System.currentTimeMillis()}"
+        val pendingAlias = "${VaultBiometricKeyStore.KEYSTORE_ALIAS}_${UUID.randomUUID()}"
         pendingCall.set(call)
 
         VaultBiometricKeyStore.ioExecutor.execute {

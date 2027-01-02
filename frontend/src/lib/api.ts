@@ -78,6 +78,14 @@ export function buildThumbUrl(drive: 'normal' | 'vault', nodeId: string, ticket?
   return `${apiBaseUrl}/api/v1/thumbs/${drive}/${encodeURIComponent(nodeId)}?ticket=${encodeURIComponent(ticket)}`;
 }
 
+export function buildAuthedStreamPath(drive: 'normal' | 'vault', nodeId: string): string {
+  return `${apiBaseUrl}/api/v1/stream/${drive}/${encodeURIComponent(nodeId)}`;
+}
+
+export function buildAuthedThumbPath(drive: 'normal' | 'vault', nodeId: string, query?: string): string {
+  return `${apiBaseUrl}/api/v1/thumbs/${drive}/${encodeURIComponent(nodeId)}${query ? `?${query}` : ''}`;
+}
+
 function buildAuthHeaders(init: RequestInit): Headers {
   const headers = new Headers(init.headers);
   if (launchToken) {

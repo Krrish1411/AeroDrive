@@ -25,6 +25,14 @@ func getDBWriteMu(db *sql.DB) *sync.Mutex {
 	return mu
 }
 
+// EvictDBWriteMu removes a closed *sql.DB entry from the per-DB write mutex map.
+func EvictDBWriteMu(db *sql.DB) {
+	if db == nil {
+		return
+	}
+	dbWriteMuMap.Delete(db)
+}
+
 // WithImmediateWriteTx serializes write transactions per *sql.DB to avoid WAL
 // SQLITE_BUSY_SNAPSHOT read-to-write upgrade failures under concurrent writers.
 func WithImmediateWriteTx(ctx context.Context, db *sql.DB, fn func(tx *sql.Tx) error) error {

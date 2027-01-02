@@ -82,7 +82,7 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
 
           <a
             href="#download"
-            className="min-h-[44px] sm:min-h-[40px] px-4 rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#06B6D4] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center shadow-sm active:scale-[0.97] transition-transform whitespace-nowrap"
+            className="min-h-[44px] sm:min-h-[40px] px-4 rounded-full bg-gradient-to-r from-[#0369A1] to-[#0E7490] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center shadow-sm active:scale-[0.97] transition-transform whitespace-nowrap"
           >
             Download
           </a>

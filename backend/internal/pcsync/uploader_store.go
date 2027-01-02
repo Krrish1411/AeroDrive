@@ -41,20 +41,6 @@ CREATE TABLE IF NOT EXISTS sync_folder_modes (
 )`)
 }
 
-// GetSyncMode returns the configured sync mode for a folder ("individual" by default).
-func (u *SyncUploader) GetSyncMode(ctx context.Context, folderID string) string {
-	if u.db == nil || folderID == "" {
-		return SyncModeIndividual
-	}
-	var mode string
-	if err := u.db.QueryRowContext(ctx, `SELECT sync_mode FROM sync_folder_modes WHERE folder_id = ?`, folderID).Scan(&mode); err == nil {
-		if mode == SyncModeInitialBundle {
-			return SyncModeInitialBundle
-		}
-	}
-	return SyncModeIndividual
-}
-
 // SetSyncMode persists the sync mode for a watched folder.
 func (u *SyncUploader) SetSyncMode(ctx context.Context, folderID, mode string) error {
 	if u.db == nil {

@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Check, MoreVertical, Play } from 'lucide-react';
-import { buildThumbUrl, formatBytes } from '../../lib/api';
+import { buildAuthedThumbPath, formatBytes } from '../../lib/api';
 import { createDragGhostCanvas } from '../../lib/dragGhost';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
 import { usePdfThumbFallback } from '../../hooks/usePdfThumbFallback';
@@ -167,7 +167,7 @@ export const FileCard = memo(function FileCard({
   const isPdf = node.mime_type === 'application/pdf' || /\.pdf$/i.test(node.name);
   const wantsThumb = !thumbFailed && ((node.thumb_available && (isImage || isVideo || isPdf)) || isImage || isVideo);
   const thumbUrl = wantsThumb
-    ? `${buildThumbUrl(drive, node.id)}&v=${thumbCacheVersion}&u=${node.updated_at || 0}`
+    ? buildAuthedThumbPath(drive, node.id, `v=${thumbCacheVersion}&u=${node.updated_at || 0}`)
     : null;
   const { src: thumbSrc, failed: thumbFetchFailed } = useAuthedMediaUrl(thumbUrl, `${node.updated_at || node.id}:${thumbCacheVersion}`);
   const showThumb = wantsThumb && Boolean(thumbSrc) && !thumbFetchFailed;

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -81,6 +82,9 @@ func writeStreamHeaders(w http.ResponseWriter, node vfs.Node, mime, drive string
 	w.Header().Set("Accept-Ranges", "bytes")
 	w.Header().Set("Content-Length", strconv.FormatInt(totalLen, 10))
 	w.Header().Set("ETag", computeStreamETag(node))
+	if node.UpdatedAt > 0 {
+		w.Header().Set("Last-Modified", time.Unix(node.UpdatedAt, 0).UTC().Format(http.TimeFormat))
+	}
 	if drive == "vault" {
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("Pragma", "no-cache")

@@ -158,6 +158,7 @@ func (l *LocalDB) Close() error {
 		log.Printf("vfs.localDB.close: wal checkpoint: %v", err)
 	}
 	cancel()
+	EvictDBWriteMu(l.db)
 	if err := l.db.Close(); err != nil {
 		return fmt.Errorf("vfs.localDB.close: %w", err)
 	}
@@ -193,6 +194,15 @@ func migratePendingTGDeletesCols(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
+var resetLocalStateHooks []func()
+
+// RegisterResetLocalStateHook registers a callback invoked after ResetLocalStateData commits.
+func RegisterResetLocalStateHook(fn func()) {
+	if fn != nil {
+		resetLocalStateHooks = append(resetLocalStateHooks, fn)
+	}
+}
+
 // ResetLocalStateData clears transient transfer_jobs and pending_tg_deletes without removing sync_folders.
 func ResetLocalStateData(ctx context.Context, db *sql.DB) error {
 	if db == nil {
@@ -211,6 +221,9 @@ func ResetLocalStateData(ctx context.Context, db *sql.DB) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("vfs.resetLocalStateData: commit: %w", err)
+	}
+	for _, fn := range resetLocalStateHooks {
+		fn()
 	}
 	return nil
 }

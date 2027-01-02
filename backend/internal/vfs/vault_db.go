@@ -189,6 +189,7 @@ func (v *VaultDB) Lock() error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.db != nil {
+		EvictDBWriteMu(v.db)
 		_ = v.db.Close()
 		v.db = nil
 	}

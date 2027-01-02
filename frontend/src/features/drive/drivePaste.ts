@@ -143,7 +143,19 @@ export async function moveDroppedNodes(
   refresh: () => Promise<void>,
   showToast: (msg: string) => void
 ): Promise<void> {
-  const filtered = Array.from(new Set(ids)).filter((id) => id !== target.id);
+  const currentItems = useDriveStore.getState().items;
+  const parentById = new Map(currentItems.map((n) => [n.id, n.parent_id]));
+  const isLoadedDescendant = (ancestorId: string, candidateId: string): boolean => {
+    let cur: string | null | undefined = candidateId;
+    const seen = new Set<string>();
+    while (cur && !seen.has(cur)) {
+      if (cur === ancestorId) return true;
+      seen.add(cur);
+      cur = parentById.get(cur);
+    }
+    return false;
+  };
+  const filtered = Array.from(new Set(ids)).filter((id) => id !== target.id && !isLoadedDescendant(id, target.id));
   if (!filtered.length) return;
   const movedIds: string[] = [];
   let firstErr: unknown = null;

@@ -82,7 +82,7 @@ describe('Batch 22 frontend drive explorer — core grid, cards & navigation', (
   it('M-M21 & M2-L20: CommandPalette surfaces partial search failure and stops ancestor loop on navigation change', () => {
     const code = src('features/drive/CommandPalette.tsx');
     expect(code).toContain('Showing partial results');
-    expect(code).toContain('if (useDriveStore.getState().parentId !== entry.node.id) return;');
+    expect(code).toContain('if (ctrl.signal.aborted || useDriveStore.getState().parentId !== entry.node.id) return;');
   });
 
   it('M-M59, M-M63, M2-L19, M2-L23 & M2-L27: VirtualFileGrid safe-area padding, memos, drive-aware Undo, online retry, single pass', () => {

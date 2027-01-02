@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT"
 
 FAIL=0
@@ -86,7 +87,7 @@ else
 fi
 
 # M-M50: version parity check
-if bash scripts/check-version-parity.sh >/dev/null; then
+if bash "$SCRIPT_DIR/check-version-parity.sh" >/dev/null; then
   pass "M-M50 scripts/check-version-parity.sh passes"
 else
   fail "M-M50 scripts/check-version-parity.sh failed"

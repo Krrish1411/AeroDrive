@@ -51,9 +51,10 @@ describe('Batch 22 frontend closure', () => {
     expect(job?.node_id).toBe('node-99');
   });
 
-  it('M2-L18: MobileTransferBanner uses role="region" instead of nested button in role="button"', () => {
+  it('M2-L18: MobileTransferBanner uses role={isFailed ? alert : status} and aria-live instead of nested button in role="button"', () => {
     const src = readFileSync(resolve(__dirname, '../../layout/MobileTransferBanner.tsx'), 'utf8');
-    expect(src).toContain('role="region"');
+    expect(src).toContain("role={isFailed ? 'alert' : 'status'}");
+    expect(src).toContain("aria-live={isFailed ? 'assertive' : 'polite'}");
     expect(src).not.toContain('role="button"');
   });
 });

@@ -39,6 +39,7 @@ type Manager struct {
 	localEpoch          atomic.Uint64
 	bgCtx               context.Context
 	bgCancel            context.CancelFunc
+	bgShuttingDown      bool
 	bgWG                sync.WaitGroup
 }
 // SetBlobFetcher attaches the live or mock Telegram blob range fetcher for FUSE reads.
