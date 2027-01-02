@@ -206,7 +206,7 @@ func StreamZipVolumes(ctx context.Context, items []UploadItem, maxVolumeBytes in
 
 				metaMu.Lock()
 				entries = append(entries, ZipEntryMeta{
-					RelPath:     item.RelPath(),
+					RelPath:     safeName,
 					Name:        item.Name(),
 					SizeBytes:   written,
 					DataOffset:  dataOffset,

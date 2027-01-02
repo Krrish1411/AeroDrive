@@ -46,35 +46,42 @@ func (s *Server) startIndividualBatchDownloads(
 	}
 
 	go func() {
-		sem := make(chan struct{}, 2)
+		jobCh := make(chan individualDownloadJob)
 		var wg sync.WaitGroup
-		for _, job := range jobs {
+		workers := 2
+		if len(jobs) < workers {
+			workers = len(jobs)
+		}
+		for w := 0; w < workers; w++ {
 			wg.Add(1)
-			go func(j individualDownloadJob) {
-				defer func() {
+			go func() {
+				defer wg.Done()
+				for j := range jobCh {
+					if j.ctx.Err() != nil {
+						s.hub.Broadcast("transfer.progress", map[string]any{
+							"job_id": j.jobID, "name": filepath.Base(j.item.relPath), "drive": drive, "direction": "download",
+							"bytes_done": 0, "bytes_total": j.item.node.SizeBytes, "speed_bps": 0,
+							"parts_done": 0, "parts_total": 1, "phase": "cancelled", "status": "cancelled",
+						})
+						j.cancel()
+						s.unregisterTransferCancel(j.jobID)
+						continue
+					}
+					s.runIndividualDownloadFile(j, db, drive, destRoot, masterKey)
 					j.cancel()
 					s.unregisterTransferCancel(j.jobID)
-					wg.Done()
-				}()
-				s.hub.Broadcast("transfer.progress", map[string]any{
-					"job_id": j.jobID, "name": filepath.Base(j.item.relPath), "drive": drive, "direction": "download",
-					"bytes_done": 0, "bytes_total": j.item.node.SizeBytes, "speed_bps": 0,
-					"parts_done": 0, "parts_total": 1, "phase": "queued", "status": "queued",
-				})
-				select {
-				case sem <- struct{}{}:
-				case <-j.ctx.Done():
-					s.hub.Broadcast("transfer.progress", map[string]any{
-						"job_id": j.jobID, "name": filepath.Base(j.item.relPath), "drive": drive, "direction": "download",
-						"bytes_done": 0, "bytes_total": j.item.node.SizeBytes, "speed_bps": 0,
-						"parts_done": 0, "parts_total": 1, "phase": "cancelled", "status": "cancelled",
-					})
-					return
 				}
-				defer func() { <-sem }()
-				s.runIndividualDownloadFile(j, db, drive, destRoot, masterKey)
-			}(job)
+			}()
 		}
+		for _, job := range jobs {
+			s.hub.Broadcast("transfer.progress", map[string]any{
+				"job_id": job.jobID, "name": filepath.Base(job.item.relPath), "drive": drive, "direction": "download",
+				"bytes_done": 0, "bytes_total": job.item.node.SizeBytes, "speed_bps": 0,
+				"parts_done": 0, "parts_total": 1, "phase": "queued", "status": "queued",
+			})
+			jobCh <- job
+		}
+		close(jobCh)
 		wg.Wait()
 		clear(masterKey)
 		s.ramPurger.PurgeNow(false)

@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -231,12 +230,10 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			waitPaused: s.pauseWaitFunc(zipCtx, jobID, bundleName, drive, "upload", zipBytes),
 			onTick: func(done int64, speedBps int64) {
 				s.touchVaultActivity(drive)
-				var ms runtime.MemStats
-				runtime.ReadMemStats(&ms)
 				s.hub.Broadcast("transfer.progress", map[string]any{
 					"job_id": jobID, "name": bundleName, "drive": drive,
 					"direction": "upload", "bytes_done": done, "bytes_total": zipBytes,
-					"speed_bps": speedBps, "ram_used_bytes": ms.HeapAlloc,
+					"speed_bps": speedBps, "ram_used_bytes": cachedHeapAllocBytes(),
 					"parts_done": 0, "parts_total": 1, "phase": "uploading", "status": "running",
 				})
 			},

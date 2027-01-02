@@ -24,6 +24,31 @@ type RAMBudgetPool struct {
 	activeDownloads atomic.Int64
 	sem             chan struct{}
 	pool            sync.Pool
+	wakeMu          sync.Mutex
+	wakeCh          chan struct{}
+}
+
+// WaitSignal returns a channel closed when a buffer slot is next released.
+func (p *RAMBudgetPool) WaitSignal() <-chan struct{} {
+	if p == nil {
+		return nil
+	}
+	p.wakeMu.Lock()
+	if p.wakeCh == nil {
+		p.wakeCh = make(chan struct{})
+	}
+	ch := p.wakeCh
+	p.wakeMu.Unlock()
+	return ch
+}
+
+func (p *RAMBudgetPool) signalWaiters() {
+	p.wakeMu.Lock()
+	if p.wakeCh != nil {
+		close(p.wakeCh)
+		p.wakeCh = make(chan struct{})
+	}
+	p.wakeMu.Unlock()
 }
 
 // BeginDownload registers an active download pipeline so out-of-order chunks reserve head-of-line slots.
@@ -158,6 +183,7 @@ func (p *RAMBudgetPool) Release(buf *ChunkBuf) {
 	p.inUse.Add(-1)
 	p.pool.Put(buf)
 	<-p.sem
+	p.signalWaiters()
 }
 
 // RecommendedWindow returns the adaptive lookahead window size for the given RAM cap.

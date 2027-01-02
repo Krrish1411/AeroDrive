@@ -32,9 +32,9 @@ func (s *Server) handleInspectLocalDir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dirPath := strings.TrimSpace(req.DirPath)
-	info, err := os.Stat(dirPath)
-	if dirPath == "" || err != nil || !info.IsDir() {
-		writeError(w, http.StatusBadRequest, "DIR_NOT_FOUND", "Directory does not exist")
+	info, err := os.Lstat(dirPath)
+	if dirPath == "" || err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || isPathInsideDataDir(s.paths.DataDir, dirPath) {
+		writeError(w, http.StatusBadRequest, "DIR_NOT_FOUND", "Directory does not exist or is forbidden")
 		return
 	}
 	count, totalBytes := inspectLocalDirStats(dirPath)
@@ -60,9 +60,9 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "DIR_PATH_REQUIRED", "dir_path is required")
 		return
 	}
-	info, err := os.Stat(dirPath)
-	if err != nil || !info.IsDir() {
-		writeError(w, http.StatusBadRequest, "DIR_NOT_FOUND", "Directory does not exist")
+	info, err := os.Lstat(dirPath)
+	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || isPathInsideDataDir(s.paths.DataDir, dirPath) {
+		writeError(w, http.StatusBadRequest, "DIR_NOT_FOUND", "Directory does not exist or is forbidden")
 		return
 	}
 	drive := req.Drive
@@ -166,30 +166,25 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 	treeFolders := []tg.OpsFolderNode{{ID: rootNode.ID, ParentID: parentID, Name: rootNode.Name}}
 
 	folderIDs := map[string]string{dirPath: rootID}
+	failedDirs := map[string]bool{}
 	var filePaths []string
 	if walkErr := filepath.WalkDir(dirPath, func(p string, d fs.DirEntry, wErr error) error {
-		if wErr != nil || p == dirPath {
-			return nil
-		}
+		if wErr != nil || p == dirPath { return nil }
 		if pcsync.ShouldIgnorePath(p) {
-			if d.IsDir() {
-				return filepath.SkipDir
-			}
+			if d.IsDir() { return filepath.SkipDir }
 			return nil
 		}
 		if d.IsDir() {
+			if hasFailedDirPrefix(failedDirs, p) { failedDirs[p] = true; return filepath.SkipDir }
 			pID := folderIDs[filepath.Dir(p)]
-			if pID == "" {
-				pID = rootID
-			}
+			if pID == "" { failedDirs[p] = true; return filepath.SkipDir }
 			fNode, cErr := vfs.CreateFolder(r.Context(), db, uuid.NewString(), pID, d.Name())
 			if cErr != nil {
 				lp := p
-				if drive == "vault" {
-					lp = "<vault-item>"
-				}
+				if drive == "vault" { lp = "<vault-item>" }
 				log.Printf("aerodrive: uploadLocalDir create folder %s: %v", lp, cErr)
-				return nil
+				failedDirs[p] = true
+				return filepath.SkipDir
 			}
 			if fNode.ID != "" {
 				folderIDs[p] = fNode.ID
@@ -197,9 +192,7 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			}
 			return nil
 		}
-		if d.Type()&fs.ModeSymlink != 0 || !d.Type().IsRegular() {
-			return nil
-		}
+		if hasFailedDirPrefix(failedDirs, p) || d.Type()&fs.ModeSymlink != 0 || !d.Type().IsRegular() { return nil }
 		filePaths = append(filePaths, p)
 		return nil
 	}); walkErr != nil {
@@ -240,13 +233,12 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			return pID
 		})
 		for idx, item := range queuedItems {
-			select {
-			case <-batchCtx.Done():
+			vaultStale := drive == "vault" && (s.vaultHolder == nil || !s.vaultHolder.IsUnlocked() || s.VaultEpoch() != startVaultEpoch)
+			if vaultStale || batchCtx.Err() != nil {
 				for _, rem := range queuedItems[idx:] {
 					s.hub.Broadcast("transfer.progress", map[string]any{"job_id": rem.jobID, "name": rem.name, "drive": drive, "direction": "upload", "bytes_done": 0, "bytes_total": rem.fi.Size(), "phase": "cancelled", "status": "cancelled"})
 				}
 				return
-			default:
 			}
 			fp, fi, name, jobID, pID := item.fp, item.fi, item.name, item.jobID, item.pID
 			mime := inferMimeType(name)

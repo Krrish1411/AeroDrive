@@ -183,7 +183,7 @@ func (s *Server) serveThumbFallback(
 					}
 				}
 			}
-			if call.err == nil && s.thumbSync != nil && (!blobID.Valid || blobID.String == "") {
+			if call.err == nil && s.thumbSync != nil {
 				cp := append([]byte(nil), call.data...)
 				go func(ep uint64) {
 					if drive == "vault" {

@@ -35,7 +35,7 @@ func (s *Server) handleEmptyOrLargeStreamUpload(
 		br := bufio.NewReaderSize(part, 64*1024)
 		if _, peekErr := br.Peek(1); peekErr != nil {
 			if errors.Is(peekErr, io.EOF) {
-				s.commitEmptyFileNode(w, ctx, db, drive, parentID, fileName, jobID)
+				s.commitEmptyFileNode(w, ctx, db, drive, parentID, fileName, jobID, startVaultEpoch)
 				return true, nil
 			}
 			writeError(w, http.StatusBadRequest, "UPLOAD_STREAM_READ_FAILED", peekErr.Error())
@@ -64,7 +64,12 @@ func (s *Server) commitEmptyFileNode(
 	ctx context.Context,
 	db *sql.DB,
 	drive, parentID, fileName, jobID string,
+	startVaultEpoch uint64,
 ) {
+	if drive == "vault" && (s.vaultHolder == nil || !s.vaultHolder.IsUnlocked() || (startVaultEpoch > 0 && s.VaultEpoch() != startVaultEpoch)) {
+		writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
+		return
+	}
 	mimeType := inferMimeType(fileName)
 	cat := inferCategory(fileName)
 	nodeID := uuid.NewString()

@@ -28,19 +28,27 @@ func expandDownloadNodes(ctx context.Context, db *sql.DB, nodeIDs []string) ([]b
 	dedupRelPath := func(rel string) string {
 		key := strings.ToLower(filepath.ToSlash(rel))
 		count := seenPaths[key]
-		seenPaths[key] = count + 1
 		if count == 0 {
+			seenPaths[key] = 1
 			return rel
 		}
 		dir := filepath.Dir(rel)
 		base := filepath.Base(rel)
 		ext := filepath.Ext(base)
 		stem := strings.TrimSuffix(base, ext)
-		unique := fmt.Sprintf("%s (%d)%s", stem, count+1, ext)
-		if dir == "." || dir == "" {
-			return unique
+		for k := count + 1; ; k++ {
+			unique := fmt.Sprintf("%s (%d)%s", stem, k, ext)
+			cand := unique
+			if dir != "." && dir != "" {
+				cand = filepath.Join(dir, unique)
+			}
+			ck := strings.ToLower(filepath.ToSlash(cand))
+			if seenPaths[ck] == 0 {
+				seenPaths[key] = k
+				seenPaths[ck] = 1
+				return cand
+			}
 		}
-		return filepath.Join(dir, unique)
 	}
 
 	var walk func(id, prefix string, depth int) error
@@ -63,7 +71,7 @@ func expandDownloadNodes(ctx context.Context, db *sql.DB, nodeIDs []string) ([]b
 		if node.NodeType == "file_part" {
 			return nil
 		}
-		cleanName := filepath.Base(strings.ReplaceAll(strings.TrimSpace(node.Name), "\\", "/"))
+		cleanName := sanitizeDownloadFilename(filepath.Base(strings.ReplaceAll(strings.TrimSpace(node.Name), "\\", "/")))
 		if cleanName == "" || cleanName == "." || cleanName == ".." {
 			cleanName = "item"
 		}

@@ -10,7 +10,6 @@ import (
 	"hash"
 	"io"
 	"os"
-	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -130,12 +129,10 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 				if req.jobID == "" {
 					return
 				}
-				var ms runtime.MemStats
-				runtime.ReadMemStats(&ms)
 				payload := map[string]any{
 					"job_id": req.jobID, "name": req.fileName, "drive": req.drive,
 					"direction": "upload", "bytes_done": cumDone + partDone, "bytes_total": req.totalSize,
-					"speed_bps": speedBps, "ram_used_bytes": ms.HeapAlloc,
+					"speed_bps": speedBps, "ram_used_bytes": cachedHeapAllocBytes(),
 					"parts_done": partIdx, "phase": "uploading", "status": "running",
 				}
 				if partsTotal > 0 {

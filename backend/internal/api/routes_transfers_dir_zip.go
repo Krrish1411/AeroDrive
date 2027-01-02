@@ -9,7 +9,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -54,12 +53,10 @@ func (s *Server) runLocalDirZipUpload(
 	}()
 
 	broadcast := func(phase, status string, done, total, speed int64, errMsg string) {
-		var ms runtime.MemStats
-		runtime.ReadMemStats(&ms)
 		payload := map[string]any{
 			"job_id": jobID, "name": bundleName, "drive": drive,
 			"direction": "upload", "bytes_done": done, "bytes_total": total,
-			"speed_bps": speed, "ram_used_bytes": ms.HeapAlloc,
+			"speed_bps": speed, "ram_used_bytes": cachedHeapAllocBytes(),
 			"parts_done": 0, "parts_total": 1, "phase": phase, "status": status,
 		}
 		if status == "completed" {
@@ -120,7 +117,7 @@ func (s *Server) runLocalDirZipUpload(
 	const maxZipRawBytes = int64(1880) << 20
 	for _, fp := range filePaths {
 		if ctx.Err() != nil {
-			fail(totalRawSize, "cancelled")
+			broadcast("cancelled", "cancelled", 0, totalRawSize, 0, "cancelled")
 			return
 		}
 		fi, statErr := os.Lstat(fp)
@@ -215,7 +212,11 @@ func (s *Server) runLocalDirZipUpload(
 		fail(zipFileSize, "zip read offsets: "+err.Error())
 		return
 	}
-	if zipFileSize > splitPartBytes {
+	effectiveZipSize := zipFileSize
+	if drive == "vault" {
+		effectiveZipSize = crypto.EncryptedSize(zipFileSize)
+	}
+	if effectiveZipSize > splitPartBytes {
 		fail(zipFileSize, "folder exceeds 1.88 GiB ZIP limit; upload individual files instead")
 		return
 	}

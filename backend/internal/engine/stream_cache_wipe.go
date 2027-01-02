@@ -51,11 +51,22 @@ func (c *StreamChunkCache) CancelStalePrefetches(blobID string, currentOff, bloc
 	}
 }
 
+func (c *StreamChunkCache) drainAllPrefetchCancelsLocked() []context.CancelFunc {
+	var toCancel []context.CancelFunc
+	for blobID, m := range c.prefetchCancels {
+		for _, fn := range m {
+			toCancel = append(toCancel, fn)
+		}
+		delete(c.prefetchCancels, blobID)
+	}
+	return toCancel
+}
+
 // WipeVault zeroes and evicts every Vault chunk held in RAM immediately on Vault lock.
 func (c *StreamChunkCache) WipeVault() {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.vaultGen++
+	toCancel := c.drainAllPrefetchCancelsLocked()
 	for el := c.ll.Front(); el != nil; {
 		next := el.Next()
 		ent := el.Value.(*chunkEntry)
@@ -67,13 +78,17 @@ func (c *StreamChunkCache) WipeVault() {
 		}
 		el = next
 	}
+	c.mu.Unlock()
+	for _, fn := range toCancel {
+		fn()
+	}
 }
 
 // ClearAll zeroes Vault chunks and evicts every cached entry in RAM.
 func (c *StreamChunkCache) ClearAll() {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.vaultGen++
+	toCancel := c.drainAllPrefetchCancelsLocked()
 	for el := c.ll.Front(); el != nil; el = el.Next() {
 		ent := el.Value.(*chunkEntry)
 		if ent.isVault {
@@ -83,4 +98,8 @@ func (c *StreamChunkCache) ClearAll() {
 	c.ll.Init()
 	clear(c.entries)
 	c.curBytes = 0
+	c.mu.Unlock()
+	for _, fn := range toCancel {
+		fn()
+	}
 }

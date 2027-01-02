@@ -19,6 +19,26 @@ type ReorderRing struct {
 	err         error
 	flushed     int64
 	maxWindow   int
+	wakeCh      chan struct{}
+}
+
+// WaitSignal returns a channel closed when Drain advances nextSeq or the ring closes/aborts.
+func (r *ReorderRing) WaitSignal() <-chan struct{} {
+	r.mu.Lock()
+	if r.wakeCh == nil {
+		r.wakeCh = make(chan struct{})
+	}
+	ch := r.wakeCh
+	r.mu.Unlock()
+	return ch
+}
+
+func (r *ReorderRing) broadcastLocked() {
+	if r.wakeCh != nil {
+		close(r.wakeCh)
+		r.wakeCh = make(chan struct{})
+	}
+	r.cond.Broadcast()
 }
 
 // NewReorderRing constructs a ReorderRing starting at startSeq with lookahead maxWindow.
@@ -102,9 +122,13 @@ func (r *ReorderRing) Push(ctx context.Context, seq int64, buf *ChunkBuf) error 
 		r.pool.Release(buf)
 		return nil
 	}
+	old := r.pending[seq]
 	r.pending[seq] = buf
-	r.cond.Broadcast()
+	r.broadcastLocked()
 	r.mu.Unlock()
+	if old != nil && old != buf {
+		r.pool.Release(old)
+	}
 	return nil
 }
 
@@ -112,7 +136,7 @@ func (r *ReorderRing) Push(ctx context.Context, seq int64, buf *ChunkBuf) error 
 func (r *ReorderRing) Close() {
 	r.mu.Lock()
 	r.closed = true
-	r.cond.Broadcast()
+	r.broadcastLocked()
 	r.mu.Unlock()
 }
 
@@ -128,7 +152,7 @@ func (r *ReorderRing) Abort(err error) {
 		toRelease = append(toRelease, buf)
 		delete(r.pending, seq)
 	}
-	r.cond.Broadcast()
+	r.broadcastLocked()
 	r.mu.Unlock()
 
 	for _, buf := range toRelease {
@@ -172,7 +196,7 @@ func (r *ReorderRing) Drain(ctx context.Context, dst io.Writer, onFlush func(tot
 
 		delete(r.pending, r.nextSeq)
 		r.nextSeq++
-		r.cond.Broadcast()
+		r.broadcastLocked()
 		r.mu.Unlock()
 
 		n := buf.N

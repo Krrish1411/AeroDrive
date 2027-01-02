@@ -77,7 +77,7 @@ VALUES (?, ?, ?, 'file_part', ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 	vaultOK := req.drive != "vault" || (s.vaultHolder != nil && s.vaultHolder.IsUnlocked() && (req.startVaultEpoch == 0 || s.VaultEpoch() == req.startVaultEpoch))
 	if len(req.thumbWebP) > 0 && vaultOK {
 		if s.thumbCache != nil {
-			s.thumbCache.Put(req.drive, primaryNodeID, req.thumbWebP)
+			s.thumbCache.Put(req.drive, primaryNodeID, append([]byte(nil), req.thumbWebP...))
 		}
 		if s.thumbSync != nil {
 			cp := append([]byte(nil), req.thumbWebP...)

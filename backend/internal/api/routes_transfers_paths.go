@@ -60,8 +60,8 @@ func (s *Server) handleInspectLocalPaths(w http.ResponseWriter, r *http.Request)
 		if p == "" {
 			continue
 		}
-		fi, err := os.Stat(p)
-		if err != nil {
+		fi, err := os.Lstat(p)
+		if err != nil || fi.Mode()&os.ModeSymlink != 0 || isPathInsideDataDir(s.paths.DataDir, p) {
 			continue
 		}
 		if fi.IsDir() {
@@ -173,7 +173,7 @@ func (s *Server) handleUploadLocalPaths(w http.ResponseWriter, r *http.Request) 
 			continue
 		}
 		fi, err := os.Lstat(p)
-		if err != nil {
+		if err != nil || fi.Mode()&os.ModeSymlink != 0 || isPathInsideDataDir(s.paths.DataDir, p) {
 			continue
 		}
 		if fi.IsDir() {

@@ -146,7 +146,9 @@ func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Color != "" {
-		if _, cErr := db.ExecContext(r.Context(), `UPDATE nodes SET color = ? WHERE id = ?`, body.Color, node.ID); cErr == nil {
+		if _, cErr := db.ExecContext(r.Context(), `UPDATE nodes SET color = ? WHERE id = ?`, body.Color, node.ID); cErr != nil {
+			log.Printf("api.nodes.createFolder(%s): set color failed for %s: %v", body.Drive, node.ID, cErr)
+		} else {
 			node.Color = body.Color
 		}
 	}
@@ -221,6 +223,8 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 		s.emitOpsEventAsync(body.Drive, op, node.ID, node.Name, parentIDStr)
 	}
 	if !s.mustPersistVault(w, r.Context(), body.Drive) { return }
+	// Intentionally omits emitOpsEventAsync: soft-trash/restore are reversible local VFS state changes
+	// and Telegram rebuild replays only permanent mkdir/rename/move/delete ops.
 	s.markDriveDirty(body.Drive)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusOK, map[string]any{"node": node})
@@ -250,6 +254,8 @@ func (s *Server) handleTrashNodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.mustPersistVault(w, r.Context(), body.Drive) { return }
+	// Intentionally omits emitOpsEventAsync: soft-trash/restore are reversible local VFS state changes
+	// and Telegram rebuild replays only permanent mkdir/rename/move/delete ops.
 	s.markDriveDirty(body.Drive)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusOK, map[string]any{"trashed_count": updated})
@@ -279,6 +285,8 @@ func (s *Server) handleRestoreNodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.mustPersistVault(w, r.Context(), body.Drive) { return }
+	// Intentionally omits emitOpsEventAsync: soft-trash/restore are reversible local VFS state changes
+	// and Telegram rebuild replays only permanent mkdir/rename/move/delete ops.
 	s.markDriveDirty(body.Drive)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 	writeJSON(w, http.StatusOK, map[string]any{"restored_count": updated})

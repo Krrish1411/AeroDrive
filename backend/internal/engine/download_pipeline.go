@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"sync"
-	"time"
 )
 
 const progressFlushCheckpoint = 4 * 1024 * 1024 // 4 MB
@@ -167,6 +166,8 @@ func RunResumableDownloadInto(
 						if dlCtx.Err() != nil {
 							return
 						}
+						poolWake := pool.WaitSignal()
+						ringWake := ring.WaitSignal()
 						if seq == ring.NextSeq() {
 							buf, acqErr = pool.Acquire(dlCtx)
 							break
@@ -175,12 +176,11 @@ func RunResumableDownloadInto(
 							buf = got
 							break
 						}
-						timer := time.NewTimer(2 * time.Millisecond)
 						select {
 						case <-dlCtx.Done():
-							timer.Stop()
 							return
-						case <-timer.C:
+						case <-poolWake:
+						case <-ringWake:
 						}
 					}
 				}

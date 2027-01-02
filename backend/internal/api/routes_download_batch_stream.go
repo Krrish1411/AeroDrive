@@ -103,7 +103,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 	if !strings.HasSuffix(strings.ToLower(zipName), ".zip") {
 		zipName += ".zip"
 	}
-	safeName := filepath.Base(zipName)
+	safeName := sanitizeDownloadFilename(zipName)
 
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Accept-Ranges", "none")
@@ -240,7 +240,11 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 		panic(http.ErrAbortHandler)
 	}
 	if cErr := zw.Close(); cErr != nil {
-		emitProgress(len(items), "failed", "failed")
+		if ctx.Err() != nil {
+			emitProgress(len(items), "cancelled", "cancelled")
+		} else {
+			emitProgress(len(items), "failed", "failed")
+		}
 		return
 	}
 	emitProgress(len(items), "completed", "completed")

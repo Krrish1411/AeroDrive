@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"time"
 
@@ -160,8 +159,6 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 						if emitID == "" {
 							return
 						}
-						var ms runtime.MemStats
-						runtime.ReadMemStats(&ms)
 						s.hub.Broadcast("transfer.progress", map[string]any{
 							"job_id":         emitID,
 							"name":           fileName,
@@ -170,7 +167,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 							"bytes_done":     done,
 							"bytes_total":    hintTotal,
 							"speed_bps":      speedBps,
-							"ram_used_bytes": ms.HeapAlloc,
+							"ram_used_bytes": cachedHeapAllocBytes(),
 							"parts_done":     0,
 							"parts_total":    1,
 							"phase":          "uploading",

@@ -59,14 +59,14 @@ func (s *Server) generateAndStoreZipThumbs(drive string, entries []zipEntryMeta,
 		s.thumbCache.Put(drive, e.nodeID, append([]byte(nil), thumbBytes...))
 		if s.thumbSync != nil {
 			cp := append([]byte(nil), thumbBytes...)
-			nodeID := e.nodeID
-			go func(ep uint64) {
-				if drive == "vault" && (s.VaultEpoch() != ep || s.vaultHolder == nil || !s.vaultHolder.IsUnlocked()) {
-					clear(cp)
-					return
+			if drive == "vault" {
+				if s.VaultEpoch() == startEpoch && s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
+					s.thumbSync(s.baseCtx, drive, e.nodeID, cp)
 				}
-				s.thumbSync(s.baseCtx, drive, nodeID, cp)
-			}(startEpoch)
+				clear(cp)
+			} else {
+				s.thumbSync(s.baseCtx, drive, e.nodeID, cp)
+			}
 		}
 		if drive == "vault" {
 			clear(thumbBytes)

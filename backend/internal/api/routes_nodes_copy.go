@@ -21,7 +21,7 @@ var errInvalidCopyTarget = errors.New("cannot copy a folder into itself or its o
 
 func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
-		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		writeError(w, http.StatusServiceUnavailable, "ERR_OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
 		return
 	}
 	var body struct {
@@ -77,7 +77,7 @@ func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCopyNodes(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
-		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		writeError(w, http.StatusServiceUnavailable, "ERR_OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
 		return
 	}
 	var body struct {

@@ -109,6 +109,7 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_WRITE_FAILED", "Failed to save updated Vault header.")
 		return
 	}
+	s.BumpVaultEpoch()
 	if s.normalDB != nil && s.normalDB.DB() != nil {
 		_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_vault_header', '1')`)
 	}

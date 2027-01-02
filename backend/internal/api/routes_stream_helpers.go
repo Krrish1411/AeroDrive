@@ -144,7 +144,7 @@ func parseHTTPRange(header string, size int64) (start, end int64, partial bool, 
 		return 0, 0, false, errors.New("range start out of bounds")
 	}
 	if parts[1] == "" {
-		end = min(size-1, start+maxOpenRangeBytes-1)
+		end = start + min(size-1-start, maxOpenRangeBytes-1)
 		return start, end, true, nil
 	}
 	if !isASCIIDigits(parts[1]) {
