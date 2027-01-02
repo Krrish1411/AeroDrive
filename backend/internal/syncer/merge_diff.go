@@ -28,14 +28,14 @@ type Conflict struct {
 func ReconcileDeltas(drive string, local, remote []DeltaEntry) (autoMerged []DeltaEntry, conflicts []Conflict) {
 	localByRow := make(map[string]DeltaEntry, len(local))
 	for _, d := range local {
-		if prev, ok := localByRow[d.RowID]; !ok || d.CreatedAt >= prev.CreatedAt {
+		if prev, ok := localByRow[d.RowID]; !ok || d.CreatedAt > prev.CreatedAt || (d.CreatedAt == prev.CreatedAt && d.Seq >= prev.Seq) {
 			localByRow[d.RowID] = d
 		}
 	}
 
 	remoteByRow := make(map[string]DeltaEntry, len(remote))
 	for _, d := range remote {
-		if prev, ok := remoteByRow[d.RowID]; !ok || d.CreatedAt >= prev.CreatedAt {
+		if prev, ok := remoteByRow[d.RowID]; !ok || d.CreatedAt > prev.CreatedAt || (d.CreatedAt == prev.CreatedAt && d.Seq >= prev.Seq) {
 			remoteByRow[d.RowID] = d
 		}
 	}
@@ -67,8 +67,11 @@ func ReconcileDeltas(drive string, local, remote []DeltaEntry) (autoMerged []Del
 		}
 	}
 
-	sort.Slice(autoMerged, func(i, j int) bool {
-		return autoMerged[i].CreatedAt < autoMerged[j].CreatedAt
+	sort.SliceStable(autoMerged, func(i, j int) bool {
+		if autoMerged[i].CreatedAt != autoMerged[j].CreatedAt {
+			return autoMerged[i].CreatedAt < autoMerged[j].CreatedAt
+		}
+		return autoMerged[i].Seq < autoMerged[j].Seq
 	})
 	return autoMerged, conflicts
 }

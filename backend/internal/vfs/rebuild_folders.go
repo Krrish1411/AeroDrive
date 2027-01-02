@@ -196,6 +196,10 @@ VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`,
 		case "move":
 			if op.NewParentID != "" {
 				if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, name = COALESCE(NULLIF(?, ''), name), updated_at = ? WHERE id = ?`, op.NewParentID, op.NewName, ts, op.NodeID); err == nil {
+					var partGrp sql.NullString
+					if qErr := tx.QueryRowContext(ctx, `SELECT part_group_id FROM nodes WHERE id = ? AND node_type != 'file_part'`, op.NodeID).Scan(&partGrp); qErr == nil && partGrp.Valid && partGrp.String != "" {
+						_, _ = tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, updated_at = ? WHERE part_group_id = ? AND node_type = 'file_part'`, op.NewParentID, ts, partGrp.String)
+					}
 					report.AppliedOpsEvents++
 				}
 			}
@@ -220,9 +224,10 @@ func deleteNodeCascadeTx(ctx context.Context, tx *sql.Tx, rootNodeID string) err
 		queue = queue[1:]
 		toDelete = append(toDelete, cur)
 
+		var nodeType string
 		var partGrp sql.NullString
-		if err := tx.QueryRowContext(ctx, `SELECT part_group_id FROM nodes WHERE id = ?`, cur).Scan(&partGrp); err == nil && partGrp.Valid && partGrp.String != "" {
-			pRows, pErr := tx.QueryContext(ctx, `SELECT id FROM nodes WHERE part_group_id = ?`, partGrp.String)
+		if err := tx.QueryRowContext(ctx, `SELECT node_type, part_group_id FROM nodes WHERE id = ?`, cur).Scan(&nodeType, &partGrp); err == nil && nodeType != "file_part" && partGrp.Valid && partGrp.String != "" {
+			pRows, pErr := tx.QueryContext(ctx, `SELECT id FROM nodes WHERE part_group_id = ? AND node_type = 'file_part'`, partGrp.String)
 			if pErr == nil {
 				for pRows.Next() {
 					var pid string

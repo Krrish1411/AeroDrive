@@ -40,6 +40,8 @@ type OpsEvent struct {
 	NewName     string          `json:"name,omitempty"`
 	NewParentID string          `json:"pid,omitempty"`
 	Tree        []OpsFolderNode `json:"tree,omitempty"`
+	BatchIdx    int             `json:"bi,omitempty"`
+	BatchTot    int             `json:"bt,omitempty"`
 	Timestamp   int64           `json:"ts"`
 }
 
@@ -235,6 +237,7 @@ func (b *GotdBlobStore) sendOpsEventChunks(ctx context.Context, drive string, ch
 	if chID == 0 || topicID == 0 {
 		return 0, nil
 	}
+	var sentIDs []int
 	var msgID int64
 	err := b.runWithUserClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
 		peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, chID)
@@ -255,9 +258,16 @@ func (b *GotdBlobStore) sendOpsEventChunks(ctx context.Context, drive string, ch
 				return e
 			})
 			if sErr != nil {
+				if len(sentIDs) > 0 {
+					_ = b.DeleteMessages(context.WithoutCancel(ctx), chID, sentIDs)
+				}
 				return sErr
 			}
-			msgID = extractSentMsgID(updates)
+			id := extractSentMsgID(updates)
+			if id > 0 {
+				sentIDs = append(sentIDs, int(id))
+			}
+			msgID = id
 		}
 		return nil
 	})

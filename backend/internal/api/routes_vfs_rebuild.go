@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
@@ -48,6 +49,8 @@ func (s *Server) isVFSReadOnlyLocked(ctx context.Context) bool {
 	return userVer > vfs.CurrentSchemaVersion || minVer > vfs.CurrentSchemaVersion
 }
 
+var backupNowInFlight atomic.Bool
+
 func (s *Server) handleVFSBackupNow(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
 		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled.")
@@ -57,11 +60,21 @@ func (s *Server) handleVFSBackupNow(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusLocked, "VFS_READ_ONLY_LOCKED", "Newer storage format detected — update AeroDrive before backing up.")
 		return
 	}
+	if !backupNowInFlight.CompareAndSwap(false, true) {
+		writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "already_running": true})
+		return
+	}
 	if s.cloudSync != nil {
-		go s.cloudSync.FlushManual("normal")
-		if s.vaultDB != nil && s.vaultDB.IsUnlocked() {
-			go s.cloudSync.FlushManual("vault")
-		}
+		includeVault := s.vaultDB != nil && s.vaultDB.IsUnlocked()
+		s.spawnBG(func(_ context.Context) {
+			defer backupNowInFlight.Store(false)
+			s.cloudSync.FlushManual("normal")
+			if includeVault {
+				s.cloudSync.FlushManual("vault")
+			}
+		})
+	} else {
+		backupNowInFlight.Store(false)
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true})
 }

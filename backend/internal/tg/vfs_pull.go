@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -11,13 +13,13 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/telegram/downloader"
 	"github.com/gotd/td/tg"
 	"github.com/gotd/td/tgerr"
 	"github.com/krrish1411/aerodrive/backend/internal/config"
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/syncer"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -50,7 +52,19 @@ type snapCandidate struct {
 
 const maxVFSSnapshotBytes = 64 * 1024 * 1024
 
-var pullMu sync.Mutex
+// ErrPullInProgress is returned when another snapshot pull or restore is already running.
+var ErrPullInProgress = errors.New("ERR_PULL_IN_PROGRESS")
+
+func isValidVaultHeaderJSON(raw []byte) bool {
+	if len(raw) == 0 || len(raw) > 256*1024 {
+		return false
+	}
+	var hdr crypto.VaultHeader
+	if err := json.Unmarshal(raw, &hdr); err != nil {
+		return false
+	}
+	return hdr.PWSalt != "" && hdr.PWWrappedMK != "" && hdr.SeedSalt != "" && hdr.SeedWrappedMK != ""
+}
 
 // PullLatestVFSSnapshots downloads the newest non-empty normal snapshot from #Normal-VFS-Backups
 // and vault snapshot + vault_header.json from #Vault-VFS-Backups while preserving local channel metadata.
@@ -60,8 +74,11 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 	vaultDBPath string,
 	vaultUnlocked bool,
 ) (VFSPullResult, error) {
-	pullMu.Lock()
-	defer pullMu.Unlock()
+	release, ok := b.tryAcquirePull()
+	if !ok {
+		return VFSPullResult{SkippedReason: "pull_in_progress"}, ErrPullInProgress
+	}
+	defer release()
 	if normalDB == nil {
 		return VFSPullResult{SkippedReason: "no_db"}, nil
 	}
@@ -212,7 +229,12 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 				hloc := &tg.InputDocumentFileLocation{ID: hc.doc.ID, AccessHash: hc.doc.AccessHash, FileReference: hc.doc.FileReference}
 				if _, dErr := dl.Download(client.API(), hloc).Stream(runCtx, &hbuf); dErr != nil {
 					log.Printf("tg.pullVFSSnapshots: download vault_header.json (msg %d) failed: %v", hc.msgID, dErr)
-				} else if hbuf.Len() > 0 {
+				} else if !isValidVaultHeaderJSON(hbuf.Bytes()) {
+					log.Printf("tg.pullVFSSnapshots: downloaded vault_header.json (msg %d) failed validation; skipping", hc.msgID)
+				} else if !b.isVaultUnlockedLive(vaultUnlocked) || vhMissing {
+					if prev, rErr := os.ReadFile(vhPath); rErr == nil && len(prev) > 0 {
+						_ = config.AtomicWriteFile(vhPath+".bak", prev, 0o600)
+					}
 					if wErr := config.AtomicWriteFile(vhPath, hbuf.Bytes(), 0o600); wErr != nil {
 						log.Printf("tg.pullVFSSnapshots: write vault_header.json failed: %v", wErr)
 					} else {
@@ -228,7 +250,7 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 		lastPulledVault := b.metaInt(runCtx, "last_pulled_vault_msg_id")
 		_, statErr := os.Stat(vaultDBPath)
 		vaultMissing := os.IsNotExist(statErr)
-		if shouldPullVaultSnapshot(vaultUnlocked, dirtyVault, restoreOverrideVault, len(vaultCands), vaultDBPath) {
+		if shouldPullVaultSnapshot(b.isVaultUnlockedLive(vaultUnlocked), dirtyVault, restoreOverrideVault, len(vaultCands), vaultDBPath) {
 			res.VaultRestored, res.VaultMsgID = pullValidVaultSnapshot(
 				runCtx, client.API(), dl, normalDB, vaultDBPath, vaultMissing, lastPulledVault, vaultCands,
 			)

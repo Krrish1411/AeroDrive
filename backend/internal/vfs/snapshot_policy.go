@@ -133,18 +133,42 @@ func SelectSnapshotsToDelete(entries []SnapshotEntry, policy RetentionPolicy) (k
 			if policy.KeepDaily > 0 && !dailyBuckets[dayKey] && len(dailyBuckets) < policy.KeepDaily {
 				dailyBuckets[dayKey] = true
 				keep = append(keep, e)
-			} else {
-				deleteIDs = append(deleteIDs, e.MsgID)
+				continue
 			}
+			monthKey := ts.Format("2006-01")
+			if policy.KeepMonthly > 0 && !monthlyBuckets[monthKey] && len(monthlyBuckets) < policy.KeepMonthly {
+				monthlyBuckets[monthKey] = true
+				keep = append(keep, e)
+				continue
+			}
+			yearKey := ts.Format("2006")
+			if policy.KeepYearly > 0 && !yearlyBuckets[yearKey] && len(yearlyBuckets) < policy.KeepYearly {
+				yearlyBuckets[yearKey] = true
+				keep = append(keep, e)
+				continue
+			}
+			deleteIDs = append(deleteIDs, e.MsgID)
 		case "weekly":
 			yr, wk := ts.ISOWeek()
 			weekKey := fmt.Sprintf("%04d-W%02d", yr, wk)
 			if policy.KeepWeekly > 0 && !weeklyBuckets[weekKey] && len(weeklyBuckets) < policy.KeepWeekly {
 				weeklyBuckets[weekKey] = true
 				keep = append(keep, e)
-			} else {
-				deleteIDs = append(deleteIDs, e.MsgID)
+				continue
 			}
+			monthKey := ts.Format("2006-01")
+			if policy.KeepMonthly > 0 && !monthlyBuckets[monthKey] && len(monthlyBuckets) < policy.KeepMonthly {
+				monthlyBuckets[monthKey] = true
+				keep = append(keep, e)
+				continue
+			}
+			yearKey := ts.Format("2006")
+			if policy.KeepYearly > 0 && !yearlyBuckets[yearKey] && len(yearlyBuckets) < policy.KeepYearly {
+				yearlyBuckets[yearKey] = true
+				keep = append(keep, e)
+				continue
+			}
+			deleteIDs = append(deleteIDs, e.MsgID)
 		default:
 			if policy.KeepLatest > 0 && latestKept < policy.KeepLatest {
 				latestKept++

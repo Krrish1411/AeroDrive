@@ -126,13 +126,22 @@ VALUES (?, ?, ?, ?, ?, ?, NULL, 1, 0, ?, ?)`,
 		return blobID, nil
 	}
 
-	for grp, parts := range partGroups {
-		sort.Slice(parts, func(i, j int) bool {
-			if parts[i].PartIdx != parts[j].PartIdx {
-				return parts[i].PartIdx < parts[j].PartIdx
+	for grp, rawParts := range partGroups {
+		sort.Slice(rawParts, func(i, j int) bool {
+			if rawParts[i].PartIdx != rawParts[j].PartIdx {
+				return rawParts[i].PartIdx < rawParts[j].PartIdx
 			}
-			return parts[i].MsgID < parts[j].MsgID
+			return rawParts[i].MsgID > rawParts[j].MsgID
 		})
+		parts := make([]RebuiltMessage, 0, len(rawParts))
+		seenIdx := make(map[int]bool, len(rawParts))
+		for _, p := range rawParts {
+			if seenIdx[p.PartIdx] {
+				continue
+			}
+			seenIdx[p.PartIdx] = true
+			parts = append(parts, p)
+		}
 		var totalPlain int64
 		for _, p := range parts {
 			totalPlain += p.SizeBytes
@@ -255,7 +264,10 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), 0, ?, ?)`,
 		return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: commit: %w", err)
 	}
 	_, _ = RepairOrphanAndCycleNodes(ctx, db)
-	_ = AllowExplicitBulkDrop(ctx, db, 2*time.Minute)
-	_ = RecordLastSyncedNodeCount(ctx, db, report.RebuiltNodes)
+	// Never grant AllowExplicitBulkDrop on rebuild; only update baseline when node count didn't drop sharply.
+	prevSynced := int(readMetaInt64(ctx, db, MetaLastSyncedNodeCount))
+	if prevSynced < SuddenDropMinNodes || report.RebuiltNodes >= prevSynced || float64(prevSynced-report.RebuiltNodes)/float64(prevSynced) <= SuddenDropMaxRatio {
+		_ = RecordLastSyncedNodeCount(ctx, db, report.RebuiltNodes)
+	}
 	return report, nil
 }

@@ -1,32 +1,77 @@
 package syncer
 
+import (
+	"database/sql"
+	"encoding/json"
+	"log"
+	"time"
+)
+
 const maxStoredConflicts = 200
 
-// AddConflicts stores newly detected conflicts (capped at 200) and emits sync.conflict WS events.
-func (c *CloudSync) AddConflicts(list []Conflict) {
-	c.mu.Lock()
-	for _, cf := range list {
-		if _, exists := c.conflicts[cf.ID]; !exists && len(c.conflicts) >= maxStoredConflicts {
-			var oldestKey string
-			var oldestTs int64
-			for k, v := range c.conflicts {
-				ts := max(v.Local.CreatedAt, v.Remote.CreatedAt)
-				if oldestKey == "" || ts < oldestTs {
-					oldestKey = k
-					oldestTs = ts
+// SetConflictDB attaches local_state.db to persist unresolved sync conflicts across restarts.
+func (c *CloudSync) SetConflictDB(db *sql.DB) {
+	if db == nil {
+		return
+	}
+	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS sync_conflicts (
+		id TEXT PRIMARY KEY,
+		drive TEXT NOT NULL,
+		row_id TEXT NOT NULL,
+		payload_json TEXT NOT NULL,
+		updated_at INTEGER NOT NULL
+	)`)
+	rows, err := db.Query(`SELECT payload_json FROM sync_conflicts`)
+	loaded := make(map[string]Conflict)
+	if err == nil {
+		for rows.Next() {
+			var raw string
+			if rows.Scan(&raw) == nil {
+				var cf Conflict
+				if json.Unmarshal([]byte(raw), &cf) == nil && cf.ID != "" {
+					loaded[cf.ID] = cf
 				}
 			}
-			if oldestKey != "" {
-				delete(c.conflicts, oldestKey)
-			}
+		}
+		_ = rows.Close()
+	}
+	c.mu.Lock()
+	c.conflictDB = db
+	for k, v := range loaded {
+		if _, exists := c.conflicts[k]; !exists {
+			c.conflicts[k] = v
+		}
+	}
+	c.mu.Unlock()
+}
+
+// AddConflicts stores newly detected conflicts (persisted when conflictDB is set),
+// emits sync.conflict WS events, and signals overflow when >200 unresolved conflicts exist.
+func (c *CloudSync) AddConflicts(list []Conflict) {
+	c.mu.Lock()
+	db := c.conflictDB
+	overflow := false
+	for _, cf := range list {
+		if _, exists := c.conflicts[cf.ID]; !exists && len(c.conflicts) >= maxStoredConflicts {
+			overflow = true
+			log.Printf("syncer: conflict store exceeded %d unresolved entries; preserving existing conflicts and flagging overflow", maxStoredConflicts)
 		}
 		c.conflicts[cf.ID] = cf
+		if db != nil {
+			if raw, mErr := json.Marshal(cf); mErr == nil {
+				_, _ = db.Exec(`INSERT OR REPLACE INTO sync_conflicts (id, drive, row_id, payload_json, updated_at) VALUES (?, ?, ?, ?, ?)`,
+					cf.ID, cf.Drive, cf.RowID, string(raw), time.Now().Unix())
+			}
+		}
 	}
 	c.mu.Unlock()
 
 	if c.emit != nil {
 		for _, cf := range list {
 			c.emit("sync.conflict", cf)
+		}
+		if overflow {
+			c.emit("sync.conflict_overflow", map[string]any{"cap": maxStoredConflicts})
 		}
 	}
 }
@@ -48,12 +93,17 @@ func (c *CloudSync) Resolve(id, choice string) (Conflict, error) {
 		return Conflict{}, err
 	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	cf, ok := c.conflicts[id]
 	if !ok {
+		c.mu.Unlock()
 		return Conflict{}, ErrConflictNotFound
 	}
 	cf.Resolution = choice
 	delete(c.conflicts, id)
+	db := c.conflictDB
+	c.mu.Unlock()
+	if db != nil {
+		_, _ = db.Exec(`DELETE FROM sync_conflicts WHERE id = ?`, id)
+	}
 	return cf, nil
 }

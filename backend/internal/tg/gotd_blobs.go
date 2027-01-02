@@ -43,11 +43,14 @@ func WithUploadCaption(ctx context.Context, caption string) context.Context {
 
 // GotdBlobStore implements engine.BlobRangeFetcher and engine.VolumeCommitFunc over live gotd/td MTProto.
 type GotdBlobStore struct {
-	store      *secrets.Store
-	storeMu    *sync.Mutex
-	pool       *WorkerPool
-	metaDB     *sql.DB
-	userClient *UserClient
+	store           *secrets.Store
+	storeMu         *sync.Mutex
+	pool            *WorkerPool
+	metaDB          *sql.DB
+	userClient      *UserClient
+	pullSemMu       sync.Mutex
+	pullSem         chan struct{}
+	vaultUnlockedFn func() bool
 }
 
 // SetUserClient attaches the shared serialized MTProto UserClient.

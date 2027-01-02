@@ -2,6 +2,7 @@ package syncer
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,7 +34,11 @@ type CloudSync struct {
 	dirtySince       map[string]time.Time
 	idleTimers       map[string]*time.Timer
 	retryAttempts    map[string]int
+	flushing         map[string]bool
+	redirty          map[string]bool
+	flushWG          sync.WaitGroup
 	conflicts        map[string]Conflict
+	conflictDB       *sql.DB
 	stopped          bool
 	onMarkDirty      func(drive string)
 	onFlush          func(drive string) error
@@ -50,6 +55,8 @@ func NewCloudSync(deviceID string, onFlush func(drive string) error, emit func(e
 		dirtySince:       make(map[string]time.Time),
 		idleTimers:       make(map[string]*time.Timer),
 		retryAttempts:    make(map[string]int),
+		flushing:         make(map[string]bool),
+		redirty:          make(map[string]bool),
 		conflicts:        make(map[string]Conflict),
 		onFlush:          onFlush,
 		emit:             emit,
@@ -105,51 +112,6 @@ func (c *CloudSync) MarkDirty(drive string) {
 	})
 }
 
-func (c *CloudSync) runFlushWithRetry(drive string) {
-	c.mu.Lock()
-	delete(c.idleTimers, drive)
-	fn := c.onFlush
-	c.mu.Unlock()
-	if fn == nil {
-		c.mu.Lock()
-		delete(c.dirtySince, drive)
-		delete(c.retryAttempts, drive)
-		c.mu.Unlock()
-		return
-	}
-	if err := fn(drive); err != nil {
-		if errors.Is(err, vfs.ErrVFSSuddenDrop) {
-			return
-		}
-		c.scheduleRetry(drive)
-		return
-	}
-	c.mu.Lock()
-	delete(c.dirtySince, drive)
-	delete(c.retryAttempts, drive)
-	c.mu.Unlock()
-}
-
-func (c *CloudSync) scheduleRetry(drive string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.stopped {
-		return
-	}
-	if _, pending := c.idleTimers[drive]; pending {
-		return
-	}
-	attempt := c.retryAttempts[drive]
-	c.retryAttempts[drive] = attempt + 1
-	delay := DefaultRetryInitial << min(attempt, 4)
-	if delay > DefaultRetryMax {
-		delay = DefaultRetryMax
-	}
-	c.idleTimers[drive] = time.AfterFunc(delay, func() {
-		c.runFlushWithRetry(drive)
-	})
-}
-
 // SetDebounce overrides the default idle debounce and active checkpoint durations.
 func (c *CloudSync) SetDebounce(idle, max time.Duration) {
 	c.mu.Lock()
@@ -183,8 +145,10 @@ func (c *CloudSync) FlushManual(drive string) {
 	}
 	c.mu.Unlock()
 	if fn != nil {
-		if err := fn(drive); err != nil {
-			c.scheduleRetry(drive)
+		if err := c.runSerializedFlush(drive, fn); err != nil {
+			if !errors.Is(err, vfs.ErrVFSSuddenDrop) {
+				c.scheduleRetry(drive)
+			}
 		} else {
 			c.mu.Lock()
 			delete(c.retryAttempts, drive)
@@ -196,33 +160,6 @@ func (c *CloudSync) FlushManual(drive string) {
 // FlushNow cancels any pending debounce timer for drive and invokes onFlush immediately.
 func (c *CloudSync) FlushNow(drive string) error {
 	return c.FlushNowContext(context.Background(), drive)
-}
-
-// FlushNowContext cancels any pending debounce timer and runs onFlush respecting ctx cancellation before retry.
-func (c *CloudSync) FlushNowContext(ctx context.Context, drive string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	c.mu.Lock()
-	if t := c.idleTimers[drive]; t != nil {
-		t.Stop()
-		delete(c.idleTimers, drive)
-	}
-	delete(c.dirtySince, drive)
-	fn := c.onFlush
-	c.mu.Unlock()
-	if fn != nil {
-		if err := fn(drive); err != nil {
-			if ctx.Err() == nil {
-				c.scheduleRetry(drive)
-			}
-			return err
-		}
-		c.mu.Lock()
-		delete(c.retryAttempts, drive)
-		c.mu.Unlock()
-	}
-	return nil
 }
 
 // Stop flushes any pending dirty drives synchronously and cancels timers on shutdown.
@@ -241,11 +178,13 @@ func (c *CloudSync) Stop() {
 	fn := c.onFlush
 	c.mu.Unlock()
 
+	c.flushWG.Wait()
 	if fn != nil {
 		for _, drive := range pending {
-			_ = fn(drive)
+			_ = c.runSerializedFlush(drive, fn)
 		}
 	}
+	c.flushWG.Wait()
 }
 
 // EncodeDeltasZstd serializes and Zstd-compresses a delta batch purely in RAM.

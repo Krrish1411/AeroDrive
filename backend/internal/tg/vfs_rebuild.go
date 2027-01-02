@@ -171,7 +171,7 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 					Limit:    rebuildPageSize,
 				})
 				if rErr != nil {
-					break
+					return fmt.Errorf("scan ops page %d: %w", page, rErr)
 				}
 				msgs := extractTGMessageClasses(replies)
 				if len(msgs) == 0 {

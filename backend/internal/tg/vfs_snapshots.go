@@ -109,9 +109,14 @@ func (b *GotdBlobStore) RestoreRemoteSnapshotByMsgID(
 	if msgID <= 0 {
 		return 0, errors.New("tg.restoreSnapshot: invalid msg_id")
 	}
-	if drive == "vault" && vaultUnlocked {
+	if drive == "vault" && b.isVaultUnlockedLive(vaultUnlocked) {
 		return 0, errors.New("tg.restoreSnapshot: lock Vault before restoring an encrypted Vault snapshot")
 	}
+	release, ok := b.tryAcquirePull()
+	if !ok {
+		return 0, ErrPullInProgress
+	}
+	defer release()
 	chID := b.metaInt(ctx, MetaStorageChannelID)
 	if chID <= 0 {
 		return 0, errors.New("tg.restoreSnapshot: storage channel not configured")
@@ -157,8 +162,11 @@ func (b *GotdBlobStore) RestoreRemoteSnapshotByMsgID(
 				return errors.New("vault db path not configured")
 			}
 			vb := buf.Bytes()
-			if len(vb) < 64 || !bytes.Equal(vb[:8], []byte("ADVD_V1\x00")) {
-				return fmt.Errorf("downloaded vault snapshot invalid magic or size (%d bytes); aborting restore", len(vb))
+			if int64(len(vb)) != doc.Size || len(vb) < 64 || !bytes.Equal(vb[:8], []byte("ADVD_V1\x00")) {
+				return fmt.Errorf("downloaded vault snapshot invalid magic or size (%d/%d bytes); aborting restore", len(vb), doc.Size)
+			}
+			if b.isVaultUnlockedLive(vaultUnlocked) {
+				return errors.New("vault was unlocked during restore; aborting overwrite")
 			}
 			if prev, rErr := os.ReadFile(vaultDBPath); rErr == nil && len(prev) > 0 {
 				if bErr := config.AtomicWriteFile(vaultDBPath+".bak", prev, 0o600); bErr != nil {

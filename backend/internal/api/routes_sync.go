@@ -165,15 +165,15 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	} else if body.Resolution == syncer.ResolutionKeepBoth {
-		if s.normalDB != nil && s.normalDB.DB() != nil {
-			if dErr := duplicateConflictingLocalNode(pullCtx, s.normalDB.DB(), targetConflict.RowID); dErr != nil {
-				writeError(w, http.StatusInternalServerError, "CONFLICT_COPY_FAILED", dErr.Error())
-				return
-			}
-		}
 		if s.syncPullFn != nil {
 			if _, pErr := s.syncPullFn(tg.WithForcePull(pullCtx)); pErr != nil {
 				writeError(w, http.StatusBadGateway, "SYNC_PULL_FAILED", pErr.Error())
+				return
+			}
+		}
+		if s.normalDB != nil && s.normalDB.DB() != nil {
+			if dErr := duplicateConflictingLocalNode(pullCtx, s.normalDB.DB(), targetConflict.RowID); dErr != nil {
+				writeError(w, http.StatusInternalServerError, "CONFLICT_COPY_FAILED", dErr.Error())
 				return
 			}
 		}

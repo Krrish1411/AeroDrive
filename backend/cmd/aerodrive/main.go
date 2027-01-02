@@ -135,6 +135,7 @@ func run() error {
 	})
 	defer userClient.Close()
 	blobStore.SetUserClient(userClient)
+	blobStore.SetVaultUnlockedFn(vaultHolder.IsUnlocked)
 	channelMgr.SetUserClient(userClient)
 	gotdBackend.SetUserClient(userClient)
 	botMgr := tg.NewBotManager(secretStore, storeMu, pool, &tg.HTTPBotProvisioner{UserClient: userClient, MetaDB: normalDB.DB(), StorageChannelID: func(c context.Context) int64 { id, _ := channelMgr.ActiveChannel(c); return id }})
@@ -143,6 +144,7 @@ func run() error {
 
 	var thumbSyncer *tg.ThumbSyncer
 	cloudSync := newCloudSyncWire(ctx, paths, &cfg, channelMgr, blobStore, vaultDB, func() *api.Server { return srv }, func() *tg.ThumbSyncer { return thumbSyncer })
+	cloudSync.SetConflictDB(localDB.DB())
 	cloudSync.SetOnMarkDirty(func(d string) {
 		if err := vfs.MarkDriveDirtyDB(context.Background(), normalDB.DB(), d); err != nil {
 			log.Printf("aerodrive: markDriveDirtyDB(%s): %v", d, err)
