@@ -19,7 +19,7 @@ function formatEta(remainingBytes: number, speedBps: number): string {
 
 export const TransferRow = memo(function TransferRow({ job, onAction }: TransferRowProps) {
   const offline = useUiStore((s) => s.offline);
-  const isActive = job.status === 'running' || job.status === 'paused' || job.status === 'queued';
+  const isActive = job.status === 'running' || job.status === 'queued';
   const waitingNetwork = isActive && (job.phase === 'waiting_network' || offline);
   const eta = job.status === 'running' && !waitingNetwork ? formatEta(job.bytes_total - job.bytes_done, job.speed_bps) : '';
   const pct =
@@ -47,7 +47,7 @@ export const TransferRow = memo(function TransferRow({ job, onAction }: Transfer
             <button
               type="button"
               onClick={() => onAction(job.id, 'pause')}
-              aria-label="Pause"
+              aria-label={`Pause ${job.name}`}
               className="min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-ink-2 active:scale-[0.97]"
             >
               <Pause className="w-3.5 h-3.5" />
@@ -57,7 +57,7 @@ export const TransferRow = memo(function TransferRow({ job, onAction }: Transfer
             <button
               type="button"
               onClick={() => onAction(job.id, 'resume')}
-              aria-label="Resume"
+              aria-label={`Resume ${job.name}`}
               className="min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-drive active:scale-[0.97]"
             >
               <Play className="w-3.5 h-3.5" />
@@ -67,7 +67,7 @@ export const TransferRow = memo(function TransferRow({ job, onAction }: Transfer
             <button
               type="button"
               onClick={() => onAction(job.id, 'cancel')}
-              aria-label="Cancel"
+              aria-label={`Cancel ${job.name}`}
               className="min-h-[44px] min-w-[44px] sm:min-h-[30px] sm:min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-danger active:scale-[0.97]"
             >
               <X className="w-3.5 h-3.5" />
@@ -76,7 +76,14 @@ export const TransferRow = memo(function TransferRow({ job, onAction }: Transfer
         </div>
       </div>
 
-      <div className="h-1.5 w-full rounded-full bg-surface overflow-hidden">
+      <div
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={`${job.name} transfer progress`}
+        className="h-1.5 w-full rounded-full bg-surface overflow-hidden"
+      >
         <div
           style={{ transform: `scaleX(${Math.max(0, Math.min(1, pct / 100))})` }}
           className={`h-full w-full origin-left rounded-full transition-transform duration-200 will-change-transform ${barColor}`}

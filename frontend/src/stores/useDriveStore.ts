@@ -94,18 +94,25 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     }
   },
   clearSelection: () => set({ selectedIds: [] }),
-  clearVaultNodes: () =>
+  clearVaultNodes: () => {
+    latestFetchSeq++;
+    latestStatsSeq++;
     set((s) => ({
       items: s.drive === 'vault' ? [] : s.items,
       totalCount: s.drive === 'vault' ? 0 : s.totalCount,
       hasMore: s.drive === 'vault' ? false : s.hasMore,
       selectedIds: s.drive === 'vault' ? [] : s.selectedIds,
       stats: s.drive === 'vault' ? null : s.stats,
+      loading: false,
+      loadingMore: false,
       clipboard: s.clipboard?.drive === 'vault' ? null : s.clipboard,
-    })),
+    }));
+  },
   setClipboard: (clipboard) => set({ clipboard }),
 
   setDrive: (drive) => {
+    latestFetchSeq++;
+    latestStatsSeq++;
     const prevDrive = get().drive;
     const root = rootFor(drive);
     set((s) => ({
@@ -115,24 +122,36 @@ export const useDriveStore = create<DriveState>((set, get) => ({
       category: 'all',
       searchQuery: '',
       hasMore: false,
+      loading: false,
+      loadingMore: false,
       error: null,
       selectedIds: [],
       clipboard: prevDrive === 'vault' && drive !== 'vault' && s.clipboard?.drive === 'vault' ? null : s.clipboard,
     }));
   },
 
-  setCategory: (category) => set({ category, selectedIds: [] }),
-  setSearchQuery: (searchQuery) => set({ searchQuery, selectedIds: [] }),
+  setCategory: (category) => {
+    latestFetchSeq++;
+    set({ category, selectedIds: [], loading: false, loadingMore: false });
+  },
+  setSearchQuery: (searchQuery) => {
+    latestFetchSeq++;
+    set({ searchQuery, selectedIds: [], loading: false, loadingMore: false });
+  },
   setViewMode: (viewMode) => set({ viewMode }),
 
   openFolder: (id, name) => {
     const { breadcrumbs } = get();
+    if (breadcrumbs[breadcrumbs.length - 1]?.id === id) return;
+    latestFetchSeq++;
     set({
       parentId: id,
       breadcrumbs: [...breadcrumbs, { id, name }],
       category: 'all',
       searchQuery: '',
       hasMore: false,
+      loading: false,
+      loadingMore: false,
       selectedIds: [],
     });
   },
@@ -142,12 +161,21 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     const next = breadcrumbs.slice(0, index + 1);
     const tail = next[next.length - 1];
     if (!tail) return;
-    set({ parentId: tail.id, breadcrumbs: next, category: 'all', hasMore: false, selectedIds: [] });
+    latestFetchSeq++;
+    set({
+      parentId: tail.id,
+      breadcrumbs: next,
+      category: 'all',
+      hasMore: false,
+      loading: false,
+      loadingMore: false,
+      selectedIds: [],
+    });
   },
 
   fetchNodes: async (opts) => {
     const seq = ++latestFetchSeq;
-    const { drive, parentId, category, searchQuery, items: prevItems, selectedIds } = get();
+    const { drive, parentId, category, searchQuery, items: prevItems } = get();
     if (!opts?.silent) {
       set({ loading: true, loadingMore: false, error: null });
     }
@@ -182,8 +210,13 @@ export const useDriveStore = create<DriveState>((set, get) => ({
         if (batch.length < chunkLimit || items.length >= totalCount) break;
       }
       const idSet = new Set(items.map((n) => n.id));
-      const nextSelected = selectedIds.filter((id) => idSet.has(id));
-      set({ items, totalCount, hasMore: items.length < totalCount, loading: false, selectedIds: nextSelected });
+      set((s) => ({
+        items,
+        totalCount,
+        hasMore: items.length < totalCount,
+        loading: false,
+        selectedIds: s.selectedIds.filter((id) => idSet.has(id)),
+      }));
     } catch (err) {
       if (seq !== latestFetchSeq) return;
       set({

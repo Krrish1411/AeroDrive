@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { apiRequest, formatBytes } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
-import { cancelNativeDownload } from '../../lib/download';
+import { cancelNativeDownload, cancelNativeUpload } from '../../lib/download';
 import { activeBatchChildIds } from '../../lib/downloadBatch';
 import { wasUploadLocallyAborted } from '../../lib/uploadRunner';
 import { useTransferStore } from '../../stores/useTransferStore';
@@ -39,13 +39,17 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
   const setTransferWidgetMinimized = useUiStore((s) => s.setTransferWidgetMinimized);
   const setTransfersPanelOpen = useUiStore((s) => s.setTransfersPanelOpen);
 
+  const actionSeqRef = useRef(new Map<string, number>());
+
   const handleAction = useCallback((id: string, action: 'pause' | 'resume' | 'cancel') => {
+    const seq = (actionSeqRef.current.get(id) ?? 0) + 1;
+    actionSeqRef.current.set(id, seq);
     const job = useTransferStore.getState().jobs.find((j) => j.id === id);
     const prevStatus = job?.status;
     if (action === 'pause') {
       updateJobStatus(id, 'paused');
       void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/pause`, { method: 'POST' }).catch((err) => {
-        if (prevStatus) updateJobStatus(id, prevStatus);
+        if (prevStatus && actionSeqRef.current.get(id) === seq) updateJobStatus(id, prevStatus);
         useUiStore.getState().showToast(formatUserError(err, 'Failed to pause transfer'));
       });
       return;
@@ -53,7 +57,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
     if (action === 'resume') {
       updateJobStatus(id, 'running');
       void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/resume`, { method: 'POST' }).catch((err) => {
-        if (prevStatus) updateJobStatus(id, prevStatus);
+        if (prevStatus && actionSeqRef.current.get(id) === seq) updateJobStatus(id, prevStatus);
         useUiStore.getState().showToast(formatUserError(err, 'Failed to resume transfer'));
       });
       return;
@@ -61,16 +65,23 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
     const locallyAborted = wasUploadLocallyAborted(id);
     updateJobStatus(id, 'cancelled');
     void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/cancel`, { method: 'POST' }).catch((err) => {
-      if (prevStatus && !locallyAborted) updateJobStatus(id, prevStatus, undefined, true);
+      if (prevStatus && !locallyAborted && actionSeqRef.current.get(id) === seq) {
+        updateJobStatus(id, prevStatus, undefined, true);
+      }
       useUiStore.getState().showToast(formatUserError(err, 'Failed to cancel transfer'));
     });
     if (job?.direction === 'download') {
       void cancelNativeDownload(activeBatchChildIds.get(id) ?? id);
+    } else if (job?.direction === 'upload' && id.startsWith('saf-')) {
+      void cancelNativeUpload(id);
     }
   }, [updateJobStatus]);
 
   const activeCount = useTransferStore((s) => s.activeCount);
+  const activeDlCount = useTransferStore((s) => s.activeDlCount);
+  const activeUpCount = useTransferStore((s) => s.activeUpCount);
   const pausedCount = useTransferStore((s) => s.activeOrPausedCount - s.activeCount);
+  const hasClearable = useTransferStore((s) => s.jobs.length > s.activeOrPausedCount);
   const hasFailed = useMemo(() => jobs.some((j) => j.status === 'failed'), [jobs]);
   const [autoHidden, setAutoHidden] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -102,11 +113,9 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
 
   const isFullHeight = Boolean(compact || panel);
   const hidden = (!compact && !panel && (activeView === 'transfers' || dismissed || (jobs.length === 0 && !transferWidgetOpen) || (autoHidden && !transferWidgetOpen)));
-  const activeJobs = useMemo(() => (hidden ? [] : jobs.filter((j) => j.status === 'running' || j.status === 'queued')), [hidden, jobs]);
-  const activeDlCount = activeJobs.filter((j) => j.direction === 'download').length;
-  const activeUpCount = activeJobs.filter((j) => j.direction === 'upload').length;
+  const skipSort = hidden || (!isFullHeight && transferWidgetMinimized);
   const activeLabel = activeDlCount > 0 && activeUpCount === 0 ? 'Downloading' : activeUpCount > 0 && activeDlCount === 0 ? 'Uploading' : 'Syncing';
-  const sortedJobs = useMemo(() => (hidden ? [] : [...jobs].sort((a, b) => statusRank(a.status) - statusRank(b.status) || (b.updated_at ?? 0) - (a.updated_at ?? 0))), [hidden, jobs]);
+  const sortedJobs = useMemo(() => (skipSort ? [] : [...jobs].sort((a, b) => statusRank(a.status) - statusRank(b.status) || (b.updated_at ?? 0) - (a.updated_at ?? 0))), [skipSort, jobs]);
   if (hidden) return null;
   const MAX_VISIBLE = 30;
   const visibleJobs = showAllTerminal || sortedJobs.length <= MAX_VISIBLE ? sortedJobs : sortedJobs.slice(0, MAX_VISIBLE);
@@ -174,7 +183,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
           </div>
           {compact && (
             floodWaitSec > 0 ? (
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-warn/15 text-warn tabular-nums whitespace-nowrap shrink-0">
+              <span role="status" aria-live="polite" className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-warn/15 text-warn tabular-nums whitespace-nowrap shrink-0">
                 Rate limited — resuming in {floodWaitSec}s
               </span>
             ) : activeBotCount > 0 ? (
@@ -191,7 +200,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
         {panel && (
           <div className="mt-1.5 flex items-center justify-between gap-2">
             {floodWaitSec > 0 ? (
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-warn/15 text-warn tabular-nums whitespace-nowrap shrink-0">
+              <span role="status" aria-live="polite" className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-warn/15 text-warn tabular-nums whitespace-nowrap shrink-0">
                 Rate limited — resuming in {floodWaitSec}s
               </span>
             ) : activeBotCount > 0 ? (
@@ -259,10 +268,11 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
             </button>
             <button
               type="button"
+              disabled={!hasClearable}
               onClick={clearCompleted}
-              className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-lg bg-elevated hover:bg-hover text-xs font-medium text-ink-2 inline-flex items-center justify-center gap-1"
+              className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-lg bg-elevated hover:bg-hover disabled:opacity-50 text-xs font-medium text-ink-2 inline-flex items-center justify-center gap-1"
             >
-              <Trash2 className="w-3 h-3" /> Clear
+              <Trash2 className="w-3 h-3" /> Clear Done
             </button>
           </div>
         </div>

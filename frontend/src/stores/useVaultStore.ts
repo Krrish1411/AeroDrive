@@ -47,6 +47,7 @@ function clearVaultClientCaches() {
 }
 
 let activeLockPromise: Promise<void> | null = null;
+let activeLockForce = false;
 
 export const useVaultStore = create<VaultState>((set, get) => ({
   initialized: false,
@@ -87,7 +88,13 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   markFilePickerClosed: () => set({ isFilePickerOpen: false }),
 
   lockNow: (forceCancel = false) => {
-    if (activeLockPromise) return activeLockPromise;
+    if (activeLockPromise) {
+      if (forceCancel && !activeLockForce) {
+        return activeLockPromise.then(() => get().lockNow(true));
+      }
+      return activeLockPromise;
+    }
+    activeLockForce = Boolean(forceCancel);
     activeLockPromise = (async () => {
       try {
         await apiRequest('/api/v1/vault/lock', {
@@ -113,6 +120,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         useUiStore.getState().showToast(formatUserError(err, 'Could not lock Vault — please retry.'));
       } finally {
         activeLockPromise = null;
+        activeLockForce = false;
       }
     })();
     return activeLockPromise;

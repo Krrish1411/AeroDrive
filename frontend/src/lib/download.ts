@@ -18,6 +18,7 @@ export interface SafTransferNative {
     mimeType?: string;
     jobId?: string;
   }): Promise<{ saved_uri?: string; file_name?: string }>;
+  cancelUpload(opts: { jobId: string }): Promise<{ cancelled: boolean }>;
   cancelDownload(opts: { jobId: string }): Promise<{ cancelled: boolean }>;
   pickFolderWithSummary(): Promise<{ treeUri: string; name: string; fileCount: number; totalBytes: number }>;
   releaseTreeUri(opts: { treeUri: string }): Promise<{ released: boolean }>;
@@ -91,6 +92,15 @@ export async function runAndroidSafFolderUpload(
     throw err;
   } finally {
     if (listener) await listener.remove().catch(() => undefined);
+  }
+}
+
+export async function cancelNativeUpload(jobId: string): Promise<void> {
+  if (!isAndroidNative()) return;
+  try {
+    await SafTransfer.cancelUpload({ jobId });
+  } catch {
+    /* ignore */
   }
 }
 

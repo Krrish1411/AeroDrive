@@ -1,85 +1,18 @@
 import { create } from 'zustand';
 import { markUploadJobCancelled } from '../lib/uploadRunner';
 import type { TransferJobDTO } from '../lib/types';
+import {
+  PROGRESS_THROTTLE_MS,
+  deleteTombstone,
+  isTerminalStatus,
+  isTombstoned,
+  pruneAndSummarize,
+  pruneTombstones,
+  recordTombstone,
+} from './transferStoreHelpers';
 
-const MAX_TERMINAL_JOBS = 150;
-const TOMBSTONE_TTL_MS = 30_000;
-const PROGRESS_THROTTLE_MS = 120;
-const clearedTombstones = new Map<string, number>();
 const pendingProgress = new Map<string, Record<string, unknown>>();
 let progressFlushTimer: number | null = null;
-
-function recordTombstone(id: string, now = Date.now()): void {
-  if (id) clearedTombstones.set(id, now + TOMBSTONE_TTL_MS);
-}
-
-function isTombstoned(id: string, now = Date.now()): boolean {
-  const exp = clearedTombstones.get(id);
-  if (exp === undefined) return false;
-  if (now >= exp) {
-    clearedTombstones.delete(id);
-    return false;
-  }
-  return true;
-}
-
-function pruneTombstones(now = Date.now()): void {
-  if (clearedTombstones.size < 64) return;
-  for (const [id, exp] of clearedTombstones) {
-    if (now >= exp) clearedTombstones.delete(id);
-  }
-}
-
-function pruneAndSummarize(jobs: TransferJobDTO[]) {
-  const active: TransferJobDTO[] = [];
-  const terminal: TransferJobDTO[] = [];
-  let totalSpeedBps = 0;
-  let activeCount = 0;
-  let activeVaultCount = 0;
-  let activeOrPausedCount = 0;
-  let activeOrPausedVaultCount = 0;
-  let activeBytesTotal = 0;
-  let activeBytesDone = 0;
-  let firstRunning: TransferJobDTO | undefined;
-  let firstQueued: TransferJobDTO | undefined;
-  for (const j of jobs) {
-    if (j.status === 'running' || j.status === 'queued' || j.status === 'paused') {
-      active.push(j);
-      activeOrPausedCount++;
-      if (j.drive === 'vault') activeOrPausedVaultCount++;
-      if (j.status === 'running' || j.status === 'queued') {
-        activeCount++;
-        if (j.drive === 'vault') activeVaultCount++;
-        activeBytesTotal += Math.max(0, j.bytes_total);
-        activeBytesDone += Math.max(0, j.bytes_done);
-        if (j.status === 'running' && !firstRunning) firstRunning = j;
-        if (j.status === 'queued' && !firstQueued) firstQueued = j;
-      }
-      if (j.status === 'running') totalSpeedBps += j.speed_bps;
-    } else {
-      terminal.push(j);
-    }
-  }
-  const capped = terminal.length > MAX_TERMINAL_JOBS ? terminal.slice(0, MAX_TERMINAL_JOBS) : terminal;
-  const merged = [...active, ...capped];
-  const banner = firstRunning ?? firstQueued ?? merged[0];
-  const activePct = activeCount > 1
-    ? (activeBytesTotal > 0 ? Math.min(100, Math.round((activeBytesDone / activeBytesTotal) * 100)) : 0)
-    : (banner && banner.bytes_total > 0 ? Math.min(100, Math.round((banner.bytes_done / banner.bytes_total) * 100)) : 0);
-  return {
-    jobs: merged,
-    totalSpeedBps,
-    activeCount,
-    activeVaultCount,
-    activeOrPausedCount,
-    activeOrPausedVaultCount,
-    activePct,
-    bannerJobId: banner?.id ?? '',
-    bannerJobStatus: banner?.status ?? '',
-    bannerJobName: banner?.name ?? '',
-    bannerJobDirection: banner?.direction ?? 'upload',
-  };
-}
 
 interface TransferState {
   jobs: TransferJobDTO[];
@@ -87,6 +20,8 @@ interface TransferState {
   ramCapMB: number;
   totalSpeedBps: number;
   activeCount: number;
+  activeDlCount: number;
+  activeUpCount: number;
   activeVaultCount: number;
   activeOrPausedCount: number;
   activeOrPausedVaultCount: number;
@@ -118,6 +53,8 @@ export const useTransferStore = create<TransferState>((set) => {
       const nextJobs = [...state.jobs];
       const idxById = new Map<string, number>();
       for (let i = 0; i < nextJobs.length; i++) idxById.set(nextJobs[i].id, i);
+      const added: TransferJobDTO[] = [];
+      const addedById = new Map<string, number>();
       let ramUsedMB = state.ramUsedMB;
       const nowMs = Date.now();
       pruneTombstones(nowMs);
@@ -136,13 +73,12 @@ export const useTransferStore = create<TransferState>((set) => {
         const partsTotal = typeof payload.parts_total === 'number' ? payload.parts_total : undefined;
         const incomingNodeId = typeof payload.node_id === 'string' && payload.node_id ? payload.node_id : undefined;
         const existingIdx = idxById.get(id) ?? -1;
-        if (existingIdx < 0 && (incomingStatus === 'running' || incomingStatus === 'queued' || incomingStatus === 'paused') && isTombstoned(id, nowMs)) continue;
-        if (existingIdx >= 0) {
-          const j = nextJobs[existingIdx];
-          const isExistingTerminal =
-            j.status === 'cancelled' || j.status === 'completed' || j.status === 'deduped' || j.status === 'failed';
-          const isIncomingTerminal =
-            incomingStatus === 'cancelled' || incomingStatus === 'completed' || incomingStatus === 'deduped' || incomingStatus === 'failed';
+        const addedIdx = addedById.get(id) ?? -1;
+        if (existingIdx < 0 && addedIdx < 0 && (incomingStatus === 'running' || incomingStatus === 'queued' || incomingStatus === 'paused') && isTombstoned(id, nowMs)) continue;
+        if (existingIdx >= 0 || addedIdx >= 0) {
+          const j = existingIdx >= 0 ? nextJobs[existingIdx] : added[addedIdx];
+          const isExistingTerminal = isTerminalStatus(j.status);
+          const isIncomingTerminal = isTerminalStatus(incomingStatus);
           const nextStatus =
             j.status === 'cancelled'
               ? 'cancelled'
@@ -151,18 +87,23 @@ export const useTransferStore = create<TransferState>((set) => {
                 : incomingStatus;
           const keepTerminal = isExistingTerminal && nextStatus === j.status;
           const nextBytesDone = nextStatus === 'cancelled' || keepTerminal ? Math.max(j.bytes_done, hasBytesDone ? bytesDone : 0) : hasBytesDone ? bytesDone : j.bytes_done;
-          nextJobs[existingIdx] = { ...j, id, node_id: incomingNodeId ?? j.node_id, bytes_done: nextBytesDone, bytes_total: hasBytesTotal && Number(payload.bytes_total) > 0 ? Number(payload.bytes_total) : j.bytes_total, speed_bps: nextStatus === 'cancelled' || keepTerminal ? 0 : speedBps, parts_done: partsDone ?? j.parts_done, parts_total: partsTotal ?? j.parts_total, status: nextStatus, phase: keepTerminal ? j.phase : incomingPhase ?? j.phase, error_msg: errorMsg ?? (nextStatus === 'failed' ? j.error_msg : undefined), updated_at: nowMs };
+          const updated: TransferJobDTO = { ...j, id, node_id: incomingNodeId ?? j.node_id, bytes_done: nextBytesDone, bytes_total: hasBytesTotal && Number(payload.bytes_total) > 0 ? Number(payload.bytes_total) : j.bytes_total, speed_bps: nextStatus === 'cancelled' || keepTerminal ? 0 : speedBps, parts_done: partsDone ?? j.parts_done, parts_total: partsTotal ?? j.parts_total, status: nextStatus, phase: keepTerminal ? j.phase : incomingPhase ?? j.phase, error_msg: errorMsg ?? (nextStatus === 'failed' ? j.error_msg : undefined), updated_at: nowMs };
+          if (existingIdx >= 0) nextJobs[existingIdx] = updated;
+          else added[addedIdx] = updated;
         } else {
           // Ignore status-only control frames for unknown job IDs to avoid phantom normal/upload entries.
           if (typeof payload.direction !== 'string' || typeof payload.name !== 'string' || payload.name === '') {
             continue;
           }
-          nextJobs.unshift({ id, node_id: incomingNodeId, name: payload.name, drive: payload.drive === 'vault' ? 'vault' : 'normal', direction: payload.direction === 'download' ? 'download' : payload.direction === 'repack' ? 'repack' : 'upload', bytes_done: bytesDone, bytes_total: bytesTotal, speed_bps: speedBps, parts_done: Number(payload.parts_done ?? 0), parts_total: Number(payload.parts_total ?? 0), status: incomingStatus, phase: incomingPhase, error_msg: errorMsg, updated_at: nowMs });
-          for (let i = 0; i < nextJobs.length; i++) idxById.set(nextJobs[i].id, i);
+          addedById.set(id, added.length);
+          added.push({ id, node_id: incomingNodeId, name: payload.name, drive: payload.drive === 'vault' ? 'vault' : 'normal', direction: payload.direction === 'download' ? 'download' : payload.direction === 'repack' ? 'repack' : 'upload', bytes_done: bytesDone, bytes_total: bytesTotal, speed_bps: speedBps, parts_done: Number(payload.parts_done ?? 0), parts_total: Number(payload.parts_total ?? 0), status: incomingStatus, phase: incomingPhase, error_msg: errorMsg, updated_at: nowMs });
         }
-        if (typeof payload.ram_used_bytes === 'number') ramUsedMB = Math.round(payload.ram_used_bytes / (1024 * 1024));
+        if (typeof payload.ram_used_bytes === 'number') {
+          ramUsedMB = payload.ram_used_bytes > 0 ? Math.max(1, Math.round(payload.ram_used_bytes / (1024 * 1024))) : 0;
+        }
       }
-      return { ...pruneAndSummarize(nextJobs), ramUsedMB };
+      const merged = added.length > 0 ? [...added.reverse(), ...nextJobs] : nextJobs;
+      return { ...pruneAndSummarize(merged), ramUsedMB };
     });
 
   const flushPending = () => {
@@ -173,121 +114,153 @@ export const useTransferStore = create<TransferState>((set) => {
     applyProgressBatch(batch);
   };
 
-  return ({
-  jobs: [],
-  ramUsedMB: 0,
-  ramCapMB: 256,
-  totalSpeedBps: 0,
-  activeCount: 0,
-  activeVaultCount: 0,
-  activeOrPausedCount: 0,
-  activeOrPausedVaultCount: 0,
-  activePct: 0,
-  bannerJobId: '',
-  bannerJobStatus: '',
-  bannerJobName: '',
-  bannerJobDirection: 'upload',
-  activeBotCount: 0,
-  floodWaitSec: 0,
-  queuePaused: false,
+  return {
+    jobs: [],
+    ramUsedMB: 0,
+    ramCapMB: 256,
+    totalSpeedBps: 0,
+    activeCount: 0,
+    activeDlCount: 0,
+    activeUpCount: 0,
+    activeVaultCount: 0,
+    activeOrPausedCount: 0,
+    activeOrPausedVaultCount: 0,
+    activePct: 0,
+    bannerJobId: '',
+    bannerJobStatus: '',
+    bannerJobName: '',
+    bannerJobDirection: 'upload',
+    activeBotCount: 0,
+    floodWaitSec: 0,
+    queuePaused: false,
 
-  setRamUsedMB: (ramUsedMB) => set({ ramUsedMB }),
-  setRamCapMB: (ramCapMB) => set({ ramCapMB }),
-  setActiveBotCount: (activeBotCount) => set({ activeBotCount }),
-  setFloodWaitSec: (floodWaitSec) => set({ floodWaitSec }),
-  setQueuePaused: (queuePaused) => set({ queuePaused }),
+    setRamUsedMB: (ramUsedMB) => set({ ramUsedMB }),
+    setRamCapMB: (ramCapMB) => set({ ramCapMB }),
+    setActiveBotCount: (activeBotCount) => set({ activeBotCount }),
+    setFloodWaitSec: (floodWaitSec) => set({ floodWaitSec }),
+    setQueuePaused: (queuePaused) => set({ queuePaused }),
 
-  upsertProgress: (payload) => {
-    const id = String(payload.job_id ?? '');
-    if (!id) return;
-    const st = String(payload.status ?? 'running');
-    const isTerminal = st === 'completed' || st === 'deduped' || st === 'failed' || st === 'cancelled' || st === 'paused';
-    pendingProgress.set(id, payload);
-    if (isTerminal) { flushPending(); return; }
-    if (progressFlushTimer === null) {
-      progressFlushTimer = window.setTimeout(flushPending, PROGRESS_THROTTLE_MS);
-    }
-  },
+    upsertProgress: (payload) => {
+      const id = String(payload.job_id ?? '');
+      if (!id) return;
+      const st = String(payload.status ?? 'running');
+      const isTerminal = isTerminalStatus(st) || st === 'paused';
+      const prev = pendingProgress.get(id);
+      if (prev) {
+        const prevSt = String(prev.status ?? '');
+        const mergedStatus = isTerminalStatus(prevSt) && !isTerminalStatus(st) ? prevSt : payload.status ?? prev.status;
+        pendingProgress.set(id, { ...prev, ...payload, status: mergedStatus });
+      } else {
+        pendingProgress.set(id, payload);
+      }
+      if (isTerminal) { flushPending(); return; }
+      if (progressFlushTimer === null) {
+        progressFlushTimer = window.setTimeout(flushPending, PROGRESS_THROTTLE_MS);
+      }
+    },
 
-  addJob: (job) =>
-    set((state) => {
-      if (state.jobs.some((j) => j.id === job.id)) return state;
-      return pruneAndSummarize([{ ...job, updated_at: job.updated_at ?? Date.now() }, ...state.jobs]);
-    }),
+    addJob: (job) =>
+      set((state) => {
+        if (state.jobs.some((j) => j.id === job.id)) return state;
+        return pruneAndSummarize([{ ...job, updated_at: job.updated_at ?? Date.now() }, ...state.jobs]);
+      }),
 
-  updateJobStatus: (id, status, errorMsg, force = false) => {
-    if (force) {
-      clearedTombstones.delete(id);
-    } else if (status === 'cancelled') {
-      markUploadJobCancelled(id);
-      recordTombstone(id);
-    }
-    set((state) => {
-      const jobs = state.jobs.map((j) => {
-        if (j.id !== id) return j;
-        if (!force && j.status === 'cancelled' && status !== 'cancelled') return j;
-        return {
-          ...j,
-          status,
-          error_msg: errorMsg ?? (status === 'failed' ? j.error_msg : undefined),
-          speed_bps: status === 'running' ? j.speed_bps : 0,
-          bytes_done:
-            status === 'completed' || status === 'deduped'
-              ? j.bytes_total
-              : status === 'cancelled'
-                ? Math.max(j.bytes_done, 0)
-                : j.bytes_done,
-          parts_done: status === 'completed' || status === 'deduped' ? Math.max(1, j.parts_total) : j.parts_done,
-          updated_at: Date.now(),
-        };
+    updateJobStatus: (id, status, errorMsg, force = false) => {
+      if (status === 'paused' || isTerminalStatus(status)) {
+        pendingProgress.delete(id);
+      }
+      if (force) {
+        deleteTombstone(id);
+      } else if (status === 'cancelled') {
+        markUploadJobCancelled(id);
+        recordTombstone(id);
+      }
+      set((state) => {
+        const jobs = state.jobs.map((j) => {
+          if (j.id !== id) return j;
+          if (!force && j.status === 'cancelled' && status !== 'cancelled') return j;
+          return {
+            ...j,
+            status,
+            error_msg: errorMsg ?? (status === 'failed' ? j.error_msg : undefined),
+            speed_bps: status === 'running' ? j.speed_bps : 0,
+            bytes_done:
+              status === 'completed' || status === 'deduped'
+                ? j.bytes_total
+                : status === 'cancelled'
+                  ? Math.max(j.bytes_done, 0)
+                  : j.bytes_done,
+            parts_done: status === 'completed' || status === 'deduped' ? Math.max(1, j.parts_total) : j.parts_done,
+            updated_at: Date.now(),
+          };
+        });
+        return pruneAndSummarize(jobs);
       });
-      return pruneAndSummarize(jobs);
-    });
-  },
+    },
 
-  pauseAllActive: (reason = 'Paused — background time limit reached. Reopen to resume.') =>
-    set((state) => {
-      const now = Date.now();
-      let changed = false;
-      const jobs = state.jobs.map((j) => {
-        if (j.status !== 'running' && j.status !== 'queued') return j;
-        changed = true;
-        return { ...j, status: 'paused' as const, speed_bps: 0, error_msg: reason, updated_at: now };
-      });
-      if (!changed && state.queuePaused) return state;
-      return { ...pruneAndSummarize(jobs), queuePaused: true };
-    }),
-
-  clearCompleted: () =>
-    set((state) => {
-      const now = Date.now();
-      for (const j of state.jobs) {
-        if (j.status !== 'running' && j.status !== 'queued' && j.status !== 'paused') {
+    pauseAllActive: (reason = 'Paused — background time limit reached. Reopen to resume.') =>
+      set((state) => {
+        const now = Date.now();
+        let changed = false;
+        const jobs = state.jobs.map((j) => {
+          if (j.status !== 'running' && j.status !== 'queued') return j;
+          changed = true;
           pendingProgress.delete(j.id);
-          if (j.status === 'cancelled') recordTombstone(j.id, now);
-        }
-      }
-      if (pendingProgress.size === 0 && progressFlushTimer !== null) {
-        window.clearTimeout(progressFlushTimer);
-        progressFlushTimer = null;
-      }
-      return pruneAndSummarize(
-        state.jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused')
-      );
-    }),
+          return { ...j, status: 'paused' as const, speed_bps: 0, error_msg: reason, updated_at: now };
+        });
+        if (!changed && state.queuePaused) return state;
+        return { ...pruneAndSummarize(jobs), queuePaused: true };
+      }),
 
-  clearAll: () =>
-    set((state) => {
-      const now = Date.now();
-      pendingProgress.clear();
-      if (progressFlushTimer !== null) {
-        window.clearTimeout(progressFlushTimer);
-        progressFlushTimer = null;
-      }
-      for (const j of state.jobs) {
-        if (j.status === 'cancelled') recordTombstone(j.id, now);
-      }
-      return { jobs: [], totalSpeedBps: 0, activeCount: 0, activeVaultCount: 0, activeOrPausedCount: 0, activeOrPausedVaultCount: 0, activePct: 0, bannerJobId: '', bannerJobStatus: '', bannerJobName: '', bannerJobDirection: 'upload' };
-    }),
-  });
+    clearCompleted: () =>
+      set((state) => {
+        const now = Date.now();
+        for (const j of state.jobs) {
+          if (j.status !== 'running' && j.status !== 'queued' && j.status !== 'paused') {
+            pendingProgress.delete(j.id);
+            if (j.status === 'cancelled') recordTombstone(j.id, now);
+          }
+        }
+        if (pendingProgress.size === 0 && progressFlushTimer !== null) {
+          window.clearTimeout(progressFlushTimer);
+          progressFlushTimer = null;
+        }
+        return pruneAndSummarize(
+          state.jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused')
+        );
+      }),
+
+    clearAll: () =>
+      set((state) => {
+        const now = Date.now();
+        pendingProgress.clear();
+        if (progressFlushTimer !== null) {
+          window.clearTimeout(progressFlushTimer);
+          progressFlushTimer = null;
+        }
+        for (const j of state.jobs) {
+          if (j.status === 'cancelled' || j.status === 'running' || j.status === 'queued' || j.status === 'paused') {
+            recordTombstone(j.id, now);
+          }
+        }
+        return {
+          jobs: [],
+          totalSpeedBps: 0,
+          activeCount: 0,
+          activeDlCount: 0,
+          activeUpCount: 0,
+          activeVaultCount: 0,
+          activeOrPausedCount: 0,
+          activeOrPausedVaultCount: 0,
+          activePct: 0,
+          bannerJobId: '',
+          bannerJobStatus: '',
+          bannerJobName: '',
+          bannerJobDirection: 'upload',
+          queuePaused: false,
+          floodWaitSec: 0,
+          ramUsedMB: 0,
+        };
+      }),
+  };
 });

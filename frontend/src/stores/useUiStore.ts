@@ -10,7 +10,16 @@ export interface ToastOptions {
   duration?: number;
 }
 
-let lastToastMeta: { msg: string; at: number } = { msg: '', at: 0 };
+const RECENT_TOAST_TTL_MS = 2000;
+const RECENT_TOAST_MAX = 5;
+const recentToasts = new Map<string, number>();
+
+function getToastDedupId(msg: string): string | undefined {
+  if (/cannot reach aerodrive engine|failed to load files|network error|offline|connection/i.test(msg)) {
+    return 'aerodrive-network-error';
+  }
+  return undefined;
+}
 
 export type ActiveView = 'drive' | 'vault' | 'transfers' | 'trash' | 'settings';
 
@@ -186,13 +195,23 @@ export const useUiStore = create<UiState>((set) => ({
   setUpdateModalInfo: (updateModalInfo) => set({ updateModalInfo }),
   showToast: (msg, opts) => {
     const now = Date.now();
-    if (msg === lastToastMeta.msg && now - lastToastMeta.at < 1200) return;
-    lastToastMeta = { msg, at: now };
+    for (const [k, at] of recentToasts) {
+      if (now - at >= RECENT_TOAST_TTL_MS) recentToasts.delete(k);
+    }
+    const prevAt = recentToasts.get(msg);
+    if (prevAt !== undefined && now - prevAt < RECENT_TOAST_TTL_MS) return;
+    recentToasts.set(msg, now);
+    if (recentToasts.size > RECENT_TOAST_MAX) {
+      const oldest = recentToasts.keys().next().value;
+      if (oldest !== undefined) recentToasts.delete(oldest);
+    }
     const isErr = opts?.type === 'error' || /fail|error|invalid|cannot/i.test(msg);
     const duration = opts?.duration ?? (isErr ? 3800 : 2600);
     set({ toast: msg });
+    const toastId = isErr ? getToastDedupId(msg) : undefined;
     const toastOpts = {
       duration,
+      ...(toastId ? { id: toastId } : {}),
       ...(opts?.onAction ? { action: { label: opts.actionLabel ?? 'Undo', onClick: opts.onAction } } : {}),
     };
     if (isErr) sonnerToast.error(msg, toastOpts);
