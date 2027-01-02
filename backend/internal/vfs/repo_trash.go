@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -109,7 +111,8 @@ func RestoreFromTrash(ctx context.Context, db *sql.DB, nodeIDs []string) (int, e
 	rootID := resolveDriveRootID(ctx, tx)
 
 	// Reparent any explicitly restored root whose parent is still trashed or missing,
-	// and deduplicate colliding sibling names before clearing is_trashed=0.
+	// and deduplicate colliding sibling names (including within the same batch).
+	allocatedNames := make(map[string]map[string]bool)
 	for _, id := range nodeIDs {
 		if id == NormalRootID || id == VaultRootID {
 			continue
@@ -139,6 +142,26 @@ func RestoreFromTrash(ctx context.Context, db *sql.DB, nodeIDs []string) (int, e
 				return 0, fmt.Errorf("vfs.restoreFromTrash: unique name %s: %w", id, uErr)
 			}
 			uniqueName = u
+			used := allocatedNames[targetParent]
+			if used == nil {
+				used = make(map[string]bool)
+				allocatedNames[targetParent] = used
+			}
+			for n := 2; used[strings.ToLower(uniqueName)]; n++ {
+				ext := ""
+				base := curName
+				if !isFolder {
+					ext = filepath.Ext(curName)
+					base = strings.TrimSuffix(curName, ext)
+				}
+				cand := truncateUTF8Name(fmt.Sprintf("%s (%d)%s", base, n, ext), MaxFilenameBytes, isFolder)
+				u2, uErr2 := UniqueChildNameExcludingTx(ctx, tx, targetParent, cand, isFolder, id)
+				if uErr2 != nil {
+					return 0, fmt.Errorf("vfs.restoreFromTrash: unique name retry %s: %w", id, uErr2)
+				}
+				uniqueName = u2
+			}
+			used[strings.ToLower(uniqueName)] = true
 		}
 		if needsReparent {
 			if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, name = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`, rootID, uniqueName, now, id); err != nil {
@@ -178,118 +201,3 @@ func RestoreFromTrash(ctx context.Context, db *sql.DB, nodeIDs []string) (int, e
 	}
 	return updated, nil
 }
-
-var countNodesByBlobFn = func(ctx context.Context, tx *sql.Tx, volID string) (int, error) {
-	var remaining int
-	err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE blob_id = ?`, volID).Scan(&remaining)
-	return remaining, err
-}
-
-// PermanentDelete removes nodeIDs + descendants in one transaction and updates ref_count / dead_bytes.
-func PermanentDelete(ctx context.Context, db *sql.DB, nodeIDs []string, repackThresholdPct int) (DeleteResult, error) {
-	if len(nodeIDs) == 0 {
-		return DeleteResult{}, nil
-	}
-	if repackThresholdPct <= 0 {
-		repackThresholdPct = 30
-	}
-
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: begin tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	allIDs, err := expandDeleteTargets(ctx, tx, nodeIDs)
-	if err != nil {
-		return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: expand: %w", err)
-	}
-	if len(allIDs) == 0 {
-		return DeleteResult{}, nil
-	}
-
-	// Expand multi-part files from primary nodes to hidden file_part siblings only.
-	allIDs, err = expandPartGroupIDs(ctx, tx, allIDs)
-	if err != nil {
-		return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: expand parts: %w", err)
-	}
-
-	type deletedNodeInfo struct {
-		nodeType    string
-		blobID      string
-		sizeBytes   int64
-		zipCompSize int64
-		zipOffset   int64
-	}
-	var deletedInfos []deletedNodeInfo
-	result := DeleteResult{}
-	touchedVolumes := make(map[string]struct{})
-	blobsToDelete := make(map[string]TelegramBlobRef)
-
-	for _, id := range allIDs {
-		var nodeType string
-		var sizeBytes, zipCompSize, zipOffset int64
-		var blobID sql.NullString
-		if err := tx.QueryRowContext(ctx, `SELECT node_type, blob_id, size_bytes, zip_comp_size, zip_offset FROM nodes WHERE id = ?`, id).
-			Scan(&nodeType, &blobID, &sizeBytes, &zipCompSize, &zipOffset); err != nil {
-			continue
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, id); err != nil {
-			return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: delete node %s: %w", id, err)
-		}
-		if blobID.Valid && blobID.String != "" {
-			deletedInfos = append(deletedInfos, deletedNodeInfo{nodeType: nodeType, blobID: blobID.String, sizeBytes: sizeBytes, zipCompSize: zipCompSize, zipOffset: zipOffset})
-		}
-		result.DeletedNodes++
-		result.DeletedNodeIDs = append(result.DeletedNodeIDs, id)
-	}
-	for _, info := range deletedInfos {
-		if err := reconcileDeletedBlob(ctx, tx, info.nodeType, info.blobID, info.sizeBytes, info.zipCompSize, info.zipOffset, touchedVolumes, blobsToDelete); err != nil {
-			return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: blob %s: %w", info.blobID, err)
-		}
-	}
-
-	for volID := range touchedVolumes {
-		var sizeBytes, deadBytes, chID, topicID, msgID int64
-		var kind string
-		err := tx.QueryRowContext(ctx, `SELECT kind, channel_id, topic_id, message_id, size_bytes, dead_bytes FROM blobs WHERE id = ?`, volID).
-			Scan(&kind, &chID, &topicID, &msgID, &sizeBytes, &deadBytes)
-		if err != nil {
-			continue
-		}
-		remaining, cErr := countNodesByBlobFn(ctx, tx, volID)
-		if cErr != nil {
-			return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: count refs for %s: %w", volID, cErr)
-		}
-		if remaining == 0 {
-			if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = 0 WHERE id = ?`, volID); err != nil {
-				return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: zero ref_count %s: %w", volID, err)
-			}
-			blobsToDelete[volID] = TelegramBlobRef{BlobID: volID, Kind: kind, ChannelID: chID, TopicID: topicID, MessageID: msgID}
-		} else if sizeBytes > 0 {
-			pct := float64(deadBytes) * 100.0 / float64(sizeBytes)
-			if pct >= float64(repackThresholdPct) {
-				result.RepackCandidates = append(result.RepackCandidates, RepackCandidate{
-					BlobID: volID, SizeBytes: sizeBytes, DeadBytes: deadBytes, DeadPct: pct,
-				})
-			}
-		}
-	}
-
-	for id, ref := range blobsToDelete {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, id); err != nil {
-			return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: delete blob %s: %w", id, err)
-		}
-		result.TelegramBlobsToDelete = append(result.TelegramBlobsToDelete, ref)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: commit: %w", err)
-	}
-	if result.DeletedNodes > 0 {
-		_ = AllowExplicitBulkDrop(ctx, db, 2*time.Minute)
-	}
-	return result, nil
-}
-
-// PurgeExpiredTrash permanently deletes trashed nodes older than retentionDays.

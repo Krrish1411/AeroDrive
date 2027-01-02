@@ -76,37 +76,87 @@ func ListNodes(ctx context.Context, db *sql.DB, opts ListOptions) ([]Node, int, 
 	isGlobal := strings.TrimSpace(opts.SearchQuery) != "" || (opts.Category != "" && opts.Category != "all")
 	if opts.ParentID != "" && !isGlobal { conds = append(conds, "parent_id = ?"); args = append(args, opts.ParentID) }
 	if opts.Category != "" && opts.Category != "all" { conds = append(conds, "category = ? AND node_type NOT IN ('folder','zip_folder')"); args = append(args, opts.Category) }
-	if q := strings.TrimSpace(opts.SearchQuery); q != "" {
-		esc := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(strings.ToLower(q))
-		conds = append(conds, "LOWER(name) LIKE ? ESCAPE '!'"); args = append(args, "%"+esc+"%")
+	rawQuery := strings.TrimSpace(opts.SearchQuery)
+	unicodeSearch := false
+	qLower := ""
+	if rawQuery != "" {
+		qLower = strings.ToLower(rawQuery)
+		for _, r := range qLower {
+			if r > 127 {
+				unicodeSearch = true
+				break
+			}
+		}
+		if !unicodeSearch {
+			esc := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(qLower)
+			conds = append(conds, "LOWER(name) LIKE ? ESCAPE '!'")
+			args = append(args, "%"+esc+"%")
+		}
 	}
 	where := ""
 	if len(conds) > 0 { where = " WHERE " + strings.Join(conds, " AND ") }
 
-	var total int
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM nodes"+where, args...).Scan(&total); err != nil { return nil, 0, fmt.Errorf("vfs.listNodes: count: %w", err) }
 	orderCol := safeSortColumn(opts.SortBy)
 	orderDir := "ASC"
 	if strings.EqualFold(opts.SortDir, "desc") { orderDir = "DESC" }
-	query := "SELECT " + nodeSelectCols + " FROM nodes" + where + " ORDER BY (node_type IN ('folder','zip_folder')) DESC, " + orderCol + " " + orderDir + " LIMIT ? OFFSET ?"
-	pageArgs := append(append([]any{}, args...), limit, offset)
 
-	rows, err := db.QueryContext(ctx, query, pageArgs...)
-	if err != nil {
-		return nil, 0, fmt.Errorf("vfs.listNodes: query: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	items := make([]Node, 0)
-	for rows.Next() {
-		n, err := scanNode(rows)
+	var items []Node
+	var total int
+	if unicodeSearch {
+		query := "SELECT " + nodeSelectCols + " FROM nodes" + where + " ORDER BY (node_type IN ('folder','zip_folder')) DESC, " + orderCol + " " + orderDir + ", id ASC"
+		rows, err := db.QueryContext(ctx, query, args...)
 		if err != nil {
-			return nil, 0, fmt.Errorf("vfs.listNodes: scan: %w", err)
+			return nil, 0, fmt.Errorf("vfs.listNodes: unicode query: %w", err)
 		}
-		items = append(items, n)
+		defer func() { _ = rows.Close() }()
+		matched := make([]Node, 0)
+		for rows.Next() {
+			n, err := scanNode(rows)
+			if err != nil {
+				return nil, 0, fmt.Errorf("vfs.listNodes: scan: %w", err)
+			}
+			if strings.Contains(strings.ToLower(n.Name), qLower) {
+				matched = append(matched, n)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, 0, fmt.Errorf("vfs.listNodes: rows: %w", err)
+		}
+		total = len(matched)
+		if offset >= total {
+			items = make([]Node, 0)
+		} else {
+			end := offset + limit
+			if end > total {
+				end = total
+			}
+			items = matched[offset:end]
+		}
+	} else {
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM nodes"+where, args...).Scan(&total); err != nil {
+			return nil, 0, fmt.Errorf("vfs.listNodes: count: %w", err)
+		}
+		query := "SELECT " + nodeSelectCols + " FROM nodes" + where + " ORDER BY (node_type IN ('folder','zip_folder')) DESC, " + orderCol + " " + orderDir + ", id ASC LIMIT ? OFFSET ?"
+		pageArgs := append(append([]any{}, args...), limit, offset)
+		rows, err := db.QueryContext(ctx, query, pageArgs...)
+		if err != nil {
+			return nil, 0, fmt.Errorf("vfs.listNodes: query: %w", err)
+		}
+		defer func() { _ = rows.Close() }()
+		items = make([]Node, 0)
+		for rows.Next() {
+			n, err := scanNode(rows)
+			if err != nil {
+				return nil, 0, fmt.Errorf("vfs.listNodes: scan: %w", err)
+			}
+			items = append(items, n)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, 0, fmt.Errorf("vfs.listNodes: rows: %w", err)
+		}
 	}
-	if err := rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("vfs.listNodes: rows: %w", err)
+	if isGlobal && rawQuery != "" && len(items) > 0 {
+		populateNodePaths(ctx, db, items)
 	}
 	return items, total, nil
 }

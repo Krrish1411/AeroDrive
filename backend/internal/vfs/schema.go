@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS nodes (
     zip_comp_method INTEGER NOT NULL DEFAULT 0,
     part_index INTEGER NOT NULL DEFAULT 0,
     part_group_id TEXT,
-    thumb_blob_id TEXT REFERENCES blobs(id),
+    thumb_blob_id TEXT REFERENCES blobs(id) ON DELETE SET NULL,
     thumb_offset INTEGER NOT NULL DEFAULT 0,
     thumb_size INTEGER NOT NULL DEFAULT 0,
     color TEXT NOT NULL DEFAULT '',

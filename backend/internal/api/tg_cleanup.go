@@ -3,10 +3,16 @@ package api
 import (
 	"context"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
+)
+
+const (
+	maxPendingDeleteAttempts = 12
+	pendingDeleteMaxAgeSec   = 14 * 24 * 3600 // 14 days
 )
 
 type pendingDeleteRetry struct {
@@ -19,6 +25,24 @@ var (
 	pendingDeleteBackoff = make(map[int64]pendingDeleteRetry)
 	deleteBackoffSteps   = []time.Duration{30 * time.Second, 2 * time.Minute, 10 * time.Minute, time.Hour}
 )
+
+// ResetPendingDeleteBackoff clears the in-memory retry backoff map.
+func ResetPendingDeleteBackoff() {
+	pendingDeleteMu.Lock()
+	clear(pendingDeleteBackoff)
+	pendingDeleteMu.Unlock()
+}
+
+func isPermanentTGDeleteErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToUpper(err.Error())
+	return strings.Contains(msg, "MESSAGE_ID_INVALID") ||
+		strings.Contains(msg, "MESSAGE_DELETE_FORBIDDEN") ||
+		strings.Contains(msg, "CHANNEL_INVALID") ||
+		strings.Contains(msg, "CHAT_WRITE_FORBIDDEN")
+}
 
 func recordDeleteBackoff(ids []int64, now time.Time) {
 	pendingDeleteMu.Lock()
@@ -116,20 +140,27 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 		if ctx.Err() != nil {
 			break
 		}
-		rows, err := db.QueryContext(ctx, `SELECT id, channel_id, message_id FROM pending_tg_deletes WHERE id > ? ORDER BY id ASC LIMIT 200`, lastID)
+		rows, err := db.QueryContext(ctx, `SELECT id, channel_id, message_id, created_at, attempts FROM pending_tg_deletes WHERE id > ? ORDER BY id ASC LIMIT 200`, lastID)
 		if err != nil {
 			break
 		}
 		now := time.Now()
+		nowUnix := now.Unix()
 		byChannel := make(map[int64][]int)
 		rowIDsByCh := make(map[int64][]int64)
+		var dropIDs []int64
 		rowCount := 0
 		for rows.Next() {
-			var rowID, chID, msgID int64
-			if rows.Scan(&rowID, &chID, &msgID) == nil {
+			var rowID, chID, msgID, createdAt int64
+			var attempts int
+			if rows.Scan(&rowID, &chID, &msgID, &createdAt, &attempts) == nil {
 				rowCount++
 				if rowID > lastID {
 					lastID = rowID
+				}
+				if attempts >= maxPendingDeleteAttempts || (createdAt > 0 && nowUnix-createdAt > pendingDeleteMaxAgeSec) {
+					dropIDs = append(dropIDs, rowID)
+					continue
 				}
 				if chID > 0 && msgID > 0 {
 					if isDeleteBackedOff(rowID, now) {
@@ -141,6 +172,12 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 			}
 		}
 		_ = rows.Close()
+		if len(dropIDs) > 0 {
+			clearDeleteBackoff(dropIDs)
+			for _, id := range dropIDs {
+				_, _ = db.ExecContext(ctx, `DELETE FROM pending_tg_deletes WHERE id = ?`, id)
+			}
+		}
 		if rowCount == 0 {
 			break
 		}
@@ -151,7 +188,21 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 			cancel()
 			if err != nil {
 				log.Printf("aerodrive: drain pending telegram deletes (ch=%d) failed: %v", chID, err)
+				errMsg := err.Error()
+				if len(errMsg) > 200 {
+					errMsg = errMsg[:200]
+				}
+				if isPermanentTGDeleteErr(err) {
+					clearDeleteBackoff(rowIDsByCh[chID])
+					for _, rowID := range rowIDsByCh[chID] {
+						_, _ = db.ExecContext(ctx, `DELETE FROM pending_tg_deletes WHERE id = ?`, rowID)
+					}
+					continue
+				}
 				recordDeleteBackoff(rowIDsByCh[chID], time.Now())
+				for _, rowID := range rowIDsByCh[chID] {
+					_, _ = db.ExecContext(ctx, `UPDATE pending_tg_deletes SET attempts = attempts + 1, last_error = ? WHERE id = ?`, errMsg, rowID)
+				}
 				continue
 			}
 			clearDeleteBackoff(rowIDsByCh[chID])

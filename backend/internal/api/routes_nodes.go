@@ -196,6 +196,10 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "NODE_NOT_FOUND", "Node not found.")
 			return
 		}
+		if errors.Is(err, vfs.ErrNodeTrashed) {
+			writeError(w, http.StatusConflict, "ERR_NODE_TRASHED", "Restore this item from Trash before renaming or moving it.")
+			return
+		}
 		log.Printf("api.nodes.patch(%s): %v", body.Drive, err)
 		writeError(w, http.StatusBadRequest, "UPDATE_NODE_FAILED", "Failed to update item.")
 		return

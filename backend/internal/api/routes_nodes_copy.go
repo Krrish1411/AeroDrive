@@ -101,36 +101,36 @@ func (s *Server) handleCopyNodes(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	tx, err := db.BeginTx(r.Context(), nil)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "DB_TX_FAILED", err.Error())
-		return
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	if err := vfs.ValidateLiveFolderTarget(r.Context(), tx, parentID); err != nil {
-		writeError(w, http.StatusBadRequest, "INVALID_COPY_TARGET", err.Error())
-		return
-	}
-
 	copied := 0
-	for _, id := range body.NodeIDs {
-		if isDescendantOrSelf(r.Context(), tx, id, parentID) {
-			writeError(w, http.StatusBadRequest, "INVALID_COPY_TARGET", errInvalidCopyTarget.Error())
-			return
+	var statusErr int
+	var errCode, errMsg string
+	err := vfs.WithImmediateWriteTx(r.Context(), db, func(tx *sql.Tx) error {
+		if err := vfs.ValidateLiveFolderTarget(r.Context(), tx, parentID); err != nil {
+			statusErr, errCode, errMsg = http.StatusBadRequest, "INVALID_COPY_TARGET", err.Error()
+			return err
 		}
-		n, copyErr := copyNodeRecursive(r.Context(), tx, id, parentID, 0)
-		if copyErr != nil {
-			if errors.Is(copyErr, sql.ErrNoRows) {
-				continue
+		for _, id := range body.NodeIDs {
+			if isDescendantOrSelf(r.Context(), tx, id, parentID) {
+				statusErr, errCode, errMsg = http.StatusBadRequest, "INVALID_COPY_TARGET", errInvalidCopyTarget.Error()
+				return errInvalidCopyTarget
 			}
-			writeError(w, http.StatusInternalServerError, "COPY_FAILED", copyErr.Error())
-			return
+			n, copyErr := copyNodeRecursive(r.Context(), tx, id, parentID, 0)
+			if copyErr != nil {
+				if errors.Is(copyErr, sql.ErrNoRows) {
+					continue
+				}
+				statusErr, errCode, errMsg = http.StatusInternalServerError, "COPY_FAILED", "Failed to copy items."
+				return copyErr
+			}
+			copied += n
 		}
-		copied += n
-	}
-	if err := tx.Commit(); err != nil {
-		writeError(w, http.StatusInternalServerError, "DB_COMMIT_FAILED", err.Error())
+		return nil
+	})
+	if err != nil {
+		if statusErr == 0 {
+			statusErr, errCode, errMsg = http.StatusInternalServerError, "DB_COMMIT_FAILED", "Failed to save copied items."
+		}
+		writeError(w, statusErr, errCode, errMsg)
 		return
 	}
 	if body.Drive == "vault" {

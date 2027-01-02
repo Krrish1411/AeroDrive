@@ -16,31 +16,6 @@ func resolveDriveRootID(ctx context.Context, tx *sql.Tx) string {
 	return NormalRootID
 }
 
-func PurgeExpiredTrash(ctx context.Context, db *sql.DB, retentionDays, repackThresholdPct int) (DeleteResult, error) {
-	if retentionDays <= 0 {
-		retentionDays = 30
-	}
-	cutoff := time.Now().Unix() - int64(retentionDays)*86400
-	rows, err := db.QueryContext(ctx, `SELECT id FROM nodes WHERE is_trashed = 1 AND trashed_at IS NOT NULL AND trashed_at <= ?`, cutoff)
-	if err != nil {
-		return DeleteResult{}, fmt.Errorf("vfs.purgeExpiredTrash: query: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return DeleteResult{}, fmt.Errorf("vfs.purgeExpiredTrash: scan: %w", err)
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		return DeleteResult{}, fmt.Errorf("vfs.purgeExpiredTrash: rows: %w", err)
-	}
-	return PermanentDelete(ctx, db, ids, repackThresholdPct)
-}
-
 func reconcileDeletedBlob(
 	ctx context.Context,
 	tx *sql.Tx,
@@ -48,6 +23,7 @@ func reconcileDeletedBlob(
 	sizeBytes, zipCompSize, zipOffset int64,
 	touchedVolumes map[string]struct{},
 	blobsToDelete map[string]TelegramBlobRef,
+	seenZipOffsets map[zipOffsetKey]bool,
 ) error {
 	var kind string
 	var chID, topicID, msgID int64
@@ -76,6 +52,13 @@ func reconcileDeletedBlob(
 	}
 
 	if (kind == "zip_volume" || kind == "vault_volume") && nodeType == "zip_entry" {
+		if seenZipOffsets != nil {
+			k := zipOffsetKey{blobID: blobID, offset: zipOffset}
+			if seenZipOffsets[k] {
+				return nil
+			}
+			seenZipOffsets[k] = true
+		}
 		var sharedCount int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND zip_offset = ?`, blobID, zipOffset).Scan(&sharedCount); err != nil {
 			return fmt.Errorf("vfs.reconcileDeletedBlob: count shared zip_entry %s: %w", blobID, err)
@@ -131,14 +114,24 @@ func expandPartGroupIDs(ctx context.Context, tx *sql.Tx, ids []string) ([]string
 	return out, nil
 }
 
+const maxSQLInBatch = 500
+
 func expandDescendants(ctx context.Context, tx *sql.Tx, roots []string) ([]string, error) {
-	placeholders := make([]string, len(roots))
-	args := make([]any, len(roots))
-	for i, id := range roots {
-		placeholders[i] = "?"
-		args[i] = id
-	}
-	q := `
+	seen := make(map[string]bool, len(roots))
+	var out []string
+	for start := 0; start < len(roots); start += maxSQLInBatch {
+		end := start + maxSQLInBatch
+		if end > len(roots) {
+			end = len(roots)
+		}
+		chunk := roots[start:end]
+		placeholders := make([]string, len(chunk))
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			placeholders[i] = "?"
+			args[i] = id
+		}
+		q := `
 WITH RECURSIVE tree(id) AS (
     SELECT id FROM nodes WHERE id IN (` + strings.Join(placeholders, ",") + `)
     UNION
@@ -146,21 +139,28 @@ WITH RECURSIVE tree(id) AS (
 )
 SELECT id FROM tree`
 
-	rows, err := tx.QueryContext(ctx, q, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-
-	var out []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		rows, err := tx.QueryContext(ctx, q, args...)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, id)
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			if !seen[id] {
+				seen[id] = true
+				out = append(out, id)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		_ = rows.Close()
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 

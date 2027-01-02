@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS pending_tg_deletes (
     channel_id INTEGER NOT NULL,
     message_id INTEGER NOT NULL,
     created_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT NOT NULL DEFAULT '',
     UNIQUE(channel_id, message_id)
 );
 
@@ -102,21 +104,28 @@ func OpenLocalDB(ctx context.Context, dbPath string) (*LocalDB, error) {
 		}
 	}
 
+	// M-L02: Check forward-compatibility BEFORE applying any DDL.
+	var userVer int
+	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&userVer); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("vfs.openLocalDB: read user_version: %w", err)
+	}
+	if fcErr := checkLocalForwardCompat(userVer); fcErr != nil {
+		_ = db.Close()
+		return nil, fcErr
+	}
 	if _, err := db.ExecContext(ctx, localSchemaDDL); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("vfs.openLocalDB: schema: %w", err)
 	}
-	var userVer int
-	if err := db.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&userVer); err == nil {
-		if fcErr := checkLocalForwardCompat(userVer); fcErr != nil {
+	if err := migratePendingTGDeletesCols(ctx, db); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("vfs.openLocalDB: migrate pending_tg_deletes: %w", err)
+	}
+	if userVer < localDBSchemaVersion {
+		if _, err := db.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, localDBSchemaVersion)); err != nil {
 			_ = db.Close()
-			return nil, fcErr
-		}
-		if userVer < localDBSchemaVersion {
-			if _, err := db.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, localDBSchemaVersion)); err != nil {
-				_ = db.Close()
-				return nil, fmt.Errorf("vfs.openLocalDB: set user_version: %w", err)
-			}
+			return nil, fmt.Errorf("vfs.openLocalDB: set user_version: %w", err)
 		}
 	}
 
@@ -151,6 +160,35 @@ func (l *LocalDB) Close() error {
 	cancel()
 	if err := l.db.Close(); err != nil {
 		return fmt.Errorf("vfs.localDB.close: %w", err)
+	}
+	return nil
+}
+
+func migratePendingTGDeletesCols(ctx context.Context, db *sql.DB) error {
+	rows, err := db.QueryContext(ctx, `PRAGMA table_info(pending_tg_deletes)`)
+	if err != nil {
+		return err
+	}
+	cols := make(map[string]bool)
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt sql.NullString
+		if rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk) == nil {
+			cols[name] = true
+		}
+	}
+	_ = rows.Close()
+	if !cols["attempts"] {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE pending_tg_deletes ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+	}
+	if !cols["last_error"] {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE pending_tg_deletes ADD COLUMN last_error TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
 	}
 	return nil
 }
