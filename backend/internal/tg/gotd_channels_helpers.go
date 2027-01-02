@@ -22,18 +22,40 @@ func (m *ChannelManager) provisionTopicsOnChannel(
 	existing := map[string]int{}
 
 	peer := &tg.InputPeerChannel{ChannelID: inputCh.ChannelID, AccessHash: inputCh.AccessHash}
-	res, err := api.MessagesGetForumTopics(ctx, &tg.MessagesGetForumTopicsRequest{
-		Peer:  peer,
-		Limit: 100,
-	})
-	if err != nil {
-		return StorageTopology{}, fmt.Errorf("tg.provisionTopics: list forum topics: %w", err)
-	}
-	if res != nil {
+	var offsetDate, offsetID, offsetTopic int
+	for page := 0; page < 10; page++ {
+		var res *tg.MessagesForumTopics
+		err := withFloodWaitRetry(ctx, func() error {
+			var e error
+			res, e = api.MessagesGetForumTopics(ctx, &tg.MessagesGetForumTopicsRequest{
+				Peer:        peer,
+				OffsetDate:  offsetDate,
+				OffsetID:    offsetID,
+				OffsetTopic: offsetTopic,
+				Limit:       100,
+			})
+			return e
+		})
+		if err != nil {
+			return StorageTopology{}, fmt.Errorf("tg.provisionTopics: list forum topics: %w", err)
+		}
+		if res == nil || len(res.Topics) == 0 {
+			break
+		}
 		for _, tc := range res.Topics {
 			if ft, ok := tc.(*tg.ForumTopic); ok {
 				existing[ft.Title] = ft.ID
 			}
+		}
+		if len(res.Topics) < 100 {
+			break
+		}
+		if last, ok := res.Topics[len(res.Topics)-1].(*tg.ForumTopic); ok {
+			offsetTopic = last.ID
+			offsetID = last.TopMessage
+			offsetDate = last.Date
+		} else {
+			break
 		}
 	}
 
@@ -54,10 +76,15 @@ func (m *ChannelManager) provisionTopicsOnChannel(
 		if id, ok := existing[req.name]; ok && id > 0 {
 			*req.dest = id
 		} else {
-			upd, cErr := api.MessagesCreateForumTopic(ctx, &tg.MessagesCreateForumTopicRequest{
-				Peer:     peer,
-				Title:    req.name,
-				RandomID: randomInt64(),
+			var upd tg.UpdatesClass
+			cErr := withFloodWaitRetry(ctx, func() error {
+				var e error
+				upd, e = api.MessagesCreateForumTopic(ctx, &tg.MessagesCreateForumTopicRequest{
+					Peer:     peer,
+					Title:    req.name,
+					RandomID: randomInt64(),
+				})
+				return e
 			})
 			if cErr != nil {
 				return StorageTopology{}, fmt.Errorf("tg.provisionTopics: create topic %q: %w", req.name, cErr)
@@ -68,6 +95,8 @@ func (m *ChannelManager) provisionTopicsOnChannel(
 			}
 			*req.dest = msgID
 		}
+	}
+	for _, req := range required {
 		if sErr := m.meta.SetMeta(ctx, req.key, strconv.Itoa(*req.dest)); sErr != nil {
 			return StorageTopology{}, fmt.Errorf("tg.provisionTopics: set meta %q: %w", req.key, sErr)
 		}

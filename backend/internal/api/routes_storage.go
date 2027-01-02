@@ -128,7 +128,7 @@ func (s *Server) handleCreateStorageChannel(w http.ResponseWriter, r *http.Reque
 			"state":        "synced",
 			"drive":        "normal",
 			"error":        "",
-			"last_sync_at": time.Now().UTC().Format(time.RFC3339),
+			"last_sync_at": time.Now().Unix(),
 			"vfs_msg_id":   0,
 		})
 	}
@@ -258,7 +258,7 @@ func (s *Server) handleVerifyStorageChannel(w http.ResponseWriter, r *http.Reque
 			}()
 		} else if s.hub != nil {
 			s.hub.Broadcast("storage.channel_missing", map[string]any{"reason": "Telegram storage channel was deleted or is no longer accessible."})
-			s.hub.Broadcast("sync.status", map[string]any{"state": "error", "error": "Storage channel not found", "last_sync_at": ""})
+			s.hub.Broadcast("sync.status", map[string]any{"state": "error", "error": "Storage channel not found", "last_sync_at": 0})
 		}
 	}
 	resp := map[string]any{

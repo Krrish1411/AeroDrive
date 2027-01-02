@@ -25,7 +25,9 @@ const (
 // WipeVaultMemory never blocks on a slow upload.
 type ThumbSyncer struct {
 	normalMu          sync.Mutex
+	normalPackOpMu    sync.Mutex
 	vaultMu           sync.Mutex
+	vaultPackOpMu     sync.Mutex
 	stopped           atomic.Bool
 	blobStore         *GotdBlobStore
 	normalDB          *vfs.NormalDB
@@ -136,6 +138,8 @@ func (t *ThumbSyncer) flushNormal(ctx context.Context) {
 	if t.stopped.Load() {
 		return
 	}
+	t.normalPackOpMu.Lock()
+	defer t.normalPackOpMu.Unlock()
 	t.normalMu.Lock()
 	if len(t.pending) == 0 {
 		t.normalMu.Unlock()
@@ -157,6 +161,7 @@ func (t *ThumbSyncer) flushNormal(ctx context.Context) {
 	channelID := t.blobStore.metaInt(ctx, MetaStorageChannelID)
 	thumbsTopicID := t.blobStore.metaInt(ctx, MetaTopicThumbsID)
 	if channelID <= 0 {
+		t.requeueNormal(batch)
 		return
 	}
 	if t.packMgr.CurrentBlobID(drive) == "" {

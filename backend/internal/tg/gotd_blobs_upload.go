@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/gotd/td/telegram"
@@ -21,6 +22,12 @@ func isPermanentBotErr(err error) bool {
 		"BOT_METHOD_INVALID",
 		"CHAT_ADMIN_REQUIRED",
 		"CHANNEL_PRIVATE",
+		"TOKEN_INVALID",
+		"TOKEN_REVOKED",
+		"ACCESS_TOKEN_EXPIRED",
+		"USER_DEACTIVATED_BAN",
+		"CHAT_WRITE_FORBIDDEN",
+		"CHANNEL_INVALID",
 	} {
 		if strings.Contains(u, tok) {
 			return true
@@ -33,7 +40,8 @@ const maxSpoolRetryBytes = 8 << 20 // 8 MiB RAM spool for non-seekable FLOOD_WAI
 
 // uploadFromReaderSafe uploads r via MTProto with 4 threads and 512 KB parts.
 // If r implements io.ReadSeeker, FLOOD_WAIT retries rewind r to its initial offset.
-// Small non-seekable readers (<= 8 MiB) are spooled in RAM so they also get FLOOD_WAIT retry.
+// Small non-seekable readers (<= 8 MiB) spool in RAM; larger ones spool to a 0600 temp file
+// so they also get FLOOD_WAIT retry and BotPool failover.
 func uploadFromReaderSafe(ctx context.Context, client *telegram.Client, fileName string, r io.Reader) (tg.InputFileClass, error) {
 	if rs, ok := r.(io.ReadSeeker); ok {
 		startPos, err := rs.Seek(0, io.SeekCurrent)
@@ -67,12 +75,60 @@ func uploadFromReaderSafe(ctx context.Context, client *telegram.Client, fileName
 		defer clear(buf)
 		return uploadFromReaderSafe(ctx, client, fileName, bytes.NewReader(buf))
 	}
-	mr := io.MultiReader(bytes.NewReader(buf), r)
-	defer clear(buf)
-	return uploader.NewUploader(client.API()).
-		WithThreads(4).
-		WithPartSize(512 * 1024).
-		FromReader(ctx, fileName, mr)
+	tf, fErr := os.CreateTemp("", "ad-upload-retry-*.bin")
+	if fErr != nil {
+		mr := io.MultiReader(bytes.NewReader(buf), r)
+		defer clear(buf)
+		return uploader.NewUploader(client.API()).
+			WithThreads(4).
+			WithPartSize(512 * 1024).
+			FromReader(ctx, fileName, mr)
+	}
+	tmpPath := tf.Name()
+	_ = os.Chmod(tmpPath, 0o600)
+	defer func() { _ = tf.Close(); _ = os.Remove(tmpPath) }()
+	if _, wErr := tf.Write(buf); wErr != nil {
+		clear(buf)
+		return nil, wErr
+	}
+	clear(buf)
+	if _, wErr := io.Copy(tf, r); wErr != nil {
+		return nil, wErr
+	}
+	if _, sErr := tf.Seek(0, io.SeekStart); sErr != nil {
+		return nil, sErr
+	}
+	return uploadFromReaderSafe(ctx, client, fileName, tf)
+}
+
+func (b *GotdBlobStore) runWithClient(ctx context.Context, fn func(context.Context, *telegram.Client) error) error {
+	if b.pool != nil {
+		tried := make(map[string]bool)
+		for attempt := 0; attempt < MaxBotWorkers; attempt++ {
+			w, rel, err := b.pool.PickWorker()
+			if err != nil || !w.IsBot || w.Client == nil || tried[w.ID] {
+				if err == nil {
+					rel()
+				}
+				break
+			}
+			tried[w.ID] = true
+			bErr := w.Client.Run(WithWorkerScope(ctx, w.ID), fn)
+			rel()
+			if bErr == nil {
+				return nil
+			}
+			if isPermanentBotErr(bErr) {
+				b.pool.MarkDegraded(w.ID, true)
+				continue
+			}
+			if b.pool.limiter != nil {
+				b.pool.limiter.ReportFloodWait(w.ID, bErr)
+			}
+			continue
+		}
+	}
+	return b.runWithUserClient(ctx, fn)
 }
 
 func (b *GotdBlobStore) runWithUserClient(ctx context.Context, fn func(context.Context, *telegram.Client) error) error {
@@ -88,8 +144,8 @@ func (b *GotdBlobStore) runWithUserClient(ctx context.Context, fn func(context.C
 	return c.Run(scopedCtx, func(runCtx context.Context) error { return fn(WithWorkerScope(runCtx, "user"), c) })
 }
 
-// runWithUploadReader prevents bot->user fallback on non-seekable streams.
-// Seekable readers rewind to their initial offset before falling back.
+// runWithUploadReader tries all healthy bot workers before falling back to UserClient.
+// Seekable readers rewind to their initial offset between attempts.
 func (b *GotdBlobStore) runWithUploadReader(ctx context.Context, r io.Reader, fn func(context.Context, *telegram.Client) error) error {
 	rs, ok := r.(io.ReadSeeker)
 	if !ok {
@@ -100,14 +156,16 @@ func (b *GotdBlobStore) runWithUploadReader(ctx context.Context, r io.Reader, fn
 		return b.runWithUserClient(ctx, fn)
 	}
 	if b.pool != nil {
+		tried := make(map[string]bool)
 		for attempt := 0; attempt < MaxBotWorkers; attempt++ {
 			w, rel, pErr := b.pool.PickWorker()
-			if pErr != nil || !w.IsBot || w.Client == nil {
+			if pErr != nil || !w.IsBot || w.Client == nil || tried[w.ID] {
 				if pErr == nil {
 					rel()
 				}
 				break
 			}
+			tried[w.ID] = true
 			bErr := w.Client.Run(WithWorkerScope(ctx, w.ID), fn)
 			rel()
 			if bErr == nil {
@@ -123,7 +181,7 @@ func (b *GotdBlobStore) runWithUploadReader(ctx context.Context, r io.Reader, fn
 			if b.pool.limiter != nil {
 				b.pool.limiter.ReportFloodWait(w.ID, bErr)
 			}
-			break
+			continue
 		}
 	}
 	return b.runWithUserClient(ctx, fn)

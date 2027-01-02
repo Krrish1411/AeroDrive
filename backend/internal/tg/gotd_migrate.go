@@ -11,7 +11,16 @@ import (
 	"github.com/gotd/td/tgerr"
 )
 
-var fileMigrateMu sync.Mutex
+var fileMigrateDCMu sync.Map // map[int]*sync.Mutex (scoped per target DC, never global)
+
+func dcMigrateMutex(dc int) *sync.Mutex {
+	if mu, ok := fileMigrateDCMu.Load(dc); ok {
+		return mu.(*sync.Mutex)
+	}
+	mu := &sync.Mutex{}
+	actual, _ := fileMigrateDCMu.LoadOrStore(dc, mu)
+	return actual.(*sync.Mutex)
+}
 
 func uploadGetFileWithMigrate(
 	ctx context.Context,
@@ -26,7 +35,12 @@ func uploadGetFileWithMigrate(
 		Offset:   offset,
 		Limit:    limit,
 	}
-	res, err := client.API().UploadGetFile(ctx, req)
+	var res tg.UploadFileClass
+	err := withFloodWaitRetry(ctx, func() error {
+		var e error
+		res, e = client.API().UploadGetFile(ctx, req)
+		return e
+	})
 	if err == nil {
 		return res, nil
 	}
@@ -37,14 +51,25 @@ func uploadGetFileWithMigrate(
 	if targetDC <= 0 {
 		return nil, err
 	}
-	fileMigrateMu.Lock()
-	defer fileMigrateMu.Unlock()
+	mu := dcMigrateMutex(targetDC)
+	mu.Lock()
 	inv, dcErr := client.DC(ctx, targetDC, 1)
+	mu.Unlock()
 	if dcErr != nil {
 		return nil, err
 	}
 	defer func() { _ = inv.Close() }()
-	return tg.NewClient(inv).UploadGetFile(ctx, req)
+	dcClient := tg.NewClient(inv)
+	var migRes tg.UploadFileClass
+	migErr := withFloodWaitRetry(ctx, func() error {
+		var e error
+		migRes, e = dcClient.UploadGetFile(ctx, req)
+		return e
+	})
+	if migErr != nil {
+		return nil, migErr
+	}
+	return migRes, nil
 }
 
 func parseFileMigrateDC(msg string) int {

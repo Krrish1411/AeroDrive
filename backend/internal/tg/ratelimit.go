@@ -198,11 +198,13 @@ func (q *CommitQueue) Acquire(ctx context.Context) error {
 
 	q.mu.Lock()
 	now := time.Now()
+	prevNextAt := q.nextAt
 	slotTime := now
 	if q.nextAt.After(now) {
 		slotTime = q.nextAt
 	}
-	q.nextAt = slotTime.Add(q.interval)
+	reservedEnd := slotTime.Add(q.interval)
+	q.nextAt = reservedEnd
 	q.mu.Unlock()
 
 	delay := time.Until(slotTime)
@@ -213,6 +215,12 @@ func (q *CommitQueue) Acquire(ctx context.Context) error {
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
+		// Reclaim our reserved slot if no later caller has stacked past it.
+		q.mu.Lock()
+		if q.nextAt.Equal(reservedEnd) {
+			q.nextAt = prevNextAt
+		}
+		q.mu.Unlock()
 		return ctx.Err()
 	case <-timer.C:
 		return nil

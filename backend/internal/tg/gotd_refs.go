@@ -33,6 +33,20 @@ func PurgeRefCaches() {
 	docCache.Clear()
 }
 
+// PurgeRefCachesForWorker evicts only channel access_hash entries scoped to workerID.
+func PurgeRefCachesForWorker(workerID string) {
+	if workerID == "" {
+		return
+	}
+	prefix := workerID + ":"
+	channelHashCache.Range(func(k, _ any) bool {
+		if s, ok := k.(string); ok && strings.HasPrefix(s, prefix) {
+			channelHashCache.Delete(k)
+		}
+		return true
+	})
+}
+
 // CacheChannelAccessHash stores a user-session channel's access_hash in RAM for 0-RPC peer resolution.
 func CacheChannelAccessHash(channelID, accessHash int64) {
 	CacheChannelAccessHashForWorker("user", channelID, accessHash)
@@ -103,17 +117,6 @@ func resolveInputChannelWithMeta(ctx context.Context, api *tg.Client, metaDB *sq
 	if v, ok := channelHashCache.Load(hashKey); ok {
 		if h, ok2 := v.(int64); ok2 && h != 0 {
 			return &tg.InputChannel{ChannelID: channelID, AccessHash: h}, nil
-		}
-	}
-	if scope == "user" && metaDB != nil {
-		var idRaw, hashRaw string
-		_ = metaDB.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, MetaStorageChannelID).Scan(&idRaw)
-		_ = metaDB.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'storage_channel_access_hash'`).Scan(&hashRaw)
-		storedID, _ := strconv.ParseInt(strings.TrimSpace(idRaw), 10, 64)
-		storedHash, _ := strconv.ParseInt(strings.TrimSpace(hashRaw), 10, 64)
-		if storedID == channelID && storedHash != 0 {
-			CacheChannelAccessHashForWorker(scope, channelID, storedHash)
-			return &tg.InputChannel{ChannelID: channelID, AccessHash: storedHash}, nil
 		}
 	}
 	var knownHash int64

@@ -115,7 +115,7 @@ func (s *Server) verifyAndPullOnOnline(ctx context.Context) {
 	if !exists && reason == "channel_missing" {
 		if s.hub != nil {
 			s.hub.Broadcast("storage.channel_missing", map[string]any{"reason": "Telegram storage channel was deleted or is no longer accessible."})
-			s.hub.Broadcast("sync.status", map[string]any{"state": "error", "error": "Storage channel not found", "last_sync_at": ""})
+			s.hub.Broadcast("sync.status", map[string]any{"state": "error", "error": "Storage channel not found", "last_sync_at": 0})
 		}
 		if s.syncPullFn != nil {
 			_, _ = s.syncPullFn(tCtx)

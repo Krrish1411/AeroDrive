@@ -222,8 +222,6 @@ func (p *WorkerPool) pick() (*Worker, func(), error) {
 	for _, id := range p.order {
 		snapshot = append(snapshot, p.workers[id])
 	}
-	p.mu.RUnlock()
-
 	var chosen *Worker
 	if mode == config.ModeHybridBot {
 		chosen = selectLeastInFlight(snapshot, true, p.limiter)
@@ -232,10 +230,12 @@ func (p *WorkerPool) pick() (*Worker, func(), error) {
 		chosen = selectLeastInFlight(snapshot, false, p.limiter)
 	}
 	if chosen == nil {
+		p.mu.RUnlock()
 		return nil, func() {}, ErrNoHealthyWorker
 	}
-
 	chosen.inFlight.Add(1)
+	p.mu.RUnlock()
+
 	var once sync.Once
 	release := func() {
 		once.Do(func() {

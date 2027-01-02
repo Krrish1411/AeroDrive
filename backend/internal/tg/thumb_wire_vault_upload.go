@@ -64,13 +64,27 @@ VALUES (?, 'vault_thumb_pack', ?, ?, ?, ?, NULL, ?, 0, 1, ?)`,
 		return vaultActivePack{}, err
 	}
 	for _, e := range entries {
+		var oldOff, oldSize int64
+		_ = tx.QueryRowContext(upCtx, `SELECT thumb_offset, thumb_size FROM nodes WHERE id = ?`, e.NodeID).Scan(&oldOff, &oldSize)
+		if prevBlobID != "" && oldSize > 0 {
+			if _, err := tx.ExecContext(upCtx, `
+UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?)
+WHERE id = ? OR (thumb_blob_id = ? AND thumb_offset = ? AND thumb_size = ?)`,
+				newBlobID, e.Offset, e.Size, now, e.NodeID, prevBlobID, oldOff, oldSize); err != nil {
+				return vaultActivePack{}, err
+			}
+			continue
+		}
 		if _, err := tx.ExecContext(upCtx, `UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`, newBlobID, e.Offset, e.Size, now, e.NodeID); err != nil {
 			return vaultActivePack{}, err
 		}
 	}
 	if prevBlobID != "" && prevBlobID != newBlobID {
-		if _, err := tx.ExecContext(upCtx, `UPDATE nodes SET thumb_blob_id = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE thumb_blob_id = ?`, newBlobID, now, prevBlobID); err != nil {
-			return vaultActivePack{}, err
+		var left int
+		if err := tx.QueryRowContext(upCtx, `SELECT COUNT(1) FROM nodes WHERE thumb_blob_id = ?`, prevBlobID).Scan(&left); err == nil && left == 0 {
+			if _, err := tx.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID); err != nil {
+				return vaultActivePack{}, err
+			}
 		}
 	}
 	if err := tx.Commit(); err != nil {

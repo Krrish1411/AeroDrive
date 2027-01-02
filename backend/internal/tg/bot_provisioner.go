@@ -96,11 +96,11 @@ func (p *HTTPBotProvisioner) ValidateBotToken(ctx context.Context, rawToken stri
 	return out.Result.ID, out.Result.Username, nil
 }
 
-// CheckBotInChannel verifies the bot is a member or admin of -100<chID> via getChatMember.
+// CheckBotInChannel verifies the bot is an administrator or creator of -100<chID> via getChatMember.
 func (p *HTTPBotProvisioner) CheckBotInChannel(ctx context.Context, rawToken string, chID int64) error {
 	token := strings.TrimSpace(rawToken)
 	if token == "" || chID <= 0 {
-		return nil
+		return fmt.Errorf("tg.botProvisioner: bot token and storage channel ID are required")
 	}
 	base := p.BaseURL
 	if base == "" {
@@ -131,8 +131,8 @@ func (p *HTTPBotProvisioner) CheckBotInChannel(ctx context.Context, rawToken str
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return fmt.Errorf("tg.botProvisioner: getChatMember decode: %w", err)
 	}
-	if !out.OK || out.Result.Status == "left" || out.Result.Status == "kicked" {
-		return fmt.Errorf("bot is not a member/admin of the storage channel")
+	if !out.OK || (out.Result.Status != "administrator" && out.Result.Status != "creator") {
+		return fmt.Errorf("bot must be an administrator of the storage channel")
 	}
 	return nil
 }

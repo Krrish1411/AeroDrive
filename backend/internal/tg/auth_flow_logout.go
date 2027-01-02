@@ -39,7 +39,7 @@ func (m *AuthManager) LogoutLocal() error {
 		}
 		return fmt.Errorf("tg.auth.logout: unseal: %w", err)
 	}
-	payload.AuthVerified, payload.UserSessionBlob = false, nil
+	payload.AuthVerified, payload.UserSessionBlob, payload.BotSessions = false, nil, nil
 	if err := m.store.Seal(payload); err != nil {
 		return fmt.Errorf("tg.auth.logout: seal: %w", err)
 	}

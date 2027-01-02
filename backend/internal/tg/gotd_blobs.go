@@ -51,6 +51,7 @@ type GotdBlobStore struct {
 	pullSemMu       sync.Mutex
 	pullSem         chan struct{}
 	vaultUnlockedFn func() bool
+	commitQueue     *CommitQueue
 }
 
 // SetUserClient attaches the shared serialized MTProto UserClient.
@@ -61,7 +62,7 @@ func NewGotdBlobStore(store *secrets.Store, storeMu *sync.Mutex, pool *WorkerPoo
 	if storeMu == nil {
 		storeMu = &sync.Mutex{}
 	}
-	return &GotdBlobStore{store: store, storeMu: storeMu, pool: pool, metaDB: metaDB}
+	return &GotdBlobStore{store: store, storeMu: storeMu, pool: pool, metaDB: metaDB, commitQueue: NewCommitQueue(DefaultCommitInterval)}
 }
 
 func parseBlobRef(blobID string) (chatID, msgID int64, err error) {
@@ -119,35 +120,7 @@ func (b *GotdBlobStore) newClient(apiID int, apiHash string) *telegram.Client {
 	})
 }
 
-func (b *GotdBlobStore) runWithClient(ctx context.Context, fn func(context.Context, *telegram.Client) error) error {
-	if b.pool != nil {
-		for attempt := 0; attempt < MaxBotWorkers; attempt++ {
-			w, rel, err := b.pool.PickWorker()
-			if err != nil || !w.IsBot || w.Client == nil {
-				if err == nil {
-					rel()
-				}
-				break
-			}
-			bErr := w.Client.Run(WithWorkerScope(ctx, w.ID), fn)
-			rel()
-			if bErr == nil {
-				return nil
-			}
-			if isPermanentBotErr(bErr) {
-				b.pool.MarkDegraded(w.ID, true)
-				continue
-			}
-			if b.pool.limiter != nil {
-				b.pool.limiter.ReportFloodWait(w.ID, bErr)
-			}
-			break
-		}
-	}
-	return b.runWithUserClient(ctx, fn)
-}
-
-// FetchBlobRange reads exact logical slice [offset, offset+length) strictly in RAM using upload.getFile.
+// CommitVolume streams an archive/vault volume into Telegram storage and returns its permanent IDs.
 func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Reader) (string, int64, int64, int64, error) {
 	if r == nil {
 		return "", 0, 0, 0, fmt.Errorf("tg.gotd.commitVolume: nil reader")
@@ -205,6 +178,9 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 		fileName = "aerodrive_volume.vault"
 	}
 	topicID := b.metaInt(ctx, topicKey)
+	if topicID <= 0 {
+		return "", 0, 0, 0, fmt.Errorf("tg.gotd.commitVolume: missing topic id for %q (refusing General topic fallback)", topicKey)
+	}
 
 	var msgID int64
 	if chID == 0 {
@@ -220,6 +196,11 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 		if uErr != nil {
 			return uErr
 		}
+		if b.commitQueue != nil {
+			if err := b.commitQueue.Acquire(runCtx); err != nil {
+				return err
+			}
+		}
 		req := &tg.MessagesSendMediaRequest{
 			Peer:     peer,
 			RandomID: randomInt64(),
@@ -232,9 +213,7 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 			},
 			Message: msgCaption,
 		}
-		if topicID > 0 {
-			req.SetReplyTo(&tg.InputReplyToMessage{ReplyToMsgID: int(topicID)})
-		}
+		req.SetReplyTo(&tg.InputReplyToMessage{ReplyToMsgID: int(topicID)})
 		var updates tg.UpdatesClass
 		sErr := withFloodWaitRetry(runCtx, func() error {
 			var e error
@@ -250,6 +229,9 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 	if runErr != nil {
 		return "", 0, 0, 0, fmt.Errorf("tg.gotd.commitVolume: %w", runErr)
 	}
+	if curCh := b.metaInt(ctx, MetaStorageChannelID); curCh != 0 && curCh != chID {
+		return "", 0, 0, 0, fmt.Errorf("tg.gotd.commitVolume: storage channel switched during upload (%d -> %d)", chID, curCh)
+	}
 	if msgID <= 0 {
 		return "", 0, 0, 0, fmt.Errorf("tg.gotd.commitVolume: missing message id in Telegram response")
 	}
@@ -262,14 +244,22 @@ func (b *GotdBlobStore) UploadSnapshot(ctx context.Context, topicKey, fileName, 
 		return fmt.Errorf("tg.gotd.uploadSnapshot: nil reader")
 	}
 	chID := b.metaInt(ctx, MetaStorageChannelID)
-	topicID := b.metaInt(ctx, topicKey)
 	if chID == 0 {
 		return nil
 	}
-	return b.runWithUploadReader(ctx, r, func(runCtx context.Context, client *telegram.Client) error {
+	topicID := b.metaInt(ctx, topicKey)
+	if topicID <= 0 {
+		return fmt.Errorf("tg.gotd.uploadSnapshot: missing topic id for %q (refusing General topic fallback)", topicKey)
+	}
+	err := b.runWithUploadReader(ctx, r, func(runCtx context.Context, client *telegram.Client) error {
 		inputFile, uErr := uploadFromReaderSafe(runCtx, client, fileName, r)
 		if uErr != nil {
 			return uErr
+		}
+		if b.commitQueue != nil {
+			if err := b.commitQueue.Acquire(runCtx); err != nil {
+				return err
+			}
 		}
 		peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, chID)
 		if pErr != nil {
@@ -287,10 +277,17 @@ func (b *GotdBlobStore) UploadSnapshot(ctx context.Context, topicKey, fileName, 
 			},
 			Message: caption,
 		}
-		if topicID > 0 {
-			req.SetReplyTo(&tg.InputReplyToMessage{ReplyToMsgID: int(topicID)})
-		}
-		_, sErr := client.API().MessagesSendMedia(runCtx, req)
-		return sErr
+		req.SetReplyTo(&tg.InputReplyToMessage{ReplyToMsgID: int(topicID)})
+		return withFloodWaitRetry(runCtx, func() error {
+			_, sErr := client.API().MessagesSendMedia(runCtx, req)
+			return sErr
+		})
 	})
+	if err != nil {
+		return err
+	}
+	if curCh := b.metaInt(ctx, MetaStorageChannelID); curCh != 0 && curCh != chID {
+		return fmt.Errorf("tg.gotd.uploadSnapshot: storage channel switched during upload (%d -> %d)", chID, curCh)
+	}
+	return nil
 }

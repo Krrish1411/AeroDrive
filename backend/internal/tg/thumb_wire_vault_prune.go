@@ -11,6 +11,8 @@ import (
 // pruneVaultThumbnails snapshots Vault state under vaultMu, executes Telegram I/O
 // unlocked (with isEpochStale guard), and swaps the updated pack back under vaultMu.
 func (t *ThumbSyncer) pruneVaultThumbnails(ctx context.Context, delSet map[string]bool) {
+	t.vaultPackOpMu.Lock()
+	defer t.vaultPackOpMu.Unlock()
 	t.vaultMu.Lock()
 	if len(t.vaultPending) > 0 {
 		kept := make([]thumbs.ActivePackItem, 0, len(t.vaultPending))

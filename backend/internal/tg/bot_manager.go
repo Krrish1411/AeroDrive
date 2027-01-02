@@ -201,15 +201,10 @@ func (m *BotManager) AddBot(ctx context.Context, label, rawToken string) (BotInf
 
 // RemoveBot drains the worker, deletes its token and session blob from secrets.Store.
 func (m *BotManager) RemoveBot(ctx context.Context, id string) error {
-	if m.pool != nil {
-		_ = m.pool.RemoveWorker(ctx, id)
-	}
-	PurgeRefCaches()
-
 	m.storeMu.Lock()
-	defer m.storeMu.Unlock()
 	payload, err := m.store.Unseal()
 	if err != nil {
+		m.storeMu.Unlock()
 		if errors.Is(err, secrets.ErrNotFound) {
 			return ErrWorkerNotFound
 		}
@@ -226,6 +221,7 @@ func (m *BotManager) RemoveBot(ctx context.Context, id string) error {
 		next = append(next, b)
 	}
 	if !found {
+		m.storeMu.Unlock()
 		return ErrWorkerNotFound
 	}
 	payload.BotTokens = next
@@ -233,8 +229,15 @@ func (m *BotManager) RemoveBot(ctx context.Context, id string) error {
 		delete(payload.BotSessions, id)
 	}
 	if err := m.store.Seal(payload); err != nil {
+		m.storeMu.Unlock()
 		return fmt.Errorf("tg.bots.remove: seal: %w", err)
 	}
+	m.storeMu.Unlock()
+
+	if m.pool != nil {
+		_ = m.pool.RemoveWorker(ctx, id)
+	}
+	PurgeRefCachesForWorker(id)
 
 	m.mu.Lock()
 	delete(m.degraded, id)

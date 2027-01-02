@@ -32,6 +32,8 @@ func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, 
 		return
 	}
 
+	t.normalPackOpMu.Lock()
+	defer t.normalPackOpMu.Unlock()
 	t.normalMu.Lock()
 	if t.packMgr == nil || t.normalDB == nil {
 		t.normalMu.Unlock()

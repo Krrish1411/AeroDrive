@@ -109,6 +109,8 @@ func (t *ThumbSyncer) FlushVaultNow(ctx context.Context) error {
 	if t == nil || t.stopped.Load() || t.blobStore == nil || t.vaultDB == nil {
 		return nil
 	}
+	t.vaultPackOpMu.Lock()
+	defer t.vaultPackOpMu.Unlock()
 	t.vaultMu.Lock()
 	if t.vaultFlushTimer != nil {
 		t.vaultFlushTimer.Stop()
@@ -161,6 +163,15 @@ func (t *ThumbSyncer) FlushVaultNow(ctx context.Context) error {
 	chID := t.blobStore.metaInt(ctx, MetaStorageChannelID)
 	topicID := t.blobStore.metaInt(ctx, MetaTopicVaultThumbsID)
 	if chID <= 0 {
+		t.vaultMu.Lock()
+		if !isEpochStale() {
+			for _, it := range batch {
+				t.vaultPendingBytes += len(it.Thumb)
+			}
+			t.vaultPending = append(batch, t.vaultPending...)
+			requeued = true
+		}
+		t.vaultMu.Unlock()
 		return nil
 	}
 	if prevPack.blobID == "" {
@@ -174,26 +185,37 @@ func (t *ThumbSyncer) FlushVaultNow(ctx context.Context) error {
 		return nil
 	}
 
-	var plainBuf bytes.Buffer
-	plainBuf.Write(prevPlainCopy)
-	entries := append([]thumbs.ActivePackEntry(nil), prevEntriesCopy...)
+	// Compact superseded NodeIDs while rebuilding plainBuf so Vault packs never accumulate dead bytes.
+	merged := make(map[string][]byte, len(prevEntriesCopy)+len(batch))
+	order := make([]string, 0, len(prevEntriesCopy)+len(batch))
+	totalPrev := int64(len(prevPlainCopy))
+	for _, e := range prevEntriesCopy {
+		if e.Offset < 0 || e.Size < 0 || e.Offset > totalPrev || e.Size > totalPrev-e.Offset {
+			continue
+		}
+		if _, ok := merged[e.NodeID]; !ok {
+			order = append(order, e.NodeID)
+		}
+		merged[e.NodeID] = prevPlainCopy[e.Offset : e.Offset+e.Size]
+	}
 	for _, item := range batch {
 		if len(item.Thumb) == 0 || item.NodeID == "" {
 			continue
 		}
-		ent := thumbs.ActivePackEntry{NodeID: item.NodeID, Offset: int64(plainBuf.Len()), Size: int64(len(item.Thumb))}
-		plainBuf.Write(item.Thumb)
-		replaced := false
-		for i := range entries {
-			if entries[i].NodeID == item.NodeID {
-				entries[i] = ent
-				replaced = true
-				break
-			}
+		if _, ok := merged[item.NodeID]; !ok {
+			order = append(order, item.NodeID)
 		}
-		if !replaced {
-			entries = append(entries, ent)
+		merged[item.NodeID] = item.Thumb
+	}
+	var plainBuf bytes.Buffer
+	entries := make([]thumbs.ActivePackEntry, 0, len(order))
+	for _, nid := range order {
+		tb := merged[nid]
+		if len(tb) == 0 {
+			continue
 		}
+		entries = append(entries, thumbs.ActivePackEntry{NodeID: nid, Offset: int64(plainBuf.Len()), Size: int64(len(tb))})
+		plainBuf.Write(tb)
 	}
 	plainPack := plainBuf.Bytes()
 	if len(plainPack) == 0 || len(entries) == 0 {

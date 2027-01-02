@@ -173,7 +173,7 @@ func run() error {
 			}
 			if srv != nil {
 				srv.Hub().Broadcast("storage.channel_missing", map[string]any{"reason": "Telegram storage channel was deleted or is no longer accessible."})
-				srv.Hub().Broadcast("sync.status", map[string]any{"state": "error", "error": "Storage channel not found", "last_sync_at": ""})
+				srv.Hub().Broadcast("sync.status", map[string]any{"state": "error", "error": "Storage channel not found", "last_sync_at": 0})
 			}
 			return res, pErr
 		}

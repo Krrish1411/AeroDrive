@@ -55,7 +55,7 @@ func (s *Server) handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 	}
 	prevSnap := s.authMgr.Status()
 	// Flush and lock Vault BEFORE SaveCredentials wipes active sessions when credentials change.
-	credChanged := prevSnap.HasCredentials && (prevSnap.APIID != body.APIID || (len(body.APIHash) >= 4 && !strings.HasSuffix(prevSnap.APIHashHint, body.APIHash[len(body.APIHash)-4:])))
+	credChanged := s.authMgr.CredentialsDiffer(body.APIID, body.APIHash)
 	if credChanged && s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
 		s.flushAndLockVault(r.Context(), "api_credentials_changed")
 	}
@@ -223,6 +223,13 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 		s.vaultHolder.Lock("logout")
 	} else {
 		s.WipeVaultRuntimeState("logout")
+	}
+	if s.thumbCache != nil {
+		s.thumbCache.ClearDisk()
+	}
+	ClearThumbNegCache()
+	if s.streamCache != nil {
+		s.streamCache.ClearAll()
 	}
 	if s.mountMgr != nil {
 		_ = s.mountMgr.Unmount()

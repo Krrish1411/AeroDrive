@@ -109,6 +109,14 @@ func (c *BotMTProtoClient) ensureConnected(ctx context.Context) (*telegram.Clien
 		}
 		return client, nil
 	case <-ctx.Done():
+		c.mu.Lock()
+		if c.client == client {
+			c.running = false
+			c.client = nil
+			c.stopFn = nil
+		}
+		c.mu.Unlock()
+		cancel()
 		return nil, ctx.Err()
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -28,6 +29,7 @@ type QRLoginManager struct {
 	authMgr *AuthManager
 	state   QRState
 	cancel  context.CancelFunc
+	qrGen   atomic.Uint64
 	emit    func(eventType string, payload any)
 }
 
@@ -47,6 +49,7 @@ func NewQRLoginManager(authMgr *AuthManager, emit func(eventType string, payload
 // Start exports a fresh QR login token immediately and refreshes every ~25s until cancelled.
 func (q *QRLoginManager) Start(parentCtx context.Context) (QRState, error) {
 	q.Cancel()
+	myQRGen := q.qrGen.Add(1)
 
 	apiID, apiHash, err := q.authMgr.LoadCredentials()
 	if err != nil {
@@ -58,16 +61,20 @@ func (q *QRLoginManager) Start(parentCtx context.Context) (QRState, error) {
 
 	gen := q.authMgr.AuthGen()
 	token, expiresAt, err := q.authMgr.backend.ExportQRToken(parentCtx, apiID, apiHash)
-	if q.authMgr.AuthGen() != gen {
+	if q.qrGen.Load() != myQRGen || q.authMgr.AuthGen() != gen {
 		return QRState{}, fmt.Errorf("tg.qr.start: %w", ErrAuthCancelled)
 	}
 	if err != nil {
 		if errors.Is(err, ErrQRAuthorized) {
-			q.authMgr.CompleteQRAuth()
+			if !q.authMgr.CompleteQRAuthWithGen(gen) {
+				return QRState{}, fmt.Errorf("tg.qr.start: %w", ErrAuthCancelled)
+			}
 			return QRState{Status: AuthStateAuthenticated}, nil
 		}
 		if errors.Is(err, ErrPasswordNeeded) {
-			q.authMgr.RequireQR2FA("")
+			if !q.authMgr.RequireQR2FAWithGen("", gen) {
+				return QRState{}, fmt.Errorf("tg.qr.start: %w", ErrAuthCancelled)
+			}
 			return QRState{Status: AuthStateAwaiting2FA}, nil
 		}
 		return QRState{}, fmt.Errorf("tg.qr.start: export token: %w", err)
@@ -81,18 +88,24 @@ func (q *QRLoginManager) Start(parentCtx context.Context) (QRState, error) {
 
 	ctx, cancel := context.WithCancel(parentCtx)
 	q.mu.Lock()
+	if q.qrGen.Load() != myQRGen || q.authMgr.AuthGen() != gen {
+		q.mu.Unlock()
+		cancel()
+		return QRState{}, fmt.Errorf("tg.qr.start: %w", ErrAuthCancelled)
+	}
 	q.state = state
 	q.cancel = cancel
 	q.mu.Unlock()
 
 	q.emitEvent(state)
 
-	go q.refreshLoop(ctx, apiID, apiHash, gen)
+	go q.refreshLoop(ctx, apiID, apiHash, gen, myQRGen)
 	return state, nil
 }
 
 // Cancel stops the background QR refresh goroutine and resets state to idle.
 func (q *QRLoginManager) Cancel() {
+	q.qrGen.Add(1)
 	q.mu.Lock()
 	cancel := q.cancel
 	q.cancel = nil
@@ -111,7 +124,7 @@ func (q *QRLoginManager) Current() QRState {
 	return q.state
 }
 
-func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash string, gen uint64) {
+func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash string, gen, myQRGen uint64) {
 	delay := qrRefreshInterval
 	consecErrors := 0
 	timer := time.NewTimer(delay)
@@ -123,13 +136,19 @@ func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash str
 			return
 		case <-timer.C:
 			token, expiresAt, err := q.authMgr.backend.ExportQRToken(ctx, apiID, apiHash)
-			if q.authMgr.AuthGen() != gen {
+			if q.qrGen.Load() != myQRGen || q.authMgr.AuthGen() != gen {
 				return
 			}
 			if err != nil {
 				if errors.Is(err, ErrQRAuthorized) {
-					q.authMgr.CompleteQRAuth()
+					if !q.authMgr.CompleteQRAuthWithGen(gen) {
+						return
+					}
 					q.mu.Lock()
+					if q.qrGen.Load() != myQRGen {
+						q.mu.Unlock()
+						return
+					}
 					q.cancel = nil
 					q.state = QRState{Status: AuthStateAuthenticated}
 					q.mu.Unlock()
@@ -139,8 +158,14 @@ func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash str
 					return
 				}
 				if errors.Is(err, ErrPasswordNeeded) {
-					q.authMgr.RequireQR2FA("")
+					if !q.authMgr.RequireQR2FAWithGen("", gen) {
+						return
+					}
 					q.mu.Lock()
+					if q.qrGen.Load() != myQRGen {
+						q.mu.Unlock()
+						return
+					}
 					q.cancel = nil
 					q.state = QRState{Status: AuthStateAwaiting2FA}
 					q.mu.Unlock()
@@ -155,6 +180,10 @@ func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash str
 				consecErrors++
 				if consecErrors >= maxQRConsecErrors {
 					q.mu.Lock()
+					if q.qrGen.Load() != myQRGen {
+						q.mu.Unlock()
+						return
+					}
 					q.cancel = nil
 					q.state = QRState{Status: "error", Error: err.Error()}
 					q.mu.Unlock()
@@ -178,7 +207,7 @@ func (q *QRLoginManager) refreshLoop(ctx context.Context, apiID int, apiHash str
 				ExpiresAt: expiresAt,
 			}
 			q.mu.Lock()
-			if q.cancel == nil {
+			if q.cancel == nil || q.qrGen.Load() != myQRGen {
 				q.mu.Unlock()
 				return
 			}

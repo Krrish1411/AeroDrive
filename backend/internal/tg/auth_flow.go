@@ -187,12 +187,20 @@ func (m *AuthManager) StartPhoneAuth(ctx context.Context, phone string) (AuthSna
 		return AuthSnapshot{}, fmt.Errorf("tg.auth.startPhone: auth backend not configured")
 	}
 
+	gen := m.AuthGen()
 	hash, err := m.backend.SendCode(ctx, apiID, apiHash, trimmed)
+	if m.AuthGen() != gen {
+		return AuthSnapshot{}, fmt.Errorf("tg.auth.startPhone: %w", ErrAuthCancelled)
+	}
 	if err != nil {
 		return AuthSnapshot{}, fmt.Errorf("tg.auth.startPhone: sendCode: %w", err)
 	}
 
 	m.mu.Lock()
+	if m.AuthGen() != gen {
+		m.mu.Unlock()
+		return AuthSnapshot{}, fmt.Errorf("tg.auth.startPhone: %w", ErrAuthCancelled)
+	}
 	m.phone = trimmed
 	m.phoneCodeHash = hash
 	m.hint = ""
@@ -281,15 +289,4 @@ func (m *AuthManager) Submit2FA(ctx context.Context, password string) (AuthSnaps
 	m.mu.Unlock()
 	m.setAuthVerified(true)
 	return m.Status(), nil
-}
-
-// CompleteQRAuth marks an active QR login session as verified and authenticated.
-func (m *AuthManager) CompleteQRAuth() {
-	m.setAuthVerified(true)
-	m.mu.Lock(); m.hint = ""; m.phoneCodeHash = ""; m.status = AuthStateAuthenticated; m.mu.Unlock()
-}
-
-// RequireQR2FA transitions an active QR login flow to awaiting_2fa so Submit2FA can complete it.
-func (m *AuthManager) RequireQR2FA(hint string) {
-	m.mu.Lock(); m.status = AuthStateAwaiting2FA; m.hint = hint; m.mu.Unlock()
 }
