@@ -10,6 +10,7 @@ import { TouchDragGhost } from './TouchDragGhost';
 interface DriveGridOverlaysProps {
   drive: DriveType;
   items: NodeDTO[];
+  selectedIds: string[];
   menuState: { node: NodeDTO; x: number; y: number } | null;
   setMenuState: (next: { node: NodeDTO; x: number; y: number } | null) => void;
   hasClipboard: boolean;
@@ -61,6 +62,7 @@ export function DriveGridLoadingGrid() {
 export function DriveGridOverlays({
   drive,
   items,
+  selectedIds,
   menuState,
   setMenuState,
   hasClipboard,
@@ -84,6 +86,7 @@ export function DriveGridOverlays({
       {menuState && (
         <FileActionMenu
           node={menuState.node}
+          selectedIds={selectedIds}
           drive={drive}
           x={menuState.x}
           y={menuState.y}

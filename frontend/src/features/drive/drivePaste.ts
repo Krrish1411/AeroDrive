@@ -20,6 +20,8 @@ interface PasteOpts {
   onProgress?: (done: number, total: number) => void;
 }
 
+let pasteInFlight = false;
+
 /**
  * Pastes cut/copied items using live Zustand drive/parentId state (avoids stale closures).
  */
@@ -32,7 +34,7 @@ export async function pasteClipboardNodes({
   refresh,
   onProgress,
 }: PasteOpts): Promise<void> {
-  if (!clipboard || clipboard.ids.length === 0) return;
+  if (pasteInFlight || !clipboard || clipboard.ids.length === 0) return;
 
   const { parentId: targetParentId, drive: currentDrive, items: currentItems } = useDriveStore.getState();
 
@@ -41,6 +43,7 @@ export async function pasteClipboardNodes({
     return;
   }
 
+  pasteInFlight = true;
   try {
     if (clipboard.mode === 'copy') {
       await apiRequest('/api/v1/nodes/copy', {
@@ -127,6 +130,8 @@ export async function pasteClipboardNodes({
     }
   } catch (err) {
     showToast(formatUserError(err, 'Paste failed'));
+  } finally {
+    pasteInFlight = false;
   }
 }
 
@@ -138,18 +143,37 @@ export async function moveDroppedNodes(
   refresh: () => Promise<void>,
   showToast: (msg: string) => void
 ): Promise<void> {
-  const filtered = ids.filter((id) => id !== target.id);
+  const filtered = Array.from(new Set(ids)).filter((id) => id !== target.id);
   if (!filtered.length) return;
-  const results = await Promise.allSettled(
-    filtered.map((id) => apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ drive, parent_id: target.id }) }))
-  );
-  const movedCount = results.filter((r) => r.status === 'fulfilled').length;
-  const failedCount = results.length - movedCount;
-  if (movedCount > 0) { clearSelection(); await refresh(); }
-  if (failedCount === 0) showToast(`Moved ${movedCount} item${movedCount === 1 ? '' : 's'} to "${target.name}"`);
-  else if (movedCount > 0) showToast(`Moved ${movedCount} of ${results.length} items to "${target.name}" (${failedCount} failed)`);
-  else {
-    const firstErr = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason;
-    showToast(formatUserError(firstErr, 'Move failed'));
+  const movedIds: string[] = [];
+  let firstErr: unknown = null;
+  let failedCount = 0;
+  for (const id of filtered) {
+    try {
+      await apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ drive, parent_id: target.id }),
+      });
+      movedIds.push(id);
+    } catch (err) {
+      failedCount++;
+      if (firstErr === null) firstErr = err;
+    }
   }
+  const movedCount = movedIds.length;
+  if (movedCount > 0) {
+    const { clipboard, setClipboard } = useDriveStore.getState();
+    if (clipboard && clipboard.mode === 'cut' && clipboard.drive === drive) {
+      const movedSet = new Set(movedIds);
+      const remaining = clipboard.ids.filter((cid) => !movedSet.has(cid));
+      if (remaining.length !== clipboard.ids.length) {
+        setClipboard(remaining.length > 0 ? { ...clipboard, ids: remaining } : null);
+      }
+    }
+    clearSelection();
+    await refresh();
+  }
+  if (failedCount === 0) showToast(`Moved ${movedCount} item${movedCount === 1 ? '' : 's'} to "${target.name}"`);
+  else if (movedCount > 0) showToast(`Moved ${movedCount} of ${filtered.length} items to "${target.name}" (${failedCount} failed)`);
+  else showToast(formatUserError(firstErr, 'Move failed'));
 }

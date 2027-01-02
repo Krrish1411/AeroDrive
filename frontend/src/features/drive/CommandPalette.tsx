@@ -88,7 +88,13 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
             setSearchError(formatUserError(firstErr, 'Search failed.'));
             return;
           }
-          setSearchError(null);
+          const failedIdx = settled.findIndex((r) => r.status === 'rejected');
+          if (failedIdx >= 0) {
+            const failedDrive = drives[failedIdx] === 'vault' ? 'Encrypted Vault' : 'Normal Drive';
+            setSearchError(`Showing partial results — ${failedDrive} search failed.`);
+          } else {
+            setSearchError(null);
+          }
           setResults(okLists.flat());
         })
         .catch((err: unknown) => {
@@ -176,6 +182,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
                               let cur: string | null = parentId;
                               const seen = new Set<string>([entry.node.id]);
                               for (let depth = 0; depth < 16 && cur && cur !== root.id && !seen.has(cur); depth++) {
+                                if (useDriveStore.getState().parentId !== entry.node.id) return;
                                 seen.add(cur);
                                 try {
                                   const res: { node?: NodeDTO } = await apiRequest<{ node?: NodeDTO }>(`/api/v1/nodes/${encodeURIComponent(cur)}?drive=${entry.drive}`);

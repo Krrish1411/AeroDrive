@@ -37,6 +37,7 @@ interface FileCardListRowProps {
   onClick: (e: React.MouseEvent) => void;
   onDoubleClick?: (e: React.MouseEvent) => void;
   onOpen: (node: NodeDTO) => void;
+  onToggleSelect?: (nodeId: string, shiftKey?: boolean, additive?: boolean) => void;
   onOpenMenu?: (node: NodeDTO, e: React.MouseEvent<HTMLElement>) => void;
   onTouchStart: (e: React.TouchEvent) => void;
   onTouchMove: (e: React.TouchEvent) => void;
@@ -64,6 +65,7 @@ export const FileCardListRow = memo(function FileCardListRow({
   onClick,
   onDoubleClick,
   onOpen,
+  onToggleSelect,
   onOpenMenu,
   onTouchStart,
   onTouchMove,
@@ -76,6 +78,7 @@ export const FileCardListRow = memo(function FileCardListRow({
     <div
       role="group"
       aria-label={node.name}
+      aria-selected={selected}
       tabIndex={0}
       draggable={!isTouchDevice}
       data-file-card="true"
@@ -91,9 +94,13 @@ export const FileCardListRow = memo(function FileCardListRow({
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
         if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-        if (e.key === 'Enter' || e.key === ' ') {
+        if (e.key === 'Enter') {
           e.preventDefault();
           onOpen(node);
+        } else if (e.key === ' ') {
+          e.preventDefault();
+          if (onToggleSelect) onToggleSelect(node.id, e.shiftKey, e.ctrlKey || e.metaKey);
+          else onOpen(node);
         }
       }}
       onTouchStart={onTouchStart}
@@ -119,7 +126,7 @@ export const FileCardListRow = memo(function FileCardListRow({
           className={`shrink-0 w-[22px] h-[22px] rounded-full inline-flex items-center justify-center ${
             selected
               ? 'bg-drive text-canvas border border-drive'
-              : 'bg-black/45 border-2 border-white/80'
+              : 'bg-elevated border-2 border-[var(--border-strong)]'
           }`}
         >
           {selected && <Check className="w-3.5 h-3.5 stroke-[3]" />}

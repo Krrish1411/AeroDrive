@@ -158,7 +158,7 @@ export function TrashItemCard({
           <TrashIcon node={node} className="w-7 h-7" />
         )}
         {isVideo && (
-          <span className="w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center pointer-events-none absolute">
+          <span className="w-8 h-8 rounded-full bg-black/60 text-white ring-1 ring-black/25 flex items-center justify-center pointer-events-none absolute">
             <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
           </span>
         )}

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { useDriveStore } from '../../stores/useDriveStore';
 import type { NodeDTO } from '../../lib/types';
@@ -44,6 +44,7 @@ export function DriveGridHeader({
   onCancelClipboard,
 }: DriveGridHeaderProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [dragOverCrumbId, setDragOverCrumbId] = useState<string | null>(null);
   const category = useDriveStore((s) => s.category);
   const setCategory = useDriveStore((s) => s.setCategory);
   const isFiltered = category !== 'all';
@@ -58,8 +59,9 @@ export function DriveGridHeader({
     }
   }, [visibleCrumbs.length]);
 
-  const handleDrop = (bc: DriveBreadcrumb, e: React.DragEvent) => {
-    if (bc.id === '__category__') return;
+  const handleDrop = (bc: DriveBreadcrumb, idx: number, e: React.DragEvent) => {
+    setDragOverCrumbId(null);
+    if (bc.id === '__category__' || idx === visibleCrumbs.length - 1) return;
     e.preventDefault();
     try {
       const ids = JSON.parse(e.dataTransfer.getData('application/x-aerodrive-nodes')) as string[];
@@ -98,8 +100,9 @@ export function DriveGridHeader({
               <ArrowLeft className="w-3.5 h-3.5" />
             </button>
           )}
-          <div ref={scrollRef} className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar">
+          <nav aria-label="Folder path" ref={scrollRef} className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar">
             {visibleCrumbs.map((bc, idx) => {
+              const isLast = idx === visibleCrumbs.length - 1;
               const hideOnMobile = collapseMobile && idx > 0 && idx < visibleCrumbs.length - 2;
               const showEllipsisBefore = collapseMobile && idx === visibleCrumbs.length - 2;
               return (
@@ -116,30 +119,33 @@ export function DriveGridHeader({
                   {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-ink-muted" />}
                   <button
                     type="button"
+                    aria-current={isLast ? 'page' : undefined}
                     onClick={() => handleCrumbClick(idx)}
                     onDragOver={(e) => {
-                      if (bc.id === '__category__' || !e.dataTransfer.types.includes('application/x-aerodrive-nodes')) return;
+                      if (bc.id === '__category__' || isLast || !e.dataTransfer.types.includes('application/x-aerodrive-nodes')) return;
                       e.preventDefault();
                       e.dataTransfer.dropEffect = 'move';
+                      setDragOverCrumbId(bc.id);
                     }}
-                    onDrop={(e) => handleDrop(bc, e)}
+                    onDragLeave={() => setDragOverCrumbId((cur) => (cur === bc.id ? null : cur))}
+                    onDrop={(e) => handleDrop(bc, idx, e)}
                     title={bc.name}
                     className={`min-h-[44px] md:min-h-[28px] px-2 py-1 rounded-md hover:bg-hover max-w-[200px] truncate ${
-                      idx === visibleCrumbs.length - 1 ? 'text-ink font-medium' : 'text-ink-2'
-                    }`}
+                      dragOverCrumbId === bc.id ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)]' : ''
+                    } ${isLast ? 'text-ink font-medium' : 'text-ink-2'}`}
                   >
                     {bc.name}
                   </button>
                 </div>
               );
             })}
-          </div>
+          </nav>
         </div>
         <CategoryFilterDropdown />
       </div>
 
       {clipboard && clipboard.drive === drive && (
-        <div className="px-3 md:px-5 py-2 bg-[var(--accent-drive-soft)] border-b border-[var(--accent-drive-border)] flex items-center justify-between gap-2 text-xs">
+        <div role="status" aria-live="polite" className="px-3 md:px-5 py-2 bg-[var(--accent-drive-soft)] border-b border-[var(--accent-drive-border)] flex items-center justify-between gap-2 text-xs">
           <span className="font-medium text-drive">
             {clipboard.ids.length} {clipboard.ids.length === 1 ? 'item' : 'items'} ready to{' '}
             {clipboard.mode === 'cut' ? 'move' : 'copy'} here

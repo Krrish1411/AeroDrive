@@ -1,14 +1,13 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
-import { Archive, Check, File, FileText, Film, Folder, Image as ImageIcon, MoreVertical, Music, Play } from 'lucide-react';
+import { Check, MoreVertical, Play } from 'lucide-react';
 import { buildThumbUrl, formatBytes } from '../../lib/api';
 import { createDragGhostCanvas } from '../../lib/dragGhost';
-import { folderIconColorClass, folderIconStyle } from '../../lib/folderColors';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
 import { usePdfThumbFallback } from '../../hooks/usePdfThumbFallback';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { DriveType, NodeDTO } from '../../lib/types';
+import { NodeIcon, activeDraggedIds, isTouchDevice, loadedThumbUrls, markThumbLoaded } from './fileCardHelpers';
 import { FileCardListRow } from './FileCardListRow';
 
 interface FileCardProps {
@@ -34,34 +33,7 @@ interface FileCardProps {
   onCardTouchCancel?: () => void;
 }
 
-const loadedThumbUrls = new Set<string>();
-function markThumbLoaded(url: string): void {
-  if (loadedThumbUrls.has(url)) return;
-  if (loadedThumbUrls.size >= 300) { const o = loadedThumbUrls.values().next().value; if (o) loadedThumbUrls.delete(o); }
-  loadedThumbUrls.add(url);
-}
-if (typeof window !== 'undefined') window.addEventListener('aerodrive:vault-locked', () => { loadedThumbUrls.clear(); });
-const activeDraggedIds = new Set<string>();
 let lastThumbCacheVersion = 0;
-
-const isTouchDevice =
-  Capacitor.isNativePlatform() ||
-  (typeof window !== 'undefined' &&
-    (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window));
-
-function NodeIcon({ node }: { node: NodeDTO }) {
-  if (node.node_type === 'folder' || node.node_type === 'zip_folder') {
-    return <Folder className={`w-6 h-6 ${folderIconColorClass(node.color)}`} style={folderIconStyle(node.color)} />;
-  }
-  switch (node.category) {
-    case 'photo': return <ImageIcon className="w-6 h-6 text-drive" />;
-    case 'video': return <Film className="w-6 h-6 text-drive" />;
-    case 'doc': return <FileText className="w-6 h-6 text-ink-2" />;
-    case 'audio': return <Music className="w-6 h-6 text-vault" />;
-    case 'archive': return <Archive className="w-6 h-6 text-warn" />;
-    default: return <File className="w-6 h-6 text-ink-2" />;
-  }
-}
 
 export const FileCard = memo(function FileCard({
   node,
@@ -85,7 +57,7 @@ export const FileCard = memo(function FileCard({
 
   useEffect(() => { setThumbFailed(false); setThumbLoaded(false); }, [node.id, drive]);
   useEffect(() => { if (node.thumb_available) setThumbFailed(false); }, [node.thumb_available, thumbCacheVersion]);
-  useEffect(() => () => { if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current); }, []);
+  useEffect(() => () => { activeDraggedIds.delete(node.id); if (pressTimerRef.current !== null) window.clearTimeout(pressTimerRef.current); }, [node.id]);
 
   const clearPressTimer = useCallback(() => {
     if (pressTimerRef.current !== null) { window.clearTimeout(pressTimerRef.current); pressTimerRef.current = null; }
@@ -209,7 +181,7 @@ export const FileCard = memo(function FileCard({
         node={node} listMode={listMode} isZipFolder={isZipFolder} isTouchDevice={isTouchDevice}
         selected={selected} hasSelection={hasSelection} focused={focused} dragOver={dragOver} isDropTarget={isDropTarget} isCut={isCut}
         onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
-        onClick={handleClick} onDoubleClick={handleDoubleClick} onOpen={onOpen} onOpenMenu={onOpenMenu}
+        onClick={handleClick} onDoubleClick={handleDoubleClick} onOpen={onOpen} onToggleSelect={onToggleSelect} onOpenMenu={onOpenMenu}
         onTouchStart={onTouchS} onTouchMove={onTouchM} onTouchEnd={onTouchE} onTouchCancel={onTouchC} onContextMenu={handleContextMenu}
       />
     );
@@ -246,7 +218,7 @@ export const FileCard = memo(function FileCard({
         {hasSelection && (
           <span
             className={`absolute top-2 left-2 z-10 w-[22px] h-[22px] rounded-full inline-flex items-center justify-center ${
-              selected ? 'bg-drive text-canvas border border-drive' : 'bg-black/45 border-2 border-white/80'
+              selected ? 'bg-drive text-canvas border border-drive' : effectiveThumbSrc ? 'bg-black/45 border-2 border-white/80 ring-1 ring-black/25' : 'bg-elevated border-2 border-[var(--border-strong)]'
             }`}
           >
             {selected && <Check className="w-3.5 h-3.5 stroke-[3]" />}

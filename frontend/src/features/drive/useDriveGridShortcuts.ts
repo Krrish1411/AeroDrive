@@ -50,15 +50,28 @@ export function useDriveGridShortcuts({
       else if (renameTarget) { e.preventDefault(); setRenameTarget(null); }
       else if (moveTargets) { e.preventDefault(); setMoveTargets(null); }
     };
-    const onTrashEv = () => { const ids = useDriveStore.getState().selectedIds; if (ids.length > 0) onTrash(ids); };
+    const onTrashEv = () => {
+      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]') || menuState || renameTarget || moveTargets) return;
+      const ids = useDriveStore.getState().selectedIds; if (ids.length > 0) onTrash(ids);
+    };
     const onRenameEv = () => {
+      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]') || menuState || renameTarget || moveTargets) return;
       const { selectedIds: ids, items: list } = useDriveStore.getState();
       const t = ids.length === 1 ? list.find((n) => n.id === ids[0]) : undefined;
       if (t) setRenameTarget(t);
     };
-    const onCopyEv = () => { const ids = useDriveStore.getState().selectedIds; if (ids.length > 0) onCopy(ids); };
-    const onCutEv = () => { const ids = useDriveStore.getState().selectedIds; if (ids.length > 0) onCut(ids); };
-    const onPasteEv = () => { onPaste(); };
+    const onCopyEv = () => {
+      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]') || menuState || renameTarget || moveTargets) return;
+      const ids = useDriveStore.getState().selectedIds; if (ids.length > 0) onCopy(ids);
+    };
+    const onCutEv = () => {
+      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]') || menuState || renameTarget || moveTargets) return;
+      const ids = useDriveStore.getState().selectedIds; if (ids.length > 0) onCut(ids);
+    };
+    const onPasteEv = () => {
+      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]') || menuState || renameTarget || moveTargets) return;
+      onPaste();
+    };
 
     window.addEventListener('aerodrive:close-local-overlays', onClose);
     window.addEventListener('keydown', onKey);

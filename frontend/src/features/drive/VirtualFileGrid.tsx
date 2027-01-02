@@ -58,9 +58,15 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const showToast = useUiStore((s) => s.showToast);
 
   const listMode = viewMode === 'list';
-  const folders = useMemo(() => items.filter((n) => n.node_type === 'folder' || n.node_type === 'zip_folder'), [items]);
-  const files = useMemo(() => items.filter((n) => n.node_type !== 'folder' && n.node_type !== 'zip_folder'), [items]);
-  const orderedNodes = useMemo(() => [...folders, ...files], [folders, files]);
+  const { folders, files, orderedNodes } = useMemo(() => {
+    const fDirs: NodeDTO[] = [];
+    const fFiles: NodeDTO[] = [];
+    for (const n of items) {
+      if (n.node_type === 'folder' || n.node_type === 'zip_folder') fDirs.push(n);
+      else fFiles.push(n);
+    }
+    return { folders: fDirs, files: fFiles, orderedNodes: [...fDirs, ...fFiles] };
+  }, [items]);
   const orderedNodesRef = useRef<NodeDTO[]>(orderedNodes); orderedNodesRef.current = orderedNodes;
   const toggleSelect = useCallback((id: string, shiftKey?: boolean, additive?: boolean) => {
     const list = orderedNodesRef.current; const idx = list.findIndex((n) => n.id === id);
@@ -84,6 +90,11 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const marquee = useMarqueeSelect(setSelectedIds, scrollRef, () => useDriveStore.getState().selectedIds);
 
   useEffect(() => { setSelectedIds([]); setFocusedId(null); lastClickedIdxRef.current = null; }, [drive, currentParentId, searchQuery, category, setSelectedIds]);
+  useEffect(() => {
+    const onOnline = () => { if (useDriveStore.getState().error) void fetchNodes(); };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [fetchNodes]);
   const scrollKey = `${drive}:${currentParentId}:${category}:${searchQuery}`;
   useEffect(() => {
     if (items.length === 0) return;
@@ -122,7 +133,15 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
       clearSelection();
       showToast(`Moved ${ids.length} item${ids.length === 1 ? '' : 's'} to Trash`, {
         actionLabel: 'Undo',
-        onAction: () => { void apiRequest('/api/v1/nodes/restore', { method: 'POST', body: JSON.stringify({ drive, node_ids: ids }) }).then(() => Promise.all([fetchNodes(), fetchStats()])).then(() => showToast('Restored from Trash')).catch((err) => showToast(formatUserError(err, 'Failed to restore from Trash'))); },
+        onAction: () => {
+          const label = drive === 'vault' ? 'Encrypted Vault' : 'Normal Drive';
+          void apiRequest('/api/v1/nodes/restore', { method: 'POST', body: JSON.stringify({ drive, node_ids: ids }) })
+            .then(() => {
+              if (useDriveStore.getState().drive === drive) return Promise.all([fetchNodes(), fetchStats()]).then(() => showToast('Restored from Trash'));
+              showToast(`Restored from ${label} Trash`);
+            })
+            .catch((err) => showToast(formatUserError(err, 'Failed to restore from Trash')));
+        },
       });
       await Promise.all([fetchNodes(), fetchStats()]);
     } catch (err) { showToast(formatUserError(err, 'Failed to trash item')); }
@@ -147,7 +166,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
     },
     focusedId, setFocusedId, selectedIds, setSelectedIds, onOpenNode: handleOpenNode,
     onGoUp: () => { navigateBreadcrumb(breadcrumbs.length - 2); void fetchNodes(); },
-    canGoUp: breadcrumbs.length > 1, containerRef: scrollRef, isListView: listMode,
+    canGoUp: breadcrumbs.length > 1, containerRef: scrollRef, isListView: listMode, rangeAnchorIdxRef: lastClickedIdxRef,
   });
 
   const handleDropSelectedHere = useCallback(async (target: NodeDTO, overrideIds?: string[]) => {
@@ -166,8 +185,11 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
   const handleCardTouchStart = useCallback((node: NodeDTO, e: React.TouchEvent) => { if (e.touches.length === 1 && selectedSetRef.current.has(node.id)) startPending(e.touches[0].clientX, e.touches[0].clientY, selectedIdsRef.current, node.name); }, [startPending]);
   const handleCardTouchMove = useCallback((_node: NodeDTO, e: React.TouchEvent) => { if (e.touches.length === 1) move(e.touches[0].clientX, e.touches[0].clientY); }, [move]);
   const hasSelection = selectedIds.length > 0;
+  const cutIdSet = useMemo(() => (clipboard?.mode === 'cut' ? new Set(clipboard.ids) : null), [clipboard]);
+  const dragIdSet = useMemo(() => (touchDrag.drag.active ? new Set(touchDrag.drag.ids) : null), [touchDrag.drag.active, touchDrag.drag.ids]);
+  const folderGridStyle = useMemo<React.CSSProperties | undefined>(() => (listMode ? undefined : { gridTemplateColumns: `repeat(${folderCols}, minmax(0, 1fr))` }), [listMode, folderCols]);
   const renderCard = (node: NodeDTO) => (
-    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedSet.has(node.id)} focused={focusedId === node.id} hasSelection={hasSelection} isCut={clipboard?.mode === 'cut' && clipboard.ids.includes(node.id)} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={touchDrag.drag.active && touchDrag.drag.ids.includes(node.id)} onCardTouchStart={handleCardTouchStart} onCardTouchMove={handleCardTouchMove} onCardTouchEnd={end} onCardTouchCancel={cancel} onOpen={handleOpenNode} onSelectSingle={handleSelectSingle} onToggleSelect={toggleSelect} onLongPress={handleLongPress} onDropIdsOnFolder={handleDropIdsOnFolder} onOpenMenu={handleOpenMenu} />
+    <FileCard key={node.id} node={node} drive={drive} listMode={listMode} selected={selectedSet.has(node.id)} focused={focusedId === node.id} hasSelection={hasSelection} isCut={Boolean(cutIdSet?.has(node.id))} isDropTarget={touchDrag.drag.hoveredFolderId === node.id} isBeingDragged={Boolean(dragIdSet?.has(node.id))} onCardTouchStart={handleCardTouchStart} onCardTouchMove={handleCardTouchMove} onCardTouchEnd={end} onCardTouchCancel={cancel} onOpen={handleOpenNode} onSelectSingle={handleSelectSingle} onToggleSelect={toggleSelect} onLongPress={handleLongPress} onDropIdsOnFolder={handleDropIdsOnFolder} onOpenMenu={handleOpenMenu} />
   );
   const gridStyle = useMemo<React.CSSProperties>(() => ({ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }), [cols]);
 
@@ -197,7 +219,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
         onScroll={(e) => setDriveScrollOffset(scrollKey, e.currentTarget.scrollTop)}
         onMouseDown={marquee.onMouseDown}
         onClick={(e) => { if (marquee.consumeJustDragged()) return; if ((e.target as HTMLElement).closest('[data-file-card]') === null && selectedIds.length > 0) clearSelection(); }}
-        className={`flex-1 overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] px-3 md:px-5 pb-36 md:pb-8 ${touchDrag.drag.active ? 'touch-none select-none' : ''}`}
+        className={`flex-1 overflow-y-auto overscroll-y-contain [-webkit-overflow-scrolling:touch] px-3 md:px-5 pb-[calc(9.5rem+env(safe-area-inset-bottom,0px))] md:pb-8 ${touchDrag.drag.active ? 'touch-none select-none' : ''}`}
       >
         {marquee.rect && createPortal(
           <div style={marquee.rect} className="pointer-events-none fixed z-30 border border-drive bg-drive/15 rounded-sm" />,
@@ -218,14 +240,14 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
                   <div style={{ height: `${folderVirtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }}>
                     {folderVirtualizer.getVirtualItems().map((vRow) => (
                       <div key={vRow.key} style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translate3d(0, ${vRow.start}px, 0)` }} className="pb-2">
-                        <div style={listMode ? undefined : { gridTemplateColumns: `repeat(${folderCols}, minmax(0, 1fr))` }} className={listMode ? 'grid grid-cols-1 gap-2' : 'grid gap-3'}>
+                        <div style={folderGridStyle} className={listMode ? 'grid grid-cols-1 gap-2' : 'grid gap-3'}>
                           {folders.slice(vRow.index * folderCols, vRow.index * folderCols + folderCols).map(renderCard)}
                         </div>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div style={listMode ? undefined : { gridTemplateColumns: `repeat(${folderCols}, minmax(0, 1fr))` }} className={listMode ? 'grid grid-cols-1 gap-2' : 'grid gap-3'}>{folders.map(renderCard)}</div>
+                  <div style={folderGridStyle} className={listMode ? 'grid grid-cols-1 gap-2' : 'grid gap-3'}>{folders.map(renderCard)}</div>
                 )}
               </section>
             )}
@@ -253,25 +275,11 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
       </div>
 
       <DriveGridOverlays
-        drive={drive}
-        items={items}
-        menuState={menuState}
-        setMenuState={setMenuState}
-        hasClipboard={Boolean(clipboard && clipboard.ids.length > 0)}
-        renameTarget={renameTarget}
-        setRenameTarget={setRenameTarget}
-        moveTargets={moveTargets}
-        setMoveTargets={setMoveTargets}
-        handleOpenNode={handleOpenNode}
-        handleCut={handleCut}
-        handleCopy={handleCopy}
-        handlePaste={handlePaste}
-        handleTrash={handleTrash}
-        fetchNodes={fetchNodes}
-        fetchStats={fetchStats}
-        clearSelection={clearSelection}
-        showToast={showToast}
-        touchDrag={touchDrag}
+        drive={drive} items={items} selectedIds={selectedIds} menuState={menuState} setMenuState={setMenuState}
+        hasClipboard={Boolean(clipboard && clipboard.ids.length > 0)} renameTarget={renameTarget} setRenameTarget={setRenameTarget}
+        moveTargets={moveTargets} setMoveTargets={setMoveTargets} handleOpenNode={handleOpenNode} handleCut={handleCut}
+        handleCopy={handleCopy} handlePaste={handlePaste} handleTrash={handleTrash} fetchNodes={fetchNodes}
+        fetchStats={fetchStats} clearSelection={clearSelection} showToast={showToast} touchDrag={touchDrag}
       />
     </div>
   );

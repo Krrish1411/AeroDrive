@@ -23,6 +23,7 @@ import type { DriveType, NodeDTO } from '../../lib/types';
 
 interface FileActionMenuProps {
   node: NodeDTO;
+  selectedIds?: string[];
   drive: DriveType;
   x: number;
   y: number;
@@ -40,6 +41,7 @@ interface FileActionMenuProps {
 
 export function FileActionMenu({
   node,
+  selectedIds,
   drive,
   x,
   y,
@@ -54,6 +56,9 @@ export function FileActionMenu({
   onColorChange,
   onTrash,
 }: FileActionMenuProps) {
+  const isBulk = Boolean(selectedIds && selectedIds.length > 1 && selectedIds.includes(node.id));
+  const actionIds = isBulk ? selectedIds! : [node.id];
+  const bulkSuffix = isBulk ? ` (${actionIds.length})` : '';
   const isFolder = node.node_type === 'folder' || node.node_type === 'zip_folder';
   const [showDownloadChoice, setShowDownloadChoice] = useState(false);
   const [showOptimizeModal, setShowOptimizeModal] = useState(false);
@@ -102,120 +107,58 @@ export function FileActionMenu({
       : { width: menuW };
 
   const itemRole = isMobile ? undefined : 'menuitem';
+  const btnCls = 'w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover';
   const actions = (
     <div className="py-1.5 text-sm">
-      <button
-        type="button"
-        role={itemRole}
-        onClick={() => {
-          onOpen(node);
-          onClose();
-        }}
-        className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
-      >
-        <ExternalLink className="w-4 h-4 text-ink-2" /> Open
-      </button>
-      <button
-        type="button"
-        role={itemRole}
-        onClick={() => {
-          if (isFolder) {
-            setShowDownloadChoice(true);
-            return;
-          }
+      {!isBulk && (
+        <button type="button" role={itemRole} onClick={() => { onOpen(node); onClose(); }} className={btnCls}>
+          <ExternalLink className="w-4 h-4 text-ink-2" /> Open
+        </button>
+      )}
+      {!isBulk && (
+        <button type="button" role={itemRole} onClick={() => {
+          if (isFolder) { setShowDownloadChoice(true); return; }
           onClose();
           void downloadDriveFile(drive, node.id, node.name)
             .then((msg) => useUiStore.getState().showToast(msg))
             .catch((err) => useUiStore.getState().showToast(formatUserError(err, 'Download failed')));
-        }}
-        className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
-      >
-        <Download className="w-4 h-4 text-ink-2" /> Download
-      </button>
-      {node.node_type === 'zip_folder' && (
-        <button
-          type="button"
-          role={itemRole}
-          onClick={() => setShowOptimizeModal(true)}
-          className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover"
-        >
+        }} className={btnCls}>
+          <Download className="w-4 h-4 text-ink-2" /> Download
+        </button>
+      )}
+      {!isBulk && node.node_type === 'zip_folder' && (
+        <button type="button" role={itemRole} onClick={() => setShowOptimizeModal(true)} className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover">
           <PackageCheck className="w-4 h-4 text-drive" /> Optimize Folder Storage
         </button>
       )}
-      <button
-        type="button"
-        role={itemRole}
-        onClick={() => {
-          onRename(node);
-          onClose();
-        }}
-        className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
-      >
-        <Pencil className="w-4 h-4 text-ink-2" /> Rename
+      {!isBulk && (
+        <button type="button" role={itemRole} onClick={() => { onRename(node); onClose(); }} className={btnCls}>
+          <Pencil className="w-4 h-4 text-ink-2" /> Rename
+        </button>
+      )}
+      <button type="button" role={itemRole} onClick={() => { onMove(actionIds); onClose(); }} className={btnCls}>
+        <FolderInput className="w-4 h-4 text-ink-2" /> Move to Folder{bulkSuffix}
       </button>
-      <button
-        type="button"
-        role={itemRole}
-        onClick={() => {
-          onMove([node.id]);
-          onClose();
-        }}
-        className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
-      >
-        <FolderInput className="w-4 h-4 text-ink-2" /> Move to Folder
+      <button type="button" role={itemRole} onClick={() => { onCut(actionIds); onClose(); }} className={btnCls}>
+        <Scissors className="w-4 h-4 text-ink-2" /> Cut{bulkSuffix}
       </button>
-      <button
-        type="button"
-        role={itemRole}
-        onClick={() => {
-          onCut([node.id]);
-          onClose();
-        }}
-        className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
-      >
-        <Scissors className="w-4 h-4 text-ink-2" /> Cut
-      </button>
-      <button
-        type="button"
-        role={itemRole}
-        onClick={() => {
-          onCopy([node.id]);
-          onClose();
-        }}
-        className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-ink hover:bg-hover"
-      >
-        <Copy className="w-4 h-4 text-ink-2" /> Copy
+      <button type="button" role={itemRole} onClick={() => { onCopy(actionIds); onClose(); }} className={btnCls}>
+        <Copy className="w-4 h-4 text-ink-2" /> Copy{bulkSuffix}
       </button>
       {hasClipboard && (
-        <button
-          type="button"
-          role={itemRole}
-          onClick={() => {
-            onPaste();
-            onClose();
-          }}
-          className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover"
-        >
+        <button type="button" role={itemRole} onClick={() => { onPaste(); onClose(); }} className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-drive hover:bg-hover">
           <ClipboardPaste className="w-4 h-4 text-drive" /> Paste Here
         </button>
       )}
-      {isFolder && onColorChange && (
+      {!isBulk && isFolder && onColorChange && (
         <div className="px-4 py-2 border-t border-[var(--border-subtle)] space-y-1.5">
           <p className="text-[11px] font-medium text-ink-2">Folder Color</p>
           <FolderColorPicker compact value={node.color ?? ''} onChange={(c) => { onColorChange(node, c); onClose(); }} />
         </div>
       )}
       <div className="my-1 border-t border-[var(--border-subtle)]" />
-      <button
-        type="button"
-        role={itemRole}
-        onClick={() => {
-          onTrash([node.id]);
-          onClose();
-        }}
-        className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-danger hover:bg-[var(--status-danger-soft)]"
-      >
-        <Trash2 className="w-4 h-4 text-danger" /> Move to Trash
+      <button type="button" role={itemRole} onClick={() => { onTrash(actionIds); onClose(); }} className="w-full min-h-[44px] md:min-h-0 px-4 py-2.5 flex items-center gap-3 text-left text-danger hover:bg-[var(--status-danger-soft)]">
+        <Trash2 className="w-4 h-4 text-danger" /> Move to Trash{bulkSuffix}
       </button>
     </div>
   );

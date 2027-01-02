@@ -73,8 +73,19 @@ export function clearVaultPdfThumbFallbacks(): void {
   }
 }
 if (typeof window !== 'undefined') {
-  window.addEventListener('aerodrive:vault-locked', clearVaultPdfThumbFallbacks);
-  window.addEventListener('online', () => { failedKeys.clear(); });
+  const onVaultLocked = () => clearVaultPdfThumbFallbacks();
+  const onOnline = () => { failedKeys.clear(); };
+  const g = globalThis as { __aeroPdfThumbListeners?: boolean };
+  if (!g.__aeroPdfThumbListeners) {
+    g.__aeroPdfThumbListeners = true;
+    window.addEventListener('aerodrive:vault-locked', onVaultLocked);
+    window.addEventListener('online', onOnline);
+    import.meta.hot?.dispose(() => {
+      window.removeEventListener('aerodrive:vault-locked', onVaultLocked);
+      window.removeEventListener('online', onOnline);
+      g.__aeroPdfThumbListeners = false;
+    });
+  }
 }
 
 function enqueue(signal: AbortSignal, run: () => Promise<void>): void {

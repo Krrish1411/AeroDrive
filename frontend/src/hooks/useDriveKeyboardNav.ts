@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react';
 import { scrollIntoViewRespectingMotion } from '../lib/scrollIntoViewRespectingMotion';
 import type { NodeDTO } from '../lib/types';
 
@@ -18,6 +18,7 @@ interface UseDriveKeyboardNavOpts {
   canGoUp: boolean;
   containerRef: RefObject<HTMLElement | null>;
   isListView: boolean;
+  rangeAnchorIdxRef?: MutableRefObject<number | null>;
 }
 
 function measureGridColumns(container: HTMLElement | null, isListView: boolean): number {
@@ -67,16 +68,18 @@ export function useDriveKeyboardNav({
   canGoUp,
   containerRef,
   isListView,
+  rangeAnchorIdxRef,
 }: UseDriveKeyboardNavOpts): void {
-  const anchorIdxRef = useRef<number | null>(null);
+  const internalAnchorRef = useRef<number | null>(null);
+  const anchorIdxRef = rangeAnchorIdxRef ?? internalAnchorRef;
 
   useEffect(() => {
     anchorIdxRef.current = null;
-  }, [scopeKey]);
+  }, [scopeKey, anchorIdxRef]);
 
   useEffect(() => {
     if (selectedIds.length === 0) anchorIdxRef.current = null;
-  }, [selectedIds.length]);
+  }, [selectedIds.length, anchorIdxRef]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -144,5 +147,5 @@ export function useDriveKeyboardNav({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [nodes, scopeKey, propCols, folderCount, folderCols, scrollToNodeIndex, focusedId, setFocusedId, selectedIds, setSelectedIds, onOpenNode, onGoUp, canGoUp, containerRef, isListView]);
+  }, [nodes, scopeKey, propCols, folderCount, folderCols, scrollToNodeIndex, focusedId, setFocusedId, selectedIds, setSelectedIds, onOpenNode, onGoUp, canGoUp, containerRef, isListView, anchorIdxRef]);
 }
