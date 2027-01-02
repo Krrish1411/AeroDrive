@@ -14,6 +14,27 @@ interface CapAppPlugin {
   exitApp?: () => void;
 }
 
+// LIFO overlay close-handler stack so a single Android Back press closes only the topmost overlay.
+const overlayCloseStack: Array<() => boolean | void> = [];
+
+export function registerOverlayCloseHandler(handler: () => boolean | void): () => void {
+  overlayCloseStack.push(handler);
+  return () => {
+    const idx = overlayCloseStack.lastIndexOf(handler);
+    if (idx >= 0) overlayCloseStack.splice(idx, 1);
+  };
+}
+
+export function closeTopOverlay(): boolean {
+  while (overlayCloseStack.length > 0) {
+    const top = overlayCloseStack[overlayCloseStack.length - 1];
+    const result = top();
+    if (result !== false) return true;
+    overlayCloseStack.pop();
+  }
+  return false;
+}
+
 // Track LIFO view navigation history (e.g. Home -> Settings -> Trash -> Settings -> Home).
 const viewStack: string[] = ['drive'];
 let unsubViewTracker: (() => void) | null = null;
@@ -50,11 +71,18 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
     const dispatchNow = Date.now();
     if (dispatchNow - lastDispatchAt < 250) return;
     lastDispatchAt = dispatchNow;
-    // Tier 1: Local overlays, modals, and active viewer
+    // Tier 1: Local overlays (LIFO stack first so only the topmost overlay closes), modals, and active viewer
     if (opts.closeLocalModals?.()) return;
+    if (closeTopOverlay()) return;
     if (!window.dispatchEvent(new CustomEvent('aerodrive:close-local-overlays', { cancelable: true }))) return;
 
     const ui = useUiStore.getState();
+    // Check global modals rendered above the media player before closing playerNode.
+    if (ui.noticeOpen) { ui.setNoticeOpen(false); return; }
+    if (ui.qrConfigOpen) { ui.setQrConfigOpen(false); return; }
+    if (ui.vaultWizardOpen) { ui.setVaultWizardOpen(false); return; }
+    if (ui.channelModalOpen) { ui.setChannelModalOpen(false); return; }
+    if (ui.uploadModalOpen) { ui.closeUploadModal(); return; }
     if (ui.playerNode) {
       if (document.fullscreenElement) {
         void document.exitFullscreen?.();
@@ -63,11 +91,6 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
       ui.closePlayer();
       return;
     }
-    if (ui.uploadModalOpen) { ui.closeUploadModal(); return; }
-    if (ui.channelModalOpen) { ui.setChannelModalOpen(false); return; }
-    if (ui.vaultWizardOpen) { ui.setVaultWizardOpen(false); return; }
-    if (ui.qrConfigOpen) { ui.setQrConfigOpen(false); return; }
-    if (ui.noticeOpen) { ui.setNoticeOpen(false); return; }
 
     const drive = useDriveStore.getState();
     // Tier 1.5: Clear active multi-selection before filters/navigation/exit
@@ -99,6 +122,8 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
       const prev = viewStack[viewStack.length - 1] as typeof ui.activeView;
       if (prev === 'drive') {
         drive.setDrive('normal');
+      } else if (prev === 'vault') {
+        drive.setDrive('vault');
       }
       ui.setActiveView(prev);
       void drive.fetchNodes();
@@ -141,5 +166,7 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
     }
     unsubViewTracker?.();
     unsubViewTracker = null;
+    viewStack.length = 0;
+    viewStack.push('drive');
   };
 }

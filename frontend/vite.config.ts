@@ -10,10 +10,12 @@ function woff2Only(): Plugin {
     enforce: 'post',
     generateBundle(_, bundle) {
       for (const [fileName, asset] of Object.entries(bundle)) {
-        if (fileName.endsWith('.woff') || /latin-ext/i.test(fileName)) {
+        if (fileName.endsWith('.woff') || /latin-ext|cyrillic|greek|vietnamese/i.test(fileName)) {
           delete bundle[fileName];
         } else if (fileName.endsWith('.css') && asset.type === 'asset' && typeof asset.source === 'string') {
-          asset.source = asset.source.replace(/,\s*url\([^)]+\.woff\)\s*format\(["']woff["']\)/g, '');
+          asset.source = asset.source
+            .replace(/,\s*url\([^)]+\.woff\)\s*format\(["']woff["']\)/g, '')
+            .replace(/@font-face\{[^}]*(?:latin-ext|cyrillic|greek|vietnamese)[^}]*\}/gi, '');
         }
       }
     },

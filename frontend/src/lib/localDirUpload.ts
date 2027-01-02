@@ -16,7 +16,7 @@ export async function runLocalDirsUpload(
     await runAndroidSafFolderUpload(dirs[0], drive, parentId, mode, showToast);
     return;
   }
-  await Promise.all(
+  const results = await Promise.allSettled(
     dirs.map((d) =>
       apiRequest('/api/v1/transfers/upload-local-dir', {
         method: 'POST',
@@ -24,6 +24,8 @@ export async function runLocalDirsUpload(
       })
     )
   );
+  const okDirs = results.filter((r) => r.status === 'fulfilled').length;
+  const failedDirs = results.length - okDirs;
   if (looseFiles.length > 0) {
     await apiRequest('/api/v1/transfers/upload-local-paths', {
       method: 'POST',
@@ -31,9 +33,11 @@ export async function runLocalDirsUpload(
     });
   }
   const extra = looseFiles.length > 0 ? ` + ${looseFiles.length} file${looseFiles.length === 1 ? '' : 's'}` : '';
-  if (mode === 'zip_folder') {
-    showToast(`Bundling ${dirs.length} folder${dirs.length === 1 ? '' : 's'}${extra} as Virtual ZIP...`);
+  if (failedDirs > 0) {
+    showToast(`Queued ${okDirs}/${dirs.length} folder${dirs.length === 1 ? '' : 's'}${extra} (${failedDirs} failed).`);
+  } else if (mode === 'zip_folder') {
+    showToast(`Bundling ${okDirs} folder${okDirs === 1 ? '' : 's'}${extra} as Virtual ZIP...`);
   } else {
-    showToast(`Uploading ${dirs.length} folder${dirs.length === 1 ? '' : 's'}${extra} individually...`);
+    showToast(`Uploading ${okDirs} folder${okDirs === 1 ? '' : 's'}${extra} individually...`);
   }
 }

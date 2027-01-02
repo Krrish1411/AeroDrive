@@ -18,6 +18,8 @@ declare global {
   }
 }
 
+const DEFAULT_API_TIMEOUT_MS = 20_000;
+
 let apiBaseUrl = 'http://127.0.0.1:18420';
 let launchToken = '';
 let engineReconnectFn: (() => Promise<boolean>) | null = null;
@@ -30,20 +32,25 @@ export function initApiFromRuntime(): void {
   if (typeof window === 'undefined') return;
   const params = new URLSearchParams(window.location.search);
   const injected = window.__AERODRIVE_CONFIG__;
-  const base = params.get('api') || injected?.apiBaseUrl || window.location.origin;
-  const tok =
-    params.get('token') || injected?.token || sessionStorage.getItem('aerodrive_token') || '';
+  // Only trust injected native IPC config or same-origin — ignore arbitrary ?api= query redirects.
+  const base = injected?.apiBaseUrl || window.location.origin;
+  const tok = injected?.token || params.get('token') || '';
   if (base && /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(base)) {
     apiBaseUrl = base.replace(/\/+$/, '');
   }
   if (tok) {
     launchToken = tok;
-    sessionStorage.setItem('aerodrive_token', tok);
   }
-  if (params.has('token')) {
+  try {
+    sessionStorage?.removeItem?.('aerodrive_token');
+  } catch {
+    // Ignore storage access errors in restricted contexts.
+  }
+  if (params.has('token') || params.has('api')) {
     params.delete('token');
+    params.delete('api');
     const clean = params.toString();
-    window.history.replaceState({}, '', `${window.location.pathname}${clean ? `?${clean}` : ''}`);
+    window.history?.replaceState?.({}, '', `${window.location.pathname}${clean ? `?${clean}` : ''}`);
   }
 }
 initApiFromRuntime();
@@ -62,18 +69,16 @@ export function getLaunchToken(): string {
 }
 
 export function buildStreamUrl(drive: 'normal' | 'vault', nodeId: string, ticket?: string): string {
-  const base = `${apiBaseUrl}/api/v1/stream/${drive}/${encodeURIComponent(nodeId)}`;
-  if (ticket) return `${base}?ticket=${encodeURIComponent(ticket)}`;
-  return `${base}?token=${encodeURIComponent(launchToken)}`;
+  if (!ticket) return '';
+  return `${apiBaseUrl}/api/v1/stream/${drive}/${encodeURIComponent(nodeId)}?ticket=${encodeURIComponent(ticket)}`;
 }
 
 export function buildThumbUrl(drive: 'normal' | 'vault', nodeId: string, ticket?: string): string {
-  const base = `${apiBaseUrl}/api/v1/thumbs/${drive}/${encodeURIComponent(nodeId)}`;
-  if (ticket) return `${base}?ticket=${encodeURIComponent(ticket)}`;
-  return `${base}?token=${encodeURIComponent(launchToken)}`;
+  if (!ticket) return '';
+  return `${apiBaseUrl}/api/v1/thumbs/${drive}/${encodeURIComponent(nodeId)}?ticket=${encodeURIComponent(ticket)}`;
 }
 
-export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+function buildAuthHeaders(init: RequestInit): Headers {
   const headers = new Headers(init.headers);
   if (launchToken) {
     headers.set('Authorization', `Bearer ${launchToken}`);
@@ -81,34 +86,48 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   if (init.body && typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
+  return headers;
+}
 
+async function fetchWithDefaultTimeout(url: string, init: RequestInit, headers: Headers): Promise<Response> {
+  if (init.signal) {
+    return fetch(url, { ...init, headers });
+  }
+  const ctrl = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    ctrl.abort();
+  }, DEFAULT_API_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, headers, signal: ctrl.signal });
+  } catch (err) {
+    if (timedOut) {
+      throw new ApiError(0, 'REQUEST_TIMEOUT', 'Request timed out. Check your connection and retry.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${apiBaseUrl}${path}`, { ...init, headers });
-  } catch {
+    res = await fetchWithDefaultTimeout(`${apiBaseUrl}${path}`, init, buildAuthHeaders(init));
+  } catch (firstErr) {
+    if (firstErr instanceof ApiError && firstErr.code === 'REQUEST_TIMEOUT') {
+      throw firstErr;
+    }
     if (engineReconnectFn && (await engineReconnectFn())) {
-      const retryHeaders = new Headers(init.headers);
-      if (launchToken) {
-        retryHeaders.set('Authorization', `Bearer ${launchToken}`);
-      }
-      if (init.body && typeof init.body === 'string' && !retryHeaders.has('Content-Type')) {
-        retryHeaders.set('Content-Type', 'application/json');
-      }
       try {
-        res = await fetch(`${apiBaseUrl}${path}`, { ...init, headers: retryHeaders });
-      } catch {
-        throw new ApiError(
-          0,
-          'ENGINE_UNREACHABLE',
-          'Cannot reach AeroDrive engine. Please wait a moment and retry.'
-        );
+        res = await fetchWithDefaultTimeout(`${apiBaseUrl}${path}`, init, buildAuthHeaders(init));
+      } catch (retryErr) {
+        if (retryErr instanceof ApiError && retryErr.code === 'REQUEST_TIMEOUT') throw retryErr;
+        throw new ApiError(0, 'ENGINE_UNREACHABLE', 'Cannot reach AeroDrive engine. Please wait a moment and retry.');
       }
     } else {
-      throw new ApiError(
-        0,
-        'ENGINE_UNREACHABLE',
-        'Cannot reach AeroDrive engine. Please wait a moment and retry.'
-      );
+      throw new ApiError(0, 'ENGINE_UNREACHABLE', 'Cannot reach AeroDrive engine. Please wait a moment and retry.');
     }
   }
   if (!res.ok) {

@@ -26,6 +26,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   const ramUsedMB = useTransferStore((s) => s.ramUsedMB);
   const ramCapMB = useTransferStore((s) => s.ramCapMB);
   const offline = useUiStore((s) => s.offline);
+  const wsConnected = useUiStore((s) => s.wsConnected);
   const syncState = useUiStore((s) => s.syncState);
   const syncError = useUiStore((s) => s.syncError);
   const lastSyncAt = useUiStore((s) => s.lastSyncAt);
@@ -201,6 +202,8 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
             <span className={`w-1.5 h-1.5 rounded-full ${syncError ? 'bg-danger' : 'bg-vault'}`} />
             {syncError ? (
               <>Sync<span className="hidden sm:inline"> issue</span></>
+            ) : !wsConnected ? (
+              'Reconnecting...'
             ) : syncState === 'synced' ? (
               'Synced'
             ) : syncState === 'syncing' || syncState === 'pulling' ? (

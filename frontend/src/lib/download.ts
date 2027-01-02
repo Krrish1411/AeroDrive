@@ -124,12 +124,13 @@ export async function downloadDriveFile(
         j.direction === 'download' &&
         j.drive === drive &&
         j.node_id === nodeId &&
-        (j.status === 'running' || j.status === 'queued')
+        (j.status === 'running' || j.status === 'queued' || j.status === 'paused')
     );
   if (activeDownloadKeys.has(dlKey) || hasActiveJob) {
     return `Already downloading ${fileName}...`;
   }
   activeDownloadKeys.add(dlKey);
+  let delayCooldown = false;
   try {
   if (isDesktopPlatform()) {
     const jobId = `dl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -198,8 +199,10 @@ export async function downloadDriveFile(
   document.body.appendChild(a);
   a.click();
   a.remove();
+  delayCooldown = true;
+  setTimeout(() => activeDownloadKeys.delete(dlKey), 1500);
   return `Downloading ${fileName}`;
   } finally {
-    activeDownloadKeys.delete(dlKey);
+    if (!delayCooldown) activeDownloadKeys.delete(dlKey);
   }
 }

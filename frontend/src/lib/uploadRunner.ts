@@ -3,6 +3,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { apiRequest, formatBytes } from './api';
 import { formatUserError } from './formatUserError';
 import { extractImageThumbWebP, extractPdfThumbWebP, extractVideoThumbWebP } from './clientThumb';
+import { retryTransientUploadRequest, syncUploadBeforeUnloadGuard } from './uploadRetry';
 import { useTransferStore } from '../stores/useTransferStore';
 
 const activeUploadJobIds = new Set<string>();
@@ -70,6 +71,7 @@ export async function runUploadBatch({
       status: 'running',
     });
     activeUploadJobIds.add(jobId);
+    syncUploadBeforeUnloadGuard(activeUploadJobIds.size);
     const zipAbortCtrl = new AbortController();
     uploadAbortControllers.set(jobId, zipAbortCtrl);
     try {
@@ -80,9 +82,13 @@ export async function runUploadBatch({
         form.append('rel_path', innerRel || f.name);
         form.append('file', f, f.name);
       });
-      await apiRequest(
-        `/api/v1/transfers/upload-zip?${new URLSearchParams({ drive, parent_id: parentId, bundle_name: bundleName, client_job_id: jobId }).toString()}`,
-        { method: 'POST', body: form, signal: zipAbortCtrl.signal }
+      await retryTransientUploadRequest(
+        () =>
+          apiRequest(
+            `/api/v1/transfers/upload-zip?${new URLSearchParams({ drive, parent_id: parentId, bundle_name: bundleName, client_job_id: jobId }).toString()}`,
+            { method: 'POST', body: form, signal: zipAbortCtrl.signal }
+          ),
+        zipAbortCtrl.signal
       );
       if (!cancelledUploadJobIds.has(jobId)) {
         useTransferStore.getState().updateJobStatus(jobId, 'completed');
@@ -97,6 +103,7 @@ export async function runUploadBatch({
       uploadAbortControllers.delete(jobId);
       cancelledUploadJobIds.delete(jobId);
       activeUploadJobIds.delete(jobId);
+      syncUploadBeforeUnloadGuard(activeUploadJobIds.size);
     }
     await refreshAfter();
     return;
@@ -173,6 +180,7 @@ export async function runUploadBatch({
       continue;
     }
     activeUploadJobIds.add(jobId);
+    syncUploadBeforeUnloadGuard(activeUploadJobIds.size);
     const abortCtrl = new AbortController();
     uploadAbortControllers.set(jobId, abortCtrl);
     useTransferStore.getState().updateJobStatus(jobId, 'running');
@@ -252,9 +260,13 @@ export async function runUploadBatch({
         job_id: jobId,
         client_job_id: jobId,
       });
-      const res = await apiRequest<{ deduped?: boolean }>(
-        `/api/v1/transfers/upload?${qs.toString()}`,
-        { method: 'POST', body: form, signal: abortCtrl.signal }
+      const res = await retryTransientUploadRequest(
+        () =>
+          apiRequest<{ deduped?: boolean }>(
+            `/api/v1/transfers/upload?${qs.toString()}`,
+            { method: 'POST', body: form, signal: abortCtrl.signal }
+          ),
+        abortCtrl.signal
       );
       if (!cancelledUploadJobIds.has(jobId)) {
         useTransferStore.getState().updateJobStatus(jobId, res.deduped ? 'deduped' : 'completed');
@@ -271,6 +283,7 @@ export async function runUploadBatch({
       uploadAbortControllers.delete(jobId);
       cancelledUploadJobIds.delete(jobId);
       activeUploadJobIds.delete(jobId);
+      syncUploadBeforeUnloadGuard(activeUploadJobIds.size);
     }
   }
   await refreshAfter();

@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Drawer } from 'vaul';
+import { registerOverlayCloseHandler } from '../../lib/androidBackNav';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './dialog';
 
 export function useIsMobile(breakpointPx = 767): boolean {
@@ -39,9 +40,7 @@ export function ResponsiveSheet({
 
   useEffect(() => {
     if (!open) return;
-    const onBack = (e: Event) => { e.preventDefault(); onOpenChange(false); };
-    window.addEventListener('aerodrive:close-local-overlays', onBack);
-    return () => window.removeEventListener('aerodrive:close-local-overlays', onBack);
+    return registerOverlayCloseHandler(() => onOpenChange(false));
   }, [open, onOpenChange]);
 
   if (isMobile) {

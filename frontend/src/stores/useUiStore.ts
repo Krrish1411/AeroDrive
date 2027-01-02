@@ -28,6 +28,7 @@ interface UiState {
   customShortcuts: Record<string, string>;
   transfersPanelOpen: boolean;
   offline: boolean;
+  wsConnected: boolean;
   syncState: string;
   syncError: string | null;
   lastSyncAt: number | null;
@@ -64,6 +65,7 @@ interface UiState {
   setCustomShortcuts: (shortcuts: Record<string, string>) => void;
   setTransfersPanelOpen: (open: boolean) => void;
   setOffline: (offline: boolean) => void;
+  setWsConnected: (connected: boolean) => void;
   setSyncState: (state: string) => void;
   setSyncMeta: (meta: { state?: string; error?: string | null; lastSyncAt?: number | null; lastVfsMsgId?: number | null }) => void;
   setQrUri: (uri: string | null) => void;
@@ -90,6 +92,7 @@ export const useUiStore = create<UiState>((set) => ({
   customShortcuts: {},
   transfersPanelOpen: false,
   offline: false,
+  wsConnected: true,
   syncState: 'synced',
   syncError: null,
   lastSyncAt: null,
@@ -153,6 +156,7 @@ export const useUiStore = create<UiState>((set) => ({
   setCustomShortcuts: (customShortcuts) => set({ customShortcuts }),
   setTransfersPanelOpen: (transfersPanelOpen) => set({ transfersPanelOpen }),
   setOffline: (offline) => set({ offline }),
+  setWsConnected: (wsConnected) => set({ wsConnected }),
   setSyncState: (syncState) => set({ syncState }),
   setSyncMeta: (meta) =>
     set((s) => ({

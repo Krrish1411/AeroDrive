@@ -8,6 +8,18 @@ interface CachedTicket {
 
 const ticketCache = new Map<string, CachedTicket>();
 const REFRESH_MARGIN_MS = 60_000;
+const MAX_TICKETS = 200;
+
+function pruneTicketCache(now: number): void {
+  for (const [k, v] of ticketCache) {
+    if (v.expiresAtMs - now <= REFRESH_MARGIN_MS) ticketCache.delete(k);
+  }
+  while (ticketCache.size >= MAX_TICKETS) {
+    const oldestKey = ticketCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    ticketCache.delete(oldestKey);
+  }
+}
 
 export function buildTicketedStreamUrl(drive: DriveType, nodeId: string, ticket: string): string {
   const base = getApiBaseUrl();
@@ -38,6 +50,7 @@ export async function fetchStreamTicket(
   });
   const defaultTtlSec = purpose === 'external' ? 4 * 3600 : 7200;
   const expiresAtMs = (res.expires_at ?? Math.floor(now / 1000) + defaultTtlSec) * 1000;
+  pruneTicketCache(now);
   ticketCache.set(key, { ticket: res.ticket, expiresAtMs });
   return res.ticket;
 }

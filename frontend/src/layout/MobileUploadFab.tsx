@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FileUp, FolderPlus, FolderUp, Plus } from 'lucide-react';
+import { registerOverlayCloseHandler } from '../lib/androidBackNav';
 
 interface MobileUploadFabProps {
   onUploadFiles: () => void;
@@ -16,17 +17,13 @@ export function MobileUploadFab({
 
   useEffect(() => {
     if (!open) return;
-    const onCloseOverlays = (e: Event) => {
-      e.preventDefault();
-      setOpen(false);
-    };
+    const unregisterOverlay = registerOverlayCloseHandler(() => setOpen(false));
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
-    window.addEventListener('aerodrive:close-local-overlays', onCloseOverlays);
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      window.removeEventListener('aerodrive:close-local-overlays', onCloseOverlays);
+      unregisterOverlay();
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);

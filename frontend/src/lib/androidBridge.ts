@@ -20,6 +20,8 @@ interface EngineBridgePlugin {
 const EngineBridge = registerPlugin<EngineBridgePlugin>('EngineBridge');
 let reconnectInFlight: Promise<boolean> | null = null;
 let notifRequested = false;
+let lastEndpointUrl = '';
+let lastEndpointToken = '';
 
 export async function openAndroidNotificationSettings(channelId?: string): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
@@ -54,6 +56,8 @@ export async function connectAndroidEngine(): Promise<boolean> {
     try {
       const endpoint = await EngineBridge.getEngineEndpoint();
       if (endpoint?.url && endpoint?.token) {
+        lastEndpointUrl = endpoint.url;
+        lastEndpointToken = endpoint.token;
         configureApi(endpoint.url, endpoint.token);
         if (!notifRequested) {
           notifRequested = true;
@@ -79,10 +83,14 @@ export function reconnectAndroidEngine(): Promise<boolean> {
   if (reconnectInFlight) {
     return reconnectInFlight;
   }
+  const prevUrl = lastEndpointUrl;
+  const prevToken = lastEndpointToken;
   reconnectInFlight = connectAndroidEngine()
     .then((ok) => {
       if (ok) {
-        disconnectWebSocket();
+        if (lastEndpointUrl !== prevUrl || lastEndpointToken !== prevToken) {
+          disconnectWebSocket();
+        }
         connectWebSocket();
       }
       return ok;

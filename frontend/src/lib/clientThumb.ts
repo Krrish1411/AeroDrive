@@ -75,7 +75,9 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
       timer = window.setTimeout(() => done(null), 7000);
 
       video.onloadedmetadata = () => {
-        const targetTime = Math.min(2, Math.max(0, (video.duration || 0) * 0.1));
+        const targetTime = Number.isFinite(video.duration) && video.duration > 0
+          ? Math.min(2, Math.max(0, video.duration * 0.1))
+          : 0;
         video.currentTime = targetTime;
       };
 
@@ -95,6 +97,10 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
   } finally {
     if (timer !== undefined) window.clearTimeout(timer);
     if (loadedFallbackTimer !== undefined) window.clearTimeout(loadedFallbackTimer);
+    video.onloadedmetadata = null;
+    video.onloadeddata = null;
+    video.onseeked = null;
+    video.onerror = null;
     video.src = '';
     try { video.load(); } catch { /* ignore */ }
     URL.revokeObjectURL(objectUrl);
@@ -106,17 +112,19 @@ export async function extractVideoThumbWebP(file: File): Promise<Blob | null> {
  * Uses hardware-friendly resizeWidth decoding for >8 MB images to avoid renderer stalls.
  */
 export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
+  if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) return null;
   const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name);
   if (!isImage) return null;
   try {
     const shouldDownscale = isAndroidNative() || file.size > 2 * 1024 * 1024;
     const bmp = shouldDownscale
-      ? await createImageBitmap(file, { resizeWidth: 640, resizeQuality: 'medium', imageOrientation: 'from-image' })
+      ? await createImageBitmap(file, { resizeWidth: 640, resizeHeight: 640, resizeQuality: 'medium', imageOrientation: 'from-image' })
       : await createImageBitmap(file, { imageOrientation: 'from-image' });
     const canvas = document.createElement('canvas');
     try {
       const minEdge = Math.min(bmp.width, bmp.height);
       const maxEdge = Math.max(bmp.width, bmp.height);
+      if (minEdge <= 0 || bmp.width * bmp.height > 50_000_000 || maxEdge / minEdge > 12) return null;
       let scale = minEdge > 560 ? 560 / minEdge : 1;
       if (maxEdge * scale > 1200) scale = 1200 / maxEdge;
       canvas.width = Math.max(1, Math.round(bmp.width * scale));
@@ -148,7 +156,8 @@ export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
  */
 export async function extractPdfThumbWebP(file: File): Promise<Blob | null> {
   const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-  if (!isPdf || file.size <= 0 || file.size > 25 * 1024 * 1024) return null;
+  const maxPdfBytes = isAndroidNative() ? 8 * 1024 * 1024 : 25 * 1024 * 1024;
+  if (!isPdf || file.size <= 0 || file.size > maxPdfBytes) return null;
   const canvas = document.createElement('canvas');
   let doc: { destroy: () => Promise<void> } | null = null;
   let loadingTask: { destroy: () => Promise<void> } | null = null;
@@ -174,7 +183,7 @@ export async function extractPdfThumbWebP(file: File): Promise<Blob | null> {
       const page = await loaded.getPage(1);
       const baseVp = page.getViewport({ scale: 1 });
       const scale = Math.min(560 / Math.max(1, baseVp.width), 760 / Math.max(1, baseVp.height));
-      const vp = page.getViewport({ scale: Math.max(0.25, scale) });
+      const vp = page.getViewport({ scale: Number.isFinite(scale) && scale > 0 ? Math.max(0.01, scale) : 0.01 });
       canvas.width = Math.max(1, Math.round(vp.width));
       canvas.height = Math.max(1, Math.round(vp.height));
       const ctx = canvas.getContext('2d');

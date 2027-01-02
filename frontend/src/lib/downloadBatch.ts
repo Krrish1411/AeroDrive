@@ -35,11 +35,22 @@ export async function downloadBatch(
   label: string
 ): Promise<string> {
   if (nodeIds.length === 0) throw new Error('No items selected');
-  const batchKey = `${drive}:${mode}:${[...nodeIds].sort().join(',')}`;
+  const activeNodeIds = new Set(
+    useTransferStore
+      .getState()
+      .jobs.filter((j) => j.direction === 'download' && j.drive === drive && j.node_id && (j.status === 'running' || j.status === 'queued' || j.status === 'paused'))
+      .map((j) => j.node_id!)
+  );
+  const filteredIds = nodeIds.filter((id) => !activeNodeIds.has(id));
+  if (filteredIds.length === 0) {
+    throw new Error('Selected items are already downloading or paused.');
+  }
+  const batchKey = `${drive}:${mode}:${[...filteredIds].sort().join(',')}`;
   if (inFlightBatchKeys.has(batchKey)) {
     throw new Error('This batch download is already in progress');
   }
   inFlightBatchKeys.add(batchKey);
+  const effectiveNodeIds = filteredIds;
   const jobId = `dlb-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
   if (isAndroidNative()) {
@@ -49,6 +60,8 @@ export async function downloadBatch(
     });
     useUiStore.getState().setTransferWidgetOpen(true);
     let dlListener: { remove: () => Promise<void> } | null = null;
+    let saved = 0;
+    let currentFileName = '';
     try {
       if (mode === 'zip') {
         dlListener = await subscribeSafDownloadProgress(jobId);
@@ -80,7 +93,6 @@ export async function downloadBatch(
       }
       const totalBatchBytes = files.reduce((acc, f) => acc + (f.size_bytes || 0), 0);
       let completedBytes = 0;
-      let saved = 0;
       useTransferStore.getState().upsertProgress({
         job_id: jobId, bytes_done: 0, bytes_total: totalBatchBytes, speed_bps: 0,
         parts_done: 0, parts_total: files.length, status: 'running',
@@ -116,6 +128,7 @@ export async function downloadBatch(
         if (useTransferStore.getState().jobs.find((j) => j.id === jobId)?.status === 'cancelled') return 'Download cancelled';
         const fileJobId = `${jobId}-f${saved}`;
         activeFileJobId = fileJobId;
+        currentFileName = item.name;
         activeBatchChildIds.set(jobId, fileJobId);
         await SafTransfer.downloadToMediaStore({
           streamPath: `/api/v1/stream/${drive}/${encodeURIComponent(item.id)}?job_id=${encodeURIComponent(fileJobId)}`, fileName: item.name, jobId: fileJobId,
@@ -134,7 +147,10 @@ export async function downloadBatch(
         useTransferStore.getState().updateJobStatus(jobId, 'cancelled');
         return 'Download cancelled';
       }
-      const msg = formatNativeTransferError(err, 'Batch download failed');
+      const rawMsg = formatNativeTransferError(err, 'Batch download failed');
+      const msg = saved > 0 && currentFileName
+        ? `Saved ${saved}/${effectiveNodeIds.length} files; failed on "${currentFileName}": ${rawMsg}`
+        : rawMsg;
       useTransferStore.getState().updateJobStatus(jobId, 'failed', msg);
       throw new Error(msg);
     } finally {
@@ -151,10 +167,11 @@ export async function downloadBatch(
     });
     useUiStore.getState().setTransferWidgetOpen(true);
   }
+  const desktopAbortCtrl = new AbortController();
   try {
     const res = await apiRequest<DesktopBatchResponse>(
       '/api/v1/transfers/download-batch',
-      { method: 'POST', body: JSON.stringify({ drive, node_ids: nodeIds, mode, job_id: jobId }) }
+      { method: 'POST', body: JSON.stringify({ drive, node_ids: effectiveNodeIds, mode, job_id: jobId }), signal: desktopAbortCtrl.signal }
     );
     if (mode === 'individual') {
       if (res.queued && Array.isArray(res.jobs)) {
