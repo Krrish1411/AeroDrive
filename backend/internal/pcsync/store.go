@@ -43,6 +43,22 @@ FROM sync_folders ORDER BY local_path ASC`)
 	return out, rows.Err()
 }
 
+// FolderPaths returns the local paths of all configured sync_folders rows.
+func (fw *FolderWatcher) FolderPaths(ctx context.Context) []string {
+	if fw == nil {
+		return nil
+	}
+	folders, err := fw.ListFolders(ctx)
+	if err != nil {
+		return nil
+	}
+	paths := make([]string, 0, len(folders))
+	for _, f := range folders {
+		paths = append(paths, f.LocalPath)
+	}
+	return paths
+}
+
 // AddFolder persists a watched folder and adds its directory tree to fsnotify.
 func (fw *FolderWatcher) AddFolder(ctx context.Context, localPath, remoteFolderID, drive string) (SyncFolder, error) {
 	absPath, err := filepath.Abs(localPath)
@@ -57,6 +73,21 @@ func (fw *FolderWatcher) AddFolder(ctx context.Context, localPath, remoteFolderI
 	realPath, rErr := filepath.EvalSymlinks(absPath)
 	if rErr != nil {
 		return SyncFolder{}, fmt.Errorf("pcsync.addFolder: eval symlinks: %w", rErr)
+	}
+	fw.mu.Lock()
+	mpFn := fw.mountPointProvider
+	fw.mu.Unlock()
+	if mpFn != nil {
+		if mp := strings.TrimSpace(mpFn()); mp != "" {
+			mpReal, mErr := filepath.EvalSymlinks(mp)
+			if mErr != nil {
+				mpReal = filepath.Clean(mp)
+			}
+			sep := string(filepath.Separator)
+			if realPath == mpReal || strings.HasPrefix(realPath, mpReal+sep) || strings.HasPrefix(mpReal, realPath+sep) {
+				return SyncFolder{}, fmt.Errorf("ERR_FUSE_MOUNT_OVERLAP: cannot sync folder overlapping AeroDrive mount %s", mp)
+			}
+		}
 	}
 	if existing, lErr := fw.ListFolders(ctx); lErr == nil {
 		for _, ex := range existing {

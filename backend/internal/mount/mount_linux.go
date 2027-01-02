@@ -32,10 +32,11 @@ type Manager struct {
 	vaultHolder *crypto.VaultKeyHolder
 	adapter     *Adapter
 	cache       *IdleFreeingLRUCache
-	blobFetcher  engine.BlobRangeFetcher
-	writeHooks   WriteHooks
-	vaultEpochFn func() uint64
-	localEpoch   atomic.Uint64
+	blobFetcher         engine.BlobRangeFetcher
+	writeHooks          WriteHooks
+	vaultEpochFn        func() uint64
+	syncFoldersProvider func() []string
+	localEpoch          atomic.Uint64
 }
 // SetBlobFetcher attaches the live or mock Telegram blob range fetcher for FUSE reads.
 func (m *Manager) SetBlobFetcher(fetcher engine.BlobRangeFetcher) {
@@ -109,6 +110,7 @@ func (m *Manager) Mount(mountPoint string) error {
 	mp, err := validateSafeMountPoint(mountPoint)
 	if err != nil { return err }
 	mountPoint = mp
+	if err := m.checkMountSyncOverlap(mountPoint); err != nil { return err }
 	m.mu.Lock()
 	if m.server != nil { m.mu.Unlock(); return nil }
 	needPreUnmount := isPathMountedInProcMounts(mountPoint)

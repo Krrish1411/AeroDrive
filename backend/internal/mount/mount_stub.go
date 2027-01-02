@@ -42,6 +42,9 @@ func (m *Manager) SetWriteHooks(_ WriteHooks) {}
 // SetVaultEpochFn is a no-op on platforms without native FUSE mount.
 func (m *Manager) SetVaultEpochFn(_ func() uint64) {}
 
+// SetSyncFoldersProvider is a no-op on platforms without native FUSE mount.
+func (m *Manager) SetSyncFoldersProvider(_ func() []string) {}
+
 // SetCacheLimitMB is a no-op on platforms without native FUSE mount.
 func (m *Manager) SetCacheLimitMB(_ int) {}
 

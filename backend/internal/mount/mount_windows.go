@@ -36,6 +36,9 @@ func (m *Manager) SetWriteHooks(_ WriteHooks) {}
 // SetVaultEpochFn is a no-op on Windows until WinFsp data callbacks are mounted.
 func (m *Manager) SetVaultEpochFn(_ func() uint64) {}
 
+// SetSyncFoldersProvider is a no-op on Windows until WinFsp data callbacks are mounted.
+func (m *Manager) SetSyncFoldersProvider(_ func() []string) {}
+
 // SetCacheLimitMB updates the idle-freeing LRU cache budget on Windows.
 func (m *Manager) SetCacheLimitMB(mb int) {
 	if m.cache != nil {

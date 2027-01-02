@@ -1,7 +1,10 @@
 package com.krrish1411.aerodrive
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -21,6 +24,37 @@ import com.getcapacitor.annotation.PermissionCallback
     permissions = [Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS])]
 )
 class EngineBridgePlugin : Plugin() {
+
+    private var fgsTimeoutReceiverRegistered = false
+    private val fgsTimeoutReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            if (intent?.action != AeroDriveService.ACTION_FGS_TIMEOUT) return
+            val reason = AeroDriveServiceNotifications.fgsTimeoutReason(
+                intent.getStringExtra(AeroDriveService.EXTRA_TIMEOUT_REASON)
+            )
+            notifyListeners("fgsTimeout", JSObject().apply { put("reason", reason) })
+        }
+    }
+
+    override fun load() {
+        super.load()
+        if (!fgsTimeoutReceiverRegistered) {
+            val filter = IntentFilter(AeroDriveService.ACTION_FGS_TIMEOUT)
+            ContextCompat.registerReceiver(context, fgsTimeoutReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            fgsTimeoutReceiverRegistered = true
+        }
+    }
+
+    override fun handleOnDestroy() {
+        if (fgsTimeoutReceiverRegistered) {
+            try {
+                context.unregisterReceiver(fgsTimeoutReceiver)
+            } catch (_: IllegalArgumentException) {
+            }
+            fgsTimeoutReceiverRegistered = false
+        }
+        super.handleOnDestroy()
+    }
 
     private fun safeStartService(intent: Intent): Boolean = try {
         context.startService(intent)

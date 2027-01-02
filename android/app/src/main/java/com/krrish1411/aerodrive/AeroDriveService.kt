@@ -1,21 +1,12 @@
 package com.krrish1411.aerodrive
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.PowerManager
-import android.provider.Settings
-import androidx.core.app.NotificationCompat
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.File
@@ -39,7 +30,9 @@ class AeroDriveService : Service() {
         const val ACTION_START = "com.krrish1411.aerodrive.ACTION_START"
         const val ACTION_STOP = "com.krrish1411.aerodrive.ACTION_STOP"
         const val ACTION_SET_ACTIVE = "com.krrish1411.aerodrive.ACTION_SET_ACTIVE"
+        const val ACTION_FGS_TIMEOUT = "com.krrish1411.aerodrive.FGS_TIMEOUT"
         const val EXTRA_ACTIVE = "extra_active"
+        const val EXTRA_TIMEOUT_REASON = "reason"
 
         private val endpointRef = AtomicReference<EngineEndpoint?>(null)
         private val lastErrorRef = AtomicReference<String?>(null)
@@ -51,19 +44,8 @@ class AeroDriveService : Service() {
         fun isEngineAlive(): Boolean = processRef.get()?.isAlive == true && endpointRef.get() != null
         fun isForegroundActive(): Boolean = foregroundActiveRef.get()
 
-        fun openNotificationChannelSettings(context: Context, channelId: String = CHANNEL_TRANSFERS) {
-            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
-                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                    putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
-                }
-            } else {
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = android.net.Uri.fromParts("package", context.packageName, null)
-                }
-            }
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
+        fun openNotificationChannelSettings(context: android.content.Context, channelId: String = CHANNEL_TRANSFERS) {
+            AeroDriveServiceNotifications.openChannelSettings(context, channelId)
         }
     }
 
@@ -82,7 +64,7 @@ class AeroDriveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        ensureNotificationChannel()
+        AeroDriveServiceNotifications.ensureNotificationChannel(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -114,8 +96,12 @@ class AeroDriveService : Service() {
         if (foregroundActiveRef.compareAndSet(true, false)) {
             try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
         }
-        sendBroadcast(Intent("com.krrish1411.aerodrive.FGS_TIMEOUT").setPackage(packageName))
-        notifyTimeoutPaused()
+        sendBroadcast(
+            Intent(ACTION_FGS_TIMEOUT)
+                .setPackage(packageName)
+                .putExtra(EXTRA_TIMEOUT_REASON, "fgs_timeout")
+        )
+        AeroDriveServiceNotifications.notifyTimeoutPaused(this)
         stopSelf(startId)
     }
 
@@ -232,7 +218,7 @@ class AeroDriveService : Service() {
             mainHandler.removeCallbacks(demoteRunnable)
             powerLocks.acquire()
             if (!foregroundActiveRef.get()) {
-                val notification = buildTransferNotification()
+                val notification = AeroDriveServiceNotifications.buildTransferNotification(this)
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -249,50 +235,5 @@ class AeroDriveService : Service() {
             mainHandler.removeCallbacks(demoteRunnable)
             mainHandler.postDelayed(demoteRunnable, IDLE_DEMOTE_DELAY_MS)
         }
-    }
-
-    private fun ensureNotificationChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (nm.getNotificationChannel(CHANNEL_TRANSFERS) != null) return
-        val channel = NotificationChannel(
-            CHANNEL_TRANSFERS,
-            "Transfers & Sync",
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = "Active AeroDrive uploads, downloads, and cloud metadata sync"
-        }
-        nm.createNotificationChannel(channel)
-    }
-
-    private fun buildTransferNotification(): Notification {
-        val launchIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pi = PendingIntent.getActivity(
-            this,
-            0,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        return NotificationCompat.Builder(this, CHANNEL_TRANSFERS)
-            .setSmallIcon(android.R.drawable.stat_sys_upload)
-            .setContentTitle("AeroDrive syncing")
-            .setContentText("Active transfer in progress")
-            .setContentIntent(pi)
-            .setProgress(0, 0, true)
-            .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build()
-    }
-
-    private fun notifyTimeoutPaused() {
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        val note = NotificationCompat.Builder(this, CHANNEL_TRANSFERS)
-            .setSmallIcon(android.R.drawable.stat_sys_warning)
-            .setContentTitle("AeroDrive background limit reached")
-            .setContentText("Reopen AeroDrive to keep transfers running smoothly.")
-            .setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_LOW).build()
-        nm.notify(NOTIF_ID + 1, note)
     }
 }

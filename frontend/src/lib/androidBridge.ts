@@ -14,6 +14,7 @@ interface EngineBridgePlugin {
   setTransferActive(opts: { active: boolean }): Promise<{ active: boolean }>;
   openNotificationChannelSettings?(opts?: { channelId?: string }): Promise<void>;
   requestNotificationPermission?(): Promise<{ granted: boolean }>;
+  addListener?(eventName: 'fgsTimeout', listener: (ev: { reason?: string }) => void): Promise<{ remove: () => Promise<void> }>;
 }
 
 const EngineBridge = registerPlugin<EngineBridgePlugin>('EngineBridge');
@@ -90,4 +91,33 @@ export function reconnectAndroidEngine(): Promise<boolean> {
       reconnectInFlight = null;
     });
   return reconnectInFlight;
+}
+
+/**
+ * Subscribes to Android 15/16 dataSync foreground-service timeout broadcasts.
+ */
+export function subscribeAndroidFgsTimeout(onTimeout: (reason: string) => void): () => void {
+  if (!Capacitor.isNativePlatform() || !EngineBridge.addListener) {
+    return () => undefined;
+  }
+  let disposed = false;
+  let removeFn: (() => Promise<void>) | null = null;
+  void EngineBridge.addListener('fgsTimeout', (ev) => {
+    if (!disposed) onTimeout(ev?.reason || 'fgs_timeout');
+  })
+    .then((handle) => {
+      if (disposed) {
+        void handle.remove().catch(() => undefined);
+      } else {
+        removeFn = handle.remove;
+      }
+    })
+    .catch(() => undefined);
+  return () => {
+    disposed = true;
+    if (removeFn) {
+      void removeFn().catch(() => undefined);
+      removeFn = null;
+    }
+  };
 }

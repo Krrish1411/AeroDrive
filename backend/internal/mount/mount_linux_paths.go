@@ -66,6 +66,33 @@ func unescapeMountField(s string) string {
 	return r.Replace(s)
 }
 
+// SetSyncFoldersProvider registers a getter returning active PC Sync local folder paths.
+func (m *Manager) SetSyncFoldersProvider(fn func() []string) {
+	if m == nil { return }
+	m.mu.Lock()
+	m.syncFoldersProvider = fn
+	m.mu.Unlock()
+}
+
+func (m *Manager) checkMountSyncOverlap(mountPoint string) error {
+	m.mu.Lock()
+	fn := m.syncFoldersProvider
+	m.mu.Unlock()
+	if fn == nil { return nil }
+	mpReal, err := filepath.EvalSymlinks(mountPoint)
+	if err != nil { mpReal = filepath.Clean(mountPoint) }
+	sep := string(filepath.Separator)
+	for _, raw := range fn() {
+		if strings.TrimSpace(raw) == "" { continue }
+		exReal, eErr := filepath.EvalSymlinks(raw)
+		if eErr != nil { exReal = filepath.Clean(raw) }
+		if mpReal == exReal || strings.HasPrefix(mpReal, exReal+sep) || strings.HasPrefix(exReal, mpReal+sep) {
+			return fmt.Errorf("ERR_FUSE_MOUNT_OVERLAP: mount point %s overlaps PC Sync folder %s", mountPoint, raw)
+		}
+	}
+	return nil
+}
+
 // SetCacheLimitMB dynamically updates the mount LRU cache limit in MB.
 func (m *Manager) SetCacheLimitMB(mb int) {
 	if m != nil && m.cache != nil {

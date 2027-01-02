@@ -210,6 +210,8 @@ func run() error {
 	defer pcUploader.Close()
 	pcSync, pcErr := pcsync.NewFolderWatcher(localDB.DB(), 0, pcUploader.HandleFileReady)
 	if pcErr == nil {
+		pcSync.SetMountPointProvider(func() string { return mountMgr.Status().MountPoint })
+		mountMgr.SetSyncFoldersProvider(func() []string { return pcSync.FolderPaths(ctx) })
 		pcSync.SetOnDirReady(makePCSyncDirHandler(normalDB, cloudSync, func() *api.Server { return srv }))
 		pcSync.SetOnRemove(makePCSyncRemoveHandler(normalDB, localDB, cloudSync, func() *api.Server { return srv }))
 		pcSync.SetOnFolderRemoved(func(id string) { pcUploader.CancelFolder(id); pcUploader.ClearFolderState(context.Background(), id) })

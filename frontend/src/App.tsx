@@ -10,7 +10,7 @@ import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { useVaultAutoLock } from './hooks/useVaultAutoLock';
 import { useDesktopShortcuts } from './hooks/useDesktopShortcuts';
 import { useNativeFileDrop, isExternalFileDrag } from './hooks/useNativeFileDrop';
-import { connectAndroidEngine } from './lib/androidBridge';
+import { connectAndroidEngine, subscribeAndroidFgsTimeout } from './lib/androidBridge';
 import { SafTransfer } from './lib/download';
 import { runLocalDirsUpload } from './lib/localDirUpload';
 import { isAndroidNative } from './lib/platform';
@@ -155,6 +155,10 @@ export default function App() {
     const cap = (window as unknown as { Capacitor?: { Plugins?: { EngineBridge?: { setTransferActive?: (opts: { active: boolean }) => Promise<void> } } } }).Capacitor?.Plugins?.EngineBridge;
     if (cap?.setTransferActive) void cap.setTransferActive({ active: runningTransferCount > 0 }).catch(() => undefined);
   }, [runningTransferCount]);
+  useEffect(() => subscribeAndroidFgsTimeout(() => {
+    useTransferStore.getState().pauseAllActive('Android background limit reached. Reopen to resume.');
+    showToast('Background time limit reached — transfers paused. Tap Resume to continue.');
+  }), [showToast]);
   useEffect(() => {
     if (drive === 'vault' || activeView === 'vault') {
       acquireSecureScreen('vault-view');

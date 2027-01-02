@@ -34,7 +34,8 @@ type FolderWatcher struct {
 	onDirReady     func(folder SyncFolder, dirPath string)
 	onRemove        func(folder SyncFolder, removedPath string)
 	onRootMissing   func(folder SyncFolder)
-	onFolderRemoved func(folderID string)
+	onFolderRemoved    func(folderID string)
+	mountPointProvider func() string
 
 	mu                sync.Mutex
 	cbWg              sync.WaitGroup
@@ -87,6 +88,13 @@ func (fw *FolderWatcher) SetOnFolderRemoved(fn func(folderID string)) {
 	fw.onFolderRemoved = fn
 	fw.mu.Unlock()
 }
+// SetMountPointProvider registers a getter returning the active FUSE mount point (if any).
+func (fw *FolderWatcher) SetMountPointProvider(fn func() string) {
+	fw.mu.Lock()
+	fw.mountPointProvider = fn
+	fw.mu.Unlock()
+}
+
 // SetOnRemove registers an optional callback invoked after a debounced local delete/rename-away.
 func (fw *FolderWatcher) SetOnRemove(fn func(folder SyncFolder, removedPath string)) {
 	fw.mu.Lock()
@@ -105,6 +113,11 @@ func (fw *FolderWatcher) ScanNow(ctx context.Context) (int, error) {
 		if !f.Enabled {
 			continue
 		}
+		rootInfo, rootErr := os.Stat(f.LocalPath)
+		rootDev, hasRootDev := uint64(0), false
+		if rootErr == nil {
+			rootDev, hasRootDev = fileDeviceID(rootInfo)
+		}
 		_ = filepath.WalkDir(f.LocalPath, func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
@@ -117,6 +130,16 @@ func (fw *FolderWatcher) ScanNow(ctx context.Context) (int, error) {
 					return filepath.SkipDir
 				}
 				return nil
+			}
+			if hasRootDev && p != f.LocalPath {
+				if info, iErr := d.Info(); iErr == nil {
+					if dev, ok := fileDeviceID(info); ok && dev != rootDev {
+						if d.IsDir() {
+							return filepath.SkipDir
+						}
+						return nil
+					}
+				}
 			}
 			if d.IsDir() {
 				if p != f.LocalPath {

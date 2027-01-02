@@ -106,6 +106,7 @@ interface TransferState {
   upsertProgress: (payload: Record<string, unknown>) => void;
   addJob: (job: TransferJobDTO) => void;
   updateJobStatus: (id: string, status: TransferJobDTO['status'], errorMsg?: string, force?: boolean) => void;
+  pauseAllActive: (reason?: string) => void;
   clearCompleted: () => void;
   clearAll: () => void;
 }
@@ -227,6 +228,19 @@ export const useTransferStore = create<TransferState>((set) => {
       return pruneAndSummarize(jobs);
     });
   },
+
+  pauseAllActive: (reason = 'Paused — background time limit reached. Reopen to resume.') =>
+    set((state) => {
+      const now = Date.now();
+      let changed = false;
+      const jobs = state.jobs.map((j) => {
+        if (j.status !== 'running' && j.status !== 'queued') return j;
+        changed = true;
+        return { ...j, status: 'paused' as const, speed_bps: 0, error_msg: reason, updated_at: now };
+      });
+      if (!changed && state.queuePaused) return state;
+      return { ...pruneAndSummarize(jobs), queuePaused: true };
+    }),
 
   clearCompleted: () =>
     set((state) => {
