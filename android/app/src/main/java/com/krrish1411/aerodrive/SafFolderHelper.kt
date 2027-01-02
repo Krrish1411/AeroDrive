@@ -172,15 +172,16 @@ object SafFolderHelper {
                 streamSingleMultipart(
                     context, "$endpointUrl/api/v1/transfers/upload$qs", token, entry.uri, fileName, drive, curParent,
                     STREAM_CHUNK, totalBytes = entry.sizeBytes.coerceAtLeast(0L), mimeType = entry.mimeType,
-                    isCancelled = isCancelled, onConn = onConn
-                ) { fileDone, _ ->
-                    val now = System.currentTimeMillis()
-                    if (onProgress != null && now - lastEmit >= PROGRESS_INTERVAL_MS) {
-                        lastEmit = now
-                        val capped = if (scan.totalBytes > 0L) minOf(totalSent + fileDone, scan.totalBytes - 1L) else totalSent + fileDone
-                        onProgress(capped, scan.totalBytes, idx, scan.entries.size, fileName)
+                    isCancelled = isCancelled, onConn = onConn,
+                    onProgress = { fileDone, _ ->
+                        val now = System.currentTimeMillis()
+                        if (onProgress != null && now - lastEmit >= PROGRESS_INTERVAL_MS) {
+                            lastEmit = now
+                            val capped = if (scan.totalBytes > 0L) minOf(totalSent + fileDone, scan.totalBytes - 1L) else totalSent + fileDone
+                            onProgress(capped, scan.totalBytes, idx, scan.entries.size, fileName)
+                        }
                     }
-                }
+                )
             }
             if (status !in 200..299) throw IllegalStateException("file_upload_http_$status")
             if (entry.sizeBytes > 0L) totalSent += entry.sizeBytes
