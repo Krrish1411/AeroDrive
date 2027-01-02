@@ -95,7 +95,16 @@ if (typeof document !== 'undefined') {
   });
 }
 
+let vaultCacheEpoch = 0;
+
 export function clearVaultAuthedMediaCache(): void {
+  vaultCacheEpoch++;
+  for (const [key, entry] of inFlightByKey) {
+    if (key.includes('/vault/')) {
+      entry.ctrl.abort();
+      inFlightByKey.delete(key);
+    }
+  }
   for (const [key, val] of blobCache) {
     if (key.includes('/vault/')) {
       URL.revokeObjectURL(val);
@@ -161,6 +170,7 @@ export function useAuthedMediaUrl(
     };
     if (ephemeral) document.addEventListener('visibilitychange', onVis);
 
+    const startVaultEpoch = cacheKey.includes('/vault/') ? vaultCacheEpoch : -1;
     const startFetch = (signal: AbortSignal): Promise<string> =>
       acquireFetchSlot(signal).then(() =>
         fetch(rawUrl, {
@@ -174,6 +184,10 @@ export function useAuthedMediaUrl(
               throw new Error('aborted');
             }
             const objUrl = URL.createObjectURL(blob);
+            if (startVaultEpoch !== -1 && startVaultEpoch !== vaultCacheEpoch) {
+              URL.revokeObjectURL(objUrl);
+              throw new Error('vault_locked');
+            }
             if (ephemeral) {
               createdObjUrl = objUrl;
               return objUrl;

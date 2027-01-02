@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { CheckCircle2, Pause, Play, X } from 'lucide-react';
 import { formatBytes } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { useUiStore } from '../../stores/useUiStore';
 import type { TransferJobDTO } from '../../lib/types';
 
@@ -112,7 +113,7 @@ export const TransferRow = memo(function TransferRow({ job, onAction }: Transfer
       </div>
       {job.status === 'failed' && job.error_msg && (
         <p className="text-[11px] font-mono text-danger break-words">
-          {/flood_wait/i.test(job.error_msg) ? `Rate limited by Telegram — ${job.error_msg}` : /context cancel/i.test(job.error_msg) ? 'Cancelled' : /\bEOF\b/i.test(job.error_msg) ? `Connection interrupted — ${job.error_msg}` : job.error_msg}
+          {formatUserError(job.error_msg, 'Transfer failed')}
         </p>
       )}
     </div>

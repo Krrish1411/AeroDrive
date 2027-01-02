@@ -113,8 +113,9 @@ export function PhoneOtpForm({
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
+            disabled={busy}
             onClick={onChangePhone}
-            className="min-h-[44px] md:min-h-[36px] text-xs text-ink-2 hover:text-ink"
+            className="min-h-[44px] md:min-h-[36px] text-xs text-ink-2 hover:text-ink disabled:opacity-50"
           >
             ← Change phone number
           </button>

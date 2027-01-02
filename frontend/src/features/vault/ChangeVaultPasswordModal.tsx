@@ -36,7 +36,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const handleClose = () => {
-    setCurrentPassword(''); setMnemonic(''); setNewPassword(''); setConfirmPassword(''); setError(null);
+    setCurrentPassword(''); setMnemonic(''); setNewPassword(''); setConfirmPassword(''); setUseMnemonic(false); setShowPw(false); setError(null);
     onClose();
   };
   useEffect(() => {
@@ -104,6 +104,11 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
       setConfirmPassword('');
       onClose();
     } catch (err) {
+      const code = (err as { code?: string } | null)?.code;
+      const msg = String((err as { message?: unknown } | null)?.message ?? err ?? '');
+      if (code === 'VAULT_PASSWORD_SYNC_PENDING' || msg.includes('VAULT_PASSWORD_SYNC_PENDING')) {
+        await wipeVaultBiometric().catch(() => undefined);
+      }
       setError(formatUserError(err, 'Failed to change vault password'));
     } finally {
       submittingRef.current = false;
@@ -150,11 +155,12 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
             </label>
             <button
               type="button"
+              disabled={busy}
               onClick={() => {
                 setUseMnemonic((v) => !v);
                 setError(null);
               }}
-              className="min-h-[44px] sm:min-h-0 px-1 inline-flex items-center shrink-0 text-vault hover:underline"
+              className="min-h-[44px] sm:min-h-0 px-1 inline-flex items-center shrink-0 text-vault hover:underline disabled:opacity-50"
             >
               {useMnemonic ? 'Use current password' : 'Use 24-word recovery phrase'}
             </button>

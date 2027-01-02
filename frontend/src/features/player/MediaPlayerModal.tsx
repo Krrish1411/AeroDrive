@@ -53,8 +53,16 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
 
   const navInfo = useDriveStore((s) => {
     if (initialIsPdf) return '0:1';
-    const g = s.items.filter(isGalleryItem);
-    return `${g.findIndex((n) => n.id === currentId)}:${g.length}`;
+    let found = -1;
+    let count = 0;
+    for (let i = 0; i < s.items.length; i++) {
+      const it = s.items[i]!;
+      if (isGalleryItem(it)) {
+        if (it.id === currentId) found = count;
+        count++;
+      }
+    }
+    return `${found}:${count}`;
   });
   const [idxStr, lenStr] = navInfo.split(':');
   const idx = Number(idxStr);
@@ -83,7 +91,9 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   const isAudio = node.category === 'audio' || node.mime_type.startsWith('audio/') || AUDIO_EXT_RE.test(node.name);
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  useFocusTrap(dialogRef, true);
+  const confirmRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, !confirmTrash);
+  useFocusTrap(confirmRef, confirmTrash);
 
   const handleTrash = useCallback(async () => {
     setConfirmTrash(false);
@@ -107,8 +117,9 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target?.isContentEditable);
       if (e.key === 'Escape') {
         e.stopPropagation();
         if (confirmTrash) setConfirmTrash(false);
@@ -123,7 +134,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose, goPrev, goNext, isVideo, isPdf, confirmTrash]);
 
-  const ticketState = useMediaStreamTicket(drive, node.id);
+  const ticketState = useMediaStreamTicket(drive, node.id, { enabled: !isAudio });
   const streamUrl = ticketState.inlineUrl ?? undefined;
   const externalStreamUrl = ticketState.externalUrl ?? undefined;
   const isTicketReady = Boolean(ticketState.inlineUrl);
@@ -257,7 +268,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
       )}
 
       {confirmTrash && (
-        <div role="alertdialog" aria-modal="true" aria-label="Move to Trash" className="fixed inset-x-4 bottom-24 z-30 mx-auto max-w-sm rounded-2xl bg-surface/95 border border-[var(--border-strong)] p-4 shadow-2xl flex items-center justify-between gap-3">
+        <div ref={confirmRef} role="alertdialog" aria-modal="true" aria-label="Move to Trash" className="fixed inset-x-4 bottom-24 z-30 mx-auto max-w-sm rounded-2xl bg-surface/95 border border-[var(--border-strong)] p-4 shadow-2xl flex items-center justify-between gap-3">
           <p className="text-xs text-ink font-medium truncate">Move &ldquo;{node.name}&rdquo; to Trash?</p>
           <div className="flex items-center gap-2 shrink-0">
             <button type="button" onClick={() => setConfirmTrash(false)} className="min-h-[44px] md:min-h-[36px] px-3 rounded-lg bg-elevated text-ink text-xs font-medium">Cancel</button>

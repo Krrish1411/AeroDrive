@@ -97,7 +97,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
     return () => window.clearTimeout(timer);
   }, [buffering, unsupported]);
 
-  useEffect(() => () => { if (subUrl) URL.revokeObjectURL(subUrl); }, [subUrl]);
+  useEffect(() => () => { if (subUrl) URL.revokeObjectURL(subUrl); if (skipBadgeTimerRef.current !== null) window.clearTimeout(skipBadgeTimerRef.current); }, [subUrl]);
 
   useEffect(() => {
     if (!playing || blockInline) return;
@@ -111,8 +111,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
     return () => window.clearInterval(id);
   }, [drive, node.id, playing, blockInline]);
 
-  const togglePlay = useCallback(() => {
-    const v = videoRef.current; if (!v) return;
+  const togglePlay = useCallback(() => { const v = videoRef.current; if (!v) return;
     if (v.paused) {
       void v.play().then(() => { setPlaying(true); scheduleHideHud(true); }).catch(() => setPlaying(false));
     } else { v.pause(); setPlaying(false); setHudOpen(true); scheduleHideHud(false); }
@@ -185,10 +184,11 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
     markFilePickerClosed();
     const file = e.target.files?.[0]; if (!file) return;
     const seq = ++subSeqRef.current;
-    const text = await file.text();
-    const nextUrl = createVttBlobUrl(text);
-    if (seq !== subSeqRef.current) { URL.revokeObjectURL(nextUrl); return; }
-    setSubUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return nextUrl; });
+    try {
+      const text = await file.text(); const nextUrl = createVttBlobUrl(text);
+      if (seq !== subSeqRef.current) { URL.revokeObjectURL(nextUrl); return; }
+      setSubUrl((prev) => { if (prev) URL.revokeObjectURL(prev); return nextUrl; });
+    } catch { setStreamErrorMsg('Could not read subtitle file.'); }
   };
 
   if (!probeDone) return <div className="flex flex-col items-center justify-center gap-2 p-8 text-xs text-white/75"><Loader2 className="w-6 h-6 animate-spin text-drive" /><span>Checking desktop video player...</span></div>;

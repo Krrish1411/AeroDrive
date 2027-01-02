@@ -14,7 +14,7 @@ describe('vaultBiometric non-Android fallback', () => {
       enrolled: false,
     });
     await expect(enrollVaultBiometric('TestPass123!')).resolves.toBe(false);
-    await expect(wipeVaultBiometric()).resolves.toBeUndefined();
+    await expect(wipeVaultBiometric()).resolves.toBe(true);
   });
 });
 

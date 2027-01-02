@@ -47,6 +47,7 @@ export function pruneAndSummarize(jobs: TransferJobDTO[]) {
   let activeOrPausedVaultCount = 0;
   let activeBytesTotal = 0;
   let activeBytesDone = 0;
+  let hasFailed = false;
   let firstRunning: TransferJobDTO | undefined;
   let firstQueued: TransferJobDTO | undefined;
   for (const j of jobs) {
@@ -66,6 +67,7 @@ export function pruneAndSummarize(jobs: TransferJobDTO[]) {
       }
       if (j.status === 'running') totalSpeedBps += j.speed_bps;
     } else {
+      if (j.status === 'failed') hasFailed = true;
       terminal.push(j);
     }
   }
@@ -84,6 +86,7 @@ export function pruneAndSummarize(jobs: TransferJobDTO[]) {
     activeVaultCount,
     activeOrPausedCount,
     activeOrPausedVaultCount,
+    hasFailed,
     activePct,
     bannerJobId: banner?.id ?? '',
     bannerJobStatus: banner?.status ?? '',

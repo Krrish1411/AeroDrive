@@ -130,9 +130,11 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     return () => { active = false; };
   }, [qrUri]);
 
+  const phoneSubmittingRef = useRef(false);
   const handlePhoneSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (phoneSubmittingRef.current || busy) return;
+    phoneSubmittingRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -150,6 +152,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     } catch (err) {
       setError(formatUserError(err, 'Authentication step failed'));
     } finally {
+      phoneSubmittingRef.current = false;
       setBusy(false);
     }
   };
@@ -189,7 +192,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
               <span className="flex items-center gap-1.5 text-vault font-medium"><CheckCircle2 aria-hidden="true" className="w-4 h-4" />API Keys Encrypted</span>
               <button type="button" aria-label="Edit Telegram API credentials" onClick={() => setGuideOpen(true)} className="min-h-[44px] sm:min-h-0 px-2 inline-flex items-center text-ink-2 hover:text-ink underline">Edit</button>
             </div>
-            <div ref={containerRef} role="tablist" aria-label="Sign-in method" onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setTab((t) => (t === 'qr' ? 'phone' : 'qr')); } }} className="relative grid grid-cols-2 p-1 rounded-xl bg-elevated border border-[var(--border-subtle)]">
+            <div ref={containerRef} role="tablist" aria-label="Sign-in method" onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const next = tab === 'qr' ? 'phone' : 'qr'; setTab(next); document.getElementById(next === 'qr' ? 'login-tab-qr' : 'login-tab-phone')?.focus(); } }} className="relative grid grid-cols-2 p-1 rounded-xl bg-elevated border border-[var(--border-subtle)]">
               <div style={indicatorStyle} className="aero-pill-indicator absolute top-0 left-0 rounded-lg bg-[var(--accent-drive-soft)] border border-[var(--accent-drive-border)] pointer-events-none" />
               <button ref={registerItem('qr')} id="login-tab-qr" type="button" role="tab" aria-selected={tab === 'qr'} aria-controls="login-auth-panel" tabIndex={tab === 'qr' ? 0 : -1} onClick={() => setTab('qr')} className="relative z-10 min-h-[44px] sm:min-h-[40px] rounded-lg text-xs font-medium flex items-center justify-center gap-1.5"><QrCode aria-hidden="true" className="w-4 h-4" /> QR Code</button>
               <button ref={registerItem('phone')} id="login-tab-phone" type="button" role="tab" aria-selected={tab === 'phone'} aria-controls="login-auth-panel" tabIndex={tab === 'phone' ? 0 : -1} onClick={() => setTab('phone')} className="relative z-10 min-h-[44px] sm:min-h-[40px] rounded-lg text-xs font-medium flex items-center justify-center gap-1.5"><Smartphone aria-hidden="true" className="w-4 h-4" /> Phone / OTP</button>
@@ -225,12 +228,14 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                 onPhoneChange={setPhone}
                 onOtpChange={setOtp}
                 onSubmit={(e) => void handlePhoneSubmit(e)}
-                onChangePhone={() => { setPhoneStep('phone'); setOtp(''); setError(null); }}
+                onChangePhone={() => { if (busy) return; setPhoneStep('phone'); setOtp(''); setError(null); }}
                 onResendCode={async () => {
+                  if (phoneSubmittingRef.current || busy) return false;
+                  phoneSubmittingRef.current = true;
                   setBusy(true); setError(null);
                   try { await apiRequest('/api/v1/auth/phone', { method: 'POST', body: JSON.stringify({ phone }) }); return true; }
                   catch (err) { setError(formatUserError(err, 'Failed to resend code')); return false; }
-                  finally { setBusy(false); }
+                  finally { phoneSubmittingRef.current = false; setBusy(false); }
                 }}
               />
             )}

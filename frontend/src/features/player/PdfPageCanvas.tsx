@@ -109,6 +109,7 @@ export function PdfPageCanvas({
           if (cancelled || !textLayerRef.current) return;
           const layer = textLayerRef.current;
           layer.innerHTML = '';
+          const frag = document.createDocumentFragment();
           for (const raw of tc.items) {
             const it = raw as { str?: string; transform?: number[]; height?: number };
             if (!it.str || !it.transform) continue;
@@ -117,8 +118,9 @@ export function PdfPageCanvas({
             span.textContent = it.str;
             const fs = Math.max(6, Math.hypot(tx[2], tx[3]) || (it.height ?? 10) * cssScale);
             span.style.cssText = `position:absolute;left:${tx[4]}px;top:${tx[5] - fs}px;font-size:${fs}px;white-space:pre;transform-origin:0 0;`;
-            layer.appendChild(span);
+            frag.appendChild(span);
           }
+          layer.appendChild(frag);
         }
       } catch (err) {
         const name = (err as { name?: string } | null)?.name;
@@ -143,7 +145,7 @@ export function PdfPageCanvas({
       className="w-fit min-w-full"
     >
       {pageError ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-[var(--border-subtle)] bg-surface px-4 py-8 text-xs text-danger">
+        <div role="alert" className="flex flex-col items-center justify-center gap-2 rounded-md border border-[var(--border-subtle)] bg-surface px-4 py-8 text-xs text-danger">
           <span>Page {pageNumber} failed to render</span>
           <button
             type="button"
@@ -157,6 +159,8 @@ export function PdfPageCanvas({
         <div className="relative mx-auto" style={{ width: `${dims.w}px`, height: `${dims.h}px` }}>
           <canvas
             ref={canvasRef}
+            role="img"
+            aria-label={`PDF page ${pageNumber}`}
             style={{ width: '100%', height: '100%' }}
             className={`rounded-md shadow-lg bg-white max-w-none block ${invert ? 'invert hue-rotate-180' : ''}`}
           />

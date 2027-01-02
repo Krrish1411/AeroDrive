@@ -1,5 +1,3 @@
-import { blake3 } from '@noble/hashes/blake3.js';
-import { bytesToHex } from '@noble/hashes/utils.js';
 import { apiRequest, formatBytes } from './api';
 import { formatUserError } from './formatUserError';
 import { extractImageThumbWebP, extractPdfThumbWebP, extractVideoThumbWebP } from './clientThumb';
@@ -25,6 +23,10 @@ export function markUploadJobCancelled(id: string): void {
 }
 
 async function computeFileBlake3Hex(file: File, signal?: AbortSignal): Promise<string> {
+  const [{ blake3 }, { bytesToHex }] = await Promise.all([
+    import('@noble/hashes/blake3.js'),
+    import('@noble/hashes/utils.js'),
+  ]);
   const hasher = blake3.create({});
   const chunkSize = 1024 * 1024;
   for (let offset = 0; offset < file.size; offset += chunkSize) {
@@ -57,7 +59,7 @@ export async function runUploadBatch({
     const jobId = `zip-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const firstRel = (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath || '';
     const relRoot = firstRel.includes('/') ? firstRel.split('/')[0].trim().replace(/\.zip$/i, '') : '';
-    const bundleName = relRoot || `Folder_${files.length}_files`;
+    const bundleName = (relRoot || `Folder_${files.length}_files`).replace(/[\\/<>:"|?*\x00-\x1f\x7f]/g, '_').slice(0, 180) || `Folder_${files.length}_files`;
     useTransferStore.getState().addJob({
       id: jobId,
       name: bundleName,
@@ -240,6 +242,7 @@ export async function runUploadBatch({
       const isImage =
         file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name);
       const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+      if (abortCtrl.signal.aborted || cancelledUploadJobIds.has(jobId)) continue;
       if (isVideo) {
         const thumb = await extractVideoThumbWebP(file).catch(() => null);
         if (thumb) form.append('thumb_webp', thumb, 'thumb.webp');
@@ -250,6 +253,7 @@ export async function runUploadBatch({
         const thumb = await extractPdfThumbWebP(file).catch(() => null);
         if (thumb) form.append('thumb_webp', thumb, 'thumb.webp');
       }
+      if (abortCtrl.signal.aborted || cancelledUploadJobIds.has(jobId)) continue;
       form.append('file', file, file.name);
       const qs = new URLSearchParams({
         drive,

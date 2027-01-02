@@ -25,7 +25,7 @@ describe('Batch 18 lib regression tests', () => {
   });
 
   it('M-H08: wipes vault biometrics on vault.locked logout & api_credentials_changed', () => {
-    const wipeSpy = vi.spyOn(vaultBio, 'wipeVaultBiometric').mockResolvedValue();
+    const wipeSpy = vi.spyOn(vaultBio, 'wipeVaultBiometric').mockResolvedValue(true);
     useVaultStore.setState({ unlocked: true });
 
     dispatchWSFrame({ type: 'vault.locked', ts: 1, payload: { reason: 'logout' } });

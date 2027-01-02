@@ -32,6 +32,10 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const keepSetupBtnRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (confirmCancel) keepSetupBtnRef.current?.focus();
+  }, [confirmCancel]);
 
   useEffect(() => {
     acquireSecureScreen('vault-setup-wizard');
@@ -160,8 +164,9 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
           ) : (
             <button
               type="button"
+              disabled={busy}
               onClick={() => setConfirmCancel(true)}
-              className="min-h-[44px] md:min-h-[34px] px-2.5 rounded-lg hover:bg-hover text-xs font-medium text-ink-2"
+              className="min-h-[44px] md:min-h-[34px] px-2.5 rounded-lg hover:bg-hover text-xs font-medium text-ink-2 disabled:opacity-50"
             >
               Cancel Setup
             </button>
@@ -169,10 +174,10 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
         </div>
 
         {confirmCancel && (step === 'mnemonic' || step === 'verify') && (
-          <div className="mx-5 mt-4 p-3 rounded-xl border border-danger/30 bg-[var(--status-danger-soft)] space-y-2 text-xs">
+          <div role="alert" className="mx-5 mt-4 p-3 rounded-xl border border-danger/30 bg-[var(--status-danger-soft)] space-y-2 text-xs">
             <p className="text-danger font-medium">Discard Vault setup? Your recovery words won&apos;t be saved.</p>
             <div className="flex items-center justify-end gap-2">
-              <button type="button" onClick={() => setConfirmCancel(false)} className="min-h-[44px] md:min-h-[32px] px-3 rounded-lg bg-surface border border-[var(--border-subtle)] text-ink font-medium">Keep Setup</button>
+              <button ref={keepSetupBtnRef} type="button" onClick={() => setConfirmCancel(false)} className="min-h-[44px] md:min-h-[32px] px-3 rounded-lg bg-surface border border-[var(--border-subtle)] text-ink font-medium">Keep Setup</button>
               <button type="button" onClick={discardAndClose} className="min-h-[44px] md:min-h-[32px] px-3 rounded-lg bg-danger-bg text-white font-semibold">Discard</button>
             </div>
           </div>
@@ -189,6 +194,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
                   <input
                     id="vault-setup-password"
                     type={showPw ? 'text' : 'password'}
+                    maxLength={512}
                     aria-invalid={Boolean(error)}
                     aria-describedby={error ? 'vault-setup-error' : undefined}
                     enterKeyHint="done"
@@ -215,6 +221,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
                 <input
                   id="vault-setup-confirm"
                   type={showPw ? 'text' : 'password'}
+                  maxLength={512}
                   aria-invalid={confirmPassword.length > 0 && !passwordsMatch}
                   aria-describedby={confirmPassword.length > 0 && !passwordsMatch ? 'vault-setup-mismatch' : undefined}
                   enterKeyHint="done"
@@ -270,14 +277,10 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
                   </div>
                 ))}
               </div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleVerify}
-                className="w-full min-h-[48px] rounded-xl bg-vault text-canvas font-semibold text-sm disabled:opacity-50"
-              >
-                {busy ? 'Verifying...' : 'Verify & Open Vault'}
-              </button>
+              <div className="flex items-center gap-2">
+                <button type="button" disabled={busy} onClick={() => { setError(null); setStep('mnemonic'); }} className="min-h-[48px] px-4 rounded-xl bg-elevated border border-[var(--border-subtle)] text-ink font-medium text-sm disabled:opacity-50">Back to 24 Words</button>
+                <button type="button" disabled={busy} onClick={handleVerify} className="flex-1 min-h-[48px] rounded-xl bg-vault text-canvas font-semibold text-sm disabled:opacity-50">{busy ? 'Verifying...' : 'Verify & Open Vault'}</button>
+              </div>
             </>
           )}
 

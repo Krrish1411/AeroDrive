@@ -10,7 +10,7 @@ interface VideoStreamErrorViewProps {
 export function VideoStreamErrorView({ message, onRetry }: VideoStreamErrorViewProps) {
   return (
     <div className="p-8 text-center space-y-4">
-      <p className="text-sm font-medium text-ink">{message}</p>
+      <p role="alert" className="text-sm font-medium text-ink">{message}</p>
       <button
         type="button"
         onClick={onRetry}
@@ -30,11 +30,13 @@ interface VideoUnsupportedViewProps {
 export function VideoUnsupportedView({ extUrl, onOpenExternal }: VideoUnsupportedViewProps) {
   const [copied, setCopied] = useState(false);
   const playerName = getCachedMediaSupport()?.external_player || 'External Player';
+  const [copyErr, setCopyErr] = useState(false);
   const copyUrl = () => {
+    setCopyErr(false);
     void navigator.clipboard?.writeText(extUrl).then(() => {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
-    }).catch(() => undefined);
+    }).catch(() => setCopyErr(true));
   };
   return (
     <div className="p-8 text-center space-y-4">
@@ -56,9 +58,10 @@ export function VideoUnsupportedView({ extUrl, onOpenExternal }: VideoUnsupporte
           className="inline-flex items-center gap-2 min-h-[46px] px-5 rounded-xl bg-drive text-canvas font-semibold text-sm"
         >
           {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-          {copied ? 'Copied Stream URL' : 'Copy Stream URL'}
+          {copied ? 'Copied Stream URL' : copyErr ? 'Copy Failed' : 'Copy Stream URL'}
         </button>
       )}
+      {copyErr && <p role="alert" className="text-xs text-danger">Could not copy link to clipboard.</p>}
     </div>
   );
 }

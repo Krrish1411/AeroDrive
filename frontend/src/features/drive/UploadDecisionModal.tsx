@@ -72,11 +72,13 @@ export function UploadDecisionModal({
             </p>
           </div>
         ) : (
-          <div role="radiogroup" aria-label="Upload mode" className="space-y-2">
+          <div role="radiogroup" aria-label="Upload mode" onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const next = mode === 'zip_folder' ? 'individual' : 'zip_folder'; setMode(next); document.getElementById(`upload-mode-${next}`)?.focus(); } }} className="space-y-2">
             <button
+              id="upload-mode-zip_folder"
               type="button"
               role="radio"
               aria-checked={mode === 'zip_folder'}
+              tabIndex={mode === 'zip_folder' ? 0 : -1}
               onClick={() => setMode('zip_folder')}
               className={`w-full p-3.5 rounded-xl border text-left flex items-start gap-3 aero-press ${
                 mode === 'zip_folder'
@@ -99,9 +101,11 @@ export function UploadDecisionModal({
             </button>
 
             <button
+              id="upload-mode-individual"
               type="button"
               role="radio"
               aria-checked={mode === 'individual'}
+              tabIndex={mode === 'individual' ? 0 : -1}
               onClick={() => setMode('individual')}
               className={`w-full p-3.5 rounded-xl border text-left flex items-start gap-3 aero-press ${
                 mode === 'individual'

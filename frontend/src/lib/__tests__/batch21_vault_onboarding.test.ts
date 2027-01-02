@@ -8,7 +8,7 @@ const src = (rel: string) => readFileSync(resolve(process.cwd(), 'src', rel), 'u
 describe('Batch 21 frontend vault unlock, onboarding & auth flows', () => {
   it('M-H04: VaultUnlockGate guards handleBiometricUnlock with submittingRef and narrows cancel regex', () => {
     const code = src('features/vault/VaultUnlockGate.tsx');
-    expect(code).toMatch(/handleBiometricUnlock\s*=\s*useCallback\(async \(\) => \{\s*if \(submittingRef\.current \|\| busy\) return;\s*submittingRef\.current = true;/);
+    expect(code).toMatch(/handleBiometricUnlock\s*=\s*useCallback\(async \(\) => \{\s*if \(submittingRef\.current\) return;\s*submittingRef\.current = true;/);
     expect(code).not.toContain('/cancel|password|dismiss|paused/i');
     expect(code).toContain('/user_cancel|negative_button|biometric_dismissed|biometric_paused|ERR_CANCELLED|cancelled|canceled/i');
   });

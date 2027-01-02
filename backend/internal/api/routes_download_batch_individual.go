@@ -104,7 +104,7 @@ func (s *Server) runIndividualDownloadFile(j individualDownloadJob, db *sql.DB, 
 			p["parts_done"] = 1
 		}
 		if errMsg != "" {
-			p["error"] = errMsg
+			p["error_msg"] = errMsg
 		}
 		s.hub.Broadcast("transfer.progress", p)
 	}

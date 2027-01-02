@@ -214,6 +214,22 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		s.mountMgr.SetCacheLimitMB(nextCfg.MountLRUCacheMB)
 	}
 	if apiChanged {
+		s.cancelAllActiveTransfers(800 * time.Millisecond)
+		if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
+			s.vaultHolder.Lock("api_credentials_changed")
+		} else {
+			s.WipeVaultRuntimeState("api_credentials_changed")
+		}
+		if s.thumbCache != nil {
+			s.thumbCache.ClearDisk()
+		}
+		ClearThumbNegCache()
+		if s.streamCache != nil {
+			s.streamCache.ClearAll()
+		}
+		if s.mountMgr != nil {
+			_ = s.mountMgr.Unmount()
+		}
 		tg.PurgeRefCaches()
 		if s.authMgr != nil {
 			_ = s.authMgr.LogoutLocal()

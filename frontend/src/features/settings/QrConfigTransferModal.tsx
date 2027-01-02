@@ -146,6 +146,8 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
       body: JSON.stringify({ passphrase, payload_b64: payloadB64 }),
     });
     if (importRes.session_reset) {
+      const [{ wipeVaultBiometric }, { clearStreamTicketCache }] = await Promise.all([import('../../lib/vaultBiometric'), import('../../lib/streamTickets')]);
+      await wipeVaultBiometric().catch(() => undefined); clearStreamTicketCache();
       useUiStore.getState().showToast('API credentials changed — please sign in to Telegram again.');
       window.location.reload();
       return;
@@ -200,12 +202,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
             <QrCode className="w-5 h-5 text-drive" />
             <h2 id="qr-config-modal-title" className="text-base font-semibold">Transfer Bots &amp; Config</h2>
           </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            aria-label="Close"
-            className="min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2"
-          >
+          <button type="button" onClick={handleClose} aria-label="Close" className="min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -216,8 +213,8 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
             aria-label="Config transfer mode"
             onKeyDown={(e) => {
               if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-                e.preventDefault();
-                switchTab(tab === 'export' ? 'import' : 'export');
+                e.preventDefault(); const next = tab === 'export' ? 'import' : 'export'; switchTab(next);
+                document.getElementById(next === 'export' ? 'qr-cfg-tab-export' : 'qr-cfg-tab-import')?.focus();
               }
             }}
             className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated"

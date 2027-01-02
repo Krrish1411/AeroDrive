@@ -18,9 +18,14 @@ export interface MediaStreamTicketState {
 /**
  * Manages scoped HMAC stream tickets for MediaPlayerModal without ever falling back
  * to the non-expiring master launchToken (?token=...). Relies on lazy 401 refresh
- * (no disruptive 115-minute <video src> swap) and 6-hour inline ticket TTL.
+ * (no disruptive 115-minute <video src> swap) and 2-hour inline ticket TTL.
  */
-export function useMediaStreamTicket(drive: DriveType, nodeId: string): MediaStreamTicketState {
+export function useMediaStreamTicket(
+  drive: DriveType,
+  nodeId: string,
+  options?: { enabled?: boolean }
+): MediaStreamTicketState {
+  const enabled = options?.enabled !== false;
   const [inlineState, setInlineState] = useState<{ nodeId: string; token: string } | null>(null);
   const [externalState, setExternalState] = useState<{ nodeId: string; token: string } | null>(null);
   const [errorState, setErrorState] = useState<{ nodeId: string; message: string } | null>(null);
@@ -28,6 +33,11 @@ export function useMediaStreamTicket(drive: DriveType, nodeId: string): MediaStr
   const [retryNonce, setRetryNonce] = useState(0);
 
   useEffect(() => {
+    if (!enabled) {
+      setSettledNodeId(nodeId);
+      setErrorState(null);
+      return;
+    }
     let active = true;
     const targetId = nodeId;
     setErrorState(null);
@@ -55,7 +65,7 @@ export function useMediaStreamTicket(drive: DriveType, nodeId: string): MediaStr
     return () => {
       active = false;
     };
-  }, [drive, nodeId, retryNonce]);
+  }, [drive, nodeId, retryNonce, enabled]);
 
   const inlineTicket = inlineState?.nodeId === nodeId ? inlineState.token : null;
   const externalTicket = externalState?.nodeId === nodeId ? externalState.token : null;

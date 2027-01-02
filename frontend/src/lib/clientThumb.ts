@@ -173,14 +173,17 @@ export async function extractPdfThumbWebP(file: File): Promise<Blob | null> {
       ]);
       pdfjs.GlobalWorkerOptions.workerSrc = workerMod.default;
       pdfBytes = new Uint8Array(await file.arrayBuffer());
+      if (timedOut) { pdfBytes.fill(0); pdfBytes = null; return null; }
       const lt = pdfjs.getDocument({
         data: pdfBytes,
         useSystemFonts: true,
       });
       loadingTask = lt;
       const loaded = await lt.promise;
+      if (timedOut) { void lt.destroy().catch(() => undefined); return null; }
       doc = loaded;
       const page = await loaded.getPage(1);
+      if (timedOut) return null;
       const baseVp = page.getViewport({ scale: 1 });
       const scale = Math.min(560 / Math.max(1, baseVp.width), 760 / Math.max(1, baseVp.height));
       const vp = page.getViewport({ scale: Number.isFinite(scale) && scale > 0 ? Math.max(0.01, scale) : 0.01 });

@@ -14,6 +14,7 @@ interface VaultState {
   unlocked: boolean;
   autoLockSec: number;
   remainingSec: number;
+  lockDeadlineMs: number;
   lockOnBlur: boolean;
   suppressBlurUntil: number;
   isFilePickerOpen: boolean;
@@ -56,6 +57,7 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   unlocked: false,
   autoLockSec: 120,
   remainingSec: 120,
+  lockDeadlineMs: 0,
   lockOnBlur: true,
   suppressBlurUntil: 0,
   isFilePickerOpen: false,
@@ -64,26 +66,42 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   markInitialized: (initialized) => set({ initialized }),
   markUnlocked: (autoLockSec) => {
     clearStreamTicketCache();
-    set({ initialized: true, unlocked: true, autoLockSec, remainingSec: autoLockSec, pendingLockAfterTransfers: false });
+    set({
+      initialized: true,
+      unlocked: true,
+      autoLockSec,
+      remainingSec: autoLockSec,
+      lockDeadlineMs: autoLockSec > 0 ? Date.now() + autoLockSec * 1000 : 0,
+      pendingLockAfterTransfers: false,
+    });
   },
   markLocked: () => {
     clearVaultClientCaches();
-    set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
+    set({ unlocked: false, remainingSec: 0, lockDeadlineMs: 0, pendingLockAfterTransfers: false });
   },
   setLockOnBlur: (lockOnBlur) => set({ lockOnBlur }),
   setAutoLockSec: (autoLockSec) =>
-    set((s) => ({ autoLockSec, remainingSec: s.unlocked ? autoLockSec : s.remainingSec })),
+    set((s) => ({
+      autoLockSec,
+      remainingSec: s.unlocked ? autoLockSec : s.remainingSec,
+      lockDeadlineMs: s.unlocked && autoLockSec > 0 ? Date.now() + autoLockSec * 1000 : 0,
+    })),
   suppressBlurFor: (ms) => set({ suppressBlurUntil: Date.now() + ms }),
   setPendingLockAfterTransfers: (pendingLockAfterTransfers) => set({ pendingLockAfterTransfers }),
 
   tickCountdown: () => {
-    const { unlocked, remainingSec, autoLockSec } = get();
+    const { unlocked, remainingSec, autoLockSec, lockDeadlineMs } = get();
     if (!unlocked || autoLockSec <= 0) return;
-    if (remainingSec <= 1) {
+    const nextRemaining = lockDeadlineMs > 0
+      ? Math.max(0, Math.ceil((lockDeadlineMs - Date.now()) / 1000))
+      : Math.max(0, remainingSec - 1);
+    if (nextRemaining <= 0) {
       void get().lockNow(false);
       return;
     }
-    set({ remainingSec: remainingSec - 1 });
+    if (nextRemaining !== remainingSec) {
+      set({ remainingSec: nextRemaining });
+    }
   },
 
   markFilePickerOpened: () => set({ isFilePickerOpen: true }),

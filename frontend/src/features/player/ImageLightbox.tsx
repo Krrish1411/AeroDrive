@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react';
 import { buildAuthedThumbPath } from '../../lib/api';
 import { buildTicketedStreamUrl, fetchStreamTicket } from '../../lib/streamTickets';
+import { openExternalMedia } from './openExternalMedia';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
 import { usePhotoGestures } from '../../hooks/usePhotoGestures';
 import { formatUserError } from '../../lib/formatUserError';
@@ -37,7 +38,12 @@ export function ImageLightbox({
   const [retryKey, setRetryKey] = useState(0);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const baseUrl = streamUrl || null;
-  const { src: thumbSrc } = useAuthedMediaUrl(buildAuthedThumbPath(drive, node.id), 0, { ephemeral: drive === 'vault' });
+  const thumbCacheVersion = useUiStore((s) => s.thumbCacheVersion);
+  const { src: thumbSrc } = useAuthedMediaUrl(
+    `${buildAuthedThumbPath(drive, node.id)}?v=${thumbCacheVersion}&u=${node.updated_at || 0}`,
+    retryKey,
+    { ephemeral: drive === 'vault' }
+  );
   const { src: imgSrc, failed: fetchFailed } = useAuthedMediaUrl(isTicketReady && baseUrl ? baseUrl : null, retryKey, { ephemeral: drive === 'vault' });
   const g = usePhotoGestures({ rotation, onPrev, onNext, onClose, onToggleHud });
 
@@ -95,7 +101,7 @@ export function ImageLightbox({
       )}
       {showError ? (
         <div className="relative z-10 flex flex-col items-center gap-3 text-center p-6 rounded-2xl bg-surface/90 border border-[var(--border-subtle)]">
-          <p className="text-sm font-medium text-ink">Preview could not be loaded</p>
+          <p role="alert" className="text-sm font-medium text-ink">Preview could not be loaded</p>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -108,7 +114,7 @@ export function ImageLightbox({
               type="button"
               onClick={() => {
                 void fetchStreamTicket(drive, node.id, 'external')
-                  .then((t) => window.open(buildTicketedStreamUrl(drive, node.id, t), '_blank', 'noopener,noreferrer'))
+                  .then((t) => openExternalMedia({ drive, url: buildTicketedStreamUrl(drive, node.id, t), mime: node.mime_type, showToast: (m) => useUiStore.getState().showToast(m) }))
                   .catch((err) => useUiStore.getState().showToast(formatUserError(err, 'Failed to open stream URL')));
               }}
               className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5"

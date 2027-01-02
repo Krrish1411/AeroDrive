@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../lib/api';
 import { isExternalVaultMediaActive } from '../features/player/openExternalMedia';
 import { useTransferStore } from '../stores/useTransferStore';
@@ -24,6 +24,12 @@ export function useVaultAutoLock(): void {
   const tickCountdown = useVaultStore((s) => s.tickCountdown);
   const setAutoLockSec = useVaultStore((s) => s.setAutoLockSec);
   const hasActiveVaultTransfer = useTransferStore((s) => s.activeOrPausedVaultCount > 0);
+  const [extVaultActive, setExtVaultActive] = useState(() => isExternalVaultMediaActive());
+  useEffect(() => {
+    const sync = () => setExtVaultActive(isExternalVaultMediaActive());
+    window.addEventListener('aerodrive:external-vault-media-change', sync);
+    return () => window.removeEventListener('aerodrive:external-vault-media-change', sync);
+  }, []);
 
   const autoLockSecRef = useRef(autoLockSec);
   autoLockSecRef.current = autoLockSec;
@@ -32,7 +38,7 @@ export function useVaultAutoLock(): void {
   const lastBackendTouchRef = useRef(0);
 
   useEffect(() => {
-    if (!unlocked || (!hasActiveVaultTransfer && !isExternalVaultMediaActive())) return;
+    if (!unlocked || (!hasActiveVaultTransfer && !extVaultActive && !isExternalVaultMediaActive())) return;
     const sendKeepalive = () => {
       if (!hasActiveVaultTransfer && !isExternalVaultMediaActive()) return;
       void apiRequest('/api/v1/vault/keepalive', { method: 'POST' }).catch(() => undefined);
@@ -40,11 +46,11 @@ export function useVaultAutoLock(): void {
     sendKeepalive();
     const id = window.setInterval(sendKeepalive, 45_000);
     return () => window.clearInterval(id);
-  }, [unlocked, hasActiveVaultTransfer]);
+  }, [unlocked, hasActiveVaultTransfer, extVaultActive]);
 
   useEffect(() => {
     if (!unlocked || !hasAutoLock || hasActiveVaultTransfer) return;
-    const id = window.setInterval(() => {
+    const checkTick = () => {
       if (isMediaActivelyPlaying() || isExternalVaultMediaActive()) {
         const now = Date.now();
         if (now - lastMediaTouchRef.current >= 45_000) {
@@ -54,8 +60,16 @@ export function useVaultAutoLock(): void {
         return;
       }
       tickCountdown();
-    }, 1000);
-    return () => window.clearInterval(id);
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'visible') checkTick();
+    };
+    const id = window.setInterval(checkTick, 1000);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, [unlocked, hasAutoLock, hasActiveVaultTransfer, tickCountdown]);
 
   useEffect(() => {

@@ -105,7 +105,7 @@ export function VideoExternalFallback({
                   void navigator.clipboard?.writeText(extUrl).then(() => {
                     setCopiedUrl(true);
                     window.setTimeout(() => setCopiedUrl(false), 1800);
-                  }).catch(() => undefined);
+                  }).catch(() => { setCopiedUrl(false); });
                 }}
                 className="inline-flex items-center gap-2 min-h-[44px] md:min-h-[42px] px-5 rounded-xl bg-drive text-canvas font-semibold text-xs"
               >

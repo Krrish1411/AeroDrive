@@ -72,7 +72,7 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
     return () => window.removeEventListener('aerodrive:drive-refresh', onRefresh);
   }, [unlocked, loadVaultTrash]);
 
-  const restoreVaultNode = async (id: string) => {
+  const restoreVaultNode = useCallback(async (id: string) => {
     if (restoringLockRef.current.has(id)) return;
     restoringLockRef.current.add(id);
     setRestoringIds((s) => new Set(s).add(id));
@@ -83,15 +83,16 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
       });
       showToast('Restored from Vault Trash.');
       await loadVaultTrash();
+      void useDriveStore.getState().fetchStats();
     } catch (err) {
       showToast(formatUserError(err, 'Vault restore failed'));
     } finally {
       restoringLockRef.current.delete(id);
       setRestoringIds((s) => { const n = new Set(s); n.delete(id); return n; });
     }
-  };
+  }, [loadVaultTrash, showToast]);
 
-  const deleteVaultNode = async (id: string, name: string) => {
+  const deleteVaultNode = useCallback(async (id: string) => {
     if (deletingLockRef.current.has(id)) return;
     deletingLockRef.current.add(id);
     try {
@@ -99,14 +100,18 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
         method: 'POST',
         body: JSON.stringify({ drive: 'vault', node_ids: [id] }),
       });
-      showToast(`Permanently deleted "${name}" from Vault.`);
+      showToast('Permanently deleted item from Vault.');
       await loadVaultTrash();
+      void useDriveStore.getState().fetchStats();
     } catch (err) {
       showToast(formatUserError(err, 'Vault permanent delete failed'));
     } finally {
       deletingLockRef.current.delete(id);
     }
-  };
+  }, [loadVaultTrash, showToast]);
+
+  const handleOpenFolder = useCallback((folder: NodeDTO) => setCurrentFolderId(folder.id), []);
+  const handlePreviewFile = useCallback((file: NodeDTO) => useUiStore.getState().openPlayer(file, 'vault'), []);
 
   const emptyVaultTrash = async () => {
     if (items.length === 0 || emptyingRef.current || busy) return;
@@ -120,6 +125,7 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
         showToast('Vault Trash permanently emptied.');
       }
       await loadVaultTrash();
+      void useDriveStore.getState().fetchStats();
     } finally {
       emptyingRef.current = false;
       setBusy(false);
@@ -239,9 +245,9 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
                         listMode={viewMode === 'list'}
                         childCount={childrenByParent.get(n.id)?.length ?? 0}
                         restoring={restoringIds.has(n.id)}
-                        onOpenFolder={(folder) => setCurrentFolderId(folder.id)}
-                        onPreviewFile={(file) => useUiStore.getState().openPlayer(file, 'vault')}
-                        onRestore={(id) => void restoreVaultNode(id)}
+                        onOpenFolder={handleOpenFolder}
+                        onPreviewFile={handlePreviewFile}
+                        onRestore={restoreVaultNode}
                         onDeletePermanent={deleteVaultNode}
                       />
                     ))}

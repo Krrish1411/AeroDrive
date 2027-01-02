@@ -14,8 +14,15 @@ const EXTERNAL_VAULT_KEEPALIVE_MS = 2 * 60 * 60 * 1000; // matches 2h+ ticket wi
 
 let externalVaultMediaUntilMs = 0;
 
+function emitExternalVaultMediaChange(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('aerodrive:external-vault-media-change'));
+  }
+}
+
 export function markExternalVaultMediaActive(untilMs: number = Date.now() + EXTERNAL_VAULT_KEEPALIVE_MS): void {
   externalVaultMediaUntilMs = Math.max(externalVaultMediaUntilMs, untilMs);
+  emitExternalVaultMediaChange();
 }
 
 export function isExternalVaultMediaActive(): boolean {
@@ -23,7 +30,9 @@ export function isExternalVaultMediaActive(): boolean {
 }
 
 export function clearExternalVaultMediaActive(): void {
+  if (externalVaultMediaUntilMs === 0) return;
   externalVaultMediaUntilMs = 0;
+  emitExternalVaultMediaChange();
 }
 
 export async function openExternalMedia({ drive, url, mime, showToast }: OpenExternalOptions): Promise<void> {

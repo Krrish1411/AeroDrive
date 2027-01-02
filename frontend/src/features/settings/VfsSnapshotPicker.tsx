@@ -99,7 +99,9 @@ export function VfsSnapshotPicker() {
             onKeyDown={(e) => {
               if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
                 e.preventDefault();
-                setTab((t) => (t === 'normal' ? 'vault' : 'normal'));
+                const next = tab === 'normal' ? 'vault' : 'normal';
+                setTab(next);
+                document.getElementById(`vfs-snap-tab-${next}`)?.focus();
               }
             }}
             className="inline-flex rounded-lg bg-elevated p-0.5 border border-[var(--border-subtle)]"

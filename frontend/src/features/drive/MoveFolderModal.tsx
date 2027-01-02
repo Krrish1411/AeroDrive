@@ -182,7 +182,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
             <p className="text-xs text-ink-muted py-6 text-center">Loading folders...</p>
           ) : loadError ? (
             <div className="py-6 px-3 text-center space-y-2">
-              <p className="text-xs text-danger">{loadError}</p>
+              <p role="alert" className="text-xs text-danger">{loadError}</p>
               <button
                 type="button"
                 onClick={() => setReloadTick((t) => t + 1)}

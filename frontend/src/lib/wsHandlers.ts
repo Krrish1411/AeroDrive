@@ -195,6 +195,17 @@ export function dispatchWSFrame(frame: WSFrame): void {
       }
       break;
     }
+    case 'auth.qr_error': {
+      useUiStore.getState().setQrUri('');
+      const msg = typeof p.message === 'string' && p.message.trim() ? p.message : 'QR login failed — please try again.';
+      useUiStore.getState().showToast(msg);
+      break;
+    }
+    case 'auth.authenticated': {
+      useUiStore.getState().setQrUri('');
+      window.dispatchEvent(new CustomEvent('aerodrive:auth-authenticated'));
+      break;
+    }
     default:
       break;
   }

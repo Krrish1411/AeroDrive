@@ -47,11 +47,8 @@ export async function unlockVaultBiometric(): Promise<string> {
   return fromBase64Utf8(res.secret);
 }
 
-export async function wipeVaultBiometric(): Promise<void> {
-  if (!isAndroidNative()) return;
-  try {
-    await VaultBiometric.wipeBiometricSecret();
-  } catch {
-    // Best-effort cleanup.
-  }
+export async function wipeVaultBiometric(): Promise<boolean> {
+  if (!isAndroidNative()) return true;
+  const res = await VaultBiometric.wipeBiometricSecret();
+  return Boolean(res?.wiped ?? true);
 }

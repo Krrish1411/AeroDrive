@@ -114,7 +114,7 @@ export function OptimizeFolderModal({ open, node, drive, onClose }: OptimizeFold
             : `Optimize storage for "${node.name}"? This repacks active files into a compact volume and reclaims dead space.`}
         </p>
 
-        {error && <p className="text-xs text-danger">{error}</p>}
+        {error && <p role="alert" className="text-xs text-danger">{error}</p>}
 
         <div className="flex items-center justify-end gap-2 pt-1">
           <button

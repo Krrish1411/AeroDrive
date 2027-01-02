@@ -153,10 +153,22 @@ export function VideoControlsBar({
             <MoreVertical className="w-4 h-4" />
           </button>
           {moreOpen && (
-            <div role="menu" aria-label="Video options" className="absolute right-0 bottom-[calc(100%+8px)] w-48 rounded-xl bg-surface/95 border border-[var(--border-strong)] shadow-2xl p-1 text-xs text-ink z-30">
+            <div
+              role="menu"
+              aria-label="Video options"
+              onKeyDown={(e) => {
+                const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+                const i = items.indexOf(document.activeElement as HTMLButtonElement);
+                if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
+                else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
+                else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMoreOpen(false); moreBtnRef.current?.focus(); }
+              }}
+              className="absolute right-0 bottom-[calc(100%+8px)] w-48 rounded-xl bg-surface/95 border border-[var(--border-strong)] shadow-2xl p-1 text-xs text-ink z-30"
+            >
               <button
                 type="button"
                 role="menuitem"
+                autoFocus
                 onClick={() => onCycleSpeed()}
                 className="w-full min-h-[44px] sm:min-h-[36px] px-3 py-2 rounded-lg hover:bg-hover flex items-center justify-between"
               >

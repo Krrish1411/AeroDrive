@@ -159,11 +159,13 @@ export const useTransferStore = create<TransferState>((set) => {
       }
     },
 
-    addJob: (job) =>
+    addJob: (job) => {
+      deleteTombstone(job.id);
       set((state) => {
         if (state.jobs.some((j) => j.id === job.id)) return state;
         return pruneAndSummarize([{ ...job, updated_at: job.updated_at ?? Date.now() }, ...state.jobs]);
-      }),
+      });
+    },
 
     updateJobStatus: (id, status, errorMsg, force = false) => {
       if (status === 'paused' || isTerminalStatus(status)) {

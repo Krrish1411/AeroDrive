@@ -27,6 +27,10 @@ export function VaultUnlockGate() {
   const [enableBio, setEnableBio] = useState(false);
   const bioPromptedRef = useRef(false);
   const submittingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const pwTabRef = useRef<HTMLButtonElement | null>(null);
+  const mnTabRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
 
   const initialized = useVaultStore((s) => s.initialized);
   const markInitialized = useVaultStore((s) => s.markInitialized);
@@ -40,34 +44,30 @@ export function VaultUnlockGate() {
   };
 
   const handleBiometricUnlock = useCallback(async () => {
-    if (submittingRef.current || busy) return;
+    if (submittingRef.current) return;
     submittingRef.current = true;
-    setBusy(true);
-    setError(null);
+    if (mountedRef.current) { setBusy(true); setError(null); }
     try {
       const secret = await unlockVaultBiometric();
-      await apiRequest('/api/v1/vault/unlock', {
-        method: 'POST',
-        body: JSON.stringify({ password: secret }),
-      });
+      await apiRequest('/api/v1/vault/unlock', { method: 'POST', body: JSON.stringify({ password: secret }) });
+      if (!mountedRef.current) return;
       markUnlocked(autoLockSec);
       void Promise.all([useDriveStore.getState().fetchNodes(), useDriveStore.getState().fetchStats()]);
     } catch (err) {
       const msg = String((err as { message?: unknown } | null)?.message ?? err ?? '');
       if (msg.includes('biometric_invalidated') || /ERR_VAULT_INVALID_PASSWORD|Invalid password/i.test(msg)) {
-        await wipeVaultBiometric();
-        setBioEnrolled(false);
-        setError('Saved biometrics no longer match your Vault password — unlock once with your password to re-enable.');
-      } else if (/user_cancel|negative_button|biometric_dismissed|biometric_paused|ERR_CANCELLED|cancelled|canceled/i.test(msg)) {
-        // User canceled or switched to password input; stay silent.
-      } else if (msg) {
-        setError(formatUserError(err, 'Biometric unlock failed'));
-      }
+        await wipeVaultBiometric().catch(() => undefined);
+        if (mountedRef.current) {
+          setBioEnrolled(false);
+          setError('Saved biometrics no longer match your Vault password — unlock once with your password to re-enable.');
+        }
+      } else if (/user_cancel|negative_button|biometric_dismissed|biometric_paused|ERR_CANCELLED|cancelled|canceled/i.test(msg)) { /* silent */ }
+      else if (msg && mountedRef.current) setError(formatUserError(err, 'Biometric unlock failed'));
     } finally {
       submittingRef.current = false;
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
-  }, [autoLockSec, busy, markUnlocked]);
+  }, [autoLockSec, markUnlocked]);
 
   useEffect(() => {
     let active = true;
@@ -164,12 +164,15 @@ export function VaultUnlockGate() {
           onKeyDown={(e) => {
             if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
               e.preventDefault();
-              setMode((m) => (m === 'password' ? 'mnemonic' : 'password'));
+              const next = mode === 'password' ? 'mnemonic' : 'password';
+              setMode(next);
+              (next === 'password' ? pwTabRef : mnTabRef).current?.focus();
             }
           }}
           className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated border border-[var(--border-subtle)]"
         >
           <button
+            ref={pwTabRef}
             id="vault-tab-password"
             type="button"
             role="tab"
@@ -184,6 +187,7 @@ export function VaultUnlockGate() {
             Master Password
           </button>
           <button
+            ref={mnTabRef}
             id="vault-tab-mnemonic"
             type="button"
             role="tab"
