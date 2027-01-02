@@ -131,7 +131,8 @@ describe('Batch 19 frontend stores & transfers drawer/queue', () => {
     expect(drawerSrc).toContain('role="status" aria-live="polite"');
     expect(drawerSrc).toContain('Clear Done');
     expect(drawerSrc).toContain('disabled={!hasClearable}');
-    expect(drawerSrc).toContain('skipSort = hidden || (!isFullHeight && transferWidgetMinimized)');
+    expect(drawerSrc).toContain('const listExpanded = isFullHeight || !transferWidgetMinimized;');
+    expect(drawerSrc).toContain('{listExpanded && (');
   });
 
   it('M3-H22: batch-inserts 120 new jobs in order without O(N^2) unshift/rebuild', () => {

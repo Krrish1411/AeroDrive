@@ -25,6 +25,7 @@ interface TransferState {
   activeVaultCount: number;
   activeOrPausedCount: number;
   activeOrPausedVaultCount: number;
+  hasFailed: boolean;
   activePct: number;
   bannerJobId: string;
   bannerJobStatus: string;
@@ -125,6 +126,7 @@ export const useTransferStore = create<TransferState>((set) => {
     activeVaultCount: 0,
     activeOrPausedCount: 0,
     activeOrPausedVaultCount: 0,
+    hasFailed: false,
     activePct: 0,
     bannerJobId: '',
     bannerJobStatus: '',

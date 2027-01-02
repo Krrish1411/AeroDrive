@@ -33,7 +33,6 @@ interface FileCardProps {
   onCardTouchCancel?: () => void;
 }
 
-let lastThumbCacheVersion = 0;
 export const FileCard = memo(function FileCard({
   node,
   drive,
@@ -156,7 +155,6 @@ export const FileCard = memo(function FileCard({
   const onTouchE = useCallback(() => { clearPressTimer(); onCardTouchEnd?.(); }, [clearPressTimer, onCardTouchEnd]);
   const onTouchC = useCallback(() => { clearPressTimer(); onCardTouchCancel?.(); }, [clearPressTimer, onCardTouchCancel]);
 
-  void lastThumbCacheVersion;
   const isZipFolder = node.node_type === 'zip_folder';
   const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
   const isVideo = node.category === 'video' || node.mime_type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(node.name);

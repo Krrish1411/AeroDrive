@@ -102,7 +102,7 @@ internal object SafTransferHelpers {
 
     fun executeLegacyDownload(
         appCtx: Context,
-        endpoint: AeroDriveService.Endpoint,
+        endpoint: EngineEndpoint,
         streamPath: String,
         fileName: String,
         jobId: String,
@@ -135,7 +135,7 @@ internal object SafTransferHelpers {
 
     fun executeMediaStoreDownload(
         appCtx: Context,
-        endpoint: AeroDriveService.Endpoint,
+        endpoint: EngineEndpoint,
         streamPath: String,
         fileName: String,
         mimeType: String,
@@ -177,7 +177,7 @@ internal object SafTransferHelpers {
 
     fun executeSingleFileUpload(
         appCtx: Context,
-        endpoint: AeroDriveService.Endpoint,
+        endpoint: EngineEndpoint,
         uploadPath: String,
         uri: Uri,
         drive: String,

@@ -170,6 +170,14 @@ export default function TrashAndRepackView() {
               const next = tab === 'trash' ? 'repack' : 'trash';
               setTab(next);
               document.getElementById(`trash-tab-${next}`)?.focus();
+            } else if (e.key === 'Home') {
+              e.preventDefault();
+              setTab('trash');
+              document.getElementById('trash-tab-trash')?.focus();
+            } else if (e.key === 'End') {
+              e.preventDefault();
+              setTab('repack');
+              document.getElementById('trash-tab-repack')?.focus();
             }
           }}>
           <button id="trash-tab-trash" type="button" role="tab" aria-selected={tab === 'trash'} aria-controls="trash-panel-trash" tabIndex={tab === 'trash' ? 0 : -1} onClick={() => setTab('trash')} className={`shrink-0 whitespace-nowrap min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${tab === 'trash' ? 'bg-elevated text-ink' : 'text-ink-2'}`}>

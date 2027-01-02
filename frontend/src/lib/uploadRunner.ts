@@ -2,6 +2,7 @@ import { apiRequest, formatBytes } from './api';
 import { formatUserError } from './formatUserError';
 import { extractImageThumbWebP, extractPdfThumbWebP, extractVideoThumbWebP } from './clientThumb';
 import { retryTransientUploadRequest, syncUploadBeforeUnloadGuard } from './uploadRetry';
+import { cleanupEmptySubfolders, computeFileBlake3Hex, sanitizeBundleName } from './uploadRunnerHelpers';
 import { useTransferStore } from '../stores/useTransferStore';
 
 const activeUploadJobIds = new Set<string>();
@@ -20,22 +21,6 @@ export function markUploadJobCancelled(id: string): void {
     ctrl.abort();
     uploadAbortControllers.delete(id);
   }
-}
-
-async function computeFileBlake3Hex(file: File, signal?: AbortSignal): Promise<string> {
-  const [{ blake3 }, { bytesToHex }] = await Promise.all([
-    import('@noble/hashes/blake3.js'),
-    import('@noble/hashes/utils.js'),
-  ]);
-  const hasher = blake3.create({});
-  const chunkSize = 1024 * 1024;
-  for (let offset = 0; offset < file.size; offset += chunkSize) {
-    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    const slice = file.slice(offset, Math.min(offset + chunkSize, file.size));
-    const buf = new Uint8Array(await slice.arrayBuffer());
-    hasher.update(buf);
-  }
-  return bytesToHex(hasher.digest());
 }
 
 export interface UploadBatchParams {
@@ -59,7 +44,7 @@ export async function runUploadBatch({
     const jobId = `zip-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const firstRel = (files[0] as File & { webkitRelativePath?: string }).webkitRelativePath || '';
     const relRoot = firstRel.includes('/') ? firstRel.split('/')[0].trim().replace(/\.zip$/i, '') : '';
-    const bundleName = (relRoot || `Folder_${files.length}_files`).replace(/[\\/<>:"|?*\x00-\x1f\x7f]/g, '_').slice(0, 180) || `Folder_${files.length}_files`;
+    const bundleName = sanitizeBundleName(relRoot || `Folder_${files.length}_files`) || `Folder_${files.length}_files`;
     useTransferStore.getState().addJob({
       id: jobId,
       name: bundleName,
@@ -112,6 +97,9 @@ export async function runUploadBatch({
   }
 
   const folderCache = new Map<string, Promise<string>>();
+  const createdFolderIds: string[] = [];
+  let uploadedAnyFile = false;
+  let sawAbortOrError = false;
   const ensureSubfolders = async (relPath: string, signal?: AbortSignal): Promise<string> => {
     const parts = relPath.split('/').filter(Boolean);
     if (parts.length <= 1) return parentId;
@@ -131,6 +119,7 @@ export async function runUploadBatch({
         }).then((created) => {
           const id = created?.node?.id ?? created?.id ?? '';
           if (!id) throw new Error(`Folder creation returned no ID for "${nameForCreate}"`);
+          createdFolderIds.push(id);
           return id;
         });
         folderCache.set(acc, pending);
@@ -227,6 +216,7 @@ export async function runUploadBatch({
           if (cancelledUploadJobIds.has(jobId)) continue;
           if (hashRes.deduped) {
             if (!cancelledUploadJobIds.has(jobId)) {
+              uploadedAnyFile = true;
               useTransferStore.getState().updateJobStatus(jobId, 'deduped');
               showToast(`Saved ${formatBytes(file.size)} — instant dedup (zero upload)`);
               await refreshAfter();
@@ -273,9 +263,11 @@ export async function runUploadBatch({
         abortCtrl.signal
       );
       if (!cancelledUploadJobIds.has(jobId)) {
+        uploadedAnyFile = true;
         useTransferStore.getState().updateJobStatus(jobId, res.deduped ? 'deduped' : 'completed');
       }
     } catch (err) {
+      sawAbortOrError = true;
       const cur = useTransferStore.getState().jobs.find((j) => j.id === jobId);
       if (cur && cur.status !== 'cancelled' && !cancelledUploadJobIds.has(jobId)) {
         const msg = formatUserError(err, `Upload failed: ${file.name}`);
@@ -289,6 +281,9 @@ export async function runUploadBatch({
       activeUploadJobIds.delete(jobId);
       syncUploadBeforeUnloadGuard(activeUploadJobIds.size);
     }
+  }
+  if (sawAbortOrError && !uploadedAnyFile && createdFolderIds.length > 0) {
+    void cleanupEmptySubfolders(drive, createdFolderIds);
   }
   await refreshAfter();
 }

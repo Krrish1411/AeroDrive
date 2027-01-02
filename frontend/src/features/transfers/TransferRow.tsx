@@ -1,13 +1,15 @@
 import { memo } from 'react';
-import { CheckCircle2, Pause, Play, X } from 'lucide-react';
+import { CheckCircle2, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { formatBytes } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
 import { useUiStore } from '../../stores/useUiStore';
 import type { TransferJobDTO } from '../../lib/types';
 
+export type TransferRowAction = 'pause' | 'resume' | 'cancel' | 'retry';
+
 interface TransferRowProps {
   job: TransferJobDTO;
-  onAction: (id: string, action: 'pause' | 'resume' | 'cancel') => void;
+  onAction: (id: string, action: TransferRowAction) => void;
 }
 
 function formatEta(remainingBytes: number, speedBps: number): string {
@@ -62,6 +64,16 @@ export const TransferRow = memo(function TransferRow({ job, onAction }: Transfer
               className="min-h-[44px] min-w-[44px] md:min-h-[30px] md:min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-drive active:scale-[0.97]"
             >
               <Play className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {job.status === 'failed' && (
+            <button
+              type="button"
+              onClick={() => onAction(job.id, 'retry')}
+              aria-label={`Retry ${job.name}`}
+              className="min-h-[44px] min-w-[44px] md:min-h-[30px] md:min-w-[30px] rounded-lg bg-surface hover:bg-hover inline-flex items-center justify-center text-drive active:scale-[0.97]"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
             </button>
           )}
           {(job.status === 'running' || job.status === 'paused' || job.status === 'queued') && (

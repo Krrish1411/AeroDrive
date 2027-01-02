@@ -60,6 +60,8 @@ export function MountStatusSection() {
       const path = status.mounted ? '/api/v1/mount/disable' : '/api/v1/mount/enable';
       const next = await apiRequest<MountStatusDTO>(path, { method: 'POST', body: '{}' });
       setStatus(next);
+      const syncTray = (window as unknown as { go?: { main?: { DesktopBridge?: { SyncTray?: () => Promise<void> } } } }).go?.main?.DesktopBridge?.SyncTray;
+      void syncTray?.()?.catch(() => undefined);
     } catch (e) {
       setError(formatUserError(e, 'Mount operation failed.'));
     } finally {

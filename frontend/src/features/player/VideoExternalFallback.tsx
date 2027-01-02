@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, Play } from 'lucide-react';
 import { formatBytes } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
+import { useUiStore } from '../../stores/useUiStore';
 
 interface MediaSupportInfo {
   os: string;
@@ -105,7 +107,10 @@ export function VideoExternalFallback({
                   void navigator.clipboard?.writeText(extUrl).then(() => {
                     setCopiedUrl(true);
                     window.setTimeout(() => setCopiedUrl(false), 1800);
-                  }).catch(() => { setCopiedUrl(false); });
+                  }).catch((err) => {
+                    setCopiedUrl(false);
+                    useUiStore.getState().showToast(formatUserError(err, 'Could not copy stream URL'));
+                  });
                 }}
                 className="inline-flex items-center gap-2 min-h-[44px] md:min-h-[42px] px-5 rounded-xl bg-drive text-canvas font-semibold text-xs"
               >

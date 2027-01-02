@@ -3,6 +3,8 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { Check, Copy, Download, ExternalLink, Sparkles } from 'lucide-react';
 import { IconCrossfade } from '../../components/ui/IconCrossfade';
 import { openExternalUrl } from '../../lib/externalLink';
+import { formatUserError } from '../../lib/formatUserError';
+import { useUiStore } from '../../stores/useUiStore';
 import type { UpdateCheckDTO } from '../../lib/types';
 
 type NoteBlock =
@@ -97,8 +99,9 @@ export function UpdateAvailableModal({
       await navigator.clipboard.writeText(info.update_command);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {
+    } catch (err) {
       setCopied(false);
+      useUiStore.getState().showToast(formatUserError(err, 'Could not copy update command'));
     }
   };
 

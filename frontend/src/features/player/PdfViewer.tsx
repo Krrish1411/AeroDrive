@@ -31,7 +31,6 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
   const [loadProgress, setLoadProgress] = useState<{ loaded: number; total: number } | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const vaultBufRef = useRef<Uint8Array | null>(null);
-  void streamUrl;
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -66,8 +65,9 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
         const pdfjs = await import('pdfjs-dist');
         pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
         const openWithTicket = async (forceRefresh: boolean): Promise<PDFDocumentProxy> => {
-          const ticket = await fetchStreamTicket(drive, docNodeId, 'inline', forceRefresh);
-          const ticketUrl = buildTicketedStreamUrl(drive, docNodeId, ticket);
+          const ticketUrl = !forceRefresh && streamUrl
+            ? streamUrl
+            : buildTicketedStreamUrl(drive, docNodeId, await fetchStreamTicket(drive, docNodeId, 'inline', forceRefresh));
           if (node.size_bytes <= fullBufThreshold) {
             const resp = await fetch(ticketUrl, { signal: ctrl.signal });
             if ((resp.status === 401 || resp.status === 403) && !forceRefresh) return openWithTicket(true);
@@ -123,7 +123,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
       if (loadingTask) void loadingTask.destroy().catch(() => undefined);
       if (activeDoc) void activeDoc.destroy();
     };
-  }, [drive, docNodeId, node.size_bytes, retryKey]);
+  }, [drive, docNodeId, node.size_bytes, retryKey, streamUrl]);
 
   const observerCallbacksRef = useRef(new WeakMap<Element, (ent: IntersectionObserverEntry) => void>());
   const sharedObserverRef = useRef<IntersectionObserver | null>(null);

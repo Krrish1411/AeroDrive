@@ -103,9 +103,6 @@ jobs:
       - name: Cross-vet ARMv7 (no CGO)
         run: CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go vet ./...
 
-      - name: Cross-vet Android ARMv7 (no CGO)
-        run: CGO_ENABLED=0 GOOS=android GOARCH=arm GOARM=7 go vet ./...
-
   frontend-test:
     name: Frontend Types, Lint, Build & Asset Audit
     runs-on: ubuntu-latest

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
@@ -9,23 +9,16 @@ import { abortDesktopBatchDownload, activeBatchChildIds } from '../../lib/downlo
 import { wasUploadLocallyAborted } from '../../lib/uploadRunner';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useUiStore } from '../../stores/useUiStore';
-import { TransferRow } from './TransferRow';
+import { TransferJobList } from './TransferJobList';
+import type { TransferRowAction } from './TransferRow';
 
 interface TransferDrawerProps {
   compact?: boolean;
   panel?: boolean;
 }
 
-const statusRank = (s: string): number => {
-  if (s === 'running') return 0;
-  if (s === 'paused') return 1;
-  if (s === 'queued') return 2;
-  if (s === 'failed') return 3;
-  return 4;
-};
-
 export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
-  const jobs = useTransferStore((s) => s.jobs);
+  const jobCount = useTransferStore((s) => s.jobs.length);
   const totalSpeedBps = useTransferStore((s) => s.totalSpeedBps);
   const activeBotCount = useTransferStore((s) => s.activeBotCount);
   const floodWaitSec = useTransferStore((s) => s.floodWaitSec);
@@ -42,7 +35,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
 
   const actionSeqRef = useRef(new Map<string, number>());
 
-  const handleAction = useCallback((id: string, action: 'pause' | 'resume' | 'cancel') => {
+  const handleAction = useCallback((id: string, action: TransferRowAction) => {
     const seq = (actionSeqRef.current.get(id) ?? 0) + 1;
     actionSeqRef.current.set(id, seq);
     const job = useTransferStore.getState().jobs.find((j) => j.id === id);
@@ -55,11 +48,11 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
       });
       return;
     }
-    if (action === 'resume') {
-      updateJobStatus(id, 'running');
+    if (action === 'resume' || action === 'retry') {
+      updateJobStatus(id, action === 'retry' ? 'queued' : 'running');
       void apiRequest(`/api/v1/transfers/${encodeURIComponent(id)}/resume`, { method: 'POST' }).catch((err) => {
         if (prevStatus && actionSeqRef.current.get(id) === seq) updateJobStatus(id, prevStatus);
-        useUiStore.getState().showToast(formatUserError(err, 'Failed to resume transfer'));
+        useUiStore.getState().showToast(formatUserError(err, action === 'retry' ? 'Failed to retry transfer' : 'Failed to resume transfer'));
       });
       return;
     }
@@ -84,7 +77,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
   const activeUpCount = useTransferStore((s) => s.activeUpCount);
   const pausedCount = useTransferStore((s) => s.activeOrPausedCount - s.activeCount);
   const hasClearable = useTransferStore((s) => s.jobs.length > s.activeOrPausedCount);
-  const hasFailed = useMemo(() => jobs.some((j) => j.status === 'failed'), [jobs]);
+  const hasFailed = useTransferStore((s) => s.hasFailed);
   const [autoHidden, setAutoHidden] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [pauseToggleBusy, setPauseToggleBusy] = useState(false);
@@ -107,21 +100,18 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
 
   useEffect(() => {
     if (activeCount > 0 || pausedCount > 0) { setAutoHidden(false); return; }
-    if (!compact && jobs.length > 0 && !hasFailed) {
+    if (!compact && jobCount > 0 && !hasFailed) {
       const id = window.setTimeout(() => { setAutoHidden(true); setTransferWidgetOpen(false); }, 2500);
       return () => window.clearTimeout(id);
     }
-  }, [activeCount, pausedCount, compact, hasFailed, jobs.length, setTransferWidgetOpen]);
+  }, [activeCount, pausedCount, compact, hasFailed, jobCount, setTransferWidgetOpen]);
 
   const isFullHeight = Boolean(compact || panel);
-  const hidden = (!compact && !panel && (activeView === 'transfers' || dismissed || (jobs.length === 0 && !transferWidgetOpen) || (autoHidden && !transferWidgetOpen)));
-  const skipSort = hidden || (!isFullHeight && transferWidgetMinimized);
+  const hidden = (!compact && !panel && (activeView === 'transfers' || dismissed || (jobCount === 0 && !transferWidgetOpen) || (autoHidden && !transferWidgetOpen)));
   const activeLabel = activeDlCount > 0 && activeUpCount === 0 ? 'Downloading' : activeUpCount > 0 && activeDlCount === 0 ? 'Uploading' : 'Syncing';
-  const sortedJobs = useMemo(() => (skipSort ? [] : [...jobs].sort((a, b) => statusRank(a.status) - statusRank(b.status) || (b.updated_at ?? 0) - (a.updated_at ?? 0))), [skipSort, jobs]);
   const { rendered, exiting } = useAnimatedPresence(!hidden);
   if (!rendered) return null;
-  const MAX_VISIBLE = 30;
-  const visibleJobs = showAllTerminal || sortedJobs.length <= MAX_VISIBLE ? sortedJobs : sortedJobs.slice(0, MAX_VISIBLE);
+  const listExpanded = isFullHeight || !transferWidgetMinimized;
 
   return (
     <section
@@ -145,7 +135,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
               </>
             ) : (
               <>
-                <AnimatedCounter value={jobs.length} /> transfers
+                <AnimatedCounter value={jobCount} /> transfers
               </>
             )}
           </h2>
@@ -224,7 +214,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
               {formatBytes(totalSpeedBps)}/s
             </p>
             <span className="text-[11px] font-mono text-ink-muted tabular-nums">
-              {jobs.length} jobs
+              {jobCount} jobs
             </span>
           </div>
         )}
@@ -233,19 +223,12 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
       <div className={isFullHeight ? 'flex-1 flex flex-col min-h-0' : 'aero-transfer-collapse'} data-minimized={!isFullHeight && transferWidgetMinimized ? 'true' : 'false'}>
         <div className={isFullHeight ? 'flex-1 flex flex-col min-h-0' : 'overflow-hidden'}>
           <div className={isFullHeight ? 'flex-1 overflow-y-auto p-3 space-y-2.5 pb-20 md:pb-3' : 'max-h-[280px] overflow-y-auto p-2.5 space-y-2'}>
-            {jobs.length === 0 ? (
-              <div className="py-10 text-center text-xs text-ink-muted">
-                No active transfers — uploads stream directly through RAM with zero SSD temp files.
-              </div>
-            ) : (
-              <>
-                {visibleJobs.map((job) => <TransferRow key={job.id} job={job} onAction={handleAction} />)}
-                {sortedJobs.length > MAX_VISIBLE && (
-                  <button type="button" onClick={() => setShowAllTerminal((v) => !v)} className="w-full min-h-[44px] md:min-h-[36px] rounded-lg bg-elevated hover:bg-hover text-xs font-medium text-ink-2">
-                    {showAllTerminal ? 'Show fewer' : `Show all (${sortedJobs.length})`}
-                  </button>
-                )}
-              </>
+            {listExpanded && (
+              <TransferJobList
+                showAllTerminal={showAllTerminal}
+                onToggleShowAll={() => setShowAllTerminal((v) => !v)}
+                onAction={handleAction}
+              />
             )}
           </div>
 
