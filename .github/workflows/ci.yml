@@ -199,7 +199,7 @@ jobs:
 
       - name: Install Capacitor Android deps
         working-directory: frontend
-        run: mkdir -p dist ../android/app/src/main/assets && npm ci && npx cap sync android
+        run: mkdir -p dist ../android/app/src/main/assets && touch dist/index.html && npm ci && npx cap sync android
 
       - name: Run Android unit tests
         working-directory: android
