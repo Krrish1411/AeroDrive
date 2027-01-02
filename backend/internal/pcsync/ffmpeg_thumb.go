@@ -1,10 +1,10 @@
 package pcsync
 
 import (
-	"bytes"
 	"context"
 	"io"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 )
@@ -44,18 +44,26 @@ func (p *FFmpegThumbProbe) ExtractVideoThumbWebP(ctx context.Context, filePath s
 	tCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
+	safeInput := filePath
+	if strings.HasPrefix(safeInput, "-") {
+		safeInput = "file:" + safeInput
+	}
 	cmd := exec.CommandContext(
 		tCtx,
 		p.path,
-		"-v", "error",
+		"-nostdin",
+		"-loglevel", "error",
+		"-protocol_whitelist", "file,pipe",
 		"-ss", "2",
-		"-i", filePath,
-		"-vframes", "1",
+		"-i", safeInput,
+		"-an", "-sn",
+		"-frames:v", "1",
 		"-vf", "scale=320:-1",
 		"-f", "image2pipe",
 		"-vcodec", "libwebp",
 		"pipe:1",
 	)
+	cmd.WaitDelay = 500 * time.Millisecond
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, nil
@@ -63,12 +71,18 @@ func (p *FFmpegThumbProbe) ExtractVideoThumbWebP(ctx context.Context, filePath s
 	if err := cmd.Start(); err != nil {
 		return nil, nil
 	}
-	data, rErr := io.ReadAll(io.LimitReader(stdout, maxFFmpegThumbStdoutBytes))
+	data, rErr := io.ReadAll(io.LimitReader(stdout, maxFFmpegThumbStdoutBytes+1))
+	if int64(len(data)) > maxFFmpegThumbStdoutBytes {
+		clear(data)
+		_ = stdout.Close()
+		cancel()
+		_ = cmd.Wait()
+		return nil, nil
+	}
 	wErr := cmd.Wait()
-	if rErr != nil || wErr != nil || len(data) == 0 {
+	if tCtx.Err() != nil || rErr != nil || wErr != nil || len(data) == 0 {
 		clear(data)
 		return nil, nil
 	}
-	_ = bytes.Buffer{}
 	return data, nil
 }

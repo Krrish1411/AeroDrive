@@ -131,7 +131,19 @@ VALUES (?, ?, ?, ?, 1, 0)`, f.ID, f.LocalPath, f.RemoteFolderID, f.Drive); err !
 	}
 	fw.mu.Unlock()
 	if !closed {
-		_ = fw.watchTree(realPath)
+		if wErr := fw.watchTree(realPath); wErr != nil {
+			_, _ = fw.db.ExecContext(ctx, `DELETE FROM sync_folders WHERE id = ?`, f.ID)
+			fw.mu.Lock()
+			filtered := fw.folders[:0]
+			for _, ex := range fw.folders {
+				if ex.ID != f.ID {
+					filtered = append(filtered, ex)
+				}
+			}
+			fw.folders = filtered
+			fw.mu.Unlock()
+			return SyncFolder{}, fmt.Errorf("pcsync.addFolder: watch: %w", wErr)
+		}
 	}
 	return f, nil
 }

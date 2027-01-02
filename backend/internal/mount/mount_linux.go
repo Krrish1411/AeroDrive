@@ -195,6 +195,8 @@ func (m *Manager) Unmount() error {
 		if mp != "" && createdDir {
 			_ = os.Remove(mp)
 		}
+	} else {
+		m.resetBGCtx()
 	}
 	return unmountErr
 }

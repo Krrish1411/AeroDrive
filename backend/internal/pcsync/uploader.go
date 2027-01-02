@@ -234,6 +234,9 @@ func (u *SyncUploader) HandleFileReady(folder SyncFolder, filePath string) {
 		log.Printf("pcsync: file changed mid-upload, skipping ledger update for %s", filePath)
 		return
 	}
+	if u.isFolderCancelled(folder.ID) {
+		return
+	}
 	recCtx, recCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	rErr := u.recordSynced(recCtx, folder.ID, rel, snapSize, snapMtime.Unix(), nodeID)
 	recCancel()

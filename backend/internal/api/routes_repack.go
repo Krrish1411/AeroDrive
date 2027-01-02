@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strconv"
 
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
@@ -249,6 +250,7 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 		},
 		func(dCtx context.Context, refs []vfs.TelegramBlobRef) { s.deleteTelegramBlobs(dCtx, refs) },
 		func(ev string, payload any) { s.hub.Broadcast(ev, payload) },
+		filepath.Join(s.paths.DataDir, "spools"),
 	)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "REPACK_FAILED", err.Error())

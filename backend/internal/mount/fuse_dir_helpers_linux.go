@@ -26,8 +26,15 @@ func dedupeFuseEntryName(clean string, seen map[string]int) string {
 		seen[key] = 1
 		return clean
 	}
-	seen[key] = count + 1
 	ext := filepath.Ext(clean)
 	base := strings.TrimSuffix(clean, ext)
-	return fmt.Sprintf("%s (%d)%s", base, count+1, ext)
+	for k := count + 1; ; k++ {
+		cand := fmt.Sprintf("%s (%d)%s", base, k, ext)
+		ck := strings.ToLower(cand)
+		if seen[ck] == 0 {
+			seen[key] = k
+			seen[ck] = 1
+			return cand
+		}
+	}
 }

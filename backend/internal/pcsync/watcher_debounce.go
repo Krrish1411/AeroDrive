@@ -179,13 +179,18 @@ func (fw *FolderWatcher) watchTree(root string) error {
 
 func (fw *FolderWatcher) matchFolder(filePath string) (SyncFolder, bool) {
 	realPath, _ := filepath.EvalSymlinks(filePath)
+	sep := string(filepath.Separator)
 	fw.mu.Lock()
 	defer fw.mu.Unlock()
 	for _, f := range fw.folders {
-		if strings.HasPrefix(filePath, f.LocalPath+string(filepath.Separator)) || filePath == f.LocalPath {
+		if strings.HasPrefix(filePath, f.LocalPath+sep) || filePath == f.LocalPath {
 			return f, true
 		}
-		if realPath != "" && (strings.HasPrefix(realPath, f.LocalPath+string(filepath.Separator)) || realPath == f.LocalPath) {
+		fReal, _ := filepath.EvalSymlinks(f.LocalPath)
+		if realPath != "" && (strings.HasPrefix(realPath, f.LocalPath+sep) || realPath == f.LocalPath) {
+			return f, true
+		}
+		if realPath != "" && fReal != "" && (strings.HasPrefix(realPath, fReal+sep) || realPath == fReal) {
 			return f, true
 		}
 	}

@@ -58,6 +58,9 @@ func wrapFuseProgressReader(
 	})
 	return pr, func(err error) {
 		if err != nil {
+			pr.mu.Lock()
+			done := pr.done
+			pr.mu.Unlock()
 			report(map[string]any{
 				"job_id":      pr.jobID,
 				"drive":       drive,
@@ -65,7 +68,7 @@ func wrapFuseProgressReader(
 				"direction":   "upload",
 				"phase":       "failed",
 				"status":      "failed",
-				"bytes_done":  pr.done,
+				"bytes_done":  done,
 				"bytes_total": total,
 				"speed_bps":   int64(0),
 				"parts_done":  0,

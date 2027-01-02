@@ -65,7 +65,6 @@ ORDER BY n.name ASC`, remoteFolderID)
 		return 0, fmt.Errorf("pcsync.repack: query files: %w", err)
 	}
 	var sources []repackSrcItem
-	var totalBytes int64
 	for rows.Next() {
 		var id, name, blobID, cat string
 		var size int64
@@ -81,7 +80,6 @@ ORDER BY n.name ASC`, remoteFolderID)
 			node:     vfs.Node{ID: id, Name: name, NodeType: "file", SizeBytes: size, BlobID: &bCopy},
 			category: cat,
 		})
-		totalBytes += size
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
@@ -95,10 +93,12 @@ ORDER BY n.name ASC`, remoteFolderID)
 	var batches [][]repackSrcItem
 	var cur []repackSrcItem
 	var curBytes int64
+	var packedTotalBytes int64
 	for _, s := range sources {
 		if len(cur) > 0 && curBytes+s.node.SizeBytes > maxRepackVolumeBytes {
 			if len(cur) >= 2 {
 				batches = append(batches, cur)
+				packedTotalBytes += curBytes
 			}
 			cur = nil
 			curBytes = 0
@@ -108,6 +108,7 @@ ORDER BY n.name ASC`, remoteFolderID)
 	}
 	if len(cur) >= 2 {
 		batches = append(batches, cur)
+		packedTotalBytes += curBytes
 	}
 	if len(batches) == 0 {
 		return 0, nil
@@ -123,7 +124,7 @@ ORDER BY n.name ASC`, remoteFolderID)
 			bundleName = fmt.Sprintf("PCSync_Bundle_%s_part%d.zip", ts, bIdx+1)
 		}
 		lastBundleName = bundleName
-		packedCount, bErr := packAndCommitPCSyncBatch(ctx, db, remoteFolderID, jobID, bundleName, batch, totalBytes, fetcher, commitFn, deleteFn, emit, spoolDir...)
+		packedCount, bErr := packAndCommitPCSyncBatch(ctx, db, remoteFolderID, jobID, bundleName, batch, packedTotalBytes, fetcher, commitFn, deleteFn, emit, spoolDir...)
 		if bErr != nil {
 			return totalPacked, bErr
 		}
@@ -132,7 +133,7 @@ ORDER BY n.name ASC`, remoteFolderID)
 	if emit != nil {
 		emit("transfer.progress", map[string]any{
 			"job_id": jobID, "name": lastBundleName, "drive": "normal",
-			"direction": "repack", "bytes_done": totalBytes, "bytes_total": totalBytes,
+			"direction": "repack", "bytes_done": packedTotalBytes, "bytes_total": packedTotalBytes,
 			"parts_done": totalPacked, "parts_total": totalPacked, "phase": "completed", "status": "completed",
 		})
 	}

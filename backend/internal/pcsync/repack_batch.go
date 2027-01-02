@@ -6,10 +6,8 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,7 +26,7 @@ func packAndCommitPCSyncBatch(
 	deleteFn func(ctx context.Context, refs []vfs.TelegramBlobRef),
 	emit func(ev string, payload any),
 	spoolDir ...string,
-) (int, error) {
+) (packedCount int, retErr error) {
 	if emit != nil {
 		emit("transfer.progress", map[string]any{
 			"job_id": jobID, "name": bundleName, "drive": "normal",
@@ -39,11 +37,15 @@ func packAndCommitPCSyncBatch(
 	succeeded := false
 	defer func() {
 		if !succeeded && emit != nil {
-			emit("transfer.progress", map[string]any{
+			payload := map[string]any{
 				"job_id": jobID, "name": bundleName, "drive": "normal",
 				"direction": "repack", "bytes_done": 0, "bytes_total": totalBytes,
 				"phase": "failed", "status": "failed",
-			})
+			}
+			if retErr != nil {
+				payload["error"] = retErr.Error()
+			}
+			emit("transfer.progress", payload)
 		}
 	}()
 
@@ -100,6 +102,9 @@ func packAndCommitPCSyncBatch(
 			off += n
 			rem -= n
 			packed += n
+		}
+		if src.node.BlobID == nil || *src.node.BlobID == "" {
+			return 0, fmt.Errorf("pcsync.repack: missing blob_id for %s", cleanName)
 		}
 		metas = append(metas, repackEntryMeta{
 			nodeID:    src.node.ID,
@@ -237,29 +242,8 @@ WHERE id = ? AND is_trashed = 0 AND blob_id = ?`, committed.BlobID, m.offset, m.
 		emit("transfer.progress", map[string]any{
 			"job_id": jobID, "name": bundleName, "drive": "normal",
 			"direction": "repack", "bytes_done": packed, "bytes_total": totalBytes,
-			"parts_done": len(metas), "parts_total": len(metas), "phase": "packing", "status": "running",
+			"parts_done": len(metas), "parts_total": len(metas), "phase": "committed", "status": "completed",
 		})
 	}
 	return len(metas), nil
 }
-
-func dedupPCSyncZipName(name string, seen map[string]int) string {
-	key := strings.ToLower(name)
-	n := seen[key]
-	if n == 0 {
-		seen[key] = 1
-		return name
-	}
-	ext := filepath.Ext(name)
-	stem := strings.TrimSuffix(name, ext)
-	for k := n + 1; ; k++ {
-		cand := fmt.Sprintf("%s (%d)%s", stem, k, ext)
-		if ck := strings.ToLower(cand); seen[ck] == 0 {
-			seen[key] = k
-			seen[ck] = 1
-			return cand
-		}
-	}
-}
-
-var _ = log.Printf

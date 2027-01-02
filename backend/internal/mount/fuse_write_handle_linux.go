@@ -189,13 +189,14 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 		mimeType = "application/octet-stream"
 	}
 	cat := inferMountCategory(h.name, mimeType)
-	hasher := blake3.New()
-	tee := io.TeeReader(src, hasher)
+	var hashHex string
 	if h.drive != "vault" {
+		hasher := blake3.New()
+		tee := io.TeeReader(src, hasher)
 		if _, err := io.Copy(io.Discard, tee); err != nil {
 			return syscall.EIO
 		}
-		hashHex := hex.EncodeToString(hasher.Sum(nil))
+		hashHex = hex.EncodeToString(hasher.Sum(nil))
 		if sizeBytes, orphans, hit, dErr := commitFuseDedupInPlace(ctx, db, h.nodeID, h.parentID, h.name, mimeType, cat, hashHex); dErr == nil && hit {
 			if hooks.QueueDelete != nil {
 				for _, o := range orphans { hooks.QueueDelete(o.chID, o.msgID) }
@@ -255,9 +256,9 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 		return syscall.EACCES
 	}
 	now := time.Now().Unix()
-	var hashVal any = hex.EncodeToString(hasher.Sum(nil))
-	if h.drive == "vault" {
-		hashVal = nil
+	var hashVal any
+	if h.drive != "vault" {
+		hashVal = hashHex
 	}
 	orphans, err := upsertFuseUploadedNode(ctx, db, h.nodeID, h.parentID, h.name, mimeType, cat, blobID, kind, chID, topicID, msgID, size, hashVal, isEnc, now)
 	if err != nil {

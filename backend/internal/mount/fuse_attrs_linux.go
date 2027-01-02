@@ -4,6 +4,7 @@ package mount
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -143,11 +144,18 @@ func (d *fuseDirNode) Statfs(ctx context.Context, out *fuse.StatfsOut) syscall.E
 func (d *fuseDirNode) Setattr(ctx context.Context, _ fs.FileHandle, in *fuse.SetAttrIn, out *fuse.AttrOut) syscall.Errno {
 	var mt uint64
 	if mtime, ok := in.GetMTime(); ok {
-		mt = uint64(mtime.Unix())
-		if db := d.mgr.driveDB(d.drive); db != nil {
-			_, _ = db.ExecContext(ctx, `UPDATE nodes SET updated_at = ? WHERE id = ?`, mtime.Unix(), d.nodeID)
-			d.mgr.notifyChanged(ctx, d.drive)
+		if d.mgr == nil || (d.drive == "vault" && !d.mgr.isVaultUnlocked()) {
+			return syscall.EACCES
 		}
+		db := d.mgr.driveDB(d.drive)
+		if db == nil {
+			return syscall.EACCES
+		}
+		if _, err := db.ExecContext(ctx, `UPDATE nodes SET updated_at = ? WHERE id = ?`, mtime.Unix(), d.nodeID); err != nil {
+			return syscall.EIO
+		}
+		mt = uint64(mtime.Unix())
+		d.mgr.notifyChanged(ctx, d.drive)
 	}
 	applyDirAttrWithTime(&out.Attr, mt)
 	return 0
@@ -156,6 +164,9 @@ func (d *fuseDirNode) Setattr(ctx context.Context, _ fs.FileHandle, in *fuse.Set
 func (f *fuseFileNode) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.SetAttrIn, out *fuse.AttrOut) syscall.Errno {
 	var sz, mt uint64
 	if newSz, ok := in.GetSize(); ok {
+		if newSz > math.MaxInt64 {
+			return syscall.EFBIG
+		}
 		if wfh, okW := fh.(*fuseWriteHandle); okW && wfh != nil {
 			if errno := wfh.truncateTo(ctx, int64(newSz)); errno != 0 {
 				return errno
