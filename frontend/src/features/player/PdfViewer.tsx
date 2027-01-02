@@ -259,7 +259,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
             </button>
           </div>
         ) : !doc ? (
-          <div className="py-12 flex flex-col items-center gap-2 text-xs text-ink-muted">
+          <div className="py-12 flex flex-col items-center gap-2 text-xs text-ink-muted tabular-nums">
             <Loader2 className="w-5 h-5 animate-spin text-drive" />
             <span>
               {loadProgress && loadProgress.total > 0

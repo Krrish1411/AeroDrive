@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { formatUserError } from '../../lib/formatUserError';
 import { ArrowLeft, ChevronLeft, ChevronRight, Download, ExternalLink, Music, RefreshCw } from 'lucide-react';
 import { apiRequest, formatBytes } from '../../lib/api';
@@ -25,8 +25,15 @@ interface MediaPlayerModalProps {
   onClose: () => void;
 }
 
+function isGalleryItem(n: NodeDTO): boolean {
+  return (
+    (n.category === 'photo' || n.category === 'video' || VIDEO_EXT_RE.test(n.name) || IMAGE_EXT_RE.test(n.name)) &&
+    n.mime_type !== 'application/pdf' &&
+    !n.name.toLowerCase().endsWith('.pdf')
+  );
+}
+
 export default function MediaPlayerModal({ node: initialNode, drive, onClose }: MediaPlayerModalProps) {
-  const items = useDriveStore((s) => s.items);
   const fetchNodes = useDriveStore((s) => s.fetchNodes);
   const fetchStats = useDriveStore((s) => s.fetchStats);
   const showToast = useUiStore((s) => s.showToast);
@@ -38,39 +45,37 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   }, [drive, vaultUnlocked, onClose]);
 
   const initialIsPdf = initialNode.mime_type === 'application/pdf' || initialNode.name.toLowerCase().endsWith('.pdf');
-  const gallery = useMemo(
-    () =>
-      initialIsPdf
-        ? [initialNode]
-        : items.filter(
-            (n) =>
-              (n.category === 'photo' || n.category === 'video' || VIDEO_EXT_RE.test(n.name) || IMAGE_EXT_RE.test(n.name)) &&
-              n.mime_type !== 'application/pdf' &&
-              !n.name.toLowerCase().endsWith('.pdf')
-          ),
-    [items, initialIsPdf, initialNode],
-  );
   const [currentId, setCurrentId] = useState(initialNode.id);
   const [hudVisible, setHudVisible] = useState(true);
   const [rotation, setRotation] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [confirmTrash, setConfirmTrash] = useState(false);
 
-  const idx = gallery.findIndex((n) => n.id === currentId);
-  const node = idx >= 0 ? gallery[idx] : initialNode;
+  const navInfo = useDriveStore((s) => {
+    if (initialIsPdf) return '0:1';
+    const g = s.items.filter(isGalleryItem);
+    return `${g.findIndex((n) => n.id === currentId)}:${g.length}`;
+  });
+  const [idxStr, lenStr] = navInfo.split(':');
+  const idx = Number(idxStr);
+  const galleryLen = Number(lenStr);
+  const node = initialIsPdf
+    ? initialNode
+    : useDriveStore.getState().items.find((n) => n.id === currentId) ?? initialNode;
   const hasPrev = idx > 0;
-  const hasNext = idx >= 0 && idx < gallery.length - 1;
+  const hasNext = idx >= 0 && idx < galleryLen - 1;
   const goPrev = useCallback(() => {
-    if (idx > 0) {
-      setRotation(0);
-      setCurrentId(gallery[idx - 1].id);
-    }
-  }, [gallery, idx]);
+    if (initialIsPdf) return;
+    const g = useDriveStore.getState().items.filter(isGalleryItem);
+    const cur = g.findIndex((n) => n.id === currentId);
+    if (cur > 0) { setRotation(0); setConfirmTrash(false); setCurrentId(g[cur - 1].id); }
+  }, [initialIsPdf, currentId]);
   const goNext = useCallback(() => {
-    if (idx >= 0 && idx < gallery.length - 1) {
-      setRotation(0);
-      setCurrentId(gallery[idx + 1].id);
-    }
-  }, [gallery, idx]);
+    if (initialIsPdf) return;
+    const g = useDriveStore.getState().items.filter(isGalleryItem);
+    const cur = g.findIndex((n) => n.id === currentId);
+    if (cur >= 0 && cur < g.length - 1) { setRotation(0); setConfirmTrash(false); setCurrentId(g[cur + 1].id); }
+  }, [initialIsPdf, currentId]);
 
   const isPdf = node.mime_type === 'application/pdf' || node.name.toLowerCase().endsWith('.pdf');
   const isImage = node.category === 'photo' || node.mime_type.startsWith('image/') || IMAGE_EXT_RE.test(node.name);
@@ -81,6 +86,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   useFocusTrap(dialogRef, true);
 
   const handleTrash = useCallback(async () => {
+    setConfirmTrash(false);
     try {
       await apiRequest('/api/v1/nodes/trash', { method: 'POST', body: JSON.stringify({ drive, node_ids: [node.id] }) });
       showToast('Moved to Trash', {
@@ -89,7 +95,9 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
           void apiRequest('/api/v1/nodes/restore', {
             method: 'POST',
             body: JSON.stringify({ drive, node_ids: [node.id] }),
-          }).then(() => Promise.all([fetchNodes(), fetchStats()]));
+          })
+            .then(() => Promise.all([fetchNodes(), fetchStats()]))
+            .catch((err) => showToast(formatUserError(err, 'Restore failed')));
         },
       });
       await Promise.all([fetchNodes(), fetchStats()]);
@@ -101,14 +109,19 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-      if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
-      else if (e.key === 'Delete' && !inInput) { e.stopPropagation(); void handleTrash(); }
-      else if (!isVideo && !isPdf && !inInput && e.key === 'ArrowLeft') { e.stopPropagation(); goPrev(); }
-      else if (!isVideo && !isPdf && !inInput && e.key === 'ArrowRight') { e.stopPropagation(); goNext(); }
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        if (confirmTrash) setConfirmTrash(false);
+        else onClose();
+      } else if (e.key === 'Delete' && !inInput) {
+        e.stopPropagation();
+        setConfirmTrash(true);
+      } else if (!isVideo && !isPdf && !inInput && !confirmTrash && e.key === 'ArrowLeft') { e.stopPropagation(); goPrev(); }
+      else if (!isVideo && !isPdf && !inInput && !confirmTrash && e.key === 'ArrowRight') { e.stopPropagation(); goNext(); }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose, goPrev, goNext, isVideo, isPdf, handleTrash]);
+  }, [onClose, goPrev, goNext, isVideo, isPdf, confirmTrash]);
 
   const ticketState = useMediaStreamTicket(drive, node.id);
   const streamUrl = ticketState.inlineUrl ?? undefined;
@@ -157,11 +170,11 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
       aria-modal="true"
       aria-label={node.name}
       tabIndex={-1}
-      className="fixed inset-0 z-50 aero-modal-backdrop bg-black flex flex-col select-none aero-backdrop-in outline-none"
+      className="fixed inset-0 aero-modal-backdrop bg-black flex flex-col select-none aero-backdrop-in outline-none"
     >
       <div className={isPdf
-        ? 'relative shrink-0 z-20 flex items-center gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3 bg-black/95 border-b border-white/10'
-        : 'absolute top-0 inset-x-0 z-20 flex items-center gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-6 bg-gradient-to-b from-black/80 to-transparent pointer-events-none'
+        ? 'relative shrink-0 z-20 flex items-center gap-2 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-3 bg-black/95 border-b border-white/10'
+        : 'absolute top-0 inset-x-0 z-20 flex items-center gap-2 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-6 bg-gradient-to-b from-black/80 to-transparent pointer-events-none'
       }>
         <button
           type="button"
@@ -175,9 +188,9 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
           <p className="text-sm font-medium text-white truncate">{node.name}</p>
           <p className="text-[11px] font-mono tabular-nums text-white/70">{formatBytes(node.size_bytes)}</p>
         </div>
-        {idx >= 0 && gallery.length > 1 && (
+        {idx >= 0 && galleryLen > 1 && (
           <span className={`text-[11px] font-mono tabular-nums px-2.5 py-1 rounded-full bg-white/15 text-white shrink-0 transition-opacity duration-200 ${hudVisible || isPdf ? 'opacity-100' : 'opacity-0'}`}>
-            {idx + 1} / {gallery.length}
+            {idx + 1} / {galleryLen}
           </span>
         )}
       </div>
@@ -186,7 +199,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
         {ticketState.error && !isAudio ? (
           <div className="p-8 text-center space-y-3 text-white">
             <p className="text-sm text-white/80">{ticketState.error}</p>
-            <button type="button" onClick={ticketState.retry} className="inline-flex items-center gap-2 min-h-[42px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold">
+            <button type="button" onClick={ticketState.retry} className="inline-flex items-center gap-2 min-h-[44px] md:min-h-[40px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold">
               <RefreshCw className="w-4 h-4" /> Retry
             </button>
           </div>
@@ -201,7 +214,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
             </div>
             <div className="space-y-1 min-w-0">
               <p className="text-sm font-semibold text-ink break-words">{node.name}</p>
-              <p className="text-[11px] font-mono text-ink-muted">{formatBytes(node.size_bytes)}</p>
+              <p className="text-[11px] font-mono tabular-nums text-ink-muted">{formatBytes(node.size_bytes)}</p>
             </div>
             <p className="text-xs text-ink-2">
               Audio preview is disabled to prevent stream freezes. Download to play locally.
@@ -225,7 +238,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
         ) : (
           <div className="p-8 text-center space-y-3 text-white">
             <p className="text-sm text-white/70">Preview is not available for this file type.</p>
-            <button type="button" onClick={() => void handleOpenExternal()} className="inline-flex items-center gap-2 min-h-[42px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold">
+            <button type="button" onClick={() => void handleOpenExternal()} className="inline-flex items-center gap-2 min-h-[44px] md:min-h-[40px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold">
               <ExternalLink className="w-4 h-4" /> Open Stream URL
             </button>
           </div>
@@ -243,6 +256,16 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
         </button>
       )}
 
+      {confirmTrash && (
+        <div role="alertdialog" aria-modal="true" aria-label="Move to Trash" className="fixed inset-x-4 bottom-24 z-30 mx-auto max-w-sm rounded-2xl bg-surface/95 border border-[var(--border-strong)] p-4 shadow-2xl flex items-center justify-between gap-3">
+          <p className="text-xs text-ink font-medium truncate">Move &ldquo;{node.name}&rdquo; to Trash?</p>
+          <div className="flex items-center gap-2 shrink-0">
+            <button type="button" onClick={() => setConfirmTrash(false)} className="min-h-[44px] md:min-h-[36px] px-3 rounded-lg bg-elevated text-ink text-xs font-medium">Cancel</button>
+            <button type="button" onClick={() => void handleTrash()} className="min-h-[44px] md:min-h-[36px] px-3 rounded-lg bg-danger-bg text-white text-xs font-semibold">Trash</button>
+          </div>
+        </div>
+      )}
+
       <MediaPlayerFooter
         isVideo={isVideo}
         isAudio={isAudio}
@@ -253,7 +276,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
         onCopyLink={() => void copyLink()}
         onRotate={() => setRotation((r) => (r + 90) % 360)}
         onOpenExternal={() => void handleOpenExternal()}
-        onTrash={() => void handleTrash()}
+        onTrash={() => setConfirmTrash(true)}
       />
     </div>
   );

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Play } from 'lucide-react';
+import { Check, Copy, ExternalLink, Play } from 'lucide-react';
 import { formatBytes } from '../../lib/api';
 
 interface MediaSupportInfo {
@@ -11,6 +11,7 @@ interface MediaSupportInfo {
 }
 
 interface VideoExternalFallbackProps {
+  nodeId?: string;
   name: string;
   sizeBytes: number;
   extUrl: string;
@@ -25,6 +26,7 @@ interface VideoExternalFallbackProps {
 }
 
 export function VideoExternalFallback({
+  nodeId,
   name,
   sizeBytes,
   extUrl,
@@ -38,16 +40,18 @@ export function VideoExternalFallback({
   onForceInline,
 }: VideoExternalFallbackProps) {
   const [posterFailed, setPosterFailed] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const launchedRef = useRef<string | null>(null);
-  const playerName = mediaSupport?.external_player || 'VLC / mpv';
+  const playerName = mediaSupport?.external_player || 'External Player';
   const isLinux = mediaSupport?.os === 'linux';
+  const launchKey = nodeId || name;
 
   useEffect(() => {
-    if (!autoLaunchExt || !onOpenExternal || !mediaSupport?.has_external_player) return;
-    if (launchedRef.current === extUrl) return;
-    launchedRef.current = extUrl;
+    if (!autoLaunchExt || !onOpenExternal || !mediaSupport?.has_external_player || !extUrl) return;
+    if (launchedRef.current === launchKey) return;
+    launchedRef.current = launchKey;
     onOpenExternal();
-  }, [autoLaunchExt, extUrl, mediaSupport?.has_external_player, onOpenExternal]);
+  }, [autoLaunchExt, extUrl, launchKey, mediaSupport?.has_external_player, onOpenExternal]);
 
   return (
     <div className="w-full max-w-lg mx-auto px-4 aero-enter">
@@ -93,12 +97,19 @@ export function VideoExternalFallback({
                 <ExternalLink className="w-4 h-4" /> Play in {playerName}
               </button>
             ) : (
-              <a
-                href={`vlc://${extUrl}`}
-                className="inline-flex items-center gap-2 min-h-[42px] px-5 rounded-xl bg-drive text-canvas font-semibold text-xs"
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(extUrl).then(() => {
+                    setCopiedUrl(true);
+                    window.setTimeout(() => setCopiedUrl(false), 1800);
+                  }).catch(() => undefined);
+                }}
+                className="inline-flex items-center gap-2 min-h-[44px] md:min-h-[42px] px-5 rounded-xl bg-drive text-canvas font-semibold text-xs"
               >
-                <ExternalLink className="w-4 h-4" /> Play in VLC
-              </a>
+                {copiedUrl ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                {copiedUrl ? 'Copied Stream URL' : 'Copy Stream URL'}
+              </button>
             )}
             {!isLinux && (
               <button

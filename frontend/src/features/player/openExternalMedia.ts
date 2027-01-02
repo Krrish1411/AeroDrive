@@ -22,6 +22,10 @@ export function isExternalVaultMediaActive(): boolean {
   return externalVaultMediaUntilMs > Date.now();
 }
 
+export function clearExternalVaultMediaActive(): void {
+  externalVaultMediaUntilMs = 0;
+}
+
 export async function openExternalMedia({ drive, url, mime, showToast }: OpenExternalOptions): Promise<void> {
   const closePicker = () => {
     if (drive === 'vault') useVaultStore.getState().markFilePickerClosed();

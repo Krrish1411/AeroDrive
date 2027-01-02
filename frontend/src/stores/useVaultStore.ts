@@ -7,6 +7,7 @@ import { useUiStore } from './useUiStore';
 import { clearVaultPdfThumbFallbacks } from '../hooks/usePdfThumbFallback';
 import { clearVaultAuthedMediaCache } from '../hooks/useAuthedMediaUrl';
 import { clearStreamTicketCache } from '../lib/streamTickets';
+import { clearExternalVaultMediaActive } from '../features/player/openExternalMedia';
 
 interface VaultState {
   initialized: boolean;
@@ -37,6 +38,7 @@ function hasActiveVaultTransfers(): boolean {
 }
 
 function clearVaultClientCaches() {
+  clearExternalVaultMediaActive();
   clearVaultPdfThumbFallbacks();
   clearVaultAuthedMediaCache();
   clearStreamTicketCache();

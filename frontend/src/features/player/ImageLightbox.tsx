@@ -131,6 +131,8 @@ export function ImageLightbox({
       ) : null}
 
       <div
+        inert={!hudVisible || undefined}
+        aria-hidden={!hudVisible}
         onClick={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}

@@ -71,12 +71,14 @@ export function VideoControlsBar({
 
   return (
     <div
+      inert={!visible || undefined}
+      aria-hidden={!visible}
       onClick={(e) => e.stopPropagation()}
-      className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3.5 pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] space-y-1.5 transition-opacity duration-200 ${
+      className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/85 via-black/45 to-transparent pl-[max(0.875rem,env(safe-area-inset-left,0px))] pr-[max(0.875rem,env(safe-area-inset-right,0px))] pt-8 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] space-y-1.5 transition-opacity duration-200 ${
         visible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
       }`}
     >
-      <div className="relative h-5 flex items-center group">
+      <div className="relative h-11 md:h-5 flex items-center group">
         <div className="absolute inset-x-0 h-1 group-hover:scale-y-150 transition-transform rounded-full bg-white/25 overflow-hidden pointer-events-none">
           <div className="h-full w-full origin-left bg-white/40 transition-transform duration-150" style={{ transform: `scaleX(${bufferedPct / 100})` }} />
         </div>
@@ -98,7 +100,7 @@ export function VideoControlsBar({
           value={Math.min(currentTime, safeDuration)}
           onChange={(e) => onSeekTo(Number(e.target.value))}
           aria-label="Seek video"
-          className="relative w-full h-5 opacity-0 cursor-pointer z-10"
+          className="relative w-full h-11 md:h-5 opacity-0 cursor-pointer z-10"
         />
       </div>
 

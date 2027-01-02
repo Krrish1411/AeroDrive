@@ -21,6 +21,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const probeCtrlRef = useRef<AbortController | null>(null);
   const resumeTimeRef = useRef(0);
+  const initialResumeAppliedRef = useRef(false);
   const ticketRefreshedRef = useRef(false);
   const [streamErrorMsg, setStreamErrorMsg] = useState<string | null>(null);
   const hudTimerRef = useRef<number | null>(null);
@@ -85,9 +86,10 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
 
   useEffect(() => {
     setForceInline(false); setUnsupported(false); setStreamErrorMsg(null); setBuffering(true); setStalled(false); setRetryNonce(0); setHudOpen(true);
+    initialResumeAppliedRef.current = false;
     resumeTimeRef.current = node.playback_pos_sec > 5 ? node.playback_pos_sec : 0; ticketRefreshedRef.current = false;
     setCurrentTime(0); setDuration(0); setBufferedEnd(0); setResumedBanner(node.playback_pos_sec > 5);
-  }, [node.id, node.playback_pos_sec]);
+  }, [node.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!buffering || unsupported) { setStalled(false); return; }
@@ -98,6 +100,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
   useEffect(() => () => { if (subUrl) URL.revokeObjectURL(subUrl); }, [subUrl]);
 
   useEffect(() => {
+    if (!playing || blockInline) return;
     const id = window.setInterval(() => {
       const v = videoRef.current;
       if (!v || v.paused || !Number.isFinite(v.currentTime)) return;
@@ -106,7 +109,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
       }).catch(() => undefined);
     }, 5000);
     return () => window.clearInterval(id);
-  }, [drive, node.id]);
+  }, [drive, node.id, playing, blockInline]);
 
   const togglePlay = useCallback(() => {
     const v = videoRef.current; if (!v) return;
@@ -116,13 +119,19 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
   }, [scheduleHideHud]);
 
   const seekBy = useCallback((delta: number) => {
-    const v = videoRef.current; if (!v) return;
-    const next = Math.max(0, Math.min(v.duration || Infinity, v.currentTime + delta));
+    const v = videoRef.current;
+    if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
+    const next = Math.max(0, Math.min(v.duration, v.currentTime + delta));
     v.currentTime = next; setCurrentTime(next);
     if (playing) scheduleHideHud(true);
   }, [playing, scheduleHideHud]);
 
-  const seekTo = (time: number) => { if (videoRef.current) { videoRef.current.currentTime = time; setCurrentTime(time); } };
+  const seekTo = (time: number) => {
+    const v = videoRef.current;
+    if (!v || !Number.isFinite(time) || !Number.isFinite(v.duration) || v.duration <= 0) return;
+    const clamped = Math.max(0, Math.min(v.duration, time));
+    v.currentTime = clamped; setCurrentTime(clamped);
+  };
   const toggleMute = useCallback(() => { const v = videoRef.current; if (!v) return; const next = !v.muted; v.muted = next; setMuted(next); }, []);
 
   useEffect(() => {
@@ -186,7 +195,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
   if (blockInline) {
     return (
       <VideoExternalFallback
-        name={node.name} sizeBytes={node.size_bytes} extUrl={extUrl} thumbUrl=""
+        nodeId={node.id} name={node.name} sizeBytes={node.size_bytes} extUrl={extUrl} thumbUrl=""
         mediaSupport={mediaSupport} preferExternal={preferExternal} autoLaunchExt={autoLaunchExt}
         onTogglePreferExternal={(val) => { setPreferExternal(val); try { window.localStorage.setItem(EXT_PREF_KEY, val ? '1' : '0'); } catch { /* ignore */ } }}
         onToggleAutoLaunchExt={(val) => { setAutoLaunchExt(val); try { window.localStorage.setItem(AUTO_EXT_KEY, val ? '1' : '0'); } catch { /* ignore */ } }}
@@ -220,7 +229,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
         onPlaying={() => { setBuffering(false); setStalled(false); setPlaying(true); scheduleHideHud(true); }}
         onTimeUpdate={(e) => { resumeTimeRef.current = e.currentTarget.currentTime; setCurrentTime(e.currentTarget.currentTime); }}
         onProgress={(e) => { const v = e.currentTarget; const b = v.buffered; for (let i = 0; i < b.length; i++) { if (b.start(i) <= v.currentTime + 0.5 && v.currentTime <= b.end(i)) { setBufferedEnd(b.end(i)); return; } } setBufferedEnd(v.currentTime); }}
-        onLoadedMetadata={(e) => { const v = e.currentTarget; ticketRefreshedRef.current = false; setDuration(Number.isFinite(v.duration) ? v.duration : 0); const target = resumeTimeRef.current > 5 ? resumeTimeRef.current : node.playback_pos_sec; if (target > 5 && v.currentTime < 1) { v.currentTime = target; setCurrentTime(target); } if (v.readyState >= 2) { setBuffering(false); setStalled(false); } if (v.paused) void v.play().catch(() => setBuffering(false)); }}
+        onLoadedMetadata={(e) => { const v = e.currentTarget; ticketRefreshedRef.current = false; setDuration(Number.isFinite(v.duration) ? v.duration : 0); const initialTarget = !initialResumeAppliedRef.current ? node.playback_pos_sec : 0; initialResumeAppliedRef.current = true; const target = resumeTimeRef.current > 5 ? resumeTimeRef.current : initialTarget; if (target > 5 && v.currentTime < 1) { v.currentTime = target; setCurrentTime(target); } if (v.readyState >= 2) { setBuffering(false); setStalled(false); } if (v.paused) void v.play().catch(() => setBuffering(false)); }}
         onPlay={() => { setPlaying(true); scheduleHideHud(true); }}
         onPause={(e) => { setPlaying(false); setHudOpen(true); scheduleHideHud(false); if (e.currentTarget.readyState >= 2) setBuffering(false); }}
         onError={() => {
