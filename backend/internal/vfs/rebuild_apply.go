@@ -10,49 +10,6 @@ import (
 	"time"
 )
 
-// RebuiltMessage represents one decoded Telegram document ready for VFS reconstruction.
-type RebuiltMessage struct {
-	MsgID       int64
-	ChannelID   int64
-	TopicID     int64
-	FileName        string
-	MimeType        string
-	SizeBytes       int64
-	CipherSizeBytes int64
-	CreatedAt       int64
-	BlobKind    string // "individual", "zip_volume", "vault_volume"
-	IsEncrypted bool
-	NodeID      string
-	ParentID    string
-	ParentPath  string
-	NodeType    string // "file", "zip_folder"
-	PartIdx     int
-	PartTot     int
-	PartGrp     string
-	ZipManifest *ZipManifest
-}
-
-// RebuiltOp represents one decoded append-only OpsEvent from #Normal-VFS-Backups or #Vault-VFS-Backups.
-type RebuiltOp struct {
-	Op          string // "rename", "move", "delete"
-	NodeID      string
-	NewName     string
-	NewParentID string
-	Timestamp   int64
-	MsgID       int64
-}
-
-// RebuildReport summarizes a Zero-VFS Telegram rebuild run.
-type RebuildReport struct {
-	Drive            string   `json:"drive"`
-	ScannedMessages  int      `json:"scanned_messages"`
-	RebuiltBlobs     int      `json:"rebuilt_blobs"`
-	RebuiltNodes     int      `json:"rebuilt_nodes"`
-	AppliedOpsEvents int      `json:"applied_ops_events"`
-	SkippedUntagged  int      `json:"skipped_untagged"`
-	IncompleteGroups []string `json:"incomplete_groups,omitempty"`
-}
-
 // ApplyTelegramRebuild atomically clears and reconstructs a Drive's VFS tables from decoded Telegram messages and ops events.
 func ApplyTelegramRebuild(ctx context.Context, db *sql.DB, drive string, msgs []RebuiltMessage, ops []RebuiltOp) (RebuildReport, error) {
 	if db == nil {
@@ -70,15 +27,12 @@ func ApplyTelegramRebuild(ctx context.Context, db *sql.DB, drive string, msgs []
 		return RebuildReport{}, fmt.Errorf("%w: empty rebuild scan against %d synced nodes", ErrVFSSuddenDrop, prevSynced)
 	}
 
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: begin tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
+	report := RebuildReport{Drive: drive}
+	err := WithImmediateWriteTx(ctx, db, func(tx *sql.Tx) error {
 
 	for _, stmt := range []string{`DELETE FROM node_props`, `DELETE FROM nodes`, `DELETE FROM blobs`, `DELETE FROM sync_deltas`} {
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {
-			return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: %s: %w", stmt, err)
+			return fmt.Errorf("vfs.applyTelegramRebuild: %s: %w", stmt, err)
 		}
 	}
 
@@ -87,10 +41,9 @@ func ApplyTelegramRebuild(ctx context.Context, db *sql.DB, drive string, msgs []
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, is_trashed, created_at, updated_at)
 VALUES (?, NULL, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`,
 		rootID, rootName, now, now); err != nil {
-		return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: seed root: %w", err)
+		return fmt.Errorf("vfs.applyTelegramRebuild: seed root: %w", err)
 	}
 
-	report := RebuildReport{Drive: drive}
 	existingNodes := map[string]bool{rootID: true}
 	referencedParents := make(map[string]bool)
 
@@ -186,14 +139,14 @@ VALUES (?, ?, ?, ?, ?, ?, NULL, 1, 0, ?, ?)`,
 			}
 			blobID, bErr := insertBlob(p, pts)
 			if bErr != nil {
-				return RebuildReport{}, bErr
+				return bErr
 			}
 			if idx == 0 {
 				if _, err := tx.ExecContext(ctx, `
 INSERT OR REPLACE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_comp_size, part_index, part_group_id, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 0, ?, 0, ?, ?)`,
 					primaryID, parentID, name, mime, cat, totalPlain, blobID, p.SizeBytes, grp, ts0, ts0); err != nil {
-					return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: insert primary part %s: %w", primaryID, err)
+					return fmt.Errorf("vfs.applyTelegramRebuild: insert primary part %s: %w", primaryID, err)
 				}
 				existingNodes[primaryID] = true
 				referencedParents[parentID] = true
@@ -207,7 +160,7 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, 0, ?, 0, ?, ?)`,
 INSERT OR REPLACE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, part_index, part_group_id, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'file_part', ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 					partNodeID, parentID, name, mime, cat, p.SizeBytes, blobID, idx, grp, pts, pts); err != nil {
-					return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: insert file_part %s: %w", partNodeID, err)
+					return fmt.Errorf("vfs.applyTelegramRebuild: insert file_part %s: %w", partNodeID, err)
 				}
 				existingNodes[partNodeID] = true
 			}
@@ -221,7 +174,7 @@ VALUES (?, ?, ?, 'file_part', ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 		}
 		blobID, bErr := insertBlob(m, ts)
 		if bErr != nil {
-			return RebuildReport{}, bErr
+			return bErr
 		}
 
 		parentID := strings.TrimSpace(m.ParentID)
@@ -252,7 +205,7 @@ VALUES (?, ?, ?, 'file_part', ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 INSERT OR REPLACE INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, part_index, part_group_id, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), 0, ?, ?)`,
 			nodeID, parentID, name, nodeType, mime, cat, m.SizeBytes, blobID, m.PartIdx, m.PartGrp, ts, ts); err != nil {
-			return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: insert node %s: %w", nodeID, err)
+			return fmt.Errorf("vfs.applyTelegramRebuild: insert node %s: %w", nodeID, err)
 		}
 		existingNodes[nodeID] = true
 		referencedParents[parentID] = true
@@ -261,36 +214,40 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), 0, ?, ?)`,
 		if m.ZipManifest != nil {
 			added, err := applyZipManifestEntries(ctx, tx, nodeID, blobID, *m.ZipManifest, existingNodes, ts)
 			if err != nil {
-				return RebuildReport{}, err
+				return err
 			}
 			report.RebuiltNodes += added
 		}
 	}
 
 	if err := reconstructFoldersAndReplayOps(ctx, tx, drive, rootID, sortedMsgs, ops, existingNodes, referencedParents, &report, now); err != nil {
-		return RebuildReport{}, err
+		return err
+	}
+	if err := reconcileRebuiltBlobsTx(ctx, tx); err != nil {
+		return err
 	}
 	if _, err := repairOrphanAndCycleNodesTx(ctx, tx); err != nil {
-		return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: repair orphans: %w", err)
+		return fmt.Errorf("vfs.applyTelegramRebuild: repair orphans: %w", err)
 	}
 
 	var actualNodes int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE id NOT IN ('root', 'vault_root')`).Scan(&actualNodes); err != nil {
-		return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: count actual nodes: %w", err)
+		return fmt.Errorf("vfs.applyTelegramRebuild: count actual nodes: %w", err)
 	}
 	report.RebuiltNodes = actualNodes
 
 	if prevSynced >= SuddenDropMinNodes && actualNodes < prevSynced {
 		if float64(prevSynced-actualNodes)/float64(prevSynced) > SuddenDropMaxRatio {
-			return RebuildReport{}, fmt.Errorf("%w: rebuild dropped nodes from %d to %d", ErrVFSSuddenDrop, prevSynced, actualNodes)
+			return fmt.Errorf("%w: rebuild dropped nodes from %d to %d", ErrVFSSuddenDrop, prevSynced, actualNodes)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`, MetaLastSyncedNodeCount, strconv.Itoa(actualNodes)); err != nil {
-		return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: record node count: %w", err)
+		return fmt.Errorf("vfs.applyTelegramRebuild: record node count: %w", err)
 	}
-
-	if err := tx.Commit(); err != nil {
-		return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: commit: %w", err)
+		return nil
+	})
+	if err != nil {
+		return RebuildReport{}, err
 	}
 	sort.Strings(report.IncompleteGroups)
 	return report, nil

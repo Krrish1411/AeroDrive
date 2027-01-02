@@ -89,7 +89,7 @@ FROM blobs WHERE id = ?`, oldBlobID).Scan(&oldRef.BlobID, &oldRef.Kind, &oldRef.
 		}
 		defer func() { _ = tx.Rollback() }()
 		if _, err := tx.ExecContext(ctx, `
-UPDATE nodes SET node_type = 'folder', blob_id = NULL, category = 'other', size_bytes = 0, updated_at = ?
+UPDATE nodes SET node_type = 'folder', blob_id = NULL, category = 'other', size_bytes = 0, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?)
 WHERE id = ?`, now, folderID); err != nil {
 			return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: downgrade folder: %w", err)
 		}
@@ -142,10 +142,14 @@ WHERE id = ?`, now, folderID); err != nil {
 	wrapProgress := func(r io.Reader) io.Reader {
 		return &progressReader{r: r, start: time.Now(), onTick: func(done, speed int64) {
 			if emit != nil {
+				partsDone := 0
+				if totalBytes > 0 && done > 0 {
+					partsDone = min(len(desc), int(done*int64(len(desc))/totalBytes))
+				}
 				emit("transfer.progress", map[string]any{
 					"job_id": jobID, "name": folderName, "drive": drive,
 					"direction": "repack", "bytes_done": done, "bytes_total": totalBytes,
-					"speed_bps": speed, "parts_done": 0, "parts_total": len(desc), "phase": "uploading", "status": "running",
+					"speed_bps": speed, "parts_done": partsDone, "parts_total": len(desc), "phase": "uploading", "status": "running",
 				})
 			}
 		}}
@@ -194,7 +198,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 		for i, e := range v.Entries {
 			for _, d := range descGroups[v.StartIndex+i] {
 				if _, err := tx.ExecContext(ctx, `
-UPDATE nodes SET node_type = 'zip_entry', blob_id = ?, zip_offset = ?, zip_comp_size = ?, zip_comp_method = ?, updated_at = ?
+UPDATE nodes SET node_type = 'zip_entry', blob_id = ?, zip_offset = ?, zip_comp_size = ?, zip_comp_method = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?)
 WHERE id = ?`, v.BlobID, e.DataOffset, e.CompSize, e.Method, now, d.node.ID); err != nil {
 					return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: update node %s: %w", d.node.ID, err)
 				}
@@ -220,7 +224,7 @@ WHERE id = ?`, v.BlobID, e.DataOffset, e.CompSize, e.Method, now, d.node.ID); er
 		folderBlobVal = nil
 	}
 	if _, err := tx.ExecContext(ctx, `
-UPDATE nodes SET node_type = 'zip_folder', blob_id = ?, category = 'other', size_bytes = ?, updated_at = ?
+UPDATE nodes SET node_type = 'zip_folder', blob_id = ?, category = 'other', size_bytes = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?)
 WHERE id = ?`, folderBlobVal, blobSize, now, folderID); err != nil {
 		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: update target folder: %w", err)
 	}

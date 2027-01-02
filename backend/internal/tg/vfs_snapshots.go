@@ -162,8 +162,8 @@ func (b *GotdBlobStore) RestoreRemoteSnapshotByMsgID(
 				return errors.New("vault db path not configured")
 			}
 			vb := buf.Bytes()
-			if int64(len(vb)) != doc.Size || len(vb) < 64 || !bytes.Equal(vb[:8], []byte("ADVD_V1\x00")) {
-				return fmt.Errorf("downloaded vault snapshot invalid magic or size (%d/%d bytes); aborting restore", len(vb), doc.Size)
+			if int64(len(vb)) != doc.Size || vfs.ValidateVaultVDBEnvelope(vb) != nil {
+				return fmt.Errorf("downloaded vault snapshot invalid envelope or size (%d/%d bytes); aborting restore", len(vb), doc.Size)
 			}
 			if b.isVaultUnlockedLive(vaultUnlocked) {
 				return errors.New("vault was unlocked during restore; aborting overwrite")
@@ -212,7 +212,7 @@ func (b *GotdBlobStore) RestoreRemoteSnapshotByMsgID(
 	return restored, nil
 }
 
-// ProbeChannelHasFiles checks (Limit: 1) whether #Normal-Drive or #Encrypted-Vault contain any files.
+// ProbeChannelHasFiles checks (Limit: 20) whether #Normal-Drive or #Encrypted-Vault contain any document files.
 func (b *GotdBlobStore) ProbeChannelHasFiles(ctx context.Context) (hasNormal bool, hasVault bool, err error) {
 	chID := b.metaInt(ctx, MetaStorageChannelID)
 	normalTopic := b.metaInt(ctx, MetaTopicNormalID)
@@ -225,9 +225,9 @@ func (b *GotdBlobStore) ProbeChannelHasFiles(ctx context.Context) (hasNormal boo
 		if pErr != nil {
 			return pErr
 		}
-		probe := func(topicID int64) bool {
+		probe := func(topicID int64) (bool, error) {
 			if topicID <= 0 {
-				return false
+				return false, nil
 			}
 			var replies tg.MessagesMessagesClass
 			rErr := withFloodWaitRetry(runCtx, func() error {
@@ -235,23 +235,27 @@ func (b *GotdBlobStore) ProbeChannelHasFiles(ctx context.Context) (hasNormal boo
 				replies, e = client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
 					Peer:  peer,
 					MsgID: int(topicID),
-					Limit: 1,
+					Limit: 20,
 				})
 				return e
 			})
 			if rErr != nil {
-				return false
+				return false, rErr
 			}
 			for _, mc := range extractTGMessageClasses(replies) {
 				if m, ok := mc.(*tg.Message); ok && extractTGDocument(m) != nil {
-					return true
+					return true, nil
 				}
 			}
-			return false
+			return false, nil
 		}
-		hasNormal = probe(normalTopic)
-		hasVault = probe(vaultTopic)
-		return nil
+		var nErr, vErr error
+		hasNormal, nErr = probe(normalTopic)
+		if nErr != nil {
+			return nErr
+		}
+		hasVault, vErr = probe(vaultTopic)
+		return vErr
 	})
 	if err != nil {
 		return false, false, fmt.Errorf("tg.probeChannelHasFiles: %w", err)

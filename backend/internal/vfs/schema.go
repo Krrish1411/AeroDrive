@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS nodes (
     ext_json TEXT NOT NULL DEFAULT '{}',
     rev INTEGER NOT NULL DEFAULT 1,
     updated_by_device TEXT NOT NULL DEFAULT '',
+    synced_at INTEGER NOT NULL DEFAULT 0,
     is_trashed INTEGER NOT NULL DEFAULT 0,
     trashed_at INTEGER,
     created_at INTEGER NOT NULL,

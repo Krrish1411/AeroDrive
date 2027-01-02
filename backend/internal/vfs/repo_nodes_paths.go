@@ -36,7 +36,8 @@ func populateNodePaths(ctx context.Context, db *sql.DB, items []Node) {
 		var parts []string
 		seen := make(map[string]bool)
 		cur := *items[i].ParentID
-		for len(parts) < 32 && cur != "" && !seen[cur] {
+		truncated := false
+		for len(parts) < 128 && cur != "" && !seen[cur] {
 			seen[cur] = true
 			m, ok := lookup(cur)
 			if !ok {
@@ -45,6 +46,9 @@ func populateNodePaths(ctx context.Context, db *sql.DB, items []Node) {
 			parts = append(parts, m.name)
 			cur = m.parentID
 		}
+		if len(parts) == 128 && cur != "" && cur != NormalRootID && cur != VaultRootID && !seen[cur] {
+			truncated = true
+		}
 		if len(parts) == 0 {
 			items[i].Path = "/"
 			continue
@@ -52,6 +56,10 @@ func populateNodePaths(ctx context.Context, db *sql.DB, items []Node) {
 		for l, r := 0, len(parts)-1; l < r; l, r = l+1, r-1 {
 			parts[l], parts[r] = parts[r], parts[l]
 		}
-		items[i].Path = "/" + strings.Join(parts, "/")
+		if truncated {
+			items[i].Path = ".../" + strings.Join(parts, "/")
+		} else {
+			items[i].Path = "/" + strings.Join(parts, "/")
+		}
 	}
 }

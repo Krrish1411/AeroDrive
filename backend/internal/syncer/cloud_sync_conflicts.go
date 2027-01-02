@@ -14,16 +14,20 @@ func (c *CloudSync) SetConflictDB(db *sql.DB) {
 	if db == nil {
 		return
 	}
-	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS sync_conflicts (
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS sync_conflicts (
 		id TEXT PRIMARY KEY,
 		drive TEXT NOT NULL,
 		row_id TEXT NOT NULL,
 		payload_json TEXT NOT NULL,
 		updated_at INTEGER NOT NULL
-	)`)
+	)`); err != nil {
+		log.Printf("syncer: create sync_conflicts table failed: %v", err)
+	}
 	rows, err := db.Query(`SELECT payload_json FROM sync_conflicts`)
 	loaded := make(map[string]Conflict)
-	if err == nil {
+	if err != nil {
+		log.Printf("syncer: load sync_conflicts failed: %v", err)
+	} else {
 		for rows.Next() {
 			var raw string
 			if rows.Scan(&raw) == nil {
@@ -32,6 +36,9 @@ func (c *CloudSync) SetConflictDB(db *sql.DB) {
 					loaded[cf.ID] = cf
 				}
 			}
+		}
+		if rErr := rows.Err(); rErr != nil {
+			log.Printf("syncer: load sync_conflicts rows error: %v", rErr)
 		}
 		_ = rows.Close()
 	}
@@ -64,17 +71,25 @@ func (c *CloudSync) AddConflicts(list []Conflict) {
 	if db != nil && len(accepted) > 0 {
 		now := time.Now().Unix()
 		if tx, err := db.Begin(); err == nil {
+			failed := false
 			for _, cf := range accepted {
 				if raw, mErr := json.Marshal(cf); mErr == nil {
 					if _, eErr := tx.Exec(`INSERT OR REPLACE INTO sync_conflicts (id, drive, row_id, payload_json, updated_at) VALUES (?, ?, ?, ?, ?)`,
 						cf.ID, cf.Drive, cf.RowID, string(raw), now); eErr != nil {
 						log.Printf("syncer: persist conflict %s failed: %v", cf.ID, eErr)
+						failed = true
+						break
 					}
 				} else {
 					log.Printf("syncer: marshal conflict %s failed: %v", cf.ID, mErr)
+					failed = true
+					break
 				}
 			}
-			if cErr := tx.Commit(); cErr != nil {
+			if failed {
+				_ = tx.Rollback()
+			} else if cErr := tx.Commit(); cErr != nil {
+				_ = tx.Rollback()
 				log.Printf("syncer: persist conflicts commit failed: %v", cErr)
 			}
 		} else {
@@ -116,12 +131,14 @@ func (c *CloudSync) Resolve(id, choice string) (Conflict, error) {
 		return Conflict{}, ErrConflictNotFound
 	}
 	cf.Resolution = choice
-	delete(c.conflicts, id)
 	if c.conflictDB != nil {
 		if _, err := c.conflictDB.Exec(`DELETE FROM sync_conflicts WHERE id = ?`, id); err != nil {
+			c.mu.Unlock()
 			log.Printf("syncer: delete resolved conflict %s failed: %v", id, err)
+			return Conflict{}, err
 		}
 	}
+	delete(c.conflicts, id)
 	c.mu.Unlock()
 	return cf, nil
 }

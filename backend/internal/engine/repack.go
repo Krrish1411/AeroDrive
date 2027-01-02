@@ -197,7 +197,7 @@ WHERE id = ?`, v.BlobID, e.DataOffset, e.CompSize, e.Method, now, nodeID); err !
 	}
 
 	if _, err := tx.ExecContext(ctx, `
-UPDATE nodes SET blob_id = ?, size_bytes = ?, updated_at = ?
+UPDATE nodes SET blob_id = ?, size_bytes = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?)
 WHERE blob_id = ? AND node_type = 'zip_folder'`, folderBlobVal, blobSize, now, oldBlobID); err != nil {
 		return RepackResult{}, fmt.Errorf("engine.repack: update zip_folder: %w", err)
 	}

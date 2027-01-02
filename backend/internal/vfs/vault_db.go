@@ -253,3 +253,25 @@ func decryptVaultBlob(raw, key []byte) ([]byte, error) {
 func atomicWriteVDB(target string, data []byte) error {
 	return config.AtomicWriteFile(target, data, vaultFilePerm)
 }
+
+// ValidateVaultVDBEnvelope validates ADVD_V1 magic, minimum GCM envelope length, and non-zero nonce/tag bytes.
+func ValidateVaultVDBEnvelope(raw []byte) error {
+	const gcmTagSize = 16
+	headerLen := len(vaultDBMagic) + vaultNonceSize
+	if len(raw) < headerLen+gcmTagSize+1 || !bytes.Equal(raw[:len(vaultDBMagic)], vaultDBMagic) {
+		return ErrVaultCorrupted
+	}
+	nonce := raw[len(vaultDBMagic):headerLen]
+	tag := raw[len(raw)-gcmTagSize:]
+	var nOr, tOr byte
+	for _, b := range nonce {
+		nOr |= b
+	}
+	for _, b := range tag {
+		tOr |= b
+	}
+	if nOr == 0 || tOr == 0 {
+		return ErrVaultCorrupted
+	}
+	return nil
+}

@@ -144,6 +144,7 @@ func (c *CloudSync) FlushManual(drive string) {
 		t.Stop()
 		delete(c.idleTimers, drive)
 	}
+	prevDirtyAt, hadDirty := c.dirtySince[drive]
 	delete(c.dirtySince, drive)
 	if c.manualPending == nil {
 		c.manualPending = make(map[string]bool)
@@ -160,6 +161,13 @@ func (c *CloudSync) FlushManual(drive string) {
 	c.mu.Unlock()
 	if fn != nil {
 		if err := c.runSerializedFlush(drive, fn); err != nil {
+			if hadDirty {
+				c.mu.Lock()
+				if _, exists := c.dirtySince[drive]; !exists {
+					c.dirtySince[drive] = prevDirtyAt
+				}
+				c.mu.Unlock()
+			}
 			if !errors.Is(err, vfs.ErrVFSSuddenDrop) {
 				c.scheduleRetry(drive)
 			}
@@ -180,14 +188,25 @@ func (c *CloudSync) FlushNow(drive string) error {
 func (c *CloudSync) Stop() {
 	c.mu.Lock()
 	c.stopped = true
-	pending := make([]string, 0, len(c.dirtySince))
+	pendingSet := make(map[string]bool, len(c.dirtySince)+len(c.manualPending))
+	pending := make([]string, 0, len(c.dirtySince)+len(c.manualPending))
 	for drive, t := range c.idleTimers {
 		t.Stop()
 		delete(c.idleTimers, drive)
 	}
 	for drive := range c.dirtySince {
-		pending = append(pending, drive)
+		if !pendingSet[drive] {
+			pendingSet[drive] = true
+			pending = append(pending, drive)
+		}
 		delete(c.dirtySince, drive)
+	}
+	for drive := range c.manualPending {
+		if !pendingSet[drive] {
+			pendingSet[drive] = true
+			pending = append(pending, drive)
+		}
+		delete(c.manualPending, drive)
 	}
 	fn := c.onFlush
 	c.mu.Unlock()

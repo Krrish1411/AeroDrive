@@ -109,28 +109,22 @@ func ListNodes(ctx context.Context, db *sql.DB, opts ListOptions) ([]Node, int, 
 			return nil, 0, fmt.Errorf("vfs.listNodes: unicode query: %w", err)
 		}
 		defer func() { _ = rows.Close() }()
-		matched := make([]Node, 0)
+		items = make([]Node, 0, limit)
+		end := offset + limit
 		for rows.Next() {
 			n, err := scanNode(rows)
 			if err != nil {
 				return nil, 0, fmt.Errorf("vfs.listNodes: scan: %w", err)
 			}
 			if strings.Contains(strings.ToLower(n.Name), qLower) {
-				matched = append(matched, n)
+				if total >= offset && total < end {
+					items = append(items, n)
+				}
+				total++
 			}
 		}
 		if err := rows.Err(); err != nil {
 			return nil, 0, fmt.Errorf("vfs.listNodes: rows: %w", err)
-		}
-		total = len(matched)
-		if offset >= total {
-			items = make([]Node, 0)
-		} else {
-			end := offset + limit
-			if end > total {
-				end = total
-			}
-			items = matched[offset:end]
 		}
 	} else {
 		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM nodes"+where, args...).Scan(&total); err != nil {
@@ -180,27 +174,29 @@ func CreateFolder(ctx context.Context, db *sql.DB, id, parentID, name string) (N
 	if err != nil { return Node{}, fmt.Errorf("vfs.createFolder: %w", err) }
 	trimmed := truncateUTF8Name(clean, MaxFilenameBytes, true)
 	if trimmed == "" { return Node{}, fmt.Errorf("vfs.createFolder: empty folder name") }
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil { return Node{}, fmt.Errorf("vfs.createFolder: begin tx: %w", err) }
-	defer func() { _ = tx.Rollback() }()
-	if parentID != "" {
-		u, uErr := UniqueChildNameTx(ctx, tx, parentID, trimmed, true)
-		if uErr != nil {
-			return Node{}, fmt.Errorf("vfs.createFolder: unique name: %w", uErr)
+	var out Node
+	err = WithImmediateWriteTx(ctx, db, func(tx *sql.Tx) error {
+		if parentID != "" {
+			u, uErr := UniqueChildNameTx(ctx, tx, parentID, trimmed, true)
+			if uErr != nil {
+				return fmt.Errorf("vfs.createFolder: unique name: %w", uErr)
+			}
+			trimmed = u
 		}
-		trimmed = u
-	}
-	now := time.Now().Unix()
-	var p any
-	if parentID != "" { p = parentID }
-	const q = `INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, is_trashed, created_at, updated_at) VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`
-	if _, err := tx.ExecContext(ctx, q, id, p, trimmed, now, now); err != nil {
-		return Node{}, fmt.Errorf("vfs.createFolder: insert: %w", err)
-	}
-	n, err := scanNode(tx.QueryRowContext(ctx, "SELECT "+nodeSelectCols+" FROM nodes WHERE id = ?", id))
+		now := time.Now().Unix()
+		var p any
+		if parentID != "" { p = parentID }
+		const q = `INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, is_trashed, created_at, updated_at) VALUES (?, ?, ?, 'folder', 'inode/directory', 'other', 0, 0, ?, ?)`
+		if _, err := tx.ExecContext(ctx, q, id, p, trimmed, now, now); err != nil {
+			return fmt.Errorf("vfs.createFolder: insert: %w", err)
+		}
+		n, err := scanNode(tx.QueryRowContext(ctx, "SELECT "+nodeSelectCols+" FROM nodes WHERE id = ?", id))
+		if err != nil { return err }
+		out = n
+		return nil
+	})
 	if err != nil { return Node{}, err }
-	if err := tx.Commit(); err != nil { return Node{}, fmt.Errorf("vfs.createFolder: commit: %w", err) }
-	return n, nil
+	return out, nil
 }
 
 type rowScanner interface {

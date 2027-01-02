@@ -166,24 +166,40 @@ func (b *GotdBlobStore) relinkThumbPacksAfterRebuild(ctx context.Context, db *sq
 		}
 		tx, txErr := db.BeginTx(ctx, nil)
 		if txErr != nil {
+			log.Printf("aerodrive: rebuild: begin tx for thumb pack %s failed: %v", blobID, txErr)
 			continue
 		}
 		_, insErr := tx.ExecContext(ctx, `
-INSERT OR REPLACE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
-VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?)`,
+INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
+VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+  kind = excluded.kind,
+  channel_id = excluded.channel_id,
+  topic_id = excluded.topic_id,
+  message_id = excluded.message_id,
+  size_bytes = excluded.size_bytes,
+  ref_count = excluded.ref_count,
+  is_encrypted = excluded.is_encrypted`,
 			blobID, kind, chID, topicID, int64(c.msgID), c.size, int64(len(matched)), isEnc, now)
 		if insErr != nil {
+			log.Printf("aerodrive: rebuild: upsert thumb pack blob %s failed: %v", blobID, insErr)
 			_ = tx.Rollback()
 			continue
 		}
 		for _, e := range matched {
 			if _, uErr := tx.ExecContext(ctx, `UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ? WHERE id = ?`, blobID, e.Offset, e.Size, e.NodeID); uErr != nil {
+				log.Printf("aerodrive: rebuild: link thumb node %s to pack %s failed: %v", e.NodeID, blobID, uErr)
 				_ = tx.Rollback()
 				matched = nil
 				break
 			}
 		}
-		if len(matched) == 0 || tx.Commit() != nil {
+		if len(matched) == 0 {
+			_ = tx.Rollback()
+			continue
+		}
+		if cErr := tx.Commit(); cErr != nil {
+			log.Printf("aerodrive: rebuild: commit thumb pack %s failed: %v", blobID, cErr)
 			_ = tx.Rollback()
 			continue
 		}

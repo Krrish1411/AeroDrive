@@ -67,6 +67,22 @@ func resolveFolderRepackLockIDs(ctx context.Context, db *sql.DB, nodeID string) 
 	if db.QueryRowContext(ctx, `SELECT blob_id FROM nodes WHERE id = ? AND is_trashed = 0`, nodeID).Scan(&blobNull) == nil && blobNull.Valid && blobNull.String != "" {
 		ids = append(ids, blobNull.String)
 	}
+	if rows, err := db.QueryContext(ctx, `
+WITH RECURSIVE tree(id) AS (
+  SELECT id FROM nodes WHERE parent_id = ? AND is_trashed = 0
+  UNION
+  SELECT n.id FROM nodes n JOIN tree t ON n.parent_id = t.id WHERE n.is_trashed = 0
+)
+SELECT DISTINCT n.blob_id FROM nodes n JOIN tree t ON n.id = t.id
+WHERE n.node_type = 'zip_entry' AND n.blob_id IS NOT NULL AND n.blob_id != ''`, nodeID); err == nil {
+		for rows.Next() {
+			var bid string
+			if rows.Scan(&bid) == nil && bid != "" {
+				ids = append(ids, bid)
+			}
+		}
+		_ = rows.Close()
+	}
 	return ids
 }
 

@@ -101,14 +101,18 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 			return pErr
 		}
 		peer := &tg.InputPeerChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash}
-		normalMsgs, nErr := fetchTopicDocumentsPaginated(runCtx, client.API(), peer, normalTopicVFSID, 0)
-		if nErr != nil && isChannelDeletedErr(nErr) {
-			res.ChannelMissing = true
-			res.SkippedReason = "channel_missing"
-			return nil
-		}
+		normalMsgs, nTrunc, nErr := fetchTopicDocumentsPaginatedChecked(runCtx, client.API(), peer, normalTopicVFSID, 0)
 		if nErr != nil {
+			nErr = b.handleTopicError(runCtx, MetaTopicNormalVFSID, nErr)
+			if isChannelDeletedErr(nErr) {
+				res.ChannelMissing = true
+				res.SkippedReason = "channel_missing"
+				return nil
+			}
 			return nErr
+		}
+		if nTrunc {
+			log.Printf("tg.pullVFSSnapshots: normal VFS topic scan truncated at page cap")
 		}
 		for _, mc := range normalMsgs {
 			m, ok := mc.(*tg.Message)
@@ -124,13 +128,16 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 			}
 		}
 		if vaultTopicVFSID > 0 {
-			vaultMsgs, vErr := fetchTopicDocumentsPaginated(runCtx, client.API(), peer, vaultTopicVFSID, 0)
+			vaultMsgs, vTrunc, vErr := fetchTopicDocumentsPaginatedChecked(runCtx, client.API(), peer, vaultTopicVFSID, 0)
 			if vErr != nil {
+				vErr = b.handleTopicError(runCtx, MetaTopicVaultVFSID, vErr)
 				if isChannelDeletedErr(vErr) {
 					log.Printf("tg.pullVFSSnapshots: vault topic unavailable: %v", vErr)
 				} else {
 					return fmt.Errorf("fetch vault topic documents: %w", vErr)
 				}
+			} else if vTrunc {
+				log.Printf("tg.pullVFSSnapshots: vault VFS topic scan truncated at page cap")
 			}
 			for _, mc := range vaultMsgs {
 				m, ok := mc.(*tg.Message)

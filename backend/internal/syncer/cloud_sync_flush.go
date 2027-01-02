@@ -100,10 +100,15 @@ func (c *CloudSync) runSerializedFlushWait(ctx context.Context, drive string, fn
 		delete(c.redirty, drive)
 		prevCh := c.flushDone[drive]
 		if !needAgain {
+			runManualNow := c.manualPending[drive] && !c.stopped
+			delete(c.manualPending, drive)
 			c.flushing[drive] = false
 			delete(c.flushDone, drive)
 			close(prevCh)
 			c.mu.Unlock()
+			if runManualNow {
+				c.FlushManual(drive)
+			}
 			return err
 		}
 		nextCh := make(chan struct{})
@@ -174,11 +179,19 @@ func (c *CloudSync) FlushNowContext(ctx context.Context, drive string) error {
 		t.Stop()
 		delete(c.idleTimers, drive)
 	}
+	prevDirtyAt, hadDirty := c.dirtySince[drive]
 	delete(c.dirtySince, drive)
 	fn := c.onFlush
 	c.mu.Unlock()
 	if fn != nil {
 		if err := c.runSerializedFlushWait(ctx, drive, fn); err != nil {
+			if hadDirty {
+				c.mu.Lock()
+				if _, exists := c.dirtySince[drive]; !exists {
+					c.dirtySince[drive] = prevDirtyAt
+				}
+				c.mu.Unlock()
+			}
 			if ctx.Err() == nil && !errors.Is(err, vfs.ErrVFSSuddenDrop) {
 				c.scheduleRetry(drive)
 			}

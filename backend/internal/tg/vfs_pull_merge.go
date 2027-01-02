@@ -114,17 +114,30 @@ func mergeTableNodes(ctx context.Context, tx *sql.Tx) error {
 	setClause := strings.Join(updates, ", ")
 	tieBreak := `COALESCE(excluded.updated_at, 0) > COALESCE(nodes.updated_at, 0) OR (COALESCE(excluded.updated_at, 0) = COALESCE(nodes.updated_at, 0) AND (COALESCE(excluded.blob_id, '') > COALESCE(nodes.blob_id, '') OR (COALESCE(excluded.blob_id, '') = COALESCE(nodes.blob_id, '') AND (COALESCE(excluded.name, '') > COALESCE(nodes.name, '') OR (COALESCE(excluded.name, '') = COALESCE(nodes.name, '') AND (COALESCE(excluded.parent_id, '') > COALESCE(nodes.parent_id, '') OR (COALESCE(excluded.parent_id, '') = COALESCE(nodes.parent_id, '') AND COALESCE(excluded.is_trashed, 0) > COALESCE(nodes.is_trashed, 0))))))))`
 	q := fmt.Sprintf(
-		"INSERT INTO nodes (%s) SELECT %s FROM src.nodes WHERE id != 'root' ON CONFLICT(id) DO UPDATE SET %s WHERE %s",
+		"INSERT INTO nodes (%s) SELECT %s FROM src.nodes WHERE id NOT IN ('root', 'vault_root') ON CONFLICT(id) DO UPDATE SET %s WHERE %s",
 		colList, colList, setClause, tieBreak,
 	)
 	if _, err := tx.ExecContext(ctx, q); err != nil {
 		return fmt.Errorf("tg.mergeTableNodes: %w", err)
 	}
+	if err := recomputeBlobRefCountsTx(ctx, tx); err != nil {
+		return fmt.Errorf("tg.mergeTableNodes(ref_count): %w", err)
+	}
+	return nil
+}
+
+func recomputeBlobRefCountsTx(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, `
 UPDATE blobs
 SET ref_count = (SELECT COUNT(*) FROM nodes WHERE nodes.blob_id = blobs.id)
-WHERE kind IN ('individual', 'vault_volume')`); err != nil {
-		return fmt.Errorf("tg.mergeTableNodes(ref_count): %w", err)
+WHERE kind IN ('individual', 'zip_volume', 'vault_volume')`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+UPDATE blobs
+SET ref_count = (SELECT COUNT(*) FROM nodes WHERE nodes.thumb_blob_id = blobs.id)
+WHERE kind IN ('thumb_pack', 'vault_thumb_pack')`); err != nil {
+		return err
 	}
 	return nil
 }
@@ -217,7 +230,7 @@ DELETE FROM nodes
 WHERE id NOT IN ('root', 'vault_root')
   AND is_trashed = 1
   AND id NOT IN (SELECT id FROM src.nodes)
-  AND COALESCE(trashed_at, updated_at, 0) < ?
+  AND (CASE WHEN COALESCE(trashed_at, updated_at, 0) > 100000000000 THEN COALESCE(trashed_at, updated_at, 0) / 1000 ELSE COALESCE(trashed_at, updated_at, 0) END) < ?
   AND COALESCE(synced_at, 0) > 0`, safeCutoff); err != nil {
 			return fmt.Errorf("tg.pruneRemotelyDeletedNodes(dirty trash): %w", err)
 		}
@@ -227,16 +240,13 @@ WHERE id NOT IN ('root', 'vault_root')
   AND is_trashed = 0
   AND id NOT IN (SELECT id FROM src.nodes)
   AND COALESCE(created_at, 0) > 0
-  AND COALESCE(created_at, 0) < ?
-  AND COALESCE(updated_at, created_at, 0) < ?
+  AND (CASE WHEN COALESCE(created_at, 0) > 100000000000 THEN COALESCE(created_at, 0) / 1000 ELSE COALESCE(created_at, 0) END) < ?
+  AND (CASE WHEN COALESCE(updated_at, created_at, 0) > 100000000000 THEN COALESCE(updated_at, created_at, 0) / 1000 ELSE COALESCE(updated_at, created_at, 0) END) < ?
   AND COALESCE(synced_at, 0) > 0`, safeCutoff, safeCutoff); err != nil {
 			return fmt.Errorf("tg.pruneRemotelyDeletedNodes(dirty live): %w", err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `
-UPDATE blobs
-SET ref_count = (SELECT COUNT(*) FROM nodes WHERE nodes.blob_id = blobs.id)
-WHERE kind IN ('individual', 'vault_volume')`); err != nil {
+	if err := recomputeBlobRefCountsTx(ctx, tx); err != nil {
 		return fmt.Errorf("tg.pruneRemotelyDeletedNodes(ref_count): %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `

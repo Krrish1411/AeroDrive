@@ -59,6 +59,7 @@ type nodeRow struct {
 	ExtJSON         string         `json:"ej,omitempty"`
 	Rev             int64          `json:"rv,omitempty"`
 	UpdatedByDevice string         `json:"ud,omitempty"`
+	SyncedAt        int64          `json:"sa,omitempty"`
 	CreatedAt       int64          `json:"ca"`
 	UpdatedAt       int64          `json:"ua"`
 }
@@ -147,135 +148,63 @@ func RestoreSnapshot(ctx context.Context, dst *sql.DB, rawJSON []byte) error {
 		}
 	}
 
-	tx, err := dst.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("vfs.restoreSnapshot: begin tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	for _, table := range []string{"node_props", "nodes", "blobs", "meta"} {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
-			return fmt.Errorf("vfs.restoreSnapshot: clear %s: %w", table, err)
+	err := WithImmediateWriteTx(ctx, dst, func(tx *sql.Tx) error {
+		for _, table := range []string{"node_props", "nodes", "blobs", "sync_deltas", "meta"} {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+				return fmt.Errorf("vfs.restoreSnapshot: clear %s: %w", table, err)
+			}
 		}
-	}
 
-	for _, m := range snap.Meta {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO meta (key, value) VALUES (?, ?)`, m.Key, m.Value); err != nil {
-			return fmt.Errorf("vfs.restoreSnapshot: insert meta: %w", err)
+		for _, m := range snap.Meta {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO meta (key, value) VALUES (?, ?)`, m.Key, m.Value); err != nil {
+				return fmt.Errorf("vfs.restoreSnapshot: insert meta: %w", err)
+			}
 		}
-	}
-	for _, b := range snap.Blobs {
-		if _, err := tx.ExecContext(ctx, `
+		for _, b := range snap.Blobs {
+			if _, err := tx.ExecContext(ctx, `
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			b.ID, b.Kind, b.ChannelID, b.TopicID, b.MessageID, b.SizeBytes, b.Blake3Hash, b.RefCount, b.DeadBytes, b.IsEncrypted, b.CreatedAt,
-		); err != nil {
-			return fmt.Errorf("vfs.restoreSnapshot: insert blob: %w", err)
+				b.ID, b.Kind, b.ChannelID, b.TopicID, b.MessageID, b.SizeBytes, b.Blake3Hash, b.RefCount, b.DeadBytes, b.IsEncrypted, b.CreatedAt,
+			); err != nil {
+				return fmt.Errorf("vfs.restoreSnapshot: insert blob: %w", err)
+			}
 		}
-	}
-	for _, n := range snap.Nodes {
-		extJSON := n.ExtJSON
-		if extJSON == "" {
-			extJSON = "{}"
-		}
-		rev := n.Rev
-		if rev <= 0 {
-			rev = 1
-		}
-		if _, err := tx.ExecContext(ctx, `
+		for _, n := range snap.Nodes {
+			extJSON := n.ExtJSON
+			if extJSON == "" {
+				extJSON = "{}"
+			}
+			rev := n.Rev
+			if rev <= 0 {
+				rev = 1
+			}
+			if _, err := tx.ExecContext(ctx, `
 INSERT INTO nodes (
     id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id,
     zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id,
     thumb_blob_id, thumb_offset, thumb_size, color, playback_pos_sec, is_trashed, trashed_at,
-    ext_json, rev, updated_by_device, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			n.ID, n.ParentID, n.Name, n.NodeType, n.MimeType, n.Category, n.SizeBytes, n.BlobID,
-			n.ZipOffset, n.ZipCompSize, n.ZipCompMethod, n.PartIndex, n.PartGroupID,
-			n.ThumbBlobID, n.ThumbOffset, n.ThumbSize, n.Color, n.PlaybackPosSec, n.IsTrashed, n.TrashedAt,
-			extJSON, rev, n.UpdatedByDevice, n.CreatedAt, n.UpdatedAt,
-		); err != nil {
-			return fmt.Errorf("vfs.restoreSnapshot: insert node: %w", err)
+    ext_json, rev, updated_by_device, synced_at, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				n.ID, n.ParentID, n.Name, n.NodeType, n.MimeType, n.Category, n.SizeBytes, n.BlobID,
+				n.ZipOffset, n.ZipCompSize, n.ZipCompMethod, n.PartIndex, n.PartGroupID,
+				n.ThumbBlobID, n.ThumbOffset, n.ThumbSize, n.Color, n.PlaybackPosSec, n.IsTrashed, n.TrashedAt,
+				extJSON, rev, n.UpdatedByDevice, n.SyncedAt, n.CreatedAt, n.UpdatedAt,
+			); err != nil {
+				return fmt.Errorf("vfs.restoreSnapshot: insert node: %w", err)
+			}
 		}
-	}
-	for _, p := range snap.NodeProps {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO node_props (node_id, namespace, key, value_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`, p.NodeID, p.Namespace, p.Key, p.ValueJSON, p.CreatedAt, p.UpdatedAt); err != nil {
-			return fmt.Errorf("vfs.restoreSnapshot: insert node_prop: %w", err)
+		for _, p := range snap.NodeProps {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO node_props (node_id, namespace, key, value_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`, p.NodeID, p.Namespace, p.Key, p.ValueJSON, p.CreatedAt, p.UpdatedAt); err != nil {
+				return fmt.Errorf("vfs.restoreSnapshot: insert node_prop: %w", err)
+			}
 		}
-	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("vfs.restoreSnapshot: commit: %w", err)
+		if _, err := repairOrphanAndCycleNodesTx(ctx, tx); err != nil {
+			return fmt.Errorf("vfs.restoreSnapshot: repair orphans: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 	return nil
-}
-
-func readSnapshot(ctx context.Context, db *sql.DB) (snapshotPayload, error) {
-	var snap snapshotPayload
-	rows, err := db.QueryContext(ctx, `SELECT key, value FROM meta ORDER BY key`)
-	if err != nil {
-		return snap, err
-	}
-	for rows.Next() {
-		var m metaRow
-		if err := rows.Scan(&m.Key, &m.Value); err != nil {
-			_ = rows.Close()
-			return snap, err
-		}
-		snap.Meta = append(snap.Meta, m)
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return snap, err
-	}
-	_ = rows.Close()
-
-	bRows, err := db.QueryContext(ctx, `SELECT id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at FROM blobs`)
-	if err != nil {
-		return snap, err
-	}
-	for bRows.Next() {
-		var b blobRow
-		if err := bRows.Scan(&b.ID, &b.Kind, &b.ChannelID, &b.TopicID, &b.MessageID, &b.SizeBytes, &b.Blake3Hash, &b.RefCount, &b.DeadBytes, &b.IsEncrypted, &b.CreatedAt); err != nil {
-			_ = bRows.Close()
-			return snap, err
-		}
-		snap.Blobs = append(snap.Blobs, b)
-	}
-	if err := bRows.Err(); err != nil {
-		_ = bRows.Close()
-		return snap, err
-	}
-	_ = bRows.Close()
-
-	nRows, err := db.QueryContext(ctx, `SELECT id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, zip_offset, zip_comp_size, zip_comp_method, part_index, part_group_id, thumb_blob_id, thumb_offset, thumb_size, COALESCE(color, ''), playback_pos_sec, is_trashed, trashed_at, COALESCE(ext_json, '{}'), COALESCE(rev, 1), COALESCE(updated_by_device, ''), created_at, updated_at FROM nodes`)
-	if err != nil {
-		return snap, err
-	}
-	for nRows.Next() {
-		var n nodeRow
-		if err := nRows.Scan(&n.ID, &n.ParentID, &n.Name, &n.NodeType, &n.MimeType, &n.Category, &n.SizeBytes, &n.BlobID, &n.ZipOffset, &n.ZipCompSize, &n.ZipCompMethod, &n.PartIndex, &n.PartGroupID, &n.ThumbBlobID, &n.ThumbOffset, &n.ThumbSize, &n.Color, &n.PlaybackPosSec, &n.IsTrashed, &n.TrashedAt, &n.ExtJSON, &n.Rev, &n.UpdatedByDevice, &n.CreatedAt, &n.UpdatedAt); err != nil {
-			_ = nRows.Close()
-			return snap, err
-		}
-		snap.Nodes = append(snap.Nodes, n)
-	}
-	if err := nRows.Err(); err != nil {
-		_ = nRows.Close()
-		return snap, err
-	}
-	_ = nRows.Close()
-
-	pRows, err := db.QueryContext(ctx, `SELECT node_id, namespace, key, value_json, created_at, updated_at FROM node_props ORDER BY node_id, namespace, key`)
-	if err != nil {
-		return snap, err
-	}
-	defer func() { _ = pRows.Close() }()
-	for pRows.Next() {
-		var p nodePropRow
-		if err := pRows.Scan(&p.NodeID, &p.Namespace, &p.Key, &p.ValueJSON, &p.CreatedAt, &p.UpdatedAt); err != nil {
-			return snap, err
-		}
-		snap.NodeProps = append(snap.NodeProps, p)
-	}
-	return snap, pRows.Err()
 }

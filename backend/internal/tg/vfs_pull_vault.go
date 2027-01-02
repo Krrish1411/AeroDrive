@@ -63,8 +63,13 @@ func fetchTopicMessagesPaginated(ctx context.Context, api *tg.Client, peer *tg.I
 }
 
 func fetchTopicDocumentsPaginated(ctx context.Context, api *tg.Client, peer *tg.InputPeerChannel, topicID int64, maxPages int) ([]tg.MessageClass, error) {
+	msgs, _, err := fetchTopicDocumentsPaginatedChecked(ctx, api, peer, topicID, maxPages)
+	return msgs, err
+}
+
+func fetchTopicDocumentsPaginatedChecked(ctx context.Context, api *tg.Client, peer *tg.InputPeerChannel, topicID int64, maxPages int) ([]tg.MessageClass, bool, error) {
 	if topicID <= 0 {
-		return nil, nil
+		return nil, false, nil
 	}
 	if maxPages <= 0 {
 		maxPages = 50 // up to 5,000 document messages
@@ -74,19 +79,24 @@ func fetchTopicDocumentsPaginated(ctx context.Context, api *tg.Client, peer *tg.
 	const pageSize = 100
 	truncated := false
 	for page := 0; page < maxPages; page++ {
-		res, err := api.MessagesSearch(ctx, &tg.MessagesSearchRequest{
-			Peer:     peer,
-			Q:        "",
-			Filter:   &tg.InputMessagesFilterDocument{},
-			TopMsgID: int(topicID),
-			OffsetID: offsetID,
-			Limit:    pageSize,
+		var res tg.MessagesMessagesClass
+		err := withFloodWaitRetry(ctx, func() error {
+			var e error
+			res, e = api.MessagesSearch(ctx, &tg.MessagesSearchRequest{
+				Peer:     peer,
+				Q:        "",
+				Filter:   &tg.InputMessagesFilterDocument{},
+				TopMsgID: int(topicID),
+				OffsetID: offsetID,
+				Limit:    pageSize,
+			})
+			return e
 		})
 		if err != nil {
 			if page == 0 {
-				return nil, err
+				return nil, false, err
 			}
-			return nil, fmt.Errorf("tg.fetchTopicDocs page %d: %w", page, err)
+			return nil, false, fmt.Errorf("tg.fetchTopicDocs page %d: %w", page, err)
 		}
 		msgs := extractTGMessageClasses(res)
 		if len(msgs) == 0 {
@@ -110,7 +120,7 @@ func fetchTopicDocumentsPaginated(ctx context.Context, api *tg.Client, peer *tg.
 	if truncated {
 		log.Printf("aerodrive: WARN topic %d hit maxPages=%d cap (%d docs)", topicID, maxPages, len(all))
 	}
-	return all, nil
+	return all, truncated, nil
 }
 
 func pullValidVaultSnapshot(

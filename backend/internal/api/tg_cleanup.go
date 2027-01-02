@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"log"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
@@ -15,47 +13,6 @@ const (
 	maxPendingDeleteAttempts = 12
 	pendingDeleteMaxAgeSec   = 14 * 24 * 3600 // 14 days
 )
-
-type pendingDeleteRetry struct {
-	attempts int
-	until    time.Time
-}
-
-var (
-	pendingDeleteMu      sync.Mutex
-	pendingDeleteBackoff = make(map[int64]pendingDeleteRetry)
-	deleteBackoffSteps   = []time.Duration{30 * time.Second, 2 * time.Minute, 10 * time.Minute, time.Hour}
-)
-
-func init() {
-	vfs.RegisterResetLocalStateHook(ResetPendingDeleteBackoff)
-}
-
-// ResetPendingDeleteBackoff clears the in-memory retry backoff map.
-func ResetPendingDeleteBackoff() {
-	pendingDeleteMu.Lock()
-	clear(pendingDeleteBackoff)
-	pendingDeleteMu.Unlock()
-}
-
-func isChannelPermanentTGDeleteErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := strings.ToUpper(err.Error())
-	return strings.Contains(msg, "CHANNEL_INVALID") ||
-		strings.Contains(msg, "CHAT_WRITE_FORBIDDEN")
-}
-
-func isPermanentTGDeleteErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := strings.ToUpper(err.Error())
-	return strings.Contains(msg, "MESSAGE_ID_INVALID") ||
-		strings.Contains(msg, "MESSAGE_DELETE_FORBIDDEN") ||
-		isChannelPermanentTGDeleteErr(err)
-}
 
 func (s *Server) drainChannelDeletesWithBisect(ctx context.Context, db *sql.DB, chID int64, msgIDs []int, rowIDs []int64) int {
 	if len(msgIDs) == 0 || ctx.Err() != nil {
@@ -96,31 +53,6 @@ func (s *Server) drainChannelDeletesWithBisect(ctx context.Context, db *sql.DB, 
 	return 0
 }
 
-func recordDeleteBackoff(ids []int64, now time.Time) {
-	pendingDeleteMu.Lock()
-	defer pendingDeleteMu.Unlock()
-	for _, id := range ids {
-		st := pendingDeleteBackoff[id]
-		step := deleteBackoffSteps[min(st.attempts, len(deleteBackoffSteps)-1)]
-		pendingDeleteBackoff[id] = pendingDeleteRetry{attempts: st.attempts + 1, until: now.Add(step)}
-	}
-}
-
-func clearDeleteBackoff(ids []int64) {
-	pendingDeleteMu.Lock()
-	defer pendingDeleteMu.Unlock()
-	for _, id := range ids {
-		delete(pendingDeleteBackoff, id)
-	}
-}
-
-func isDeleteBackedOff(id int64, now time.Time) bool {
-	pendingDeleteMu.Lock()
-	defer pendingDeleteMu.Unlock()
-	st, ok := pendingDeleteBackoff[id]
-	return ok && now.Before(st.until)
-}
-
 // deleteTelegramBlobs deletes Telegram messages for permanently removed or repacked blobs.
 // Any failures (or offline state) are persisted into pending_tg_deletes for automatic retry.
 func (s *Server) deleteTelegramBlobs(ctx context.Context, refs []vfs.TelegramBlobRef) {
@@ -156,6 +88,9 @@ func (s *Server) deleteTelegramBlobs(ctx context.Context, refs []vfs.TelegramBlo
 			continue
 		}
 		base := s.baseCtx
+		if base == nil {
+			base = ctx
+		}
 		if base == nil {
 			base = context.Background()
 		}
@@ -196,6 +131,7 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 	}
 	totalDrained := 0
 	var lastID int64
+	seenRowIDs := make(map[int64]bool)
 	for {
 		if ctx.Err() != nil {
 			break
@@ -209,6 +145,7 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 		byChannel := make(map[int64][]int)
 		rowIDsByCh := make(map[int64][]int64)
 		var dropIDs []int64
+		var dropSamples []int64
 		rowCount := 0
 		for rows.Next() {
 			var rowID, chID, msgID, createdAt int64
@@ -218,21 +155,25 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 				if rowID > lastID {
 					lastID = rowID
 				}
-				if attempts >= maxPendingDeleteAttempts || (createdAt > 0 && nowUnix-createdAt > pendingDeleteMaxAgeSec) {
+				seenRowIDs[rowID] = true
+				if attempts >= maxPendingDeleteAttempts || (createdAt > 0 && nowUnix-createdAt > pendingDeleteMaxAgeSec) || chID <= 0 || msgID <= 0 {
 					dropIDs = append(dropIDs, rowID)
+					if len(dropSamples) < 5 {
+						dropSamples = append(dropSamples, msgID)
+					}
 					continue
 				}
-				if chID > 0 && msgID > 0 {
-					if isDeleteBackedOff(rowID, now) {
-						continue
-					}
-					byChannel[chID] = append(byChannel[chID], int(msgID))
-					rowIDsByCh[chID] = append(rowIDsByCh[chID], rowID)
+				if isDeleteBackedOff(rowID, now) {
+					continue
 				}
+				byChannel[chID] = append(byChannel[chID], int(msgID))
+				rowIDsByCh[chID] = append(rowIDsByCh[chID], rowID)
 			}
 		}
 		_ = rows.Close()
 		if len(dropIDs) > 0 {
+			droppedPendingDeletes.Add(int64(len(dropIDs)))
+			log.Printf("aerodrive: dropping %d expired/invalid pending_tg_deletes rows (sample msgIDs=%v)", len(dropIDs), dropSamples)
 			clearDeleteBackoff(dropIDs)
 			for _, id := range dropIDs {
 				_, _ = db.ExecContext(ctx, `DELETE FROM pending_tg_deletes WHERE id = ?`, id)
@@ -255,19 +196,17 @@ func (s *Server) DrainPendingTelegramDeletes(ctx context.Context) int {
 		case <-time.After(350 * time.Millisecond):
 		}
 	}
+	pruneAbsentDeleteBackoff(seenRowIDs)
 	return totalDrained
 }
 
 // PurgeExpiredTrashAll runs the 30-day trash auto-purge on Normal Drive (and Vault if unlocked)
 // and deletes any freed Telegram blobs.
 func (s *Server) PurgeExpiredTrashAll(ctx context.Context) {
+	const retention = 30
 	s.cfgMu.RLock()
-	retention := 30
 	threshold := s.cfg.RepackDeadThresholdPct
 	s.cfgMu.RUnlock()
-	if retention <= 0 {
-		retention = 30
-	}
 	if s.normalDB != nil && s.normalDB.DB() != nil {
 		if res, err := vfs.PurgeExpiredTrash(ctx, s.normalDB.DB(), retention, threshold); err == nil && res.DeletedNodes > 0 {
 			s.deleteTelegramBlobs(ctx, res.TelegramBlobsToDelete)

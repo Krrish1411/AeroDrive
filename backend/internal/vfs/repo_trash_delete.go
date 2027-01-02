@@ -191,6 +191,7 @@ func hydrateRepackCandidate(ctx context.Context, tx *sql.Tx, volID string, sizeB
 SELECT p.name FROM nodes n
 LEFT JOIN nodes p ON p.id = n.parent_id
 WHERE n.blob_id = ? AND n.is_trashed = 0 AND n.node_type = 'zip_entry'
+ORDER BY p.name ASC
 LIMIT 1`, volID).Scan(&folderName); err == nil && folderName.Valid {
 		cand.FolderName = folderName.String
 	}

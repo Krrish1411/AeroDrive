@@ -151,8 +151,10 @@ func (c *chunkedNodeReader) Read(p []byte) (int, error) {
 	if c.pos < len(c.buf) {
 		n := copy(p, c.buf[c.pos:])
 		c.pos += n
-		if c.pos == len(c.buf) && len(c.masterKey) > 0 {
-			clear(c.buf)
+		if c.pos == len(c.buf) {
+			if len(c.masterKey) > 0 {
+				clear(c.buf)
+			}
 			c.buf = nil
 			c.pos = 0
 		}
@@ -177,8 +179,10 @@ func (c *chunkedNodeReader) Read(p []byte) (int, error) {
 	c.pos = 0
 	n := copy(p, c.buf)
 	c.pos = n
-	if c.pos == len(c.buf) && len(c.masterKey) > 0 {
-		clear(c.buf)
+	if c.pos == len(c.buf) {
+		if len(c.masterKey) > 0 {
+			clear(c.buf)
+		}
 		c.buf = nil
 		c.pos = 0
 	}

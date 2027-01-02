@@ -238,8 +238,12 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "REPACK_UNSUPPORTED", "Loose folder repack is supported on Normal Drive.")
 		return
 	}
+	repackJobID := "repack-" + nodeID
+	repackCtx, repackCancel := context.WithCancel(r.Context())
+	s.registerDriveTransferCancel(repackJobID, drive, repackCancel)
+	defer func() { repackCancel(); s.unregisterTransferCancel(repackJobID) }()
 	packed, err := pcsync.RepackFolderToBundle(
-		r.Context(), db, nodeID, s.blobFetcher,
+		repackCtx, db, nodeID, s.blobFetcher,
 		func(cCtx context.Context, filename string, reader io.Reader) (pcsync.CommittedBundle, error) {
 			upCtx := tg.WithUploadMeta(cCtx, filename, "application/zip")
 			newID, chID, topicID, msgID, cErr := s.commitVol(upCtx, "zip_volume", reader)

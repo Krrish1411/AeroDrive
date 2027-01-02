@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"time"
 )
 
@@ -11,27 +12,29 @@ import (
 // for the Normal Drive while preserving the `meta` table (active channel/topic IDs).
 // Does NOT touch Telegram login/credentials in secrets.enc.
 func ResetNormalDriveData(ctx context.Context, db *sql.DB) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("vfs.resetNormalDriveData: begin tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	stmts := []string{
-		`DELETE FROM node_props`,
-		`DELETE FROM nodes`,
-		`DELETE FROM blobs`,
-		`DELETE FROM sync_deltas`,
-	}
-	for _, s := range stmts {
-		if _, err := tx.ExecContext(ctx, s); err != nil {
-			return fmt.Errorf("vfs.resetNormalDriveData: exec %q: %w", s, err)
+	err := WithImmediateWriteTx(ctx, db, func(tx *sql.Tx) error {
+		stmts := []string{
+			`DELETE FROM node_props`,
+			`DELETE FROM nodes`,
+			`DELETE FROM blobs`,
+			`DELETE FROM sync_deltas`,
 		}
+		for _, s := range stmts {
+			if _, err := tx.ExecContext(ctx, s); err != nil {
+				return fmt.Errorf("vfs.resetNormalDriveData: exec %q: %w", s, err)
+			}
+		}
+		until := strconv.FormatInt(time.Now().Add(2*time.Minute).Unix(), 10)
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`, MetaAllowBulkDropUntil, until); err != nil {
+			return fmt.Errorf("vfs.resetNormalDriveData: allow bulk drop: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES (?, '0')`, MetaLastSyncedNodeCount); err != nil {
+			return fmt.Errorf("vfs.resetNormalDriveData: record node count: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("vfs.resetNormalDriveData: commit: %w", err)
-	}
-	_ = AllowExplicitBulkDrop(ctx, db, 2*time.Minute)
-	_ = RecordLastSyncedNodeCount(ctx, db, 0)
 	return SeedRootNode(ctx, db, NormalRootID, NormalRootName)
 }
