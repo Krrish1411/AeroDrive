@@ -4,8 +4,6 @@ package mount
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -37,6 +35,9 @@ type Manager struct {
 	vaultEpochFn        func() uint64
 	syncFoldersProvider func() []string
 	localEpoch          atomic.Uint64
+	bgCtx               context.Context
+	bgCancel            context.CancelFunc
+	bgWG                sync.WaitGroup
 }
 // SetBlobFetcher attaches the live or mock Telegram blob range fetcher for FUSE reads.
 func (m *Manager) SetBlobFetcher(fetcher engine.BlobRangeFetcher) {
@@ -141,6 +142,7 @@ func (m *Manager) Mount(mountPoint string) error {
 	if m.cache != nil {
 		m.cache.Restart()
 	}
+	m.resetBGCtx()
 	m.server = srv
 	m.mountPoint = mountPoint
 	m.createdMountDir = createdDir
@@ -149,14 +151,23 @@ func (m *Manager) Mount(mountPoint string) error {
 
 // Unmount cleanly detaches the FUSE mount (falling back to lazy unmount on timeout/EBUSY).
 func (m *Manager) Unmount() error {
+	m.cancelBGCtx()
 	m.mu.Lock()
 	srv, mp, createdDir, cache := m.server, m.mountPoint, m.createdMountDir, m.cache
-	m.server, m.mountPoint, m.createdMountDir = nil, "", false
 	m.mu.Unlock()
+	bgDone := make(chan struct{})
+	go func() { m.bgWG.Wait(); close(bgDone) }()
+	select {
+	case <-bgDone:
+	case <-time.After(700 * time.Millisecond):
+	}
 	if cache != nil {
 		cache.Close()
 	}
 	if srv == nil {
+		m.mu.Lock()
+		m.server, m.mountPoint, m.createdMountDir = nil, "", false
+		m.mu.Unlock()
 		return nil
 	}
 	done := make(chan error, 1)
@@ -165,39 +176,26 @@ func (m *Manager) Unmount() error {
 	select {
 	case err := <-done:
 		unmountErr = err
-		if err != nil && errors.Is(err, syscall.EBUSY) {
+		if err != nil {
 			unmountErr = forceLazyUnmount(mp)
-		} else if err != nil {
-			_ = forceLazyUnmount(mp)
 		}
 	case <-time.After(700 * time.Millisecond):
 		unmountErr = forceLazyUnmount(mp)
 	}
-	if mp != "" && createdDir {
-		_ = os.Remove(mp)
+	stillMounted := mp != "" && isAeroDriveMountInProcMounts(mp)
+	if !stillMounted {
+		m.mu.Lock()
+		m.server, m.mountPoint, m.createdMountDir = nil, "", false
+		m.mu.Unlock()
+		if mp != "" && createdDir {
+			_ = os.Remove(mp)
+		}
 	}
 	return unmountErr
 }
 
 func (m *Manager) isVaultUnlocked() bool {
 	return m.vaultHolder != nil && m.vaultHolder.IsUnlocked()
-}
-
-func (m *Manager) driveDB(drive string) *sql.DB {
-	if drive == "vault" {
-		if m.vaultDB == nil || !m.isVaultUnlocked() {
-			return nil
-		}
-		db, err := m.vaultDB.DB()
-		if err != nil {
-			return nil
-		}
-		return db
-	}
-	if m.normalDB == nil {
-		return nil
-	}
-	return m.normalDB.DB()
 }
 
 type fuseDirNode struct {
@@ -240,6 +238,9 @@ func (d *fuseDirNode) Readdir(ctx context.Context) (fs.DirStream, syscall.Errno)
 		}
 		list = append(list, fuse.DirEntry{Name: clean, Mode: mode, Ino: stableIno(d.drive, id)})
 	}
+	if err := rows.Err(); err != nil {
+		return nil, syscall.EIO
+	}
 	return fs.NewListDirStream(list), 0
 }
 
@@ -252,19 +253,22 @@ func (d *fuseDirNode) Lookup(ctx context.Context, name string, out *fuse.EntryOu
 	var size, updatedAt int64
 	err := db.QueryRowContext(ctx, `SELECT id, node_type, size_bytes, COALESCE(updated_at, 0) FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id, &nodeType, &size, &updatedAt)
 	if err != nil {
-		// Legacy fallback: match zip_entry rows whose stored name still contains '/'.
+		// Deterministic dedupe/sanitize fallback matching Readdir exactly.
 		rows, qErr := db.QueryContext(ctx, `SELECT id, name, node_type, size_bytes, COALESCE(updated_at, 0) FROM nodes WHERE parent_id = ? AND is_trashed = 0 ORDER BY name ASC`, d.nodeID)
 		if qErr != nil {
 			return nil, syscall.ENOENT
 		}
 		defer func() { _ = rows.Close() }()
+		seen := make(map[string]int)
 		found := false
 		for rows.Next() {
 			var cid, cname, ctype string
 			var csize, cupd int64
-			if rows.Scan(&cid, &cname, &ctype, &csize, &cupd) == nil && sanitizeFuseEntryName(cname) == name {
-				id, nodeType, size, updatedAt, found = cid, ctype, csize, cupd, true
-				break
+			if rows.Scan(&cid, &cname, &ctype, &csize, &cupd) == nil {
+				if dedupeFuseEntryName(sanitizeFuseEntryName(cname), seen) == name {
+					id, nodeType, size, updatedAt, found = cid, ctype, csize, cupd, true
+					break
+				}
 			}
 		}
 		if !found {

@@ -9,7 +9,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -19,7 +18,7 @@ import (
 
 const (
 	DefaultSettleDuration = 2 * time.Second
-	DefaultRemoveDebounce = 250 * time.Millisecond
+	DefaultRemoveDebounce = 1500 * time.Millisecond
 )
 
 var ErrFolderNotFound = errors.New("ERR_SYNC_FOLDER_NOT_FOUND")
@@ -119,17 +118,22 @@ func (fw *FolderWatcher) ScanNow(ctx context.Context) (int, error) {
 			rootDev, hasRootDev = fileDeviceID(rootInfo)
 		}
 		_ = filepath.WalkDir(f.LocalPath, func(p string, d fs.DirEntry, err error) error {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			if err != nil {
 				return nil
 			}
 			if d.Type()&fs.ModeSymlink != 0 {
 				return nil
 			}
-			if ShouldIgnorePath(p) {
-				if d.IsDir() {
-					return filepath.SkipDir
+			if p != f.LocalPath {
+				if rel, rErr := filepath.Rel(f.LocalPath, p); rErr == nil && ShouldIgnorePath(rel) {
+					if d.IsDir() {
+						return filepath.SkipDir
+					}
+					return nil
 				}
-				return nil
 			}
 			if hasRootDev && p != f.LocalPath {
 				if info, iErr := d.Info(); iErr == nil {
@@ -189,7 +193,11 @@ func (fw *FolderWatcher) Start() {
 				if !ok {
 					return
 				}
-				if ShouldIgnorePath(ev.Name) {
+				if f, ok := fw.matchFolder(ev.Name); ok {
+					if rel, rErr := filepath.Rel(f.LocalPath, ev.Name); rErr == nil && ShouldIgnorePath(rel) {
+						continue
+					}
+				} else if ShouldIgnorePath(ev.Name) {
 					continue
 				}
 				if ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0 {
@@ -272,27 +280,4 @@ func (fw *FolderWatcher) Close() error {
 	err := fw.watcher.Close()
 	fw.cbWg.Wait()
 	return err
-}
-
-func (fw *FolderWatcher) watchTree(root string) error {
-	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || !d.IsDir() {
-			return nil
-		}
-		if ShouldIgnorePath(p) {
-			return filepath.SkipDir
-		}
-		return fw.watcher.Add(p)
-	})
-}
-
-func (fw *FolderWatcher) matchFolder(filePath string) (SyncFolder, bool) {
-	fw.mu.Lock()
-	defer fw.mu.Unlock()
-	for _, f := range fw.folders {
-		if strings.HasPrefix(filePath, f.LocalPath+string(filepath.Separator)) || filePath == f.LocalPath {
-			return f, true
-		}
-	}
-	return SyncFolder{}, false
 }

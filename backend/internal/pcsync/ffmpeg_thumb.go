@@ -3,10 +3,13 @@ package pcsync
 import (
 	"bytes"
 	"context"
+	"io"
 	"os/exec"
 	"sync"
 	"time"
 )
+
+const maxFFmpegThumbStdoutBytes = 8 << 20
 
 // FFmpegThumbProbe lazily checks for a system ffmpeg binary once at startup.
 // Never bundles ffmpeg binaries and extracts single video frames strictly via stdout pipe.
@@ -53,10 +56,18 @@ func (p *FFmpegThumbProbe) ExtractVideoThumbWebP(ctx context.Context, filePath s
 		"-vcodec", "libwebp",
 		"pipe:1",
 	)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	if err := cmd.Run(); err != nil {
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
 		return nil, nil
 	}
-	return out.Bytes(), nil
+	if err := cmd.Start(); err != nil {
+		return nil, nil
+	}
+	data, rErr := io.ReadAll(io.LimitReader(stdout, maxFFmpegThumbStdoutBytes))
+	wErr := cmd.Wait()
+	if rErr != nil || wErr != nil || len(data) == 0 {
+		return nil, nil
+	}
+	_ = bytes.Buffer{}
+	return data, nil
 }

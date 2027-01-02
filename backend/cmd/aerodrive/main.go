@@ -215,7 +215,7 @@ func run() error {
 		pcSync.SetMountPointProvider(func() string { return mountMgr.Status().MountPoint })
 		mountMgr.SetSyncFoldersProvider(func() []string { return pcSync.FolderPaths(ctx) })
 		pcSync.SetOnDirReady(makePCSyncDirHandler(normalDB, cloudSync, func() *api.Server { return srv }))
-		pcSync.SetOnRemove(makePCSyncRemoveHandler(normalDB, localDB, cloudSync, func() *api.Server { return srv }))
+		pcSync.SetOnRemove(makePCSyncRemoveHandler(ctx, normalDB, localDB, cloudSync, func() *api.Server { return srv }))
 		pcSync.SetOnFolderRemoved(func(id string) { pcUploader.CancelFolder(id); pcUploader.ClearFolderState(context.Background(), id) })
 		pcSync.SetOnRootMissing(func(f pcsync.SyncFolder) { pcUploader.CancelFolder(f.ID); log.Printf("pcsync: watched root missing: %s", f.LocalPath) })
 		_ = pcSync.LoadAndWatch(ctx)
@@ -252,7 +252,7 @@ func run() error {
 		PersistVault:   func(pCtx context.Context) { if err := srv.PersistVaultIfUnlocked(pCtx); err != nil { log.Printf("mount: persist vault failed: %v", err) } },
 		RefreshUI:      func(d string) { srv.Hub().Broadcast("drive.refresh", map[string]any{"drive": d}) },
 		ReportTransfer: func(p map[string]any) { srv.Hub().Broadcast("transfer.progress", p) },
-		EnqueueThumb:   makeFuseThumbHook(ctx, normalDB, vaultDB, vaultHolder, blobStore, thumbCache, thumbSyncer, func() *api.Server { return srv }),
+		EnqueueThumb:   makeFuseThumbHook(ctx, normalDB, vaultDB, vaultHolder, func() uint64 { if srv != nil { return srv.VaultEpoch() }; return 0 }, blobStore, thumbCache, thumbSyncer, func() *api.Server { return srv }),
 		DeleteMessages: blobStore.DeleteMessages, QueueDelete: func(chID, msgID int64) { _, _ = localDB.DB().Exec(`INSERT OR IGNORE INTO pending_tg_deletes (channel_id, message_id, created_at) VALUES (?, ?, ?)`, chID, msgID, time.Now().Unix()) },
 	})
 

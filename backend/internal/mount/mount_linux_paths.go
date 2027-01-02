@@ -3,10 +3,14 @@
 package mount
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 )
 
 var forbiddenMountRoots = map[string]bool{
@@ -98,6 +102,93 @@ func (m *Manager) SetCacheLimitMB(mb int) {
 	if m != nil && m.cache != nil {
 		m.cache.SetMaxMB(mb)
 	}
+}
+
+var (
+	driveOpsMu   sync.Mutex
+	driveOpLocks = make(map[string]*sync.Mutex)
+)
+
+func (m *Manager) serializeDriveOp(drive string, fn func() syscall.Errno) syscall.Errno {
+	driveOpsMu.Lock()
+	mu := driveOpLocks[drive]
+	if mu == nil {
+		mu = &sync.Mutex{}
+		driveOpLocks[drive] = mu
+	}
+	driveOpsMu.Unlock()
+	mu.Lock()
+	defer mu.Unlock()
+	return fn()
+}
+
+func isDescendantInTx(ctx context.Context, tx *sql.Tx, srcID, targetParentID string) bool {
+	if srcID == targetParentID {
+		return true
+	}
+	cur := targetParentID
+	seen := map[string]bool{srcID: true}
+	for cur != "" {
+		if seen[cur] {
+			return true
+		}
+		seen[cur] = true
+		var next sql.NullString
+		if tx.QueryRowContext(ctx, `SELECT parent_id FROM nodes WHERE id = ?`, cur).Scan(&next) != nil || !next.Valid {
+			return false
+		}
+		cur = next.String
+	}
+	return false
+}
+
+func (m *Manager) managerBGCtx() context.Context {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.bgCtx == nil {
+		m.bgCtx, m.bgCancel = context.WithCancel(context.Background())
+	}
+	return m.bgCtx
+}
+
+func (m *Manager) resetBGCtx() {
+	m.mu.Lock()
+	if m.bgCancel != nil {
+		m.bgCancel()
+	}
+	m.bgCtx, m.bgCancel = context.WithCancel(context.Background())
+	m.mu.Unlock()
+}
+
+func (m *Manager) cancelBGCtx() {
+	m.mu.Lock()
+	cancel := m.bgCancel
+	m.bgCancel = nil
+	m.bgCtx = nil
+	m.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (m *Manager) driveDB(drive string) *sql.DB {
+	if m == nil {
+		return nil
+	}
+	if drive == "vault" {
+		if m.vaultDB == nil || !m.isVaultUnlocked() {
+			return nil
+		}
+		db, err := m.vaultDB.DB()
+		if err != nil {
+			return nil
+		}
+		return db
+	}
+	if m.normalDB == nil {
+		return nil
+	}
+	return m.normalDB.DB()
 }
 
 func isPathMountedInProcMounts(mountPoint string) bool {

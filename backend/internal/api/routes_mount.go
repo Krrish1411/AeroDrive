@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/krrish1411/aerodrive/backend/internal/mount"
@@ -27,6 +28,10 @@ func (s *Server) handleMountEnable(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&req)
 	}
 	if err := s.mountMgr.Mount(req.MountPoint); err != nil {
+		if errors.Is(err, mount.ErrUnsupportedPlatform) {
+			writeError(w, http.StatusNotImplemented, "ERR_MOUNT_UNSUPPORTED_PLATFORM", err.Error())
+			return
+		}
 		writeError(w, http.StatusBadRequest, "ERR_MOUNT_FAILED", err.Error())
 		return
 	}

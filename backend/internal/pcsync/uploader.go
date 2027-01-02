@@ -26,6 +26,7 @@ type SyncUploader struct {
 	upload FileUploadFunc
 	notify func(eventType string, payload any)
 	mu            sync.Mutex
+	closed        bool
 	active        map[string]bool
 	folderCancels map[string]context.CancelFunc
 	folderCtxs    map[string]context.Context
@@ -58,6 +59,9 @@ func (u *SyncUploader) Close() {
 	if u == nil {
 		return
 	}
+	u.mu.Lock()
+	u.closed = true
+	u.mu.Unlock()
 	u.cancel()
 	u.wg.Wait()
 }
@@ -80,6 +84,9 @@ func (u *SyncUploader) folderContext(folderID string) (context.Context, context.
 	u.mu.Lock()
 	parentCtx, ok := u.folderCtxs[folderID]
 	if !ok || parentCtx.Err() != nil {
+		if prevCancel, has := u.folderCancels[folderID]; has && prevCancel != nil {
+			prevCancel()
+		}
 		var cancel context.CancelFunc
 		parentCtx, cancel = context.WithCancel(u.ctx)
 		u.folderCancels[folderID] = cancel
@@ -110,8 +117,12 @@ func (u *SyncUploader) ClearFolderState(ctx context.Context, folderID string) {
 	if u == nil || u.db == nil || folderID == "" {
 		return
 	}
-	_, _ = u.db.ExecContext(ctx, `DELETE FROM sync_folder_files WHERE folder_id = ?`, folderID)
-	_, _ = u.db.ExecContext(ctx, `DELETE FROM sync_folder_modes WHERE folder_id = ?`, folderID)
+	if _, err := u.db.ExecContext(ctx, `DELETE FROM sync_folder_files WHERE folder_id = ?`, folderID); err != nil {
+		log.Printf("pcsync: clear sync_folder_files (%s): %v", folderID, err)
+	}
+	if _, err := u.db.ExecContext(ctx, `DELETE FROM sync_folder_modes WHERE folder_id = ?`, folderID); err != nil {
+		log.Printf("pcsync: clear sync_folder_modes (%s): %v", folderID, err)
+	}
 }
 
 func (u *SyncUploader) ensureTables(ctx context.Context) {
@@ -173,11 +184,11 @@ SELECT size_bytes, mtime_unix FROM sync_folder_files WHERE folder_id = ? AND rel
 	return err == nil && prevSize == size && prevMtime == mtime
 }
 
-func (u *SyncUploader) recordSynced(ctx context.Context, folderID, relPath string, size, mtime int64, nodeID string) {
+func (u *SyncUploader) recordSynced(ctx context.Context, folderID, relPath string, size, mtime int64, nodeID string) error {
 	if u.db == nil {
-		return
+		return nil
 	}
-	_, _ = u.db.ExecContext(ctx, `
+	_, err := u.db.ExecContext(ctx, `
 INSERT INTO sync_folder_files (folder_id, rel_path, size_bytes, mtime_unix, node_id, synced_at)
 VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT(folder_id, rel_path) DO UPDATE SET
@@ -185,6 +196,7 @@ ON CONFLICT(folder_id, rel_path) DO UPDATE SET
 	mtime_unix = excluded.mtime_unix,
 	node_id = excluded.node_id,
 	synced_at = excluded.synced_at`, folderID, relPath, size, mtime, nodeID, time.Now().Unix())
+	return err
 }
 
 // HandleFileReady skips already-synced files and invokes the real upload callback.
@@ -204,24 +216,30 @@ func (u *SyncUploader) HandleFileReady(folder SyncFolder, filePath string) {
 
 	key := folder.ID + ":" + rel
 	u.mu.Lock()
-	if u.active[key] {
+	if u.closed || u.active[key] {
 		u.mu.Unlock()
 		return
 	}
 	u.active[key] = true
+	u.wg.Add(1)
 	u.mu.Unlock()
 	defer func() {
 		u.mu.Lock()
 		delete(u.active, key)
 		u.mu.Unlock()
+		u.wg.Done()
 	}()
 
-	u.wg.Add(1)
-	defer u.wg.Done()
 	select {
 	case u.sem <- struct{}{}:
 		defer func() { <-u.sem }()
 	case <-u.ctx.Done():
+		return
+	}
+
+	// Re-stat after acquiring semaphore so size/mtime match the file actually uploaded.
+	info, err = os.Lstat(filePath)
+	if err != nil || info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return
 	}
 
@@ -258,7 +276,9 @@ func (u *SyncUploader) HandleFileReady(folder SyncFolder, filePath string) {
 		}
 		return
 	}
-	u.recordSynced(ctx, folder.ID, rel, info.Size(), info.ModTime().Unix(), nodeID)
+	if rErr := u.recordSynced(ctx, folder.ID, rel, info.Size(), info.ModTime().Unix(), nodeID); rErr != nil {
+		log.Printf("pcsync: recordSynced failed for %s: %v", filePath, rErr)
+	}
 	if u.notify != nil {
 		u.notify("pcsync.file_ready", map[string]any{
 			"folder_id": folder.ID,

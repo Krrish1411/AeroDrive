@@ -26,6 +26,7 @@ type IdleFreeingLRUCache struct {
 	mu         sync.Mutex
 	maxBytes   int64
 	idleTTL    time.Duration
+	sweepEvery time.Duration
 	usedBytes  int64
 	order      *list.List
 	index      map[string]*list.Element
@@ -45,11 +46,12 @@ func NewIdleFreeingLRUCache(maxMB int, idleTTL, sweepEvery time.Duration) *IdleF
 		sweepEvery = DefaultSweepEvery
 	}
 	c := &IdleFreeingLRUCache{
-		maxBytes: int64(maxMB) * 1024 * 1024,
-		idleTTL:  idleTTL,
-		order:    list.New(),
-		index:    make(map[string]*list.Element),
-		stopCh:   make(chan struct{}),
+		maxBytes:   int64(maxMB) * 1024 * 1024,
+		idleTTL:    idleTTL,
+		sweepEvery: sweepEvery,
+		order:      list.New(),
+		index:      make(map[string]*list.Element),
+		stopCh:     make(chan struct{}),
 	}
 	go c.sweepLoop(c.stopCh, sweepEvery)
 	return c
@@ -168,7 +170,10 @@ func (c *IdleFreeingLRUCache) Restart() {
 	c.closed = false
 	stopCh := make(chan struct{})
 	c.stopCh = stopCh
-	interval := c.idleTTL / 2
+	interval := c.sweepEvery
+	if interval <= 0 {
+		interval = c.idleTTL / 2
+	}
 	if interval <= 0 {
 		interval = time.Second
 	}

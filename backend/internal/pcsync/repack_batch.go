@@ -6,8 +6,10 @@ import (
 	"database/sql"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,6 +27,7 @@ func packAndCommitPCSyncBatch(
 	commitFn func(ctx context.Context, filename string, r io.Reader) (CommittedBundle, error),
 	deleteFn func(ctx context.Context, refs []vfs.TelegramBlobRef),
 	emit func(ev string, payload any),
+	spoolDir ...string,
 ) (int, error) {
 	if emit != nil {
 		emit("transfer.progress", map[string]any{
@@ -33,8 +36,25 @@ func packAndCommitPCSyncBatch(
 			"parts_done": 0, "parts_total": len(sources), "phase": "packing", "status": "running",
 		})
 	}
+	succeeded := false
+	defer func() {
+		if !succeeded && emit != nil {
+			emit("transfer.progress", map[string]any{
+				"job_id": jobID, "name": bundleName, "drive": "normal",
+				"direction": "repack", "bytes_done": 0, "bytes_total": totalBytes,
+				"phase": "failed", "status": "failed",
+			})
+		}
+	}()
 
-	tmpFile, err := os.CreateTemp("", "aerodrive-pcsync-repack-*.zip")
+	tmpBase := ""
+	if len(spoolDir) > 0 && spoolDir[0] != "" {
+		tmpBase = spoolDir[0]
+		if err := os.MkdirAll(tmpBase, 0o700); err != nil {
+			return 0, fmt.Errorf("pcsync.repack: spool dir: %w", err)
+		}
+	}
+	tmpFile, err := os.CreateTemp(tmpBase, "aerodrive-pcsync-repack-*.zip")
 	if err != nil {
 		return 0, fmt.Errorf("pcsync.repack: temp zip: %w", err)
 	}
@@ -47,6 +67,7 @@ func packAndCommitPCSyncBatch(
 
 	zw := zip.NewWriter(tmpFile)
 	metas := make([]repackEntryMeta, 0, len(sources))
+	seenZipNames := make(map[string]int)
 	var packed int64
 	startedAt := time.Now()
 	lastEmit := time.Time{}
@@ -55,7 +76,7 @@ func packAndCommitPCSyncBatch(
 		if src.category == "photo" || src.category == "video" || src.category == "audio" || src.category == "archive" {
 			method = zip.Store
 		}
-		cleanName := filepath.Base(src.node.Name)
+		cleanName := dedupPCSyncZipName(filepath.Base(src.node.Name), seenZipNames)
 		hdr := &zip.FileHeader{Name: cleanName, Method: method, Modified: time.Now()}
 		fw, cErr := zw.CreateHeader(hdr)
 		if cErr != nil {
@@ -183,7 +204,7 @@ WHERE id = ?`, committed.BlobID, m.offset, m.size, int(m.method), now, m.nodeID)
 		return 0, fmt.Errorf("pcsync.repack: commit tx: %w", err)
 	}
 	committedTx = true
-
+	succeeded = true
 	if deleteFn != nil && len(toDelete) > 0 {
 		deleteFn(ctx, toDelete)
 	}
@@ -197,3 +218,24 @@ WHERE id = ?`, committed.BlobID, m.offset, m.size, int(m.method), now, m.nodeID)
 	}
 	return len(metas), nil
 }
+
+func dedupPCSyncZipName(name string, seen map[string]int) string {
+	key := strings.ToLower(name)
+	n := seen[key]
+	if n == 0 {
+		seen[key] = 1
+		return name
+	}
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	for k := n + 1; ; k++ {
+		cand := fmt.Sprintf("%s (%d)%s", stem, k, ext)
+		if ck := strings.ToLower(cand); seen[ck] == 0 {
+			seen[key] = k
+			seen[ck] = 1
+			return cand
+		}
+	}
+}
+
+var _ = log.Printf

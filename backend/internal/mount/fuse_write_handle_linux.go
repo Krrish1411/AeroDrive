@@ -38,9 +38,20 @@ type fuseWriteHandle struct {
 	tmpPath  string
 	dirty        bool
 	flushed      bool
+	committing   bool
+	commitCond   *sync.Cond
 	invalidated  bool
 	needsHydrate bool
 	existingSize int64
+}
+
+func (h *fuseWriteHandle) waitCommitLocked() {
+	for h.committing {
+		if h.commitCond == nil {
+			h.commitCond = sync.NewCond(&h.mu)
+		}
+		h.commitCond.Wait()
+	}
 }
 
 var _ = (fs.FileReader)((*fuseWriteHandle)(nil))
@@ -107,50 +118,16 @@ func (h *fuseWriteHandle) Write(ctx context.Context, data []byte, off int64) (ui
 	if off < 0 { return 0, syscall.EINVAL }
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.waitCommitLocked()
 	if h.invalidated || (h.drive == "vault" && !h.mgr.isVaultUnlocked()) { return 0, syscall.EACCES }
 	if errno := h.hydrateLocked(ctx); errno != 0 { return 0, errno }
 	return h.writeBytesLocked(data, off)
 }
 
-func (h *fuseWriteHandle) truncateTo(sz int64) syscall.Errno {
-	if sz < 0 { return syscall.EINVAL }
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.invalidated || (h.drive == "vault" && !h.mgr.isVaultUnlocked()) { return syscall.EACCES }
-	if sz == 0 {
-		h.needsHydrate = false
-	} else if h.needsHydrate {
-		if errno := h.hydrateLocked(context.Background()); errno != 0 { return errno }
-	}
-	if h.tmpFile != nil {
-		if err := h.tmpFile.Truncate(sz); err != nil { return syscall.EIO }
-		h.dirty, h.flushed = true, false
-		return 0
-	}
-	if sz <= int64(len(h.ramBuf)) {
-		clear(h.ramBuf[sz:])
-		h.ramBuf = h.ramBuf[:sz]
-	} else if sz <= fuseRAMWriteCap {
-		grown := make([]byte, sz)
-		copy(grown, h.ramBuf)
-		clear(h.ramBuf)
-		h.ramBuf = grown
-	} else {
-		if h.drive == "vault" { return syscall.EFBIG }
-		tf, err := os.CreateTemp("", "aerodrive-fuse-*")
-		if err != nil { return syscall.EIO }
-		_ = os.Chmod(tf.Name(), 0o600)
-		if len(h.ramBuf) > 0 { _, _ = tf.Write(h.ramBuf); clear(h.ramBuf); h.ramBuf = nil }
-		if err := tf.Truncate(sz); err != nil { _ = tf.Close(); _ = os.Remove(tf.Name()); return syscall.EIO }
-		h.tmpFile, h.tmpPath = tf, tf.Name()
-	}
-	h.dirty, h.flushed = true, false
-	return 0
-}
-
 func (h *fuseWriteHandle) Flush(ctx context.Context) syscall.Errno {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.waitCommitLocked()
 	if h.invalidated { return syscall.EACCES }
 	if !h.dirty || h.flushed { return 0 }
 	return h.commitLocked(ctx)
@@ -160,6 +137,7 @@ func (h *fuseWriteHandle) Release(ctx context.Context) syscall.Errno {
 	defer unregisterVaultHandle(h)
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.waitCommitLocked()
 	var errno syscall.Errno
 	if !h.invalidated && h.dirty && !h.flushed { errno = h.commitLocked(ctx) }
 	if len(h.ramBuf) > 0 {
@@ -214,7 +192,10 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 			return syscall.EIO
 		}
 		hashHex := hex.EncodeToString(hasher.Sum(nil))
-		if sizeBytes, hit, dErr := commitFuseDedupInPlace(ctx, db, h.nodeID, h.parentID, h.name, mimeType, cat, hashHex); dErr == nil && hit {
+		if sizeBytes, orphans, hit, dErr := commitFuseDedupInPlace(ctx, db, h.nodeID, h.parentID, h.name, mimeType, cat, hashHex); dErr == nil && hit {
+			if hooks.QueueDelete != nil {
+				for _, o := range orphans { hooks.QueueDelete(o.chID, o.msgID) }
+			}
 			if h.fileNode != nil {
 				h.fileNode.setSizeAndTime(uint64(sizeBytes), uint64(time.Now().Unix()))
 			}
@@ -252,10 +233,16 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 	}
 	upCtx, tgName := buildFuseUploadContext(ctx, db, h.drive, h.nodeID, h.parentID, h.name, mimeType, size)
 	uploadSrc, finishTransfer := wrapFuseProgressReader(uploadSrc, h.drive, tgName, size, hooks.ReportTransfer)
+	if h.commitCond == nil {
+		h.commitCond = sync.NewCond(&h.mu)
+	}
+	h.committing = true
 	h.mu.Unlock()
 	blobID, chID, topicID, msgID, err := hooks.CommitVolume(upCtx, kind, uploadSrc)
 	finishTransfer(err)
 	h.mu.Lock()
+	h.committing = false
+	h.commitCond.Broadcast()
 	if err != nil { return syscall.EIO }
 	if h.invalidated {
 		if hooks.QueueDelete != nil && chID != 0 && msgID > 0 { hooks.QueueDelete(chID, msgID) }

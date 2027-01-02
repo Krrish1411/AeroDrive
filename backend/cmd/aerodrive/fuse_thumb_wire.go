@@ -23,6 +23,7 @@ func makeFuseThumbHook(
 	normalDB *vfs.NormalDB,
 	vaultDB *vfs.VaultDB,
 	vaultHolder *crypto.VaultKeyHolder,
+	vaultEpochFn func() uint64,
 	blobStore *tg.GotdBlobStore,
 	thumbCache *thumbs.ThumbCache,
 	thumbSyncer *tg.ThumbSyncer,
@@ -40,9 +41,13 @@ func makeFuseThumbHook(
 
 		var db *sql.DB
 		var masterKey []byte
+		var startEpoch uint64
 		if drive == "vault" {
 			if vaultDB == nil || vaultHolder == nil || !vaultDB.IsUnlocked() {
 				return
+			}
+			if vaultEpochFn != nil {
+				startEpoch = vaultEpochFn()
 			}
 			var err error
 			db, err = vaultDB.DB()
@@ -112,8 +117,17 @@ func makeFuseThumbHook(
 		if len(thumb) == 0 {
 			return
 		}
+		if drive == "vault" {
+			defer clear(thumb)
+			if (vaultEpochFn != nil && vaultEpochFn() != startEpoch) || vaultHolder == nil || !vaultHolder.IsUnlocked() || vaultDB == nil || !vaultDB.IsUnlocked() {
+				return
+			}
+		}
 		if thumbCache != nil {
-			thumbCache.Put(drive, nodeID, thumb)
+			thumbCache.Put(drive, nodeID, append([]byte(nil), thumb...))
+		}
+		if drive == "vault" && ((vaultEpochFn != nil && vaultEpochFn() != startEpoch) || !vaultHolder.IsUnlocked() || !vaultDB.IsUnlocked()) {
+			return
 		}
 		_, _ = db.ExecContext(tCtx, `UPDATE nodes SET thumb_blob_id = NULL, thumb_offset = 0, thumb_size = ?, updated_at = ? WHERE id = ?`, len(thumb), time.Now().Unix(), nodeID)
 		if drive != "vault" && thumbSyncer != nil {

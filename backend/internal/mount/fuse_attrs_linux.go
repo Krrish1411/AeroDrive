@@ -140,11 +140,16 @@ func (d *fuseDirNode) Statfs(ctx context.Context, out *fuse.StatfsOut) syscall.E
 	return 0
 }
 
-func (d *fuseDirNode) Setattr(_ context.Context, _ fs.FileHandle, in *fuse.SetAttrIn, out *fuse.AttrOut) syscall.Errno {
-	applyDirAttr(&out.Attr)
+func (d *fuseDirNode) Setattr(ctx context.Context, _ fs.FileHandle, in *fuse.SetAttrIn, out *fuse.AttrOut) syscall.Errno {
+	var mt uint64
 	if mtime, ok := in.GetMTime(); ok {
-		out.Mtime = uint64(mtime.Unix())
+		mt = uint64(mtime.Unix())
+		if db := d.mgr.driveDB(d.drive); db != nil {
+			_, _ = db.ExecContext(ctx, `UPDATE nodes SET updated_at = ? WHERE id = ?`, mtime.Unix(), d.nodeID)
+			d.mgr.notifyChanged(ctx, d.drive)
+		}
 	}
+	applyDirAttrWithTime(&out.Attr, mt)
 	return 0
 }
 
@@ -188,6 +193,10 @@ func (f *fuseFileNode) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.S
 		f.mu.Lock()
 		f.mtime = mt
 		f.mu.Unlock()
+		if db := f.mgr.driveDB(f.drive); db != nil {
+			_, _ = db.ExecContext(ctx, `UPDATE nodes SET updated_at = ? WHERE id = ?`, mtime.Unix(), f.nodeID)
+			f.mgr.notifyChanged(ctx, f.drive)
+		}
 	}
 	applyFileAttrWithTime(&out.Attr, sz, mt)
 	return 0

@@ -39,6 +39,10 @@ func (s *Server) handleAddPCSyncFolder(w http.ResponseWriter, r *http.Request) {
 	if !s.requirePCSync(w) {
 		return
 	}
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "ERR_OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		return
+	}
 	var body struct {
 		LocalPath      string `json:"local_path"`
 		RemoteFolderID string `json:"remote_folder_id"`
@@ -49,26 +53,41 @@ func (s *Server) handleAddPCSyncFolder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid sync folder payload.")
 		return
 	}
-	if body.RemoteFolderID == "" || body.RemoteFolderID == "root" || body.RemoteFolderID == vfs.NormalRootID {
+	if body.Drive != "vault" {
+		body.Drive = "normal"
+	}
+	if body.Drive == "vault" && body.SyncMode == pcsync.SyncModeInitialBundle {
+		writeError(w, http.StatusBadRequest, "PCSYNC_BUNDLE_UNSUPPORTED", "initial_bundle is supported on Normal Drive only.")
+		return
+	}
+	targetDB, ok := s.resolveDriveDB(w, body.Drive)
+	if !ok {
+		return
+	}
+	rootID := vfs.NormalRootID
+	if body.Drive == "vault" {
+		rootID = vfs.VaultRootID
+	}
+	if body.RemoteFolderID == "" || body.RemoteFolderID == "root" || body.RemoteFolderID == vfs.NormalRootID || body.RemoteFolderID == vfs.VaultRootID {
 		folderName := filepath.Base(filepath.Clean(body.LocalPath))
 		if folderName == "" || folderName == "." || folderName == string(filepath.Separator) {
 			folderName = "Synced Folder"
 		}
 		var existingID string
-		qErr := s.normalDB.DB().QueryRowContext(r.Context(), `
+		qErr := targetDB.QueryRowContext(r.Context(), `
 SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' AND is_trashed = 0 LIMIT 1`,
-			vfs.NormalRootID, folderName).Scan(&existingID)
+			rootID, folderName).Scan(&existingID)
 		if qErr == nil && existingID != "" {
 			body.RemoteFolderID = existingID
 		} else {
-			created, cErr := vfs.CreateFolder(r.Context(), s.normalDB.DB(), uuid.NewString(), vfs.NormalRootID, folderName)
+			created, cErr := vfs.CreateFolder(r.Context(), targetDB, uuid.NewString(), rootID, folderName)
 			if cErr != nil {
 				writeError(w, http.StatusInternalServerError, "PCSYNC_FOLDER_CREATE_FAILED", cErr.Error())
 				return
 			}
 			body.RemoteFolderID = created.ID
-			s.markDriveDirty("normal")
-			s.hub.Broadcast("drive.refresh", map[string]any{"drive": "normal"})
+			s.markDriveDirty(body.Drive)
+			s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
 		}
 	}
 	folder, err := s.pcSync.AddFolder(r.Context(), body.LocalPath, body.RemoteFolderID, body.Drive)
@@ -79,11 +98,25 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' A
 	if body.SyncMode != "" && s.pcSyncUploader != nil {
 		_ = s.pcSyncUploader.SetSyncMode(r.Context(), folder.ID, body.SyncMode)
 	}
+	s.bgWG.Add(1)
 	go func(f pcsync.SyncFolder, mode string) {
+		defer s.bgWG.Done()
+		if s.baseCtx.Err() != nil || s.IsOffline() {
+			return
+		}
 		_, _ = s.pcSync.ScanNow(s.baseCtx)
+		if s.baseCtx.Err() != nil || s.IsOffline() || f.Drive == "vault" {
+			return
+		}
 		if mode == pcsync.SyncModeInitialBundle && s.pcSyncUploader != nil && s.blobFetcher != nil && s.commitVol != nil {
 			s.pcSync.WaitSettleIdle(s.baseCtx)
+			if s.baseCtx.Err() != nil || s.IsOffline() {
+				return
+			}
 			s.pcSyncUploader.WaitIdle(s.baseCtx)
+			if s.baseCtx.Err() != nil || s.IsOffline() {
+				return
+			}
 			packed, rErr := pcsync.RepackFolderToBundle(
 				s.baseCtx, s.normalDB.DB(), f.RemoteFolderID, s.blobFetcher,
 				func(cCtx context.Context, filename string, reader io.Reader) (pcsync.CommittedBundle, error) {
@@ -97,7 +130,9 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' A
 			if rErr == nil && packed > 0 {
 				s.markDriveDirty(f.Drive)
 			}
-			_ = s.pcSyncUploader.SetSyncMode(s.baseCtx, f.ID, pcsync.SyncModeIndividual)
+			if s.baseCtx.Err() == nil {
+				_ = s.pcSyncUploader.SetSyncMode(s.baseCtx, f.ID, pcsync.SyncModeIndividual)
+			}
 		}
 	}(folder, body.SyncMode)
 	writeJSON(w, http.StatusCreated, map[string]any{"folder": folder})

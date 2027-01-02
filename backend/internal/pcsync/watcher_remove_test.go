@@ -51,6 +51,7 @@ func TestFolderWatcherRemoveDebounce(t *testing.T) {
 	if err := fw.LoadAndWatch(ctx); err != nil {
 		t.Fatalf("LoadAndWatch failed: %v", err)
 	}
+	fw.removeDebounce = 250 * time.Millisecond
 	fw.Start()
 
 	// 1. Real delete -> must fire onRemove after 250ms debounce.

@@ -153,12 +153,14 @@ WHERE id = ?`, now, folderID); err != nil {
 		kind = "vault_volume"
 	}
 	jobID := "repack-" + folderID
+	repackDone := false
 	if emit != nil {
-		emit("transfer.progress", map[string]any{
-			"job_id": jobID, "name": folderName, "drive": drive,
-			"direction": "repack", "bytes_done": 0, "bytes_total": totalBytes,
-			"parts_done": 0, "parts_total": len(desc), "phase": "packing", "status": "running",
-		})
+		emit("transfer.progress", map[string]any{"job_id": jobID, "name": folderName, "drive": drive, "direction": "repack", "bytes_done": 0, "bytes_total": totalBytes, "parts_done": 0, "parts_total": len(desc), "phase": "packing", "status": "running"})
+		defer func() {
+			if !repackDone {
+				emit("transfer.progress", map[string]any{"job_id": jobID, "name": folderName, "drive": drive, "direction": "repack", "bytes_done": 0, "bytes_total": totalBytes, "phase": "failed", "status": "failed"})
+			}
+		}()
 	}
 
 	wrapProgress := func(r io.Reader) io.Reader {
@@ -273,6 +275,7 @@ WHERE id = ?`, newBlobID, blobSize, now, folderID); err != nil {
 		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: commit tx: %w", err)
 	}
 	committed = true
+	repackDone = true
 	if emit != nil {
 		emit("transfer.progress", map[string]any{
 			"job_id": jobID, "name": folderName, "drive": drive,

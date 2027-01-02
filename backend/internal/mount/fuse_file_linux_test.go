@@ -286,7 +286,7 @@ func TestFuseNoDuplicateRowsOnRepeatedSave(t *testing.T) {
 	if _, err := upsertFuseUploadedNode(ctx, db, "n-2", vfs.NormalRootID, "doc.pdf", "application/pdf", "doc", "b-2", "individual", 1, 0, 11, 140, "hash-b", 0, now+1); err != nil {
 		t.Fatalf("second upsert: %v", err)
 	}
-	if _, hit, err := commitFuseDedupInPlace(ctx, db, "n-3", vfs.NormalRootID, "doc.pdf", "application/pdf", "doc", "hash-b"); err != nil || !hit {
+	if _, _, hit, err := commitFuseDedupInPlace(ctx, db, "n-3", vfs.NormalRootID, "doc.pdf", "application/pdf", "doc", "hash-b"); err != nil || !hit {
 		t.Fatalf("dedup commit hit=%v err=%v", hit, err)
 	}
 	var count int

@@ -8,7 +8,6 @@ import (
 	"mime"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -128,9 +127,10 @@ func (d *fuseDirNode) trashChild(ctx context.Context, name string) syscall.Errno
 	if d.drive == "vault" && !d.mgr.isVaultUnlocked() { return syscall.EACCES }
 	db := d.mgr.driveDB(d.drive)
 	if db == nil { return syscall.EACCES }
-	var id string
-	if err := db.QueryRowContext(ctx, `SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id); err != nil { return syscall.ENOENT }
-	if _, err := db.ExecContext(ctx, `UPDATE nodes SET is_trashed = 1, trashed_at = ?, updated_at = ? WHERE id = ?`, time.Now().Unix(), time.Now().Unix(), id); err != nil { return syscall.EIO }
+	var id, nodeType string
+	if err := db.QueryRowContext(ctx, `SELECT id, node_type FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).Scan(&id, &nodeType); err != nil { return syscall.ENOENT }
+	if nodeType == "folder" || nodeType == "zip_folder" { return syscall.EISDIR }
+	if _, err := vfs.MoveToTrash(ctx, db, []string{id}); err != nil { return syscall.EIO }
 	if d.mgr.cache != nil { d.mgr.cache.InvalidatePrefix(d.drive + ":" + id + ":") }
 	d.mgr.notifyChanged(ctx, d.drive)
 	return 0
@@ -162,12 +162,15 @@ func (d *fuseDirNode) renameLocked(ctx context.Context, name string, newParent f
 
 	var srcID, srcType, srcMime, srcCat string
 	var srcBlob, srcThumbBlob sql.NullString
-	var srcSize, srcThumbOff, srcThumbSize int64
-	if err := tx.QueryRowContext(ctx, `SELECT id, node_type, mime_type, category, size_bytes, blob_id, thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).
-		Scan(&srcID, &srcType, &srcMime, &srcCat, &srcSize, &srcBlob, &srcThumbBlob, &srcThumbOff, &srcThumbSize); err != nil {
+	var srcSize, srcZipOff, srcZipComp, srcZipMeth, srcThumbOff, srcThumbSize int64
+	if err := tx.QueryRowContext(ctx, `SELECT id, node_type, mime_type, category, size_bytes, blob_id, COALESCE(zip_offset, 0), COALESCE(zip_comp_size, 0), COALESCE(zip_comp_method, 0), thumb_blob_id, thumb_offset, thumb_size FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1`, d.nodeID, name).
+		Scan(&srcID, &srcType, &srcMime, &srcCat, &srcSize, &srcBlob, &srcZipOff, &srcZipComp, &srcZipMeth, &srcThumbBlob, &srcThumbOff, &srcThumbSize); err != nil {
 		return syscall.ENOENT
 	}
 	srcIsDir := srcType == "folder" || srcType == "zip_folder"
+	if srcIsDir && isDescendantInTx(ctx, tx, srcID, np.nodeID) {
+		return syscall.EINVAL
+	}
 	now := time.Now().Unix()
 	finalMime := mime.TypeByExtension(strings.ToLower(filepath.Ext(newName)))
 	if finalMime == "" {
@@ -210,7 +213,7 @@ func (d *fuseDirNode) renameLocked(ctx context.Context, name string, newParent f
 		if srcBlob.Valid {
 			bVal = srcBlob.String
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET node_type = 'file', mime_type = ?, category = ?, size_bytes = ?, blob_id = ?, zip_offset = 0, zip_comp_size = 0, zip_comp_method = 0, thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = ? WHERE id = ?`, finalMime, finalCat, srcSize, bVal, tBlob, srcThumbOff, srcThumbSize, now, dstID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET node_type = ?, mime_type = ?, category = ?, size_bytes = ?, blob_id = ?, zip_offset = ?, zip_comp_size = ?, zip_comp_method = ?, thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at = ? WHERE id = ?`, srcType, finalMime, finalCat, srcSize, bVal, srcZipOff, srcZipComp, srcZipMeth, tBlob, srcThumbOff, srcThumbSize, now, dstID); err != nil {
 			return syscall.EIO
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE id = ? OR (parent_id = ? AND name = ? AND node_type = 'file' AND is_trashed = 0 AND id != ?)`, srcID, np.nodeID, newName, dstID); err != nil {
@@ -250,8 +253,11 @@ func (d *fuseDirNode) renameLocked(ctx context.Context, name string, newParent f
 	}
 	if delChID != 0 && delMsgID > 0 {
 		if h := d.mgr.getWriteHooks(); h.DeleteMessages != nil {
+			bgCtx := d.mgr.managerBGCtx()
+			d.mgr.bgWG.Add(1)
 			go func(ch, msg int64) {
-				dCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				defer d.mgr.bgWG.Done()
+				dCtx, cancel := context.WithTimeout(bgCtx, 20*time.Second)
 				defer cancel()
 				_ = h.DeleteMessages(dCtx, ch, []int{int(msg)})
 			}(delChID, delMsgID)
@@ -259,27 +265,13 @@ func (d *fuseDirNode) renameLocked(ctx context.Context, name string, newParent f
 	}
 	if needThumb != "" {
 		if h := d.mgr.getWriteHooks(); h.EnqueueThumb != nil {
-			go h.EnqueueThumb(d.drive, needThumb)
+			d.mgr.bgWG.Add(1)
+			go func(dr, nid string) {
+				defer d.mgr.bgWG.Done()
+				h.EnqueueThumb(dr, nid)
+			}(d.drive, needThumb)
 		}
 	}
 	d.mgr.notifyChanged(ctx, d.drive)
 	return 0
-}
-
-var (
-	driveOpsMu    sync.Mutex
-	driveOpLocks  = make(map[string]*sync.Mutex)
-)
-
-func (m *Manager) serializeDriveOp(drive string, fn func() syscall.Errno) syscall.Errno {
-	driveOpsMu.Lock()
-	mu := driveOpLocks[drive]
-	if mu == nil {
-		mu = &sync.Mutex{}
-		driveOpLocks[drive] = mu
-	}
-	driveOpsMu.Unlock()
-	mu.Lock()
-	defer mu.Unlock()
-	return fn()
 }

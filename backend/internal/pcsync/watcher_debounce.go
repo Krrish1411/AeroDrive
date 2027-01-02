@@ -2,7 +2,10 @@ package pcsync
 
 import (
 	"context"
+	"io/fs"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -110,8 +113,37 @@ func (fw *FolderWatcher) scheduleRemove(folder SyncFolder, removedPath string) {
 			return
 		}
 		if _, err := os.Stat(removedPath); os.IsNotExist(err) {
+			fw.cbWg.Add(1)
+			defer fw.cbWg.Done()
 			fn(folder, removedPath)
 		}
 	})
 	fw.mu.Unlock()
+}
+
+func (fw *FolderWatcher) watchTree(root string) error {
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return nil
+		}
+		if ShouldIgnorePath(p) {
+			return filepath.SkipDir
+		}
+		return fw.watcher.Add(p)
+	})
+}
+
+func (fw *FolderWatcher) matchFolder(filePath string) (SyncFolder, bool) {
+	fw.mu.Lock()
+	defer fw.mu.Unlock()
+	realPath, _ := filepath.EvalSymlinks(filePath)
+	for _, f := range fw.folders {
+		if strings.HasPrefix(filePath, f.LocalPath+string(filepath.Separator)) || filePath == f.LocalPath {
+			return f, true
+		}
+		if realPath != "" && (strings.HasPrefix(realPath, f.LocalPath+string(filepath.Separator)) || realPath == f.LocalPath) {
+			return f, true
+		}
+	}
+	return SyncFolder{}, false
 }

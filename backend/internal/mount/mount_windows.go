@@ -58,7 +58,7 @@ func (m *Manager) Status() Status {
 
 // Mount returns an explicit error until native WinFsp filesystem callbacks are implemented (Finding #18).
 func (m *Manager) Mount(_ string) error {
-	return fmt.Errorf("mount.windows: virtual drive mounting is not yet implemented on Windows")
+	return fmt.Errorf("%w: virtual drive mounting is not yet implemented on Windows", ErrUnsupportedPlatform)
 }
 
 // Unmount clears the active Windows drive mount.
