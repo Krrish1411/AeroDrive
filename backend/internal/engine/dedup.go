@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 	"github.com/zeebo/blake3"
 )
 
@@ -109,6 +110,11 @@ WHERE blob_id = ? AND (thumb_blob_id IS NOT NULL OR thumb_size > 0) LIMIT 1`,
 	var p any
 	if parentID != "" {
 		p = parentID
+	}
+	if uName, uErr := vfs.UniqueChildNameTx(ctx, tx, parentID, name, false); uErr != nil {
+		return "", "", false, fmt.Errorf("engine.dedup: unique name: %w", uErr)
+	} else {
+		name = uName
 	}
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO nodes (

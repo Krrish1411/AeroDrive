@@ -110,15 +110,19 @@ func (s *Server) runLocalDirZipUpload(
 	zw := zip.NewWriter(cw)
 	var totalRawSize int64
 	writtenFiles := 0
+	skippedFiles := 0
+	seenZipPaths := map[string]int{strings.ToLower(vfs.ZipManifestEntryName): 1}
 	relToPath := make(map[string]string, len(filePaths))
 	var manifestEntries []zipEntryMeta
+	const maxZipRawBytes = int64(1880) << 20
 	for _, fp := range filePaths {
 		if ctx.Err() != nil {
 			fail(totalRawSize, "cancelled")
 			return
 		}
-		fi, statErr := os.Stat(fp)
-		if statErr != nil || fi.IsDir() {
+		fi, statErr := os.Lstat(fp)
+		if statErr != nil || fi.IsDir() || !fi.Mode().IsRegular() {
+			skippedFiles++
 			continue
 		}
 		rel, relErr := filepath.Rel(dirPath, fp)
@@ -129,16 +133,25 @@ func (s *Server) runLocalDirZipUpload(
 		if rel == "" {
 			clean, sErr := vfs.SanitizeNodeName(filepath.Base(fp))
 			if sErr != nil {
+				skippedFiles++
 				continue
 			}
 			rel = clean
 		}
+		rel = dedupZipEntryPath(seenZipPaths, rel)
 		relToPath[rel] = fp
 		f, oErr := os.Open(fp)
 		if oErr != nil {
+			logLabel := fp
+			if drive == "vault" {
+				logLabel = "<vault-item>"
+			}
+			log.Printf("aerodrive: local dir zip skipping unreadable file %s: %v", logLabel, oErr)
+			skippedFiles++
 			continue
 		}
-		if totalRawSize+fi.Size() > int64(1880)<<20 {
+		remaining := maxZipRawBytes - totalRawSize
+		if remaining < 0 || fi.Size() > remaining {
 			_ = f.Close()
 			fail(totalRawSize, "folder exceeds 1.88 GiB ZIP limit; upload individual files instead")
 			return
@@ -150,8 +163,12 @@ func (s *Server) runLocalDirZipUpload(
 			fail(totalRawSize, "zip entry header: "+cErr.Error())
 			return
 		}
-		n, cpErr := io.Copy(fw, ctxCancelReader{ctx: ctx, r: f})
+		n, cpErr := io.Copy(fw, ctxCancelReader{ctx: ctx, r: io.LimitReader(f, remaining+1)})
 		_ = f.Close()
+		if totalRawSize+n > maxZipRawBytes {
+			fail(totalRawSize, "folder exceeds 1.88 GiB ZIP limit; upload individual files instead")
+			return
+		}
 		if cpErr != nil {
 			fail(totalRawSize, "zip write: "+cpErr.Error())
 			return
@@ -181,7 +198,10 @@ func (s *Server) runLocalDirZipUpload(
 		s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})
 		return
 	}
-	writeZipBundleManifest(zw, zipNodeID, parentID, bundleName, manifestEntries, emptyDirs)
+	if err := writeZipBundleManifest(zw, zipNodeID, parentID, bundleName, manifestEntries, emptyDirs); err != nil {
+		fail(totalRawSize, "zip manifest: "+err.Error())
+		return
+	}
 	if err := zw.Close(); err != nil {
 		fail(totalRawSize, "zip close: "+err.Error())
 		return
@@ -259,6 +279,14 @@ func (s *Server) runLocalDirZipUpload(
 	}
 	s.generateAndStoreZipThumbs(drive, entries, relToPath)
 	s.markDriveDirty(drive)
-	broadcast("completed", "completed", zipFileSize, zipFileSize, 0, "")
+	donePayload := map[string]any{
+		"job_id": jobID, "name": bundleName, "drive": drive,
+		"direction": "upload", "bytes_done": zipFileSize, "bytes_total": zipFileSize,
+		"parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed",
+	}
+	if skippedFiles > 0 {
+		donePayload["skipped_files"] = skippedFiles
+	}
+	s.hub.Broadcast("transfer.progress", donePayload)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": drive})
 }

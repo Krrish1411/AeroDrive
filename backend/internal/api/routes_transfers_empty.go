@@ -28,8 +28,12 @@ func (s *Server) handleEmptyOrLargeStreamUpload(
 	var src io.Reader = part
 	if hintTotal <= 0 {
 		br := bufio.NewReaderSize(part, 64*1024)
-		if _, peekErr := br.Peek(1); errors.Is(peekErr, io.EOF) {
-			s.commitEmptyFileNode(w, ctx, db, drive, parentID, fileName, jobID)
+		if _, peekErr := br.Peek(1); peekErr != nil {
+			if errors.Is(peekErr, io.EOF) {
+				s.commitEmptyFileNode(w, ctx, db, drive, parentID, fileName, jobID)
+				return true, nil
+			}
+			writeError(w, http.StatusBadRequest, "UPLOAD_STREAM_READ_FAILED", peekErr.Error())
 			return true, nil
 		}
 		src = br
@@ -112,6 +116,9 @@ func (s *Server) commitEmptyLocalFileNode(ctx context.Context, db *sql.DB, drive
 	}
 	if err := tx.Commit(); err != nil {
 		return err
+	}
+	if drive == "vault" {
+		_ = s.persistVaultIfUnlocked(ctx)
 	}
 	s.markDriveDirty(drive)
 	s.hub.Broadcast("transfer.progress", map[string]any{"job_id": jobID, "name": name, "drive": drive, "direction": "upload", "bytes_done": 0, "bytes_total": 0, "parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed"})

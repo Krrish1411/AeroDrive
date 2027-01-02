@@ -15,7 +15,10 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
-const maxZipEntries = 50000
+const (
+	maxZipEntries     = 50000
+	maxZipFolderDepth = 32
+)
 
 var errZipTooManyEntries = errors.New("ZIP archive exceeds maximum entry limit")
 
@@ -62,7 +65,7 @@ type zipEntryMeta struct {
 	method uint16
 }
 
-func writeZipBundleManifest(zw *zip.Writer, folderID, parentID, folderName string, entries []zipEntryMeta, emptyDirs []string) {
+func writeZipBundleManifest(zw *zip.Writer, folderID, parentID, folderName string, entries []zipEntryMeta, emptyDirs []string) error {
 	mEntries := make([]vfs.ZipManifestEntry, 0, len(entries))
 	for _, e := range entries {
 		mEntries = append(mEntries, vfs.ZipManifestEntry{
@@ -75,13 +78,16 @@ func writeZipBundleManifest(zw *zip.Writer, folderID, parentID, folderName strin
 			Method:   e.method,
 		})
 	}
-	_ = vfs.WriteZipManifestEntry(zw, vfs.ZipManifest{
+	if err := vfs.WriteZipManifestEntry(zw, vfs.ZipManifest{
 		FolderID:   folderID,
 		ParentID:   parentID,
 		FolderName: folderName,
 		Entries:    mEntries,
 		EmptyDirs:  emptyDirs,
-	})
+	}); err != nil {
+		return err
+	}
+	return zw.Flush()
 }
 
 func (s *Server) emitZipStatus(jobID, name, drive, status string) {
@@ -112,6 +118,9 @@ func sanitizeZipRelPath(raw string) string {
 		if safe, err := vfs.SanitizeNodeName(p); err == nil && safe != "" && safe != "." && safe != ".." {
 			clean = append(clean, safe)
 		}
+	}
+	if len(clean) > maxZipFolderDepth {
+		clean = append(clean[:maxZipFolderDepth-1], clean[len(clean)-1])
 	}
 	return strings.Join(clean, "/")
 }
@@ -219,7 +228,7 @@ func insertEmptySubfolders(ctx context.Context, tx *sql.Tx, rootFolderID string,
 			}
 			var existing string
 			if err := tx.QueryRowContext(ctx, `
-SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' AND is_trashed = 0 LIMIT 1`,
+SELECT id FROM nodes WHERE parent_id = ? AND LOWER(name) = LOWER(?) AND node_type = 'folder' AND is_trashed = 0 LIMIT 1`,
 				curParent, seg).Scan(&existing); err == nil && existing != "" {
 				curParent = existing
 				continue

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,6 +13,26 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/pcsync"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
+
+func inspectLocalDirStats(dirPath string) (count int, totalBytes int64) {
+	_ = filepath.WalkDir(dirPath, func(p string, d fs.DirEntry, wErr error) error {
+		if wErr != nil || pcsync.ShouldIgnorePath(p) {
+			if wErr == nil && d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() || d.Type()&fs.ModeSymlink != 0 || !d.Type().IsRegular() {
+			return nil
+		}
+		if fi, sErr := d.Info(); sErr == nil && fi.Mode().IsRegular() {
+			count++
+			totalBytes += fi.Size()
+		}
+		return nil
+	})
+	return count, totalBytes
+}
 
 func (s *Server) handleInspectLocalPaths(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -57,10 +78,10 @@ func (s *Server) handleInspectLocalPaths(w http.ResponseWriter, r *http.Request)
 					}
 					return nil
 				}
-				if d.IsDir() {
+				if d.IsDir() || d.Type()&fs.ModeSymlink != 0 || !d.Type().IsRegular() {
 					return nil
 				}
-				if info, iErr := d.Info(); iErr == nil {
+				if info, iErr := d.Info(); iErr == nil && info.Mode().IsRegular() {
 					fileCount++
 					totalBytes += info.Size()
 					dCount++
@@ -150,7 +171,7 @@ func (s *Server) handleUploadLocalPaths(w http.ResponseWriter, r *http.Request) 
 		if p == "" {
 			continue
 		}
-		fi, err := os.Stat(p)
+		fi, err := os.Lstat(p)
 		if err != nil {
 			continue
 		}
@@ -162,11 +183,14 @@ func (s *Server) handleUploadLocalPaths(w http.ResponseWriter, r *http.Request) 
 					}
 					return nil
 				}
-				if !d.IsDir() {
+				if !d.IsDir() && d.Type()&fs.ModeSymlink == 0 && d.Type().IsRegular() {
 					files = append(files, wp)
 				}
 				return nil
 			})
+			continue
+		}
+		if !fi.Mode().IsRegular() {
 			continue
 		}
 		files = append(files, p)

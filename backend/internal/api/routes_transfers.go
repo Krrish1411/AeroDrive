@@ -143,13 +143,13 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 					tmpVidW    *cappedTempWriter
 					srcReader  io.Reader = io.LimitReader(nextPart, splitPartBytes+1)
 				)
-				if drive == "normal" && inferCategory(fileName) == "video" && len(thumbWebP) == 0 && hintTotal <= maxFfmpegThumbSrcBytes {
+				if drive == "normal" && inferCategory(fileName) == "video" && len(thumbWebP) == 0 && hintTotal > 0 && hintTotal <= maxFfmpegThumbSrcBytes {
 					if tf, tfErr := os.CreateTemp("", "aerodrive-vthumb-*"+filepath.Ext(fileName)); tfErr == nil {
 						tmpVidPath = tf.Name()
 						_ = os.Chmod(tmpVidPath, 0o600)
 						tmpVidW = &cappedTempWriter{f: tf, limit: maxFfmpegThumbSrcBytes}
 						srcReader = io.TeeReader(io.LimitReader(nextPart, splitPartBytes+1), tmpVidW)
-						defer func(p string) { _ = os.Remove(p) }(tmpVidPath)
+						defer func(w *cappedTempWriter, p string) { if w.f != nil { _ = w.f.Close(); w.f = nil }; _ = os.Remove(p) }(tmpVidW, tmpVidPath)
 					}
 				}
 				hasher := blake3.New()

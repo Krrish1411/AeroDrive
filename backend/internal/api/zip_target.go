@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/google/uuid"
 )
@@ -134,7 +135,15 @@ func readSpoolZipEntries(spool *zipSpoolTarget, skipName string, prior ...[]zipE
 		}
 		entryName := zf.Name
 		if n := seenNames[entryName]; n > 0 {
-			entryName = fmt.Sprintf("%s_%d", entryName, n+1)
+			dir, base := "", entryName
+			if i := strings.LastIndex(entryName, "/"); i >= 0 {
+				dir, base = entryName[:i+1], entryName[i+1:]
+			}
+			stem, ext := base, ""
+			if dot := strings.LastIndex(base, "."); dot > 0 {
+				stem, ext = base[:dot], base[dot:]
+			}
+			entryName = fmt.Sprintf("%s%s_%d%s", dir, stem, n+1, ext)
 		}
 		seenNames[zf.Name]++
 		entries = append(entries, zipEntryMeta{
@@ -149,4 +158,28 @@ func readSpoolZipEntries(spool *zipSpoolTarget, skipName string, prior ...[]zipE
 		return nil, zipFileSize, nil, err
 	}
 	return entries, zipFileSize, seekR, nil
+}
+
+func dedupZipEntryPath(seen map[string]int, p string) string {
+	key := strings.ToLower(p)
+	n := seen[key]
+	if n == 0 {
+		seen[key] = 1
+		return p
+	}
+	dir, base := "", p
+	if i := strings.LastIndex(p, "/"); i >= 0 {
+		dir, base = p[:i+1], p[i+1:]
+	}
+	stem, ext := base, ""
+	if dot := strings.LastIndex(base, "."); dot > 0 {
+		stem, ext = base[:dot], base[dot:]
+	}
+	for k := n + 1; ; k++ {
+		cand := fmt.Sprintf("%s%s (%d)%s", dir, stem, k, ext)
+		if ck := strings.ToLower(cand); seen[ck] == 0 {
+			seen[key], seen[ck] = k, 1
+			return cand
+		}
+	}
 }

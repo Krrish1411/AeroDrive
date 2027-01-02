@@ -37,24 +37,7 @@ func (s *Server) handleInspectLocalDir(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "DIR_NOT_FOUND", "Directory does not exist")
 		return
 	}
-	var count int
-	var totalBytes int64
-	_ = filepath.WalkDir(dirPath, func(p string, d fs.DirEntry, wErr error) error {
-		if wErr != nil || pcsync.ShouldIgnorePath(p) {
-			if wErr == nil && d.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if d.IsDir() {
-			return nil
-		}
-		if fi, sErr := d.Info(); sErr == nil && !fi.IsDir() {
-			count++
-			totalBytes += fi.Size()
-		}
-		return nil
-	})
+	count, totalBytes := inspectLocalDirStats(dirPath)
 	name := strings.TrimSpace(filepath.Base(filepath.Clean(dirPath)))
 	if name == "" || name == "." || name == string(filepath.Separator) {
 		name = "Uploaded Folder"
@@ -140,6 +123,9 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 				allDirs = append(allDirs, p)
 				return nil
 			}
+			if d.Type()&fs.ModeSymlink != 0 || !d.Type().IsRegular() {
+				return nil
+			}
 			zipFiles = append(zipFiles, p)
 			for cur := filepath.Dir(p); cur != dirPath && strings.HasPrefix(cur, dirPath); cur = filepath.Dir(cur) {
 				hasFileDir[cur] = true
@@ -209,6 +195,9 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			}
 			return nil
 		}
+		if d.Type()&fs.ModeSymlink != 0 || !d.Type().IsRegular() {
+			return nil
+		}
 		filePaths = append(filePaths, p)
 		return nil
 	}); walkErr != nil {
@@ -248,9 +237,12 @@ func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
 			}
 			return pID
 		})
-		for _, item := range queuedItems {
+		for idx, item := range queuedItems {
 			select {
 			case <-batchCtx.Done():
+				for _, rem := range queuedItems[idx:] {
+					s.hub.Broadcast("transfer.progress", map[string]any{"job_id": rem.jobID, "name": rem.name, "drive": drive, "direction": "upload", "bytes_done": 0, "bytes_total": rem.fi.Size(), "phase": "cancelled", "status": "cancelled"})
+				}
 				return
 			default:
 			}

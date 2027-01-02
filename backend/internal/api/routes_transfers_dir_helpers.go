@@ -34,8 +34,8 @@ type queuedUploadItem struct {
 func (s *Server) buildAndBroadcastQueuedItems(drive string, filePaths []string, resolveParent func(fp string) string) []queuedUploadItem {
 	items := make([]queuedUploadItem, 0, len(filePaths))
 	for _, fp := range filePaths {
-		fi, err := os.Stat(fp)
-		if err != nil || fi.IsDir() {
+		fi, err := os.Lstat(fp)
+		if err != nil || fi.IsDir() || !fi.Mode().IsRegular() {
 			continue
 		}
 		item := queuedUploadItem{
@@ -77,29 +77,32 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 		name = uName
 	}
 	if fi.Size() > splitPartBytes {
+		p.name = name
 		return s.uploadLargeLocalFile(batchCtx, p), false
 	}
 	var preHash string
 	if drive != "vault" {
-		if hf, hErr := os.Open(fp); hErr == nil {
-			hPre := blake3.New()
-			_, cpErr := io.Copy(hPre, hf)
-			_ = hf.Close()
-			if cpErr == nil {
-				preHash = hex.EncodeToString(hPre.Sum(nil))
-				if newID, srcID, hit, dErr := engine.CheckAndLinkIndividualDedupWithSource(batchCtx, db, pID, name, mime, cat, preHash); dErr == nil && hit {
-					if s.thumbCache != nil && srcID != "" {
-						if cached, ok := s.thumbCache.Get(drive, srcID); ok && len(cached) > 0 {
-							s.thumbCache.Put(drive, newID, cached)
+		if lfi, lErr := os.Lstat(fp); lErr == nil && lfi.Mode().IsRegular() {
+			if hf, hErr := os.Open(fp); hErr == nil {
+				hPre := blake3.New()
+				_, cpErr := io.Copy(hPre, hf)
+				_ = hf.Close()
+				if cpErr == nil {
+					preHash = hex.EncodeToString(hPre.Sum(nil))
+					if newID, srcID, hit, dErr := engine.CheckAndLinkIndividualDedupWithSource(batchCtx, db, pID, name, mime, cat, preHash); dErr == nil && hit {
+						if s.thumbCache != nil && srcID != "" {
+							if cached, ok := s.thumbCache.Get(drive, srcID); ok && len(cached) > 0 {
+								s.thumbCache.Put(drive, newID, cached)
+							}
 						}
+						s.markDriveDirty(drive)
+						s.hub.Broadcast("transfer.progress", map[string]any{
+							"job_id": jobID, "name": name, "drive": drive,
+							"direction": "upload", "bytes_done": fi.Size(), "bytes_total": fi.Size(),
+							"parts_done": 1, "parts_total": 1, "phase": "deduped", "status": "deduped", "deduped": true,
+						})
+						return true, true
 					}
-					s.markDriveDirty(drive)
-					s.hub.Broadcast("transfer.progress", map[string]any{
-						"job_id": jobID, "name": name, "drive": drive,
-						"direction": "upload", "bytes_done": fi.Size(), "bytes_total": fi.Size(),
-						"parts_done": 1, "parts_total": 1, "phase": "deduped", "status": "deduped", "deduped": true,
-					})
-					return true, true
 				}
 			}
 		}
@@ -115,6 +118,10 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				}
 				return true, false
 			}
+			if lfi, lErr := os.Lstat(fp); lErr != nil || !lfi.Mode().IsRegular() {
+				reportFail(jobID, name, fi.Size(), "skipped non-regular file or symlink")
+				return false, false
+			}
 			f, openErr := os.Open(fp)
 			if openErr != nil {
 				log.Printf("aerodrive: uploadLocalDir open %s: %v", logLabel, openErr)
@@ -123,7 +130,8 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 			}
 			var readerSrc io.Reader = f
 			var h hash.Hash
-			if drive != "vault" && preHash == "" { h = blake3.New(); readerSrc = io.TeeReader(f, h) }
+			if drive != "vault" { h = blake3.New(); readerSrc = io.TeeReader(f, h) }
+			startVaultEpoch := s.VaultEpoch()
 			fileCtx, fileCancel := context.WithTimeout(batchCtx, 60*time.Minute)
 			s.registerDriveTransferCancel(jobID, drive, fileCancel)
 			counter := &countingReader{r: readerSrc, waitPaused: s.pauseWaitFunc(fileCtx, jobID, name, drive, "upload", fi.Size()), onTick: func(done int64, speedBps int64) {
@@ -182,7 +190,11 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				}
 			}()
 			var hashVal any
-			if drive != "vault" && preHash != "" { hashVal = preHash } else if drive != "vault" && h != nil { hashVal = hex.EncodeToString(h.Sum(nil)) }
+			var hashStr string
+			if drive != "vault" && h != nil {
+				hashStr = hex.EncodeToString(h.Sum(nil))
+				hashVal = hashStr
+			}
 			ts := time.Now().Unix()
 			tx, txErr := db.BeginTx(fileCtx, nil)
 			if txErr != nil {
@@ -191,19 +203,9 @@ func (s *Server) uploadSingleDirFile(batchCtx context.Context, p dirFileUploadPa
 				return false, false
 			}
 			resolvedBlobID := blobID
-			bRes, bErr := tx.ExecContext(fileCtx, `
-INSERT OR IGNORE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
-				blobID, blobKind, chatID, topicID, msgID, fi.Size(), hashVal, isEnc, ts)
-			if bErr != nil {
-				_ = tx.Rollback()
-				log.Printf("aerodrive: uploadLocalDir insert blob %s: %v", logLabel, bErr)
-				reportFail(jobID, name, fi.Size(), bErr.Error())
-				return false, false
-			}
-			if rowsAff, _ := bRes.RowsAffected(); rowsAff == 0 && drive != "vault" && hashVal != nil {
+			if drive != "vault" && hashStr != "" && hashStr != emptyUploadBlake3Hex {
 				var existingID string
-				if tx.QueryRowContext(fileCtx, `SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? AND channel_id != 0 AND message_id > 0 AND size_bytes > 0 AND ref_count > 0 LIMIT 1`, hashVal).Scan(&existingID) == nil && existingID != "" {
+				if tx.QueryRowContext(fileCtx, `SELECT id FROM blobs WHERE kind = 'individual' AND blake3_hash = ? AND channel_id != 0 AND message_id > 0 AND size_bytes > 0 AND ref_count > 0 AND EXISTS (SELECT 1 FROM nodes n WHERE n.blob_id = blobs.id AND n.is_trashed = 0) LIMIT 1`, hashStr).Scan(&existingID) == nil && existingID != "" {
 					resolvedBlobID = existingID
 					reused = true
 					if _, rErr := tx.ExecContext(fileCtx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID); rErr != nil {
@@ -214,13 +216,29 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
 					}
 				}
 			}
+			if !reused {
+				if _, bErr := tx.ExecContext(fileCtx, `
+INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
+					blobID, blobKind, chatID, topicID, msgID, counter.n, hashVal, isEnc, ts); bErr != nil {
+					_ = tx.Rollback()
+					log.Printf("aerodrive: uploadLocalDir insert blob %s: %v", logLabel, bErr)
+					reportFail(jobID, name, fi.Size(), bErr.Error())
+					return false, false
+				}
+			}
 			if _, nErr := tx.ExecContext(fileCtx, `
 INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at)
 VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
-				nodeID, pID, name, mime, cat, fi.Size(), resolvedBlobID, ts, ts); nErr != nil {
+				nodeID, pID, name, mime, cat, counter.n, resolvedBlobID, ts, ts); nErr != nil {
 				_ = tx.Rollback()
 				log.Printf("aerodrive: uploadLocalDir insert node %s: %v", logLabel, nErr)
 				reportFail(jobID, name, fi.Size(), nErr.Error())
+				return false, false
+			}
+			if drive == "vault" && (s.vaultHolder == nil || !s.vaultHolder.IsUnlocked() || s.VaultEpoch() != startVaultEpoch) {
+				_ = tx.Rollback()
+				reportFail(jobID, name, fi.Size(), "Vault was locked during upload")
 				return false, false
 			}
 			if cErr := tx.Commit(); cErr != nil {
@@ -255,8 +273,8 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 			}
 			s.hub.Broadcast("transfer.progress", map[string]any{
 				"job_id": jobID, "name": name, "drive": drive,
-				"direction": "upload", "bytes_done": fi.Size(), "bytes_total": fi.Size(),
-				"parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed",
+				"direction": "upload", "bytes_done": counter.n, "bytes_total": counter.n,
+				"parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed", "deduped": reused,
 			})
-	return true, false
+	return true, reused
 }

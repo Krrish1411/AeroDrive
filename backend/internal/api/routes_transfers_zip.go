@@ -106,7 +106,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	var entries []zipEntryMeta
 	var emptyDirs []string
 	var totalSize int64
-	seenZipPaths := make(map[string]int)
+	seenZipPaths := map[string]int{strings.ToLower(vfs.ZipManifestEntryName): 1}
 
 	var pendingRelPath string
 	for {
@@ -119,6 +119,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if part.FormName() == "empty_dir" {
+			pendingRelPath = ""
 			raw, _ := io.ReadAll(io.LimitReader(part, 4096))
 			_ = part.Close()
 			if clean := sanitizeZipRelPath(string(raw)); clean != "" {
@@ -133,6 +134,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if part.FormName() != "file" {
+			pendingRelPath = ""
 			_ = part.Close()
 			continue
 		}
@@ -190,7 +192,10 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	zipFolderID := uuid.NewString()
-	writeZipBundleManifest(zw, zipFolderID, parentID, bundleName, entries, emptyDirs)
+	if err := writeZipBundleManifest(zw, zipFolderID, parentID, bundleName, entries, emptyDirs); err != nil {
+		writeError(w, http.StatusInternalServerError, "ZIP_MANIFEST_FAILED", err.Error())
+		return
+	}
 	if err := zw.Close(); err != nil {
 		writeError(w, http.StatusInternalServerError, "ZIP_CLOSE_FAILED", err.Error())
 		return
@@ -203,7 +208,11 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "ZIP_OFFSET_FAILED", err.Error())
 		return
 	}
-	if zipFileSize > splitPartBytes {
+	effectiveZipSize := zipFileSize
+	if drive == "vault" {
+		effectiveZipSize = crypto.EncryptedSize(zipFileSize)
+	}
+	if effectiveZipSize > splitPartBytes {
 		writeError(w, http.StatusRequestEntityTooLarge, "ZIP_TOO_LARGE", "Bundled folder exceeds 1.9 GB limit; upload individual files instead.")
 		return
 	}
@@ -278,18 +287,4 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		chatID: chatID, topicID: topicID, msgID: msgID, zipBytes: zipBytes,
 		totalSize: totalSize, isEnc: isEnc, entries: entries, emptyDirs: emptyDirs,
 	})
-}
-
-func dedupZipEntryPath(seen map[string]int, p string) string {
-	key := strings.ToLower(p)
-	n := seen[key]
-	if n == 0 { seen[key] = 1; return p }
-	dir, base := "", p
-	if i := strings.LastIndex(p, "/"); i >= 0 { dir, base = p[:i+1], p[i+1:] }
-	stem, ext := base, ""
-	if dot := strings.LastIndex(base, "."); dot > 0 { stem, ext = base[:dot], base[dot:] }
-	for k := n + 1; ; k++ {
-		cand := fmt.Sprintf("%s%s (%d)%s", dir, stem, k, ext)
-		if ck := strings.ToLower(cand); seen[ck] == 0 { seen[key], seen[ck] = k, 1; return cand }
-	}
 }

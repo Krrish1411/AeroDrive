@@ -67,18 +67,13 @@ LIMIT 1`,
 		writeError(w, http.StatusBadRequest, "INVALID_NAME", sErr.Error())
 		return
 	}
-	uniqueName, err := vfs.UniqueChildName(r.Context(), db, parentID, cleanName, false)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "INVALID_NAME", err.Error())
-		return
-	}
 	mimeType := body.MimeType
 	if mimeType == "" {
-		mimeType = inferMimeType(uniqueName)
+		mimeType = inferMimeType(cleanName)
 	}
-	cat := inferCategory(uniqueName)
+	cat := inferCategory(cleanName)
 	nodeID, srcNodeID, hit, err := engine.CheckAndLinkIndividualDedupWithSource(
-		r.Context(), db, parentID, uniqueName, mimeType, cat, body.Blake3Hash,
+		r.Context(), db, parentID, cleanName, mimeType, cat, body.Blake3Hash,
 	)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "DEDUP_CHECK_FAILED", err.Error())
@@ -87,6 +82,11 @@ LIMIT 1`,
 	if !hit {
 		writeJSON(w, http.StatusOK, map[string]any{"deduped": false})
 		return
+	}
+	var actualName string
+	_ = db.QueryRowContext(r.Context(), `SELECT name FROM nodes WHERE id = ?`, nodeID).Scan(&actualName)
+	if actualName == "" {
+		actualName = cleanName
 	}
 	if s.thumbCache != nil && srcNodeID != "" {
 		if cached, ok := s.thumbCache.Get(body.Drive, srcNodeID); ok && len(cached) > 0 {
@@ -98,6 +98,6 @@ LIMIT 1`,
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"deduped": true,
 		"node_id": nodeID,
-		"name":    uniqueName,
+		"name":    actualName,
 	})
 }
