@@ -20,6 +20,7 @@ interface SettingsEngineAndSecurityProps {
 
 export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecurityProps) {
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [syncFlushBlocked, setSyncFlushBlocked] = useState(false);
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [showBots, setShowBots] = useState(false);
   const [bioEnrolled, setBioEnrolled] = useState(false);
@@ -55,15 +56,20 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
     void getVaultBiometricStatus().then((st) => setBioEnrolled(st.enrolled));
   }, []);
 
-  const handleLogout = async () => {
+  const handleLogout = async (forceDiscard = false) => {
     try {
-      await apiRequest('/api/v1/auth/logout', { method: 'POST' });
+      await apiRequest('/api/v1/auth/logout', {
+        method: 'POST',
+        body: forceDiscard ? JSON.stringify({ force_discard: true }) : undefined,
+      });
+      setSyncFlushBlocked(false);
       clearStreamTicketCache();
       await wipeVaultBiometric();
       window.location.reload();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && err.code === 'SYNC_FLUSH_FAILED') {
-        useUiStore.getState().showToast('Pending cloud sync could not finish. Retry logout once online, or force logout.');
+        setSyncFlushBlocked(true);
+        useUiStore.getState().showToast('Pending cloud sync could not finish. Retry online, or force logout to discard unsynced changes.');
         return;
       }
       useUiStore.getState().showToast(formatUserError(err, 'Logout failed.'));
@@ -155,6 +161,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
           type="button"
           onClick={() => setShowBots((v) => !v)}
           aria-expanded={showBots}
+          aria-controls="bot-pool-panel"
           className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between text-left hover:bg-hover/50 transition-colors duration-150"
         >
           <div>
@@ -175,6 +182,9 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
           />
         </button>
         <div
+          id="bot-pool-panel"
+          inert={!showBots || undefined}
+          aria-hidden={!showBots}
           className={`grid transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
             showBots ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
           }`}
@@ -242,18 +252,27 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setConfirmLogout(false)}
+                onClick={() => { setConfirmLogout(false); setSyncFlushBlocked(false); }}
                 className="min-h-[44px] md:min-h-[34px] px-2.5 rounded-lg bg-elevated text-xs text-ink-2"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={() => void handleLogout()}
+                onClick={() => void handleLogout(false)}
                 className="min-h-[44px] md:min-h-[34px] px-3 rounded-lg bg-[var(--status-danger-bg)] text-white hover:opacity-95 text-xs font-semibold aero-press"
               >
                 Confirm Logout
               </button>
+              {syncFlushBlocked && (
+                <button
+                  type="button"
+                  onClick={() => void handleLogout(true)}
+                  className="min-h-[44px] md:min-h-[34px] px-3 rounded-lg border border-[var(--status-danger)] text-[var(--status-danger)] bg-[var(--status-danger-soft)] hover:opacity-95 text-xs font-semibold aero-press"
+                >
+                  Force Logout (Discard Unsynced)
+                </button>
+              )}
             </div>
           )}
         </div>

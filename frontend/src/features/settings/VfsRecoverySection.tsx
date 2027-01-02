@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { formatUserError } from '../../lib/formatUserError';
 import { AlertTriangle, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
@@ -25,6 +25,7 @@ interface RebuildReportDTO {
 
 export function VfsRecoverySection() {
   const [status, setStatus] = useState<VFSStatusDTO | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [confirmDrive, setConfirmDrive] = useState<'normal' | 'vault' | null>(null);
   const [busyDrive, setBusyDrive] = useState<'normal' | 'vault' | null>(null);
   const [backingUp, setBackingUp] = useState(false);
@@ -48,11 +49,16 @@ export function VfsRecoverySection() {
   const showToast = useUiStore((s) => s.showToast);
   const vaultUnlocked = useVaultStore((s) => s.unlocked);
 
-  useEffect(() => {
+  const loadStatus = useCallback(() => {
+    setStatusError(null);
     apiRequest<VFSStatusDTO>('/api/v1/vfs/status')
-      .then(setStatus)
-      .catch(() => undefined);
+      .then((res) => { setStatus(res); setStatusError(null); })
+      .catch((err) => setStatusError(formatUserError(err, 'Unable to verify storage format version.')));
   }, []);
+
+  useEffect(() => {
+    loadStatus();
+  }, [loadStatus]);
 
   const handleRebuild = async (drive: 'normal' | 'vault') => {
     setBusyDrive(drive);
@@ -103,6 +109,13 @@ export function VfsRecoverySection() {
         </div>
       </div>
 
+      {statusError && (
+        <div role="alert" className="rounded-lg border border-danger/35 bg-danger/10 px-3 py-2 flex items-center justify-between gap-2 text-xs text-danger">
+          <span>{statusError}</span>
+          <button type="button" onClick={loadStatus} className="underline font-medium shrink-0">Retry</button>
+        </div>
+      )}
+
       {status?.read_only_locked && (
         <div className="rounded-lg border border-warn/35 bg-warn/15 px-3 py-2 flex items-center gap-2 text-xs text-warn">
           <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -116,7 +129,7 @@ export function VfsRecoverySection() {
             type="button"
             disabled={offline || busyDrive !== null || Boolean(status?.read_only_locked)}
             onClick={() => setConfirmDrive('normal')}
-            className="min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink inline-flex items-center gap-2 disabled:opacity-40"
+            className="min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink inline-flex items-center gap-2 disabled:opacity-40"
           >
             <RefreshCw className="w-3.5 h-3.5 text-drive" />
             Rebuild Normal Drive
@@ -125,7 +138,7 @@ export function VfsRecoverySection() {
             type="button"
             disabled={offline || busyDrive !== null || !vaultUnlocked || Boolean(status?.read_only_locked)}
             onClick={() => setConfirmDrive('vault')}
-            className="min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink inline-flex items-center gap-2 disabled:opacity-40"
+            className="min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink inline-flex items-center gap-2 disabled:opacity-40"
           >
             <Lock className="w-3.5 h-3.5 text-vault" />
             Rebuild Vault
@@ -134,7 +147,7 @@ export function VfsRecoverySection() {
             type="button"
             disabled={offline || backingUp || busyDrive !== null || Boolean(status?.read_only_locked)}
             onClick={() => void handleBackupNow()}
-            className="min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink inline-flex items-center gap-2 disabled:opacity-40"
+            className="min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-ink inline-flex items-center gap-2 disabled:opacity-40"
           >
             <ShieldCheck className="w-3.5 h-3.5 text-drive" />
             {backingUp ? 'Backing up...' : 'Backup Index Now'}
@@ -151,7 +164,7 @@ export function VfsRecoverySection() {
             type="button"
             disabled={offline || busyDrive !== null || Boolean(status?.read_only_locked)}
             onClick={() => void handleRebuild(confirmDrive)}
-            className="min-h-[40px] px-3.5 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${busyDrive !== null ? 'animate-spin' : ''}`} />
             {busyDrive !== null
@@ -164,7 +177,7 @@ export function VfsRecoverySection() {
             type="button"
             disabled={busyDrive !== null}
             onClick={() => setConfirmDrive(null)}
-            className="min-h-[40px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink-2 hover:text-ink disabled:opacity-50"
+            className="min-h-[44px] sm:min-h-[40px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink-2 hover:text-ink disabled:opacity-50"
           >
             Cancel
           </button>

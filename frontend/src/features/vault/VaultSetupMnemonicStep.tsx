@@ -52,7 +52,7 @@ export function VaultSetupMnemonicStep({
           className="min-h-[44px] sm:min-h-[36px] px-3 rounded-lg bg-elevated hover:bg-hover border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5"
         >
           {copiedWords ? <Check className="w-3.5 h-3.5 text-vault" /> : <Copy className="w-3.5 h-3.5 text-vault" />}
-          {copiedWords ? 'Copied' : 'Copy 24 Words'}
+          <span role="status" aria-live="polite">{copiedWords ? 'Copied' : 'Copy 24 Words'}</span>
         </button>
       </div>
       <button

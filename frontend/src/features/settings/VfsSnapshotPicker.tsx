@@ -135,7 +135,9 @@ export function VfsSnapshotPicker() {
       </div>
 
       <div id="vfs-snap-panel" role="tabpanel" aria-labelledby={`vfs-snap-tab-${tab}`}>
-      {loading ? (
+      {offline ? (
+        <p className="text-[11px] text-ink-muted py-2">Offline — reconnect to load cloud snapshots for {tab === 'vault' ? 'Vault' : 'Normal Drive'}.</p>
+      ) : loading ? (
         <p className="text-[11px] text-ink-muted py-2">Loading Telegram snapshots...</p>
       ) : snapshots.length === 0 ? (
         <p className="text-[11px] text-ink-muted py-2">No snapshots found for {tab === 'vault' ? 'Vault' : 'Normal Drive'}.</p>

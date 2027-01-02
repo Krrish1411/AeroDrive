@@ -12,10 +12,10 @@ interface SettingsAppearanceAndStorageProps {
   update: <K extends keyof AppConfigDTO>(key: K, value: AppConfigDTO[K]) => void;
 }
 
-const THEME_CARDS: { value: ThemeMode; label: string; bg: string; bar: string; line: string }[] = [
-  { value: 'light', label: 'Light', bg: 'bg-slate-100', bar: 'bg-white border-slate-200', line: 'bg-slate-300' },
-  { value: 'dark', label: 'Dark Obsidian', bg: 'bg-[#0b0f17]', bar: 'bg-[#131926] border-white/10', line: 'bg-white/20' },
-  { value: 'high-contrast', label: 'High Contrast', bg: 'bg-black', bar: 'bg-[#0a0a0a] border-white/40', line: 'bg-white/50' },
+const THEME_CARDS: { value: ThemeMode; label: string; themeAttr: ThemeMode }[] = [
+  { value: 'light', label: 'Light', themeAttr: 'light' },
+  { value: 'dark', label: 'Dark Obsidian', themeAttr: 'dark' },
+  { value: 'high-contrast', label: 'High Contrast', themeAttr: 'high-contrast' },
 ];
 
 export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearanceAndStorageProps) {
@@ -83,9 +83,9 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
                   active ? 'border-drive ring-2 ring-drive/40 bg-[var(--accent-drive-soft)]' : 'border-[var(--border-subtle)] bg-elevated hover:border-[var(--border-strong)]'
                 }`}
               >
-                <div className={`h-12 rounded-lg p-1.5 flex flex-col gap-1 border border-black/10 ${t.bg}`}>
-                  <div className={`h-2.5 w-full rounded border ${t.bar}`} />
-                  <div className={`h-1.5 w-3/4 rounded ${t.line}`} />
+                <div data-theme={t.themeAttr} className="h-12 rounded-lg p-1.5 flex flex-col gap-1 border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+                  <div className="h-2.5 w-full rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)]" />
+                  <div className="h-1.5 w-3/4 rounded bg-[var(--text-muted)]/40" />
                   <div className="h-1.5 w-1/2 rounded bg-drive/80" />
                 </div>
                 <span className="block text-[11px] font-medium text-ink truncate">{t.label}</span>
@@ -183,9 +183,9 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
         <div className="space-y-3">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Storage &amp; Telegram Channel</h2>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div>
+            <div className="min-w-0 flex-1">
               <span className="text-ink-muted block">Active Storage Channel</span>
-              <span className="font-medium text-ink">{channelTitle}</span>
+              <span className="font-medium text-ink block truncate" title={channelTitle}>{channelTitle}</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button

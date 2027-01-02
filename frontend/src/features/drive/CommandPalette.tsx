@@ -149,7 +149,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
           </div>
           <Command.List className="flex-1 max-h-[55vh] overflow-y-auto p-2 space-y-2">
             {searchError && (
-              <p className="px-3 py-2 rounded-lg bg-danger/10 border border-danger/30 text-xs text-danger">
+              <p role="alert" className="px-3 py-2 rounded-lg bg-danger/10 border border-danger/30 text-xs text-danger">
                 {searchError}
               </p>
             )}

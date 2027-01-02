@@ -244,7 +244,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
       >
         {error ? (
           <div className="py-12 flex flex-col items-center gap-3 text-center">
-            <p className="text-xs text-danger">{error}</p>
+            <p role="alert" className="text-xs text-danger">{error}</p>
             <button
               type="button"
               onClick={() => setRetryKey((k) => k + 1)}
@@ -256,7 +256,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
         ) : !doc ? (
           <div className="py-12 flex flex-col items-center gap-2 text-xs text-ink-muted tabular-nums">
             <Loader2 className="w-5 h-5 animate-spin text-drive" />
-            <span>
+            <span role="status" aria-live="polite">
               {loadProgress && loadProgress.total > 0
                 ? `Loading PDF... ${Math.min(100, Math.round((loadProgress.loaded / loadProgress.total) * 100))}% (${formatBytes(loadProgress.loaded)} / ${formatBytes(loadProgress.total)})`
                 : 'Loading PDF...'}

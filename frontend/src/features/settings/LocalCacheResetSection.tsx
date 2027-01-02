@@ -1,27 +1,35 @@
 import { useState } from 'react';
 import { formatUserError } from '../../lib/formatUserError';
 import { Database, RotateCcw } from 'lucide-react';
-import { apiRequest } from '../../lib/api';
+import { ApiError, apiRequest } from '../../lib/api';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useUiStore } from '../../stores/useUiStore';
 
 export function LocalCacheResetSection() {
   const [confirming, setConfirming] = useState(false);
+  const [syncFlushBlocked, setSyncFlushBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   const showToast = useUiStore((s) => s.showToast);
 
-  const handleResetCache = async () => {
+  const handleResetCache = async (forceDiscard = false) => {
     setBusy(true);
     try {
       await apiRequest<{ reset?: boolean }>('/api/v1/storage/reset-cache', {
         method: 'POST',
+        body: forceDiscard ? JSON.stringify({ force_discard: true }) : undefined,
       });
+      setSyncFlushBlocked(false);
       const driveStore = useDriveStore.getState();
       driveStore.setDrive('normal');
       await Promise.all([driveStore.fetchNodes(), driveStore.fetchStats()]);
       setConfirming(false);
       showToast('Local drive cache cleared — Telegram login preserved.');
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && err.code === 'SYNC_FLUSH_FAILED') {
+        setSyncFlushBlocked(true);
+        showToast('Pending cloud sync could not finish. Retry online, or force reset to discard unsynced changes.');
+        return;
+      }
       showToast(formatUserError(err, 'Failed to reset local drive cache.'));
     } finally {
       setBusy(false);
@@ -47,7 +55,7 @@ export function LocalCacheResetSection() {
         <button
           type="button"
           onClick={() => setConfirming(true)}
-          className="min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-danger inline-flex items-center gap-2"
+          className="min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] hover:bg-hover text-xs font-medium text-danger inline-flex items-center gap-2"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           Reset Local Drive Cache (Keep Login)
@@ -57,17 +65,27 @@ export function LocalCacheResetSection() {
           <button
             type="button"
             disabled={busy}
-            onClick={() => void handleResetCache()}
-            className="min-h-[40px] px-3.5 rounded-xl bg-[var(--status-danger-bg)] text-white hover:opacity-95 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            onClick={() => void handleResetCache(false)}
+            className="min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl bg-[var(--status-danger-bg)] text-white hover:opacity-95 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             <RotateCcw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
             {busy ? 'Clearing cache...' : 'Confirm Reset (Keep Login)'}
           </button>
+          {syncFlushBlocked && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleResetCache(true)}
+              className="min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl border border-[var(--status-danger)] text-[var(--status-danger)] bg-[var(--status-danger-soft)] hover:opacity-95 text-xs font-semibold disabled:opacity-50"
+            >
+              Force Reset (Discard Unsynced)
+            </button>
+          )}
           <button
             type="button"
             disabled={busy}
-            onClick={() => setConfirming(false)}
-            className="min-h-[40px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink-2 hover:text-ink disabled:opacity-50"
+            onClick={() => { setConfirming(false); setSyncFlushBlocked(false); }}
+            className="min-h-[44px] sm:min-h-[40px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink-2 hover:text-ink disabled:opacity-50"
           >
             Cancel
           </button>

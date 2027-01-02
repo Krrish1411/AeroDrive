@@ -46,8 +46,13 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
   const [showRaw, setShowRaw] = useState(false);
   const [closing, setClosing] = useState(false);
   const { rendered, exiting } = useAnimatedPresence(!closing);
+  const closeTimerRef = useRef<number | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, true);
+
+  useEffect(() => () => {
+    if (closeTimerRef.current !== null) { window.clearTimeout(closeTimerRef.current); closeTimerRef.current = null; }
+  }, []);
 
   useEffect(() => {
     const onBack = (e: Event) => { e.preventDefault(); };
@@ -64,7 +69,11 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
         body: JSON.stringify({ resolution: choice }),
       });
       setClosing(true);
-      window.setTimeout(() => removeConflict(conflict.id), 120);
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null;
+        removeConflict(conflict.id);
+      }, 120);
       showToast(`Conflict resolved (${choice.replace('_', ' ')}).`);
     } catch (err) {
       showToast(formatUserError(err, 'Failed to resolve conflict'));

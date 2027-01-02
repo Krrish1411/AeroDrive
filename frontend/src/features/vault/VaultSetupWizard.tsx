@@ -26,6 +26,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
   const [quizInput, setQuizInput] = useState<Record<number, string>>({});
   const [copiedWords, setCopiedWords] = useState(false);
   const clipClearTimerRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const submittingRef = useRef(false);
   const [setupNonce, setSetupNonce] = useState('');
   const [busy, setBusy] = useState(false);
@@ -36,6 +37,10 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
     acquireSecureScreen('vault-setup-wizard');
     return () => {
       releaseSecureScreen('vault-setup-wizard');
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
       if (clipClearTimerRef.current !== null) {
         window.clearTimeout(clipClearTimerRef.current);
         clipClearTimerRef.current = null;
@@ -53,7 +58,11 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
     void apiRequest('/api/v1/vault/setup/cancel', { method: 'POST' }).catch(() => undefined);
     setPassword(''); setConfirmPassword(''); setWords([]); setQuizInput({}); setSetupNonce(''); setError(null);
     setClosing(true);
-    window.setTimeout(onClose, 120);
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      onClose();
+    }, 120);
   };
 
   useEffect(() => {

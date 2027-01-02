@@ -23,17 +23,21 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const closeTimerRef = useRef<number | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const pickerFocusRef = useRef<(() => void) | null>(null);
   useFocusTrap(dialogRef, true);
   useEffect(() => () => {
     if (pickerFocusRef.current) { window.removeEventListener('focus', pickerFocusRef.current); pickerFocusRef.current = null; }
+    if (closeTimerRef.current !== null) { window.clearTimeout(closeTimerRef.current); closeTimerRef.current = null; }
   }, []);
   const markFilePickerOpened = useVaultStore((s) => s.markFilePickerOpened);
   const markFilePickerClosed = useVaultStore((s) => s.markFilePickerClosed);
   const passphraseValid = passphrase.length >= 8;
 
   const switchTab = (next: 'export' | 'import') => {
+    if (busyRef.current || busy) return;
     setTab(next);
     setPassphrase('');
     setError(null);
@@ -46,7 +50,11 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
   const handleClose = useCallback(() => {
     setPassphrase('');
     setClosing(true);
-    window.setTimeout(onClose, 120);
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      onClose();
+    }, 120);
   }, [onClose]);
 
   useEffect(() => {
@@ -70,10 +78,12 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
   };
 
   const handleExportQR = async () => {
+    if (busyRef.current || busy) return;
     if (!passphraseValid) {
       setError('Minimum 8 characters required.');
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     setStatus(null);
@@ -96,15 +106,18 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
     } catch (err) {
       setError(formatUserError(err, 'Export failed'));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
   const handleDownloadFile = async () => {
+    if (busyRef.current || busy) return;
     if (!passphraseValid) {
       setError('Minimum 8 characters required.');
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     setStatus(null);
@@ -122,6 +135,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
     } catch (err) {
       setError(formatUserError(err, 'File export failed'));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -179,7 +193,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
 
   if (!rendered) return null;
   return (
-    <div className={`fixed inset-0 z-[60] flex items-center justify-center aero-modal-backdrop p-3 pb-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))] ${exiting ? 'aero-backdrop-exit pointer-events-none' : ''}`}>
+    <div className={`fixed inset-0 z-[60] flex items-center justify-center aero-modal-backdrop pt-[max(0.75rem,env(safe-area-inset-top,0px))] pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] pb-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))] ${exiting ? 'aero-backdrop-exit pointer-events-none' : ''}`}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="qr-config-modal-title" className={`aero-modal rounded-2xl w-full max-w-md max-h-[96%] overflow-y-auto ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}>
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2">
@@ -255,11 +269,11 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
                   pickerFocusRef.current = onFocus;
                   window.addEventListener('focus', onFocus, { once: true });
                 }}
-                className="w-full min-h-[84px] rounded-xl border-2 border-dashed border-[var(--border-strong)] bg-elevated flex flex-col items-center justify-center gap-2 cursor-pointer text-xs text-ink-2"
+                className="w-full min-h-[84px] rounded-xl border-2 border-dashed border-[var(--border-strong)] bg-elevated flex flex-col items-center justify-center gap-2 cursor-pointer text-xs text-ink-2 focus-within:ring-2 focus-within:ring-drive"
               >
                 <Upload className="w-5 h-5 text-drive" />
                 <span>Select .aeroconfig file</span>
-                <input type="file" aria-label="Select .aeroconfig backup file" disabled={busy} className="hidden" onChange={handleImportFile} />
+                <input type="file" aria-label="Select .aeroconfig backup file" disabled={busy} className="sr-only" onChange={handleImportFile} />
               </label>
               <textarea
                 aria-label="Encrypted QR config payload"

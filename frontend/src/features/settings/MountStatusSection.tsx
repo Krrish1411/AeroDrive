@@ -122,7 +122,7 @@ export function MountStatusSection() {
           />
         </div>
       )}
-      {error && <p className="mt-2 text-xs text-[var(--status-danger)]">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-xs text-[var(--status-danger)]">{error}</p>}
     </div>
   );
 }

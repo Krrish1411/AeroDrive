@@ -60,6 +60,7 @@ export function BotPoolSection() {
   };
 
   const handleTest = async (id: string) => {
+    if (testingId) return;
     setTestingId(id);
     setError(null);
     try {
@@ -165,14 +166,14 @@ export function BotPoolSection() {
               key={b.id}
               className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-elevated text-xs"
             >
-              <div className="flex items-center gap-2 min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                 {b.degraded ? (
                   <AlertTriangle className="w-3.5 h-3.5 text-warn shrink-0" />
                 ) : (
                   <CheckCircle2 className="w-3.5 h-3.5 text-vault shrink-0" />
                 )}
-                <span className="font-medium truncate">{b.label}</span>
-                <span className="text-ink-muted font-mono truncate">@{b.username}</span>
+                <span className="font-medium truncate max-w-full">{b.label}</span>
+                <span className="text-ink-muted font-mono truncate max-w-full">@{b.username}</span>
                 {b.degraded && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-medium text-warn shrink-0">
                     <AlertTriangle className="w-3 h-3" /> Degraded
@@ -205,6 +206,7 @@ export function BotPoolSection() {
                   <button
                     type="button"
                     disabled={testingId === b.id}
+                    aria-label={`Test worker bot ${b.label}`}
                     onClick={() => void handleTest(b.id)}
                     className="min-h-[44px] md:min-h-[36px] px-2.5 rounded-lg bg-elevated hover:bg-hover text-xs text-drive active:scale-[0.97] disabled:opacity-50"
                   >

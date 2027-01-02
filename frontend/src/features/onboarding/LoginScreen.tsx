@@ -237,7 +237,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           </>
         )}
 
-        {error && <p className="text-xs text-[var(--status-danger)] text-center">{error}</p>}
+        {error && <p role="alert" className="text-xs text-[var(--status-danger)] text-center">{error}</p>}
       </div>
 
       {guideOpen && (

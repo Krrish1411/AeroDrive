@@ -34,7 +34,9 @@ const DEFAULT_SHORTCUTS: { id: string; keys: string; label: string }[] = [
 ];
 
 const RESERVED_COMBOS = new Set([
-  'escape', 'tab', 'enter', 'backspace', 'delete', 'space',
+  'escape', 'tab', 'enter', 'backspace', 'delete', 'space', 'f2',
+  'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'home', 'end',
+  'shift+delete', 'ctrl+shift+c', 'ctrl+shift+v',
   'ctrl+c', 'ctrl+x', 'ctrl+v', 'ctrl+a', 'ctrl+k',
 ]);
 
@@ -51,6 +53,7 @@ function formatCombo(e: KeyboardEvent): string | null {
 
 export function SettingsDesktopAndShortcuts({ cfg, update }: SettingsDesktopAndShortcutsProps) {
   const [recordingId, setRecordingId] = useState<string | null>(null);
+  const [confirmQuit, setConfirmQuit] = useState(false);
   const showToast = useUiStore((s) => s.showToast);
   const custom = useMemo(() => cfg.custom_shortcuts ?? {}, [cfg.custom_shortcuts]);
 
@@ -132,14 +135,34 @@ export function SettingsDesktopAndShortcuts({ cfg, update }: SettingsDesktopAndS
           onChange={(v) => update('launch_on_system_startup', v)}
         />
         <div className="pt-1 border-t border-[var(--border-subtle)]">
-          <button
-            type="button"
-            onClick={() => void getDesktopBridge()?.QuitApp?.()}
-            className="min-h-[36px] inline-flex items-center gap-2 rounded-lg border border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 px-3 text-xs font-medium text-[var(--status-danger)] hover:bg-[var(--status-danger)]/20 transition-colors"
-          >
-            <Power className="w-3.5 h-3.5" />
-            Quit AeroDrive Completely
-          </button>
+          {!confirmQuit ? (
+            <button
+              type="button"
+              onClick={() => setConfirmQuit(true)}
+              className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-2 rounded-lg border border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 px-3 text-xs font-medium text-[var(--status-danger)] hover:bg-[var(--status-danger)]/20 transition-colors"
+            >
+              <Power className="w-3.5 h-3.5" />
+              Quit AeroDrive Completely
+            </button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void getDesktopBridge()?.QuitApp?.()}
+                className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-2 rounded-lg bg-[var(--status-danger-bg)] px-3 text-xs font-semibold text-white hover:opacity-95 transition-opacity"
+              >
+                <Power className="w-3.5 h-3.5" />
+                Confirm Quit
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmQuit(false)}
+                className="min-h-[44px] sm:min-h-[36px] rounded-lg bg-elevated border border-[var(--border-subtle)] px-3 text-xs font-medium text-ink-2 hover:text-ink"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -161,6 +184,11 @@ export function SettingsDesktopAndShortcuts({ cfg, update }: SettingsDesktopAndS
             </button>
           )}
         </div>
+        <p role="status" aria-live="polite" className="sr-only">
+          {recordingId
+            ? `Recording shortcut for ${DEFAULT_SHORTCUTS.find((s) => s.id === recordingId)?.label ?? recordingId}. Press desired key or Escape to cancel.`
+            : ''}
+        </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
           {DEFAULT_SHORTCUTS.map((s) => {
             const active = recordingId === s.id;
@@ -170,6 +198,7 @@ export function SettingsDesktopAndShortcuts({ cfg, update }: SettingsDesktopAndS
                 <span className="text-ink-2">{s.label}</span>
                 <button
                   type="button"
+                  aria-label={`Rebind ${s.label} shortcut (currently ${binding})`}
                   onClick={() => setRecordingId(active ? null : s.id)}
                   className={`px-2 py-0.5 rounded font-mono text-[10px] border transition-colors ${
                     active

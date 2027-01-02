@@ -198,7 +198,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
       <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
         {ticketState.error && !isAudio ? (
           <div className="p-8 text-center space-y-3 text-white">
-            <p className="text-sm text-white/80">{ticketState.error}</p>
+            <p role="alert" className="text-sm text-white/80">{ticketState.error}</p>
             <button type="button" onClick={ticketState.retry} className="inline-flex items-center gap-2 min-h-[44px] md:min-h-[40px] px-4 rounded-xl bg-drive text-canvas text-xs font-semibold">
               <RefreshCw className="w-4 h-4" /> Retry
             </button>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Info, RefreshCw } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
+import { formatUserError } from '../../lib/formatUserError';
 import { APP_VERSION } from '../../lib/version';
 import type { UpdateCheckDTO } from '../../lib/types';
 import { useUiStore } from '../../stores/useUiStore';
@@ -36,8 +37,8 @@ export function UpdateAndNoticeSection() {
       } else {
         setStatusMsg("You're on the latest version");
       }
-    } catch {
-      setStatusMsg('Offline — unable to check GitHub');
+    } catch (err) {
+      setStatusMsg(formatUserError(err, 'Unable to check for updates right now.'));
     } finally {
       setChecking(false);
     }
@@ -75,7 +76,7 @@ export function UpdateAndNoticeSection() {
           </button>
         </div>
       </div>
-      {statusMsg && <p className="mt-2 text-xs text-[var(--text-muted)]">{statusMsg}</p>}
+      {statusMsg && <p role="status" aria-live="polite" className="mt-2 text-xs text-[var(--text-muted)]">{statusMsg}</p>}
     </div>
   );
 }

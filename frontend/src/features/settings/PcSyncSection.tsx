@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FolderPlus, FolderSync, RefreshCw, Trash2 } from 'lucide-react';
 import { AeroSelect } from '../../components/ui/AeroSelect';
 import { ApiError, apiRequest } from '../../lib/api';
@@ -21,6 +21,11 @@ export function PcSyncSection() {
   const [adding, setAdding] = useState(false);
   const [syncMode, setSyncMode] = useState<'individual' | 'initial_bundle'>('individual');
   const [repackingId, setRepackingId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const addLockRef = useRef(false);
+  const scanLockRef = useRef(false);
+  const removeLockRef = useRef(false);
+  const repackLockRef = useRef(false);
   const showToast = useUiStore((s) => s.showToast);
 
   const loadFolders = useCallback(async () => {
@@ -50,6 +55,7 @@ export function PcSyncSection() {
   }, [loadFolders]);
 
   const handleAdd = async () => {
+    if (addLockRef.current || adding) return;
     const wailsPick = (
       window as unknown as {
         go?: { main?: { DesktopBridge?: { PickFolder?: () => Promise<string> } } };
@@ -59,6 +65,7 @@ export function PcSyncSection() {
       showToast('Folder picker is available in the desktop app.');
       return;
     }
+    addLockRef.current = true;
     setAdding(true);
     try {
       const dirPath = await wailsPick();
@@ -82,11 +89,14 @@ export function PcSyncSection() {
     } catch (err) {
       showToast(formatUserError(err, 'Failed to add sync folder'));
     } finally {
+      addLockRef.current = false;
       setAdding(false);
     }
   };
 
   const handleScan = async () => {
+    if (scanLockRef.current || scanning) return;
+    scanLockRef.current = true;
     setScanning(true);
     try {
       const res = await apiRequest<{ queued_files?: number }>('/api/v1/pcsync/scan', {
@@ -99,11 +109,15 @@ export function PcSyncSection() {
     } catch (err) {
       showToast(formatUserError(err, 'Folder scan failed'));
     } finally {
+      scanLockRef.current = false;
       setScanning(false);
     }
   };
 
   const handleRemove = async (id: string) => {
+    if (removeLockRef.current || removingId) return;
+    removeLockRef.current = true;
+    setRemovingId(id);
     try {
       await apiRequest(`/api/v1/pcsync/folders/${encodeURIComponent(id)}`, {
         method: 'DELETE',
@@ -112,10 +126,15 @@ export function PcSyncSection() {
       showToast('Stopped watching folder.');
     } catch (err) {
       showToast(formatUserError(err, 'Failed to remove folder'));
+    } finally {
+      removeLockRef.current = false;
+      setRemovingId(null);
     }
   };
 
   const handleRepack = async (id: string) => {
+    if (repackLockRef.current || repackingId) return;
+    repackLockRef.current = true;
     setRepackingId(id);
     try {
       const res = await apiRequest<{ status?: string; individual_files?: number }>('/api/v1/pcsync/repack', {
@@ -130,6 +149,7 @@ export function PcSyncSection() {
     } catch (err) {
       showToast(formatUserError(err, 'Re-pack failed'));
     } finally {
+      repackLockRef.current = false;
       setRepackingId(null);
     }
   };
@@ -216,9 +236,10 @@ export function PcSyncSection() {
                 </button>
                 <button
                   type="button"
+                  disabled={removingId === f.id}
                   onClick={() => void handleRemove(f.id)}
                   aria-label={`Remove watched folder ${f.local_path}`}
-                  className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-lg hover:bg-hover text-danger inline-flex items-center justify-center shrink-0 active:scale-[0.97]"
+                  className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-lg hover:bg-hover text-danger inline-flex items-center justify-center shrink-0 active:scale-[0.97] disabled:opacity-50"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
