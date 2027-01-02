@@ -62,25 +62,8 @@ FROM blobs WHERE id = ?`, oldBlobID).Scan(&oldRef.BlobID, &oldRef.Kind, &oldRef.
 		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: %w", crypto.ErrVaultLocked)
 	}
 	if !opt.PurgeTrashed {
-		var trashedCount int
-		if oldBlobID != "" {
-			if err := db.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND is_trashed = 1`, oldBlobID).Scan(&trashedCount); err != nil {
-				return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: check blob trashed: %w", err)
-			}
-		}
-		if trashedCount == 0 {
-			if err := db.QueryRowContext(ctx, `
-WITH RECURSIVE sub(id) AS (
-  SELECT id FROM nodes WHERE id = ?
-  UNION ALL
-  SELECT n.id FROM nodes n JOIN sub s ON n.parent_id = s.id
-)
-SELECT COUNT(1) FROM nodes WHERE id IN (SELECT id FROM sub) AND is_trashed = 1`, folderID).Scan(&trashedCount); err != nil {
-				return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: check subtree trashed: %w", err)
-			}
-		}
-		if trashedCount > 0 {
-			return RepackFolderResult{}, ErrRepackHasTrashedEntries
+		if err := checkFolderTrashedCount(ctx, db, folderID, oldBlobID); err != nil {
+			return RepackFolderResult{}, err
 		}
 	}
 
@@ -141,10 +124,11 @@ WHERE id = ?`, now, folderID); err != nil {
 		}, nil
 	}
 
-	// Case B: >= 1 active files (mix of old zip_entry + loose file nodes).
-	items := make([]UploadItem, 0, len(desc))
+	// Case B: >= 1 active files (mix of old zip_entry + loose file nodes), deduped by (oldBlobID, zip_offset).
+	uniqueDesc, descGroups := groupFolderDescendantsDedup(desc)
+	items := make([]UploadItem, 0, len(uniqueDesc))
 	var totalBytes int64
-	for _, d := range desc {
+	for _, d := range uniqueDesc {
 		items = append(items, &repackEntryItem{node: d.node, ctx: ctx, fetcher: fetcher, masterKey: masterKey})
 		totalBytes += d.node.SizeBytes
 	}
@@ -190,8 +174,8 @@ WHERE id = ?`, now, folderID); err != nil {
 		totalEntries += len(v.Entries)
 		blobSize += v.BlobSize
 	}
-	if totalEntries != len(desc) {
-		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: entry count mismatch (%d vs %d)", totalEntries, len(desc))
+	if totalEntries != len(descGroups) {
+		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: entry count mismatch (%d vs %d)", totalEntries, len(descGroups))
 	}
 
 	tx, err := db.BeginTx(ctx, nil)
@@ -199,10 +183,16 @@ WHERE id = ?`, now, folderID); err != nil {
 		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: begin tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	looseDec := make(map[string]int)
-	looseDead := make(map[string]int64)
+	touchedOffsets := make(map[string]map[repackBlobOffsetKey]int64)
+	updatedNodes := 0
 	for _, v := range vols {
-		refCnt := max(1, len(v.Entries))
+		refCnt := 0
+		for i := range v.Entries {
+			refCnt += len(descGroups[v.StartIndex+i])
+		}
+		if refCnt < 1 {
+			refCnt = 1
+		}
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, ref_count, dead_bytes, is_encrypted, created_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
@@ -210,45 +200,42 @@ VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 			return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: insert new blob: %w", err)
 		}
 		for i, e := range v.Entries {
-			d := desc[v.StartIndex+i]
-			if _, err := tx.ExecContext(ctx, `
+			for _, d := range descGroups[v.StartIndex+i] {
+				if _, err := tx.ExecContext(ctx, `
 UPDATE nodes SET node_type = 'zip_entry', blob_id = ?, zip_offset = ?, zip_comp_size = ?, zip_comp_method = ?, updated_at = ?
 WHERE id = ?`, v.BlobID, e.DataOffset, e.CompSize, e.Method, now, d.node.ID); err != nil {
-				return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: update node %s: %w", d.node.ID, err)
-			}
-			if d.oldBlobID != "" && d.oldBlobID != oldBlobID && (d.blobKind == "individual" || d.blobKind == "zip_volume" || d.blobKind == "vault_volume") {
-				looseDec[d.oldBlobID]++
-				dead := d.node.ZipCompSize
-				if dead <= 0 {
-					dead = d.node.SizeBytes
+					return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: update node %s: %w", d.node.ID, err)
 				}
-				if d.blobKind == "zip_volume" || d.blobKind == "vault_volume" {
-					looseDead[d.oldBlobID] += dead
+				updatedNodes++
+				if d.oldBlobID != "" && d.oldBlobID != oldBlobID && (d.blobKind == "individual" || d.blobKind == "zip_volume" || d.blobKind == "vault_volume") {
+					if touchedOffsets[d.oldBlobID] == nil {
+						touchedOffsets[d.oldBlobID] = make(map[repackBlobOffsetKey]int64)
+					}
+					if d.blobKind == "zip_volume" || d.blobKind == "vault_volume" {
+						dead := d.node.ZipCompSize
+						if dead <= 0 {
+							dead = d.node.SizeBytes
+						}
+						touchedOffsets[d.oldBlobID][repackBlobOffsetKey{blobID: d.oldBlobID, offset: d.node.ZipOffset}] = dead
+					}
 				}
 			}
 		}
 	}
 	newBlobID := vols[0].BlobID
+	var folderBlobVal any = newBlobID
+	if len(vols) > 1 {
+		folderBlobVal = nil
+	}
 	if _, err := tx.ExecContext(ctx, `
 UPDATE nodes SET node_type = 'zip_folder', blob_id = ?, category = 'other', size_bytes = ?, updated_at = ?
-WHERE id = ?`, newBlobID, blobSize, now, folderID); err != nil {
+WHERE id = ?`, folderBlobVal, blobSize, now, folderID); err != nil {
 		return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: update target folder: %w", err)
 	}
 
-	var refsToDelete []vfs.TelegramBlobRef
-	for looseID, dec := range looseDec {
-		if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count - ?, dead_bytes = dead_bytes + ? WHERE id = ?`, dec, looseDead[looseID], looseID); err != nil {
-			return RepackFolderResult{}, fmt.Errorf("engine.repackFolder: update blob %s ref_count: %w", looseID, err)
-		}
-		var left int
-		var r vfs.TelegramBlobRef
-		if qErr := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ?`, looseID).Scan(&left); qErr == nil && left == 0 {
-			if sErr := tx.QueryRowContext(ctx, `SELECT id, kind, channel_id, topic_id, message_id FROM blobs WHERE id = ?`, looseID).Scan(&r.BlobID, &r.Kind, &r.ChannelID, &r.TopicID, &r.MessageID); sErr == nil {
-				if _, dErr := tx.ExecContext(ctx, `DELETE FROM blobs WHERE id = ?`, looseID); dErr == nil && r.MessageID > 0 {
-					refsToDelete = append(refsToDelete, r)
-				}
-			}
-		}
+	refsToDelete, recErr := reconcileRepackedOldBlobs(ctx, tx, oldBlobID, touchedOffsets)
+	if recErr != nil {
+		return RepackFolderResult{}, recErr
 	}
 	if oldBlobID != "" && oldBlobID != newBlobID {
 		if opt.PurgeTrashed {
@@ -293,7 +280,7 @@ WHERE id = ?`, newBlobID, blobSize, now, folderID); err != nil {
 		OldSizeBytes:    oldSize,
 		NewSizeBytes:    blobSize,
 		ReclaimedBytes:  reclaimed,
-		ActiveEntries:   totalEntries,
+		ActiveEntries:   updatedNodes,
 		OldTelegramRefs: refsToDelete,
 	}, nil
 }

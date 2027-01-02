@@ -19,10 +19,49 @@ type ChunkBuf struct {
 
 // RAMBudgetPool bounds in-flight 512 KB chunk allocations via a semaphore + sync.Pool.
 type RAMBudgetPool struct {
-	maxSlots int
-	inUse    atomic.Int64
-	sem      chan struct{}
-	pool     sync.Pool
+	maxSlots        int
+	inUse           atomic.Int64
+	activeDownloads atomic.Int64
+	sem             chan struct{}
+	pool            sync.Pool
+}
+
+// BeginDownload registers an active download pipeline so out-of-order chunks reserve head-of-line slots.
+func (p *RAMBudgetPool) BeginDownload() {
+	if p != nil {
+		p.activeDownloads.Add(1)
+	}
+}
+
+// EndDownload unregisters an active download pipeline.
+func (p *RAMBudgetPool) EndDownload() {
+	if p != nil {
+		p.activeDownloads.Add(-1)
+	}
+}
+
+// TryAcquireSpeculative leases a buffer only if enough slots remain free for active downloads' head chunks.
+func (p *RAMBudgetPool) TryAcquireSpeculative() (*ChunkBuf, bool) {
+	if p == nil {
+		return nil, false
+	}
+	reserve := p.activeDownloads.Load()
+	if reserve < 1 {
+		reserve = 1
+	}
+	if int64(p.maxSlots)-p.inUse.Load() <= reserve {
+		return nil, false
+	}
+	select {
+	case p.sem <- struct{}{}:
+		buf := p.pool.Get().(*ChunkBuf)
+		buf.N = 0
+		buf.Sensitive = false
+		p.inUse.Add(1)
+		return buf, true
+	default:
+		return nil, false
+	}
 }
 
 // NewRAMBudgetPool configures GOMEMLIMIT and builds a bounded 512 KB chunk pool.
@@ -37,7 +76,7 @@ func NewRAMBudgetPool(ramCapMB int) *RAMBudgetPool {
 	if usableMB < 6 {
 		usableMB = 6
 	}
-	maxSlots := (usableMB * 1024 * 1024) / ChunkSize
+	maxSlots := int((int64(usableMB) * 1024 * 1024) / int64(ChunkSize))
 	if maxSlots < 12 {
 		maxSlots = 12
 	}

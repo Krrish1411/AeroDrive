@@ -36,6 +36,13 @@ func NewReorderRing(pool *RAMBudgetPool, startSeq int64, maxWindow int) *Reorder
 	return r
 }
 
+// NextSeq returns the next sequential chunk index expected by Drain.
+func (r *ReorderRing) NextSeq() int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.nextSeq
+}
+
 // Reserve blocks until seq falls within the active lookahead window [nextSeq, nextSeq+maxWindow)
 // so workers never exhaust RAMBudgetPool slots on far-ahead chunks while nextSeq is still waiting.
 func (r *ReorderRing) Reserve(ctx context.Context, seq int64) error {

@@ -92,7 +92,7 @@ VALUES
   ('stay-node', 'root', 'stay.bin', 'zip_entry', 'other', ?, 'OTHER-VOL', ?, ?, ?, 0, ?, ?),
   ('move-node', 'target-dir', 'moved.bin', 'zip_entry', 'other', ?, 'OTHER-VOL', ?, ?, ?, 0, ?, ?)`,
 		now, now,
-		e.SizeBytes, e.DataOffset, e.CompSize, e.Method, now, now,
+		e.SizeBytes, e.DataOffset+1024, e.CompSize, e.Method, now, now,
 		e.SizeBytes, e.DataOffset, e.CompSize, e.Method, now, now); err != nil {
 		t.Fatalf("seed nodes: %v", err)
 	}

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"time"
 )
 
 const progressFlushCheckpoint = 4 * 1024 * 1024 // 4 MB
@@ -92,6 +93,8 @@ func RunResumableDownloadInto(
 		ringWindow = 1
 	}
 	ring := NewReorderRing(pool, 0, ringWindow)
+	pool.BeginDownload()
+	defer pool.EndDownload()
 
 	dlCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -155,9 +158,34 @@ func RunResumableDownloadInto(
 					return
 				}
 
-				buf, err := pool.Acquire(dlCtx)
-				if err != nil {
-					errOnce.Do(func() { fetchErr = err; ring.Abort(err); cancel() })
+				var buf *ChunkBuf
+				var acqErr error
+				if seq == ring.NextSeq() {
+					buf, acqErr = pool.Acquire(dlCtx)
+				} else {
+					for {
+						if dlCtx.Err() != nil {
+							return
+						}
+						if seq == ring.NextSeq() {
+							buf, acqErr = pool.Acquire(dlCtx)
+							break
+						}
+						if got, ok := pool.TryAcquireSpeculative(); ok {
+							buf = got
+							break
+						}
+						timer := time.NewTimer(2 * time.Millisecond)
+						select {
+						case <-dlCtx.Done():
+							timer.Stop()
+							return
+						case <-timer.C:
+						}
+					}
+				}
+				if acqErr != nil {
+					errOnce.Do(func() { fetchErr = acqErr; ring.Abort(acqErr); cancel() })
 					return
 				}
 				buf.Sensitive = job.Sensitive

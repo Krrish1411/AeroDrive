@@ -222,7 +222,7 @@ func ReadNodeRange(
 	}
 	out := make([]byte, length)
 	n, err := io.ReadFull(fr, out)
-	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+	if err != nil {
 		clear(out)
 		return nil, fmt.Errorf("engine.rangeReader: inflate: %w", err)
 	}

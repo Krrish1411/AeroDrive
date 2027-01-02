@@ -86,7 +86,7 @@ func OpenDeflateStream(
 	}
 	fr := flate.NewReader(src)
 	if start > 0 {
-		if _, err := io.CopyN(io.Discard, fr, start); err != nil && err != io.EOF {
+		if _, err := io.CopyN(io.Discard, fr, start); err != nil {
 			_ = fr.Close()
 			return nil, fmt.Errorf("engine.openDeflateStream: skip %d: %w", start, err)
 		}

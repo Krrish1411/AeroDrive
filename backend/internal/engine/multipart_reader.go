@@ -4,13 +4,17 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"sync"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
-const maxMultiPartCacheEntries = 64
+const (
+	maxMultiPartCacheEntries = 64
+	maxReadRangeBytes        = 64 << 20
+)
 
 type partSpan struct {
 	node   vfs.Node
@@ -126,6 +130,9 @@ func ReadNodeRangeDB(
 		return nil, err
 	}
 
+	if length > maxReadRangeBytes {
+		return nil, fmt.Errorf("engine.readNodeRangeDB: requested range %d exceeds max %d bytes", length, maxReadRangeBytes)
+	}
 	reqEnd := start + length
 	isVault := len(masterKey) == crypto.VaultKeySize
 	out := make([]byte, 0, length)
@@ -153,6 +160,13 @@ func ReadNodeRangeDB(
 				clear(out)
 			}
 			return nil, rErr
+		}
+		if int64(len(chunk)) != take {
+			if isVault {
+				clear(chunk)
+				clear(out)
+			}
+			return nil, fmt.Errorf("engine.readNodeRangeDB: short read on part %s (got %d, want %d): %w", sp.node.ID, len(chunk), take, io.ErrUnexpectedEOF)
 		}
 		out = append(out, chunk...)
 		if isVault {

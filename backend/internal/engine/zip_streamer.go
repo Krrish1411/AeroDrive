@@ -59,6 +59,22 @@ func (c *countingWriter) Write(p []byte) (int, error) {
 	return written, err
 }
 
+func sanitizeZipEntryRelPath(raw string) (string, error) {
+	norm := strings.ReplaceAll(strings.TrimSpace(raw), "\\", "/")
+	if norm == "" || strings.HasPrefix(norm, "/") {
+		return "", fmt.Errorf("engine.zip: invalid entry path %q", raw)
+	}
+	if len(norm) >= 2 && norm[1] == ':' && ((norm[0] >= 'a' && norm[0] <= 'z') || (norm[0] >= 'A' && norm[0] <= 'Z')) {
+		return "", fmt.Errorf("engine.zip: drive-letter entry path rejected %q", raw)
+	}
+	for _, seg := range strings.Split(norm, "/") {
+		if seg == ".." {
+			return "", fmt.Errorf("engine.zip: path traversal rejected %q", raw)
+		}
+	}
+	return norm, nil
+}
+
 // VolumeConsumer receives a live io.Reader for a single streamed ZIP volume and calls
 // finalize after EOF to retrieve exact entry byte offsets and total volume size.
 type VolumeConsumer func(ctx context.Context, volIndex int, r io.Reader, finalize func() ([]ZipEntryMeta, int64, error)) error
@@ -127,9 +143,15 @@ func StreamZipVolumes(ctx context.Context, items []UploadItem, maxVolumeBytes in
 					return
 				}
 
+				safeName, pathErr := sanitizeZipEntryRelPath(item.RelPath())
+				if pathErr != nil {
+					writeErr = pathErr
+					_ = pw.CloseWithError(writeErr)
+					return
+				}
 				method := ChooseZipMethod(item.Name())
 				hdr := &zip.FileHeader{
-					Name:   item.RelPath(),
+					Name:   safeName,
 					Method: method,
 				}
 				prevFlate := lastFlateOut
@@ -158,10 +180,15 @@ func StreamZipVolumes(ctx context.Context, items []UploadItem, maxVolumeBytes in
 					_ = pw.CloseWithError(writeErr)
 					return
 				}
-				written, copyErr := io.Copy(entryWriter, rc)
+				written, copyErr := io.Copy(entryWriter, io.LimitReader(rc, max(1, maxVolumeBytes-cw.n)+1))
 				_ = rc.Close()
 				if copyErr != nil {
-					writeErr = fmt.Errorf("engine.zip.copy %s: %w", item.RelPath(), copyErr)
+					writeErr = fmt.Errorf("engine.zip.copy %s: %w", safeName, copyErr)
+					_ = pw.CloseWithError(writeErr)
+					return
+				}
+				if cw.n > maxVolumeBytes {
+					writeErr = fmt.Errorf("engine.zipStreamer: %w: %s exceeded volume cap (%d > %d)", ErrFileExceedsZipVolume, safeName, cw.n, maxVolumeBytes)
 					_ = pw.CloseWithError(writeErr)
 					return
 				}

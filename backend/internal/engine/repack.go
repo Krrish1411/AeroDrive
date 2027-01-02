@@ -38,6 +38,7 @@ FROM blobs b
 WHERE b.kind IN ('zip_volume','vault_volume')
   AND b.size_bytes > 0
   AND b.dead_bytes > 0
+  AND (SELECT COUNT(1) FROM nodes n WHERE n.blob_id = b.id AND n.node_type = 'zip_entry' AND n.is_trashed = 0) > 0
   AND (? <= 0 OR (CAST(b.dead_bytes AS REAL) * 100.0 / b.size_bytes) >= ?)
 ORDER BY (CAST(b.dead_bytes AS REAL) * 100.0 / b.size_bytes) DESC`, thresholdPct, thresholdPct)
 	if err != nil {
@@ -189,16 +190,23 @@ WHERE id = ?`, v.BlobID, e.DataOffset, e.CompSize, e.Method, now, nodeID); err !
 		}
 	}
 	newBlobID, blobSize := vols[0].BlobID, totalBlobSize
+	var folderBlobVal any = newBlobID
+	if len(vols) > 1 {
+		folderBlobVal = nil
+	}
 
 	if _, err := tx.ExecContext(ctx, `
 UPDATE nodes SET blob_id = ?, size_bytes = ?, updated_at = ?
-WHERE blob_id = ? AND node_type = 'zip_folder'`, newBlobID, blobSize, now, oldBlobID); err != nil {
+WHERE blob_id = ? AND node_type = 'zip_folder'`, folderBlobVal, blobSize, now, oldBlobID); err != nil {
 		return RepackResult{}, fmt.Errorf("engine.repack: update zip_folder: %w", err)
 	}
+	var purgedTrashedRows int64
 	if opt.PurgeTrashed {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND is_trashed = 1`, oldBlobID); err != nil {
+		res, err := tx.ExecContext(ctx, `DELETE FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND is_trashed = 1`, oldBlobID)
+		if err != nil {
 			return RepackResult{}, fmt.Errorf("engine.repack: delete trashed entries: %w", err)
 		}
+		purgedTrashedRows, _ = res.RowsAffected()
 	} else {
 		var trashedMid int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND is_trashed = 1`, oldBlobID).Scan(&trashedMid); err != nil || trashedMid > 0 {
@@ -221,6 +229,9 @@ WHERE blob_id = ? AND node_type = 'zip_folder'`, newBlobID, blobSize, now, oldBl
 		return RepackResult{}, fmt.Errorf("engine.repack: commit tx: %w", err)
 	}
 	committed = true
+	if opt.PurgeTrashed && purgedTrashedRows > 0 {
+		_ = vfs.AllowExplicitBulkDrop(ctx, db, 2*time.Minute)
+	}
 
 	reclaimed := oldSize - blobSize
 	if reclaimed < 0 {

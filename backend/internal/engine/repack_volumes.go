@@ -170,7 +170,7 @@ func (c *chunkedNodeReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	if len(data) == 0 {
-		return 0, io.EOF
+		return 0, io.ErrUnexpectedEOF
 	}
 	c.offset += int64(len(data))
 	c.buf = data
