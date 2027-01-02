@@ -64,7 +64,10 @@ func reconcileDeletedBlob(
 
 	if (kind == "zip_volume" || kind == "vault_volume") && nodeType == "zip_entry" {
 		var sharedCount int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND zip_offset = ?`, blobID, zipOffset).Scan(&sharedCount); err == nil && sharedCount > 0 {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM nodes WHERE blob_id = ? AND node_type = 'zip_entry' AND zip_offset = ?`, blobID, zipOffset).Scan(&sharedCount); err != nil {
+			return fmt.Errorf("vfs.reconcileDeletedBlob: count shared zip_entry %s: %w", blobID, err)
+		}
+		if sharedCount > 0 {
 			return nil
 		}
 		dead := zipCompSize

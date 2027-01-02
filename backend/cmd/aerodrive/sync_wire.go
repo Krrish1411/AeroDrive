@@ -159,7 +159,9 @@ func newCloudSyncWire(
 				if nodeCount > 0 {
 					execMetaSet(syncCtx, ndb, "has_ever_synced_non_empty", "1")
 				}
-				execMetaUpsert(syncCtx, ndb, "last_push_ts", strconv.FormatInt(time.Now().Unix(), 10))
+				pushTS := time.Now().Unix()
+				execMetaUpsert(syncCtx, ndb, "last_push_ts", strconv.FormatInt(pushTS, 10))
+				_, _ = ndb.ExecContext(syncCtx, `UPDATE nodes SET synced_at = ? WHERE COALESCE(synced_at, 0) = 0 AND COALESCE(updated_at, 0) <= ?`, pushTS, pushTS)
 				if getThumbSyncer != nil {
 					if ts := getThumbSyncer(); ts != nil {
 						ts.FlushNow(syncCtx)

@@ -18,20 +18,22 @@ import (
 	"github.com/gotd/td/tg"
 	"github.com/gotd/td/tgerr"
 	"github.com/krrish1411/aerodrive/backend/internal/config"
+	"github.com/krrish1411/aerodrive/backend/internal/syncer"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 // VFSPullResult reports the outcome of pulling the latest remote VFS snapshots from
 // #Normal-VFS-Backups and #Vault-VFS-Backups.
 type VFSPullResult struct {
-	RestoredNodes       int    `json:"restored_nodes"`
-	VaultRestored       bool   `json:"vault_restored"`
-	VaultHeaderRestored bool   `json:"vault_header_restored,omitempty"`
-	NormalMsgID         int64  `json:"normal_msg_id"`
-	VaultMsgID          int64  `json:"vault_msg_id"`
-	ChannelMissing      bool   `json:"channel_missing,omitempty"`
-	RemoteEmptyMismatch bool   `json:"remote_empty_mismatch,omitempty"`
-	SkippedReason       string `json:"skipped_reason,omitempty"`
+	RestoredNodes       int               `json:"restored_nodes"`
+	VaultRestored       bool              `json:"vault_restored"`
+	VaultHeaderRestored bool              `json:"vault_header_restored,omitempty"`
+	NormalMsgID         int64             `json:"normal_msg_id"`
+	VaultMsgID          int64             `json:"vault_msg_id"`
+	ChannelMissing      bool              `json:"channel_missing,omitempty"`
+	RemoteEmptyMismatch bool              `json:"remote_empty_mismatch,omitempty"`
+	SkippedReason       string            `json:"skipped_reason,omitempty"`
+	Conflicts           []syncer.Conflict `json:"-"`
 }
 
 func isChannelDeletedErr(err error) bool {
@@ -139,11 +141,14 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 		localCount := countUserNodes(runCtx, normalDB)
 		lastPulledNormal := b.metaInt(runCtx, "last_pulled_normal_msg_id")
 
+		force := isForcePull(ctx)
+		restoreOverrideNormal := b.metaInt(runCtx, "restore_override_normal") == 1
 		if len(normalCands) == 0 && localCount > 0 && b.metaInt(runCtx, "has_ever_synced_non_empty") == 1 {
 			res.RemoteEmptyMismatch = true
 		}
-
-		force := isForcePull(ctx)
+		if shouldSkipNormalPull(force, restoreOverrideNormal) {
+			normalCands = nil
+		}
 		for idx, cand := range normalCands {
 			if !force && localCount > 0 && cand.msgID <= lastPulledNormal {
 				break
@@ -172,13 +177,14 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 				_ = os.Remove(tmpPath)
 				continue
 			}
-			restored, rsErr := restoreNormalSnapshot(runCtx, normalDB, tmpPath)
+			restored, conflicts, rsErr := restoreNormalSnapshotWithConflicts(runCtx, normalDB, tmpPath)
 			_ = os.Remove(tmpPath)
 			if rsErr != nil {
 				return rsErr
 			}
 			res.RestoredNodes = restored
 			res.NormalMsgID = cand.msgID
+			res.Conflicts = append(res.Conflicts, conflicts...)
 			if err := vfs.RecordLastSyncedNodeCount(runCtx, normalDB, restored); err != nil {
 				return err
 			}
@@ -194,13 +200,14 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 		}
 
 		dirtyVault := b.metaInt(runCtx, "dirty_vault") == 1
+		restoreOverrideVault := b.metaInt(runCtx, "restore_override_vault") == 1
 		if vaultDBPath != "" && len(headerCands) > 0 {
 			vhPath := filepath.Join(filepath.Dir(vaultDBPath), "vault_header.json")
 			_, vhStatErr := os.Stat(vhPath)
 			vhMissing := os.IsNotExist(vhStatErr)
 			lastPulledHeader := b.metaInt(runCtx, "last_pulled_vault_header_msg_id")
 			hc := headerCands[0]
-			if (vhMissing || (!vaultUnlocked && !dirtyVault && hc.msgID > lastPulledHeader)) && hc.doc.Size <= 256*1024 {
+			if (vhMissing || (!vaultUnlocked && !dirtyVault && !restoreOverrideVault && hc.msgID > lastPulledHeader)) && hc.doc.Size <= 256*1024 {
 				var hbuf bytes.Buffer
 				hloc := &tg.InputDocumentFileLocation{ID: hc.doc.ID, AccessHash: hc.doc.AccessHash, FileReference: hc.doc.FileReference}
 				if _, dErr := dl.Download(client.API(), hloc).Stream(runCtx, &hbuf); dErr != nil {
@@ -221,7 +228,7 @@ func (b *GotdBlobStore) PullLatestVFSSnapshots(
 		lastPulledVault := b.metaInt(runCtx, "last_pulled_vault_msg_id")
 		_, statErr := os.Stat(vaultDBPath)
 		vaultMissing := os.IsNotExist(statErr)
-		if !vaultUnlocked && !dirtyVault && len(vaultCands) > 0 && vaultDBPath != "" {
+		if shouldPullVaultSnapshot(vaultUnlocked, dirtyVault, restoreOverrideVault, len(vaultCands), vaultDBPath) {
 			res.VaultRestored, res.VaultMsgID = pullValidVaultSnapshot(
 				runCtx, client.API(), dl, normalDB, vaultDBPath, vaultMissing, lastPulledVault, vaultCands,
 			)

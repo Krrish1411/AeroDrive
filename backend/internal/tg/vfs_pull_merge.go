@@ -87,7 +87,7 @@ func mergeTableBlobs(ctx context.Context, tx *sql.Tx) error {
 }
 
 // mergeTableNodes merges nodes row-by-row keeping whichever row has the newer updated_at
-// so unsent local edits or creations are never overwritten by an older remote snapshot.
+// (with a deterministic total-order tie-breaker on equal updated_at) and emits conflicts for divergent edits.
 func mergeTableNodes(ctx context.Context, tx *sql.Tx) error {
 	mainSet, mainCols, err := tableColumns(ctx, tx, "main", "nodes")
 	if err != nil {
@@ -112,14 +112,14 @@ func mergeTableNodes(ctx context.Context, tx *sql.Tx) error {
 	}
 	colList := strings.Join(common, ", ")
 	setClause := strings.Join(updates, ", ")
+	tieBreak := `COALESCE(excluded.updated_at, 0) > COALESCE(nodes.updated_at, 0) OR (COALESCE(excluded.updated_at, 0) = COALESCE(nodes.updated_at, 0) AND (COALESCE(excluded.blob_id, '') > COALESCE(nodes.blob_id, '') OR (COALESCE(excluded.blob_id, '') = COALESCE(nodes.blob_id, '') AND (COALESCE(excluded.name, '') > COALESCE(nodes.name, '') OR (COALESCE(excluded.name, '') = COALESCE(nodes.name, '') AND (COALESCE(excluded.parent_id, '') > COALESCE(nodes.parent_id, '') OR (COALESCE(excluded.parent_id, '') = COALESCE(nodes.parent_id, '') AND COALESCE(excluded.is_trashed, 0) > COALESCE(nodes.is_trashed, 0))))))))`
 	q := fmt.Sprintf(
-		"INSERT INTO nodes (%s) SELECT %s FROM src.nodes WHERE id != 'root' ON CONFLICT(id) DO UPDATE SET %s WHERE COALESCE(excluded.updated_at, 0) > COALESCE(nodes.updated_at, 0)",
-		colList, colList, setClause,
+		"INSERT INTO nodes (%s) SELECT %s FROM src.nodes WHERE id != 'root' ON CONFLICT(id) DO UPDATE SET %s WHERE %s",
+		colList, colList, setClause, tieBreak,
 	)
 	if _, err := tx.ExecContext(ctx, q); err != nil {
 		return fmt.Errorf("tg.mergeTableNodes: %w", err)
 	}
-	// Recompute blobs.ref_count from live nodes so multi-device copies/dedups never undercount.
 	if _, err := tx.ExecContext(ctx, `
 UPDATE blobs
 SET ref_count = (SELECT COUNT(*) FROM nodes WHERE nodes.blob_id = blobs.id)
@@ -211,13 +211,22 @@ WHERE id NOT IN ('root', 'vault_root')
   AND COALESCE(trashed_at, updated_at, 0) < ?`, cutoffTs); err != nil {
 		return fmt.Errorf("tg.pruneRemotelyDeletedNodes(dirty trash): %w", err)
 	}
-	var lastPulledTs int64
+	var lastPulledTs, lastSyncedPushTs int64
 	_ = tx.QueryRowContext(ctx, `SELECT CAST(value AS INTEGER) FROM main.meta WHERE key = 'last_pulled_normal_ts' LIMIT 1`).Scan(&lastPulledTs)
+	_ = tx.QueryRowContext(ctx, `SELECT CAST(value AS INTEGER) FROM main.meta WHERE key = 'last_push_ts' LIMIT 1`).Scan(&lastSyncedPushTs)
 	// Normalize legacy 13-digit millisecond values written by rc41 and earlier.
 	if lastPulledTs > 1e11 {
 		lastPulledTs /= 1000
 	}
-	if lastPulledTs > 0 {
+	if lastSyncedPushTs > 1e11 {
+		lastSyncedPushTs /= 1000
+	}
+	// Only prune live nodes proven to have been previously synced (synced_at > 0 and older than both pull/push floors).
+	if lastPulledTs > 0 && lastSyncedPushTs > 0 {
+		safeCutoff := lastPulledTs
+		if lastSyncedPushTs < safeCutoff {
+			safeCutoff = lastSyncedPushTs
+		}
 		if _, err := tx.ExecContext(ctx, `
 DELETE FROM nodes
 WHERE id NOT IN ('root', 'vault_root')
@@ -225,7 +234,8 @@ WHERE id NOT IN ('root', 'vault_root')
   AND id NOT IN (SELECT id FROM src.nodes)
   AND COALESCE(created_at, 0) > 0
   AND COALESCE(created_at, 0) < ?
-  AND COALESCE(updated_at, created_at, 0) < ?`, lastPulledTs, lastPulledTs); err != nil {
+  AND COALESCE(updated_at, created_at, 0) < ?
+  AND COALESCE(synced_at, 0) > 0`, safeCutoff, safeCutoff); err != nil {
 			return fmt.Errorf("tg.pruneRemotelyDeletedNodes(dirty live): %w", err)
 		}
 	}

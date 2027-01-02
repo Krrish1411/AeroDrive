@@ -25,6 +25,7 @@ var nodeAdditiveColumns = []columnMigration{
 	{name: "ext_json", ddl: `ALTER TABLE nodes ADD COLUMN ext_json TEXT NOT NULL DEFAULT '{}'`},
 	{name: "rev", ddl: `ALTER TABLE nodes ADD COLUMN rev INTEGER NOT NULL DEFAULT 1`},
 	{name: "updated_by_device", ddl: `ALTER TABLE nodes ADD COLUMN updated_by_device TEXT NOT NULL DEFAULT ''`},
+	{name: "synced_at", ddl: `ALTER TABLE nodes ADD COLUMN synced_at INTEGER NOT NULL DEFAULT 0`},
 }
 
 // ReadSchemaInfo reads PRAGMA user_version and meta.min_reader_version without modifying db.

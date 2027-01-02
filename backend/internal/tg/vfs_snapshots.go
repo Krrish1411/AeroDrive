@@ -189,6 +189,8 @@ func (b *GotdBlobStore) RestoreRemoteSnapshotByMsgID(
 		defer func() { _ = os.Remove(tmpPath) }()
 		n, rsErr := replaceNormalSnapshotFull(runCtx, normalDB, tmpPath, map[string]string{
 			"last_pulled_normal_msg_id": strconv.FormatInt(msgID, 10),
+			"dirty_normal":              "1",
+			"restore_override_normal":   "1",
 		})
 		if rsErr != nil {
 			return rsErr

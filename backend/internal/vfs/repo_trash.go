@@ -168,6 +168,12 @@ func RestoreFromTrash(ctx context.Context, db *sql.DB, nodeIDs []string) (int, e
 	return updated, nil
 }
 
+var countNodesByBlobFn = func(ctx context.Context, tx *sql.Tx, volID string) (int, error) {
+	var remaining int
+	err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE blob_id = ?`, volID).Scan(&remaining)
+	return remaining, err
+}
+
 // PermanentDelete removes nodeIDs + descendants in one transaction and updates ref_count / dead_bytes.
 func PermanentDelete(ctx context.Context, db *sql.DB, nodeIDs []string, repackThresholdPct int) (DeleteResult, error) {
 	if len(nodeIDs) == 0 {
@@ -240,10 +246,14 @@ func PermanentDelete(ctx context.Context, db *sql.DB, nodeIDs []string, repackTh
 		if err != nil {
 			continue
 		}
-		var remaining int
-		_ = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE blob_id = ?`, volID).Scan(&remaining)
+		remaining, cErr := countNodesByBlobFn(ctx, tx, volID)
+		if cErr != nil {
+			return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: count refs for %s: %w", volID, cErr)
+		}
 		if remaining == 0 {
-			_, _ = tx.ExecContext(ctx, `UPDATE blobs SET ref_count = 0 WHERE id = ?`, volID)
+			if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = 0 WHERE id = ?`, volID); err != nil {
+				return DeleteResult{}, fmt.Errorf("vfs.permanentDelete: zero ref_count %s: %w", volID, err)
+			}
 			blobsToDelete[volID] = TelegramBlobRef{BlobID: volID, Kind: kind, ChannelID: chID, TopicID: topicID, MessageID: msgID}
 		} else if sizeBytes > 0 {
 			pct := float64(deadBytes) * 100.0 / float64(sizeBytes)

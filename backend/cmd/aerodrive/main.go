@@ -164,6 +164,7 @@ func run() error {
 			srv.Hub().Broadcast("sync.status", map[string]any{"state": "pulling"})
 		}
 		res, pErr := blobStore.PullLatestVFSSnapshots(pCtx, normalDB.DB(), paths.VaultDBPath(), vaultDB.IsUnlocked())
+		if len(res.Conflicts) > 0 && cloudSync != nil { cloudSync.AddConflicts(res.Conflicts) }
 		if res.ChannelMissing {
 			if err := backupAndResetMissingChannel(pCtx, normalDB.DB(), paths.NormalDBPath()); err != nil {
 				log.Printf("aerodrive: missing-channel backup/reset aborted: %v", err)
