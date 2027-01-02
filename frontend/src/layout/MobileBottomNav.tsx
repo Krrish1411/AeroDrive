@@ -27,7 +27,7 @@ export function MobileBottomNav() {
   };
 
   return (
-    <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface/95 border-t border-[var(--border-subtle)] grid grid-cols-5 pb-[env(safe-area-inset-bottom,0px)]">
+    <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface/95 border-t border-[var(--border-subtle)] grid grid-cols-5 pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] pb-[env(safe-area-inset-bottom,0px)]">
       {TABS.map(({ id, label, icon: Icon }) => {
         const active = activeView === id;
         const accent = id === 'vault' ? 'text-vault' : 'text-drive';

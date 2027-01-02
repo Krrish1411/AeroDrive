@@ -17,6 +17,7 @@ export function MobileTransferBanner() {
   const pct = useTransferStore((s) => s.activePct);
   const [visible, setVisible] = useState(false);
   const [dismissedSig, setDismissedSig] = useState('');
+  const lastViewRef = useRef(activeView);
   const lastSigRef = useRef('');
 
   const runningCount = activeCount;
@@ -24,13 +25,20 @@ export function MobileTransferBanner() {
   const isDone = latestStatus === 'completed' || latestStatus === 'deduped';
   const isFailed = latestStatus === 'failed';
 
-  // Effect 1: Show banner whenever a new transfer signature arrives.
+  // Effect 1: Show banner whenever a new transfer signature arrives, or when returning from Transfers while active.
   useEffect(() => {
-    if (!sig || sig === lastSigRef.current) return;
+    const returningFromTransfers = lastViewRef.current === 'transfers' && activeView !== 'transfers';
+    lastViewRef.current = activeView;
+    if (!sig) return;
+    if (returningFromTransfers && runningCount > 0 && sig !== dismissedSig) {
+      setVisible(true);
+      return;
+    }
+    if (sig === lastSigRef.current) return;
     lastSigRef.current = sig;
     if (activeView === 'transfers' || sig === dismissedSig) return;
     setVisible(true);
-  }, [activeView, dismissedSig, sig]);
+  }, [activeView, dismissedSig, runningCount, sig]);
 
   // Effect 2: Dedicated auto-hide timer keyed strictly on primitive status values.
   useEffect(() => {
@@ -50,14 +58,15 @@ export function MobileTransferBanner() {
 
   return (
     <div
-      role="region"
+      role={isFailed ? 'alert' : 'status'}
+      aria-live={isFailed ? 'assertive' : 'polite'}
       aria-label="Active transfer"
       className={`md:hidden fixed ${hasSelection ? 'bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))]' : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'} left-3 right-20 z-30 flex items-center gap-2 px-3 py-2 rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] shadow-xl aero-enter motion-reduce:transition-none`}
     >
       <button
         type="button"
         onClick={() => { setVisible(false); setActiveView('transfers'); }}
-        className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+        className="flex items-center gap-2 min-h-[44px] min-w-0 flex-1 text-left cursor-pointer"
       >
         {isFailed ? (
           <AlertCircle className="w-4 h-4 text-danger shrink-0" />

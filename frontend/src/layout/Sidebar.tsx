@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { Archive, FileText, FileUp, Film, FolderUp, HardDrive, Image as ImageIcon, Layers, Lock, LockOpen, MoreHorizontal, Music, Settings, Trash2, Upload } from 'lucide-react';
+import { dropNodesToRoot, dropNodesToTrash, hasNodeDragType } from './sidebarDragDrop';
 import { Badge } from '../components/ui/badge';
 import { AnimatedCounter } from '../components/ui/AnimatedCounter';
 import { formatBytes } from '../lib/api';
@@ -39,6 +41,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
   const setTransferWidgetOpen = useUiStore((s) => s.setTransferWidgetOpen);
   const transfersPanelOpen = useUiStore((s) => s.transfersPanelOpen);
   const setTransfersPanelOpen = useUiStore((s) => s.setTransfersPanelOpen);
+  const [dragTarget, setDragTarget] = useState<'normal' | 'vault' | 'trash' | null>(null);
 
   const switchDrive = (target: 'normal' | 'vault') => {
     setDrive(target);
@@ -135,11 +138,10 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
             aria-label="Normal Drive"
             aria-current={isNormalActive ? 'page' : undefined}
             onClick={() => switchDrive('normal')}
-            className={`${itemBase} min-h-[38px] text-xs font-medium flex items-center gap-2.5 relative transition-colors duration-150 ${
-              isNormalActive
-                ? 'bg-[var(--accent-drive-soft)] text-drive border border-[var(--accent-drive-border)] before:content-[""] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-drive'
-                : 'text-ink-2 border border-transparent hover:bg-hover hover:text-ink'
-            }`}
+            onDragOver={(e) => { if (!hasNodeDragType(e.dataTransfer)) return; e.preventDefault(); setDragTarget('normal'); }}
+            onDragLeave={() => setDragTarget((t) => (t === 'normal' ? null : t))}
+            onDrop={(e) => { e.preventDefault(); setDragTarget(null); void dropNodesToRoot(e.dataTransfer, 'normal'); }}
+            className={`${itemBase} min-h-[38px] text-xs font-medium flex items-center gap-2.5 relative transition-colors duration-150 ${dragTarget === 'normal' ? 'ring-2 ring-drive bg-[var(--accent-drive-soft)] ' : ''}${isNormalActive ? 'bg-[var(--accent-drive-soft)] text-drive border border-[var(--accent-drive-border)] before:content-[""] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-drive' : 'text-ink-2 border border-transparent hover:bg-hover hover:text-ink'}`}
           >
             <HardDrive className="w-4 h-4 shrink-0" />
             {!sidebarCollapsed && 'Normal Drive'}
@@ -236,11 +238,10 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
             aria-label="Trash & Cleanup"
             aria-current={activeView === 'trash' ? 'page' : undefined}
             onClick={() => setActiveView('trash')}
-            className={`${itemBase} min-h-[34px] text-xs flex items-center gap-2.5 relative transition-colors duration-150 ${
-              activeView === 'trash'
-                ? 'bg-elevated text-ink font-medium before:content-[""] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-drive'
-                : 'text-ink-2 hover:bg-hover hover:text-ink'
-            }`}
+            onDragOver={(e) => { if (!hasNodeDragType(e.dataTransfer)) return; e.preventDefault(); setDragTarget('trash'); }}
+            onDragLeave={() => setDragTarget((t) => (t === 'trash' ? null : t))}
+            onDrop={(e) => { e.preventDefault(); setDragTarget(null); void dropNodesToTrash(e.dataTransfer); }}
+            className={`${itemBase} min-h-[34px] text-xs flex items-center gap-2.5 relative transition-colors duration-150 ${dragTarget === 'trash' ? 'ring-2 ring-danger bg-[var(--status-danger-soft)] ' : ''}${activeView === 'trash' ? 'bg-elevated text-ink font-medium before:content-[""] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r-full before:bg-drive' : 'text-ink-2 hover:bg-hover hover:text-ink'}`}
           >
             <Trash2 className={`w-3.5 h-3.5 shrink-0 ${activeView === 'trash' ? 'text-drive' : ''}`} />
             {!sidebarCollapsed && 'Trash & Cleanup'}

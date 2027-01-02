@@ -253,17 +253,15 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           }}
         />
       )}
-      {twoFactorOpen && (
-        <TwoFactorModal
-          open
-          hint={hint}
-          onSuccess={() => {
-            setTwoFactorOpen(false);
-            onAuthenticated();
-          }}
-          onClose={() => { twoFactorDismissedRef.current = true; setTwoFactorOpen(false); }}
-        />
-      )}
+      <TwoFactorModal
+        open={twoFactorOpen}
+        hint={hint}
+        onSuccess={() => {
+          setTwoFactorOpen(false);
+          onAuthenticated();
+        }}
+        onClose={() => { twoFactorDismissedRef.current = true; setTwoFactorOpen(false); }}
+      />
     </div>
   );
 }

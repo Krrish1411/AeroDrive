@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
 
 const CommandPalette = lazy(() =>
@@ -7,8 +7,8 @@ const CommandPalette = lazy(() =>
 import { FolderPlus, Grid3X3, List, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, WifiOff, X } from 'lucide-react';
 import { isDesktopPlatform } from '../lib/platform';
 import { useDriveStore } from '../stores/useDriveStore';
-import { useTransferStore } from '../stores/useTransferStore';
 import { useUiStore } from '../stores/useUiStore';
+import { RamUsagePill } from './RamUsagePill';
 import { SyncDiagnosticsPopover } from './SyncDiagnosticsPopover';
 
 interface TopCommandBarProps {
@@ -23,8 +23,6 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   const viewMode = useDriveStore((s) => s.viewMode);
   const setViewMode = useDriveStore((s) => s.setViewMode);
   const fetchNodes = useDriveStore((s) => s.fetchNodes);
-  const ramUsedMB = useTransferStore((s) => s.ramUsedMB);
-  const ramCapMB = useTransferStore((s) => s.ramCapMB);
   const offline = useUiStore((s) => s.offline);
   const wsConnected = useUiStore((s) => s.wsConnected);
   const syncState = useUiStore((s) => s.syncState);
@@ -35,42 +33,49 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   const [syncOpen, setSyncOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const cmdOpenRef = useRef(false);
+  const syncOpenRef = useRef(false);
+  const mobileSearchOpenRef = useRef(false);
+  cmdOpenRef.current = cmdOpen;
+  syncOpenRef.current = syncOpen;
+  mobileSearchOpenRef.current = mobileSearchOpen;
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
+
+  const closeMobileSearch = useCallback(() => {
+    if (searchTimerRef.current !== null) {
+      window.clearTimeout(searchTimerRef.current);
+      searchTimerRef.current = null;
+    }
+    setMobileSearchOpen(false);
+    if (useDriveStore.getState().searchQuery) {
+      setSearchQuery('');
+      void fetchNodes();
+    }
+  }, [fetchNodes, setSearchQuery]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        if (cmdOpen) { e.preventDefault(); setCmdOpen(false); return; }
+        if (cmdOpenRef.current) { e.preventDefault(); setCmdOpen(false); return; }
         if (document.querySelector('[role="dialog"], [role="menu"]')) return;
         e.preventDefault();
         setCmdOpen((v) => !v);
       } else if (e.key === 'Escape') {
-        if (cmdOpen) { setCmdOpen(false); return; }
-        if (syncOpen) { setSyncOpen(false); return; }
-        if (mobileSearchOpen) {
-          if (searchTimerRef.current !== null) {
-            window.clearTimeout(searchTimerRef.current);
-            searchTimerRef.current = null;
-          }
-          setMobileSearchOpen(false);
-        }
+        if (cmdOpenRef.current) { setCmdOpen(false); return; }
+        if (syncOpenRef.current) { setSyncOpen(false); return; }
+        if (mobileSearchOpenRef.current) closeMobileSearch();
       }
     };
     const onCloseOverlays = (e: Event) => {
-      if (cmdOpen) { e.preventDefault(); setCmdOpen(false); return; }
-      if (syncOpen) { e.preventDefault(); setSyncOpen(false); return; }
-      if (mobileSearchOpen) {
-        e.preventDefault();
-        if (searchTimerRef.current !== null) {
-          window.clearTimeout(searchTimerRef.current);
-          searchTimerRef.current = null;
-        }
-        setMobileSearchOpen(false);
-      }
+      if (cmdOpenRef.current) { e.preventDefault(); setCmdOpen(false); return; }
+      if (syncOpenRef.current) { e.preventDefault(); setSyncOpen(false); return; }
+      if (mobileSearchOpenRef.current) { e.preventDefault(); closeMobileSearch(); }
     };
     const onPointerDown = (e: PointerEvent) => {
-      if (syncRef.current && !syncRef.current.contains(e.target as Node)) setSyncOpen(false);
+      const target = e.target as Node;
+      if ((target as Element | null)?.closest?.('[data-sync-diagnostics]')) return;
+      if (syncRef.current && !syncRef.current.contains(target)) setSyncOpen(false);
     };
     const onPopState = () => setSyncOpen(false);
     window.addEventListener('keydown', onKey);
@@ -83,7 +88,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
       document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('popstate', onPopState);
     };
-  }, [cmdOpen, syncOpen, mobileSearchOpen]);
+  }, [closeMobileSearch]);
 
   useEffect(() => () => {
     if (searchTimerRef.current !== null) {
@@ -93,7 +98,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   }, []);
 
   return (
-    <header className="sticky top-0 z-20 flex flex-nowrap items-center gap-2 sm:gap-2.5 px-3 md:px-5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] pb-2.5 bg-surface/90 border-b border-[var(--border-subtle)] overflow-x-clip">
+    <header className="sticky top-0 z-20 flex flex-nowrap items-center gap-2 sm:gap-2.5 pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] md:px-5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] pb-2.5 bg-surface/90 border-b border-[var(--border-subtle)] overflow-x-clip">
       <button
         type="button"
         onClick={toggleSidebarCollapsed}
@@ -135,14 +140,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
         {mobileSearchOpen && (
           <button
             type="button"
-            onClick={() => {
-              if (searchTimerRef.current !== null) {
-                window.clearTimeout(searchTimerRef.current);
-                searchTimerRef.current = null;
-              }
-              setMobileSearchOpen(false);
-              if (searchQuery) { setSearchQuery(''); void fetchNodes(); }
-            }}
+            onClick={closeMobileSearch}
             aria-label="Close search"
             className="sm:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-ink-2 absolute right-0 top-1/2 -translate-y-1/2"
           >
@@ -177,9 +175,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
         </button>
       </div>
 
-      <div className="hidden md:inline-flex items-center gap-1.5 px-2.5 min-h-[34px] rounded-full bg-elevated border border-[var(--border-subtle)] text-[11px] font-mono tabular-nums text-drive shrink-0">
-        <span>RAM {ramUsedMB} / {ramCapMB} MB</span>
-      </div>
+      <RamUsagePill />
 
       <div className={`${mobileSearchOpen ? 'hidden sm:flex' : 'flex'} items-center gap-2 sm:gap-2.5 shrink-0`}>
       {offline ? (

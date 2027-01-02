@@ -1,3 +1,6 @@
+import { useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { apiRequest } from '../lib/api';
 import { useDriveStore } from '../stores/useDriveStore';
 import { useUiStore } from '../stores/useUiStore';
@@ -19,12 +22,16 @@ export function SyncDiagnosticsPopover({
   onClose,
 }: SyncDiagnosticsPopoverProps) {
   const fetchNodes = useDriveStore((s) => s.fetchNodes);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(popoverRef, true);
 
-  return (
+  return createPortal(
     <div
+      ref={popoverRef}
+      data-sync-diagnostics
       role="dialog"
       aria-label="Sync diagnostics"
-      className="fixed left-3 right-3 top-[calc(3.75rem+env(safe-area-inset-top,0px))] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64 rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl p-3 space-y-2.5 z-40 origin-top sm:origin-top-right aero-enter"
+      className="fixed left-3 right-3 top-[calc(3.75rem+env(safe-area-inset-top,0px))] sm:left-auto sm:right-5 sm:top-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:w-64 rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl p-3 space-y-2.5 z-50 origin-top sm:origin-top-right aero-enter"
     >
       <div className="flex items-center justify-between text-xs font-semibold text-ink">
         <span>Sync Diagnostics</span>
@@ -33,7 +40,7 @@ export function SyncDiagnosticsPopover({
       <div className="text-[11px] font-mono text-ink-2 space-y-1">
         <div>Last sync: {lastSyncAt ? new Date(lastSyncAt * 1000).toLocaleTimeString() : '—'}</div>
         <div>Sync Checkpoint: {lastVfsMsgId ?? '—'}</div>
-        {syncError && <div className="text-danger break-words">Error: {syncError}</div>}
+        {syncError && <div role="alert" className="text-danger break-words">Error: {syncError}</div>}
       </div>
       <div className="flex items-center gap-2 pt-1">
         <button
@@ -71,6 +78,7 @@ export function SyncDiagnosticsPopover({
           Sync to Cloud
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

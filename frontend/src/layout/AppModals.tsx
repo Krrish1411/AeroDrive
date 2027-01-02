@@ -78,9 +78,7 @@ export function AppModals({
 
       {conflicts[0] && <ConflictDiffModal key={conflicts[0].id} conflict={conflicts[0]} />}
 
-      {newFolderOpen && (
-        <NewFolderModal open onClose={onCloseNewFolder} onSubmit={onCreateFolder} />
-      )}
+      <NewFolderModal open={newFolderOpen} onClose={onCloseNewFolder} onSubmit={onCreateFolder} />
 
       <Suspense fallback={null}>
         {playerNode && (
@@ -88,18 +86,16 @@ export function AppModals({
         )}
         {vaultWizardOpen && <VaultSetupWizard onClose={() => setVaultWizardOpen(false)} />}
         {qrConfigOpen && <QrConfigTransferModal onClose={() => setQrConfigOpen(false)} />}
-        {noticeOpen && <AppNoticeModal open={noticeOpen} onClose={() => setNoticeOpen(false)} />}
-        {channelModalOpen && (
-          <StorageChannelModal
-            open={channelModalOpen}
-            onClose={() => setChannelModalOpen(false)}
-            onConnected={(title) => {
-              setChannelModalOpen(false);
-              void Promise.all([fetchNodes(), fetchStats()]);
-              showToast(`Connected: ${title}`);
-            }}
-          />
-        )}
+        <AppNoticeModal open={noticeOpen} onClose={() => setNoticeOpen(false)} />
+        <StorageChannelModal
+          open={channelModalOpen}
+          onClose={() => setChannelModalOpen(false)}
+          onConnected={(title) => {
+            setChannelModalOpen(false);
+            void Promise.all([fetchNodes(), fetchStats()]);
+            showToast(`Connected: ${title}`);
+          }}
+        />
         {!noticeOpen && !channelModalOpen && updateModalInfo && (
           <UpdateAvailableModal
             open
