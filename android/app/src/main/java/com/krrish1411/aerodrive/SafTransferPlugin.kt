@@ -95,6 +95,7 @@ class SafTransferPlugin : Plugin() {
             return
         }
         SafTransferRegistry.transferPool.execute {
+            if (uploadEntry.cancelled) { SafTransferRegistry.removeUpload(jobId, uploadEntry); call.reject("cancelled", "CANCELLED"); return@execute }
             val treeUri = Uri.parse(treeUriStr)
             var completed = false
             try {
@@ -141,7 +142,7 @@ class SafTransferPlugin : Plugin() {
         val drive = call.getString("drive") ?: "normal"
         val parentId = call.getString("parentId") ?: ""
         val uploadPath = call.getString("uploadPath") ?: DEFAULT_UPLOAD_PATH
-        if (!SafZipValidator.isSafeApiPath(uploadPath)) { call.reject("invalid_upload_path"); return }
+        if (!SafZipValidator.isSafeUploadPath(uploadPath)) { call.reject("invalid_upload_path"); return }
         val jobId = call.getString("jobId") ?: "saf-file-${UUID.randomUUID()}"
         val appCtx = context.applicationContext
         val uploadEntry = SafTransferRegistry.ActiveUpload()
@@ -150,6 +151,7 @@ class SafTransferPlugin : Plugin() {
             return
         }
         SafTransferRegistry.transferPool.execute {
+            if (uploadEntry.cancelled) { SafTransferRegistry.removeUpload(jobId, uploadEntry); call.reject("cancelled", "CANCELLED"); return@execute }
             try {
                 val (fileName, fileSize) = SafFolderHelper.queryMeta(appCtx, uri)
                 val qs = buildString {
@@ -229,7 +231,7 @@ class SafTransferPlugin : Plugin() {
         val mimeType = call.getString("mimeType") ?: "application/octet-stream"
         val jobId = call.getString("jobId") ?: UUID.randomUUID().toString()
         if (streamPath.isNullOrBlank() || fileName.isNullOrBlank()) { call.reject("streamPath_and_fileName_required"); return }
-        if (!SafZipValidator.isSafeApiPath(streamPath)) { call.reject("invalid_stream_path"); return }
+        if (!SafZipValidator.isSafeStreamPath(streamPath)) { call.reject("invalid_stream_path"); return }
         val endpoint = AeroDriveService.currentEndpoint() ?: run { call.reject("engine_not_ready"); return }
         val appCtx = context.applicationContext
         val entry = SafTransferRegistry.ActiveDownload()
@@ -243,6 +245,7 @@ class SafTransferPlugin : Plugin() {
                 requestPermissionForAlias("storage", call, "onStoragePermissionResult"); return
             }
             SafTransferRegistry.transferPool.execute {
+                if (entry.cancelled) { SafTransferRegistry.removeDownload(jobId, entry); call.reject("cancelled", "CANCELLED"); return@execute }
                 var target: java.io.File? = null
                 try {
                     val f = SafDownloadHelper.resolveLegacyDownloadFile(appCtx, fileName); target = f
@@ -258,6 +261,7 @@ class SafTransferPlugin : Plugin() {
             return
         }
         SafTransferRegistry.transferPool.execute {
+            if (entry.cancelled) { SafTransferRegistry.removeDownload(jobId, entry); call.reject("cancelled", "CANCELLED"); return@execute }
             val resolver = appCtx.contentResolver
             val safeName = SafFolderHelper.sanitizeName(fileName)
             val values = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, safeName); put(MediaStore.Downloads.MIME_TYPE, mimeType); put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/AeroDrive"); put(MediaStore.Downloads.IS_PENDING, 1) }

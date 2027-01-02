@@ -52,7 +52,18 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
                     webViewReady = false;
-                    return false;
+                    // Return true so Android does not kill the host process and active AeroDriveService transfers.
+                    if (webView != null) {
+                        android.view.ViewParent parent = webView.getParent();
+                        if (parent instanceof android.view.ViewGroup) {
+                            ((android.view.ViewGroup) parent).removeView(webView);
+                        }
+                        try {
+                            webView.destroy();
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    return true;
                 }
             });
             if (getBridge().getWebView() != null) {
@@ -100,6 +111,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        webViewReady = false;
         View contentView = findViewById(android.R.id.content);
         if (contentView != null && legacyImeListener != null) {
             contentView.getViewTreeObserver().removeOnGlobalLayoutListener(legacyImeListener);

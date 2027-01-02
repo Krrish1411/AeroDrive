@@ -26,6 +26,7 @@ internal object SafTransferRegistry {
     private val hasSweptPending = AtomicBoolean(false)
 
     val transferPool = Executors.newFixedThreadPool(3)
+    private val cancelExecutor = Executors.newSingleThreadExecutor()
     val activeDownloads = ConcurrentHashMap<String, ActiveDownload>()
     val activeUploads = ConcurrentHashMap<String, ActiveUpload>()
 
@@ -46,14 +47,16 @@ internal object SafTransferRegistry {
     fun cancelUpload(jobId: String?): Boolean {
         val entry = jobId?.takeIf { it.isNotBlank() }?.let { activeUploads[it] } ?: return false
         entry.cancelled = true
-        try { entry.conn?.disconnect() } catch (_: Exception) {}
+        val conn = entry.conn
+        if (conn != null) cancelExecutor.execute { try { conn.disconnect() } catch (_: Exception) {} }
         return true
     }
 
     fun cancelDownload(jobId: String?): Boolean {
         val entry = jobId?.takeIf { it.isNotBlank() }?.let { activeDownloads[it] } ?: return false
         entry.cancelled = true
-        try { entry.conn?.disconnect() } catch (_: Exception) {}
+        val conn = entry.conn
+        if (conn != null) cancelExecutor.execute { try { conn.disconnect() } catch (_: Exception) {} }
         return true
     }
 

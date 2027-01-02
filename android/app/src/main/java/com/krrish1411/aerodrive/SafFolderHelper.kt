@@ -86,7 +86,7 @@ object SafFolderHelper {
                     val baseName = entry.relativePath.substringAfterLast('/')
                     out.writeBytes("--$boundary\r\n")
                     out.write("Content-Disposition: form-data; name=\"file\"; filename=\"${sanitizeName(baseName)}\"\r\n".toByteArray(Charsets.UTF_8))
-                    out.writeBytes("Content-Type: ${SafUploadRetryHelper.sanitizeMimeType(entry.mimeType)}\r\n\r\n")
+                    out.write("Content-Type: ${SafUploadRetryHelper.sanitizeMimeType(entry.mimeType)}\r\n\r\n".toByteArray(Charsets.UTF_8))
                     input.use { stream ->
                         while (true) {
                             if (isCancelled()) throw IOException("cancelled")
@@ -168,7 +168,9 @@ object SafFolderHelper {
                 append("&job_id=").append(Uri.encode(jobId))
                 append("&client_job_id=").append(Uri.encode(jobId))
             }
+            var lastFileStreamed = 0L
             val status = SafUploadRetryHelper.retryTransientHttpUpload(isCancelled = isCancelled) {
+                lastFileStreamed = 0L
                 streamSingleMultipart(
                     context, "$endpointUrl/api/v1/transfers/upload$qs", token, entry.uri, fileName, drive, curParent,
                     STREAM_CHUNK, totalBytes = entry.sizeBytes.coerceAtLeast(0L), mimeType = entry.mimeType,
@@ -180,11 +182,12 @@ object SafFolderHelper {
                             val capped = if (scan.totalBytes > 0L) minOf(totalSent + fileDone, scan.totalBytes - 1L) else totalSent + fileDone
                             onProgress(capped, scan.totalBytes, idx, scan.entries.size, fileName)
                         }
-                    }
+                    },
+                    onChunk = { n -> lastFileStreamed += n }
                 )
             }
             if (status !in 200..299) throw IllegalStateException("file_upload_http_$status")
-            if (entry.sizeBytes > 0L) totalSent += entry.sizeBytes
+            totalSent += if (lastFileStreamed > 0L) lastFileStreamed else entry.sizeBytes.coerceAtLeast(0L)
         }
         onProgress?.invoke(scan.totalBytes, scan.totalBytes, scan.entries.size, scan.entries.size, scan.rootName)
     }
@@ -254,10 +257,31 @@ object SafFolderHelper {
     fun writeFormField(out: DataOutputStream, boundary: String, name: String, value: String) =
         SafMetaHelper.writeFormField(out, boundary, name, value)
 
+    private val RESERVED_WIN_NAMES = setOf(
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    )
+
     fun sanitizeName(raw: String): String {
-        val cleaned = raw.replace("\u0000", "").replace("/", "_").replace("\\", "_")
+        var cleaned = raw.replace("\u0000", "").replace("/", "_").replace("\\", "_")
             .replace("\"", "_").replace("\r", "").replace("\n", "").trim()
-        return if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") "file" else cleaned
+            .trimEnd('.', ' ')
+        if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") return "file"
+        val stem = cleaned.substringBefore('.').uppercase()
+        if (stem in RESERVED_WIN_NAMES) cleaned = "_$cleaned"
+        val dot = cleaned.lastIndexOf('.')
+        return if (dot > 0 && dot < cleaned.length - 1) {
+            val ext = cleaned.substring(dot)
+            val extBytes = ext.toByteArray(Charsets.UTF_8).size
+            if (extBytes < 200) {
+                SafDownloadUtils.truncateUtf8(cleaned.substring(0, dot), 220 - extBytes) + ext
+            } else {
+                SafDownloadUtils.truncateUtf8(cleaned, 220)
+            }
+        } else {
+            SafDownloadUtils.truncateUtf8(cleaned, 220)
+        }
     }
 
     fun queryMeta(context: Context, uri: Uri): Pair<String, Long> = SafMetaHelper.queryMeta(context, uri)

@@ -4,6 +4,8 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
+import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.Cipher
@@ -24,14 +26,19 @@ internal object AeroDriveStorageKey {
         val masterKey = getOrCreateKeyStoreKey()
 
         if (wrappedB64 != null && ivB64 != null) {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            val spec = GCMParameterSpec(128, Base64.decode(ivB64, Base64.NO_WRAP))
-            cipher.init(Cipher.DECRYPT_MODE, masterKey, spec)
-            val raw = cipher.doFinal(Base64.decode(wrappedB64, Base64.NO_WRAP))
             return try {
-                Base64.encodeToString(raw, Base64.NO_WRAP)
-            } finally {
-                raw.fill(0)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                val spec = GCMParameterSpec(128, Base64.decode(ivB64, Base64.NO_WRAP))
+                cipher.init(Cipher.DECRYPT_MODE, masterKey, spec)
+                val raw = cipher.doFinal(Base64.decode(wrappedB64, Base64.NO_WRAP))
+                try {
+                    Base64.encodeToString(raw, Base64.NO_WRAP)
+                } finally {
+                    raw.fill(0)
+                }
+            } catch (e: GeneralSecurityException) {
+                Log.w("AeroDriveStorageKey", "KeyStore decryption failed; local encrypted state reset may be required")
+                throw IllegalStateException("keystore_decrypt_failed_reset_required", e)
             }
         }
 

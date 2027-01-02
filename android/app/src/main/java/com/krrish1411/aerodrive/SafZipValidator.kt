@@ -12,17 +12,31 @@ object SafZipValidator {
     private const val MAX_EOCD_SCAN_BYTES = 65_557 // 22-byte EOCD + max 65,535-byte comment
     private const val SPEED_WINDOW_MS = 1_500L
 
-    fun isSafeApiPath(path: String?): Boolean {
+    private val ALLOWED_UPLOAD_PATHS = setOf("/api/v1/transfers/upload", "/api/v1/transfers/upload-zip")
+
+    fun isSafeStreamPath(path: String?): Boolean {
         if (path.isNullOrBlank()) return false
-        if (!path.startsWith("/api/v1/")) return false
-        if (path.contains("..") || path.contains("://")) return false
+        if (!path.startsWith("/api/v1/stream/") && !path.startsWith("/api/v1/download/")) return false
+        val lower = path.lowercase()
+        if (path.contains("..") || path.contains("://") || path.contains("?") || path.contains("#") || path.contains("\\")) return false
+        if (lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c")) return false
         return true
     }
 
+    fun isSafeUploadPath(path: String?): Boolean = path != null && path in ALLOWED_UPLOAD_PATHS
+
+    fun isSafeApiPath(path: String?): Boolean = isSafeStreamPath(path) || isSafeUploadPath(path)
+
     fun isZipFileName(name: String): Boolean = name.trim().lowercase().endsWith(".zip")
 
-    fun hasZipEocdSignature(tail: ByteArray): Boolean {
-        if (tail.size < 22) return false
+    private fun readU32LE(buf: ByteArray, off: Int): Long =
+        (buf[off].toLong() and 0xFFL) or
+            ((buf[off + 1].toLong() and 0xFFL) shl 8) or
+            ((buf[off + 2].toLong() and 0xFFL) shl 16) or
+            ((buf[off + 3].toLong() and 0xFFL) shl 24)
+
+    fun hasZipEocdSignature(tail: ByteArray, fileSize: Long = tail.size.toLong()): Boolean {
+        if (tail.size < 22 || fileSize < 22L) return false
         for (i in tail.size - 22 downTo 0) {
             if (tail[i] == 0x50.toByte() &&
                 tail[i + 1] == 0x4B.toByte() &&
@@ -30,7 +44,24 @@ object SafZipValidator {
                 tail[i + 3] == 0x06.toByte()
             ) {
                 val commentLen = (tail[i + 20].toInt() and 0xFF) or ((tail[i + 21].toInt() and 0xFF) shl 8)
-                if (i + 22 + commentLen == tail.size) return true
+                if (i + 22 + commentLen != tail.size) continue
+                val eocdFileOffset = fileSize - (tail.size - i)
+                val cdSize = readU32LE(tail, i + 12)
+                val cdOffset = readU32LE(tail, i + 16)
+                // Accept ZIP64 locator immediately before EOCD.
+                if (i >= 20 &&
+                    tail[i - 20] == 0x50.toByte() &&
+                    tail[i - 19] == 0x4B.toByte() &&
+                    tail[i - 18] == 0x06.toByte() &&
+                    tail[i - 17] == 0x07.toByte()
+                ) return true
+                if (cdSize == 0xFFFFFFFFL || cdOffset == 0xFFFFFFFFL) continue
+                if (cdOffset <= eocdFileOffset && cdSize <= eocdFileOffset - cdOffset) {
+                    // Reject fabricated empty 22-byte dummy EOCD unless CD offset/size match cleanly with entries > 0 or explicit empty archive header.
+                    val totalEntries = (tail[i + 10].toInt() and 0xFF) or ((tail[i + 11].toInt() and 0xFF) shl 8)
+                    if (totalEntries == 0 && cdSize == 0L && cdOffset == 0L && fileSize == 22L) return false
+                    return true
+                }
             }
         }
         return false
@@ -39,10 +70,10 @@ object SafZipValidator {
     fun validateZipMediaStore(resolver: ContentResolver, uri: Uri): Boolean {
         return try {
             resolver.openFileDescriptor(uri, "r")?.use { pfd ->
-                val size = pfd.statSize
-                if (size < 22L) return false
                 FileInputStream(pfd.fileDescriptor).use { fis ->
                     val ch = fis.channel
+                    val size = if (pfd.statSize >= 0L) pfd.statSize else ch.size()
+                    if (size < 22L) return false
                     val toRead = minOf(size, MAX_EOCD_SCAN_BYTES.toLong()).toInt()
                     ch.position(size - toRead)
                     val buf = ByteArray(toRead)
@@ -52,7 +83,7 @@ object SafZipValidator {
                         if (n <= 0) break
                         readTotal += n
                     }
-                    hasZipEocdSignature(if (readTotal == buf.size) buf else buf.copyOf(readTotal))
+                    hasZipEocdSignature(if (readTotal == buf.size) buf else buf.copyOf(readTotal), size)
                 }
             } ?: false
         } catch (_: Exception) {
@@ -69,7 +100,7 @@ object SafZipValidator {
                 raf.seek(size - toRead)
                 val buf = ByteArray(toRead)
                 raf.readFully(buf)
-                hasZipEocdSignature(buf)
+                hasZipEocdSignature(buf, size)
             }
         } catch (_: Exception) {
             false

@@ -49,14 +49,28 @@ internal object AeroDriveServiceNotifications {
 
     fun notifyTimeoutPaused(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            1,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val note = NotificationCompat.Builder(context, AeroDriveService.CHANNEL_TRANSFERS)
             .setSmallIcon(android.R.drawable.stat_sys_warning)
             .setContentTitle("AeroDrive background limit reached")
             .setContentText("Reopen AeroDrive to keep transfers running smoothly.")
+            .setContentIntent(pi)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
-        nm.notify(AeroDriveService.NOTIF_ID + 1, note)
+        try {
+            nm.notify(AeroDriveService.NOTIF_ID + 1, note)
+        } catch (_: SecurityException) {
+            // POST_NOTIFICATIONS denied; ignore inside onTimeout().
+        }
     }
 
     fun openChannelSettings(context: Context, channelId: String) {

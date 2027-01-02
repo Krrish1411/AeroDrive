@@ -54,10 +54,13 @@ internal object SafMetaHelper {
         return try {
             val body = JSONObject().put("drive", drive).put("parent_id", parentId).put("name", name).toString()
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            if (conn.responseCode in 200..299) {
+            val code = conn.responseCode
+            if (code in 200..299) {
                 val obj = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
                 (obj.optJSONObject("node")?.optString("id") ?: obj.optString("id")).ifEmpty { null }
-            } else null
+            } else {
+                throw java.io.IOException("create_folder_http_$code:$name")
+            }
         } finally {
             onConn(null)
             conn.disconnect()

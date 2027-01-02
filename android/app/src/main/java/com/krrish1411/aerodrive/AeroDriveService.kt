@@ -59,6 +59,7 @@ class AeroDriveService : Service() {
     private val starting = AtomicBoolean(false)
     private val engineLifecycleLock = Any()
     @Volatile private var pendingStopThread: Thread? = null
+    @Volatile private var timedOut = false
     private val powerLocks by lazy { AeroDrivePowerLocks(this) }
 
     private val renewWakeLockRunnable = object : Runnable {
@@ -106,7 +107,10 @@ class AeroDriveService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
+        timedOut = true
         lastErrorRef.set("fgs_timeout")
+        mainHandler.removeCallbacks(demoteRunnable)
+        mainHandler.removeCallbacks(renewWakeLockRunnable)
         powerLocks.release()
         if (foregroundActiveRef.compareAndSet(true, false)) {
             try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
@@ -117,6 +121,7 @@ class AeroDriveService : Service() {
                 .putExtra(EXTRA_TIMEOUT_REASON, "fgs_timeout")
         )
         AeroDriveServiceNotifications.notifyTimeoutPaused(this)
+        stopEngine(block = false)
         stopSelf(startId)
     }
 
@@ -126,7 +131,7 @@ class AeroDriveService : Service() {
         mainHandler.removeCallbacks(demoteRunnable)
         mainHandler.removeCallbacks(renewWakeLockRunnable)
         powerLocks.release()
-        stopEngine(block = true)
+        stopEngine(block = !timedOut)
         executor.shutdownNow()
         super.onDestroy()
     }

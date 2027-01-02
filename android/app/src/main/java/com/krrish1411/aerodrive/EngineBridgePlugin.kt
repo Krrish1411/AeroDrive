@@ -53,6 +53,10 @@ class EngineBridgePlugin : Plugin() {
                         if (!reason.isNullOrBlank()) put("reason", reason)
                     })
                 }
+                AeroDriveService.ACTION_ENGINE_EXITED -> {
+                    val exitCode = intent.getIntExtra(AeroDriveService.EXTRA_EXIT_CODE, -1)
+                    notifyListeners("engineExited", JSObject().apply { put("exitCode", exitCode) })
+                }
             }
         }
     }
@@ -63,6 +67,7 @@ class EngineBridgePlugin : Plugin() {
             val filter = IntentFilter().apply {
                 addAction(AeroDriveService.ACTION_FGS_TIMEOUT)
                 addAction(AeroDriveService.ACTION_FGS_STATE_CHANGED)
+                addAction(AeroDriveService.ACTION_ENGINE_EXITED)
             }
             ContextCompat.registerReceiver(context, fgsReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
             fgsReceiverRegistered = true
