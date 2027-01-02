@@ -27,6 +27,8 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
   const [visibleLimit, setVisibleLimit] = useState(60);
   const loadSeqRef = useRef(0);
   const restoringLockRef = useRef<Set<string>>(new Set());
+  const deletingLockRef = useRef<Set<string>>(new Set());
+  const emptyingRef = useRef(false);
 
   const loadVaultTrash = useCallback(async () => {
     const seq = ++loadSeqRef.current;
@@ -90,6 +92,8 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
   };
 
   const deleteVaultNode = async (id: string, name: string) => {
+    if (deletingLockRef.current.has(id)) return;
+    deletingLockRef.current.add(id);
     try {
       await apiRequest('/api/v1/nodes/delete', {
         method: 'POST',
@@ -99,19 +103,25 @@ export function VaultTrashSection({ viewMode }: VaultTrashSectionProps) {
       await loadVaultTrash();
     } catch (err) {
       showToast(formatUserError(err, 'Vault permanent delete failed'));
+    } finally {
+      deletingLockRef.current.delete(id);
     }
   };
 
   const emptyVaultTrash = async () => {
-    if (items.length === 0 || busy) return;
+    if (items.length === 0 || emptyingRef.current || busy) return;
+    emptyingRef.current = true;
     setBusy(true);
     try {
-      await emptyAllTrashedNodes('vault', items);
-      showToast('Vault Trash permanently emptied.');
+      const res = await emptyAllTrashedNodes('vault', items);
+      if (res.error) {
+        showToast(res.deletedCount > 0 ? `Deleted ${res.deletedCount} Vault items before error (${res.failedCount} remaining): ${formatUserError(res.error, 'Empty failed')}` : formatUserError(res.error, 'Failed to empty Vault Trash'));
+      } else {
+        showToast('Vault Trash permanently emptied.');
+      }
       await loadVaultTrash();
-    } catch (err) {
-      showToast(formatUserError(err, 'Failed to empty Vault Trash'));
     } finally {
+      emptyingRef.current = false;
       setBusy(false);
     }
   };

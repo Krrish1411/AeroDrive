@@ -23,6 +23,8 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
 
   useEffect(() => {
     if (!open) return;
+    setPassword('');
+    setError(null);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy) onClose();
     };
@@ -65,13 +67,13 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
   return (
     <div
       className={`aero-modal-backdrop ${exiting ? 'aero-exit pointer-events-none' : ''}`}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="twofa-modal-title"
       onClick={() => { if (!busy) onClose(); }}
     >
       <div
         ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="twofa-modal-title"
         onClick={(e) => e.stopPropagation()}
         className={`aero-modal w-full max-w-sm max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-4 ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}
       >

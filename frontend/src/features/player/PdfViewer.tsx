@@ -248,7 +248,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
             <button
               type="button"
               onClick={() => setRetryKey((k) => k + 1)}
-              className="min-h-[36px] px-3.5 rounded-lg bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5"
+              className="min-h-[44px] sm:min-h-[36px] px-3.5 rounded-lg bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Retry PDF
             </button>

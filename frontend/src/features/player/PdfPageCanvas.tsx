@@ -148,7 +148,7 @@ export function PdfPageCanvas({
           <button
             type="button"
             onClick={() => setRetryKey((k) => k + 1)}
-            className="min-h-[32px] px-3 rounded-lg bg-drive text-canvas font-semibold"
+            className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-drive text-canvas font-semibold"
           >
             Retry page
           </button>

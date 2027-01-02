@@ -238,7 +238,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
               <>
                 {visibleJobs.map((job) => <TransferRow key={job.id} job={job} onAction={handleAction} />)}
                 {sortedJobs.length > MAX_VISIBLE && (
-                  <button type="button" onClick={() => setShowAllTerminal((v) => !v)} className="w-full min-h-[36px] rounded-lg bg-elevated hover:bg-hover text-xs font-medium text-ink-2">
+                  <button type="button" onClick={() => setShowAllTerminal((v) => !v)} className="w-full min-h-[44px] md:min-h-[36px] rounded-lg bg-elevated hover:bg-hover text-xs font-medium text-ink-2">
                     {showAllTerminal ? 'Show fewer' : `Show all (${sortedJobs.length})`}
                   </button>
                 )}

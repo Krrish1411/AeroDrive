@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Archive, Eye, File, FileText, Film, Folder, Image as ImageIcon, Music, Play, RotateCcw } from 'lucide-react';
 import { buildThumbUrl, formatBytes } from '../../lib/api';
 import { folderIconColorClass, folderIconStyle } from '../../lib/folderColors';
@@ -35,7 +35,7 @@ function TrashIcon({ node, className = 'w-6 h-6' }: { node: NodeDTO; className?:
   }
 }
 
-export function TrashItemCard({
+export const TrashItemCard = memo(function TrashItemCard({
   node,
   drive,
   listMode,
@@ -108,7 +108,7 @@ export function TrashItemCard({
           {!isDir && (
             <button
               type="button"
-              aria-label="Preview"
+              aria-label={`Preview ${node.name}`}
               onClick={() => onPreviewFile(node)}
               className="min-h-[44px] min-w-[44px] md:min-h-[34px] md:min-w-[34px] rounded-lg bg-elevated hover:bg-hover text-ink-2 inline-flex items-center justify-center"
             >
@@ -190,4 +190,4 @@ export function TrashItemCard({
       </div>
     </div>
   );
-}
+});

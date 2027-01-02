@@ -116,8 +116,8 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
     }
   };
   return (
-    <div className={`aero-modal-backdrop ${exiting ? 'aero-exit pointer-events-none' : ''}`} role="dialog" aria-modal="true" aria-labelledby="storage-channel-title" onClick={() => { if (busyId === null) onClose(); }}>
-      <div onClick={(e) => e.stopPropagation()} ref={dialogRef} className={`aero-modal w-full max-w-lg max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-5 ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}>
+    <div className={`aero-modal-backdrop ${exiting ? 'aero-exit pointer-events-none' : ''}`} onClick={() => { if (busyId === null) onClose(); }}>
+      <div onClick={(e) => e.stopPropagation()} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="storage-channel-title" className={`aero-modal w-full max-w-lg max-h-[96%] overflow-y-auto rounded-2xl p-5 space-y-5 ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="rounded-lg bg-[var(--accent-drive-soft)] p-2 text-drive"><Database className="w-4 h-4" /></div>
@@ -206,7 +206,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
                         void selectChannel(ch);
                       }
                     }}
-                    className="min-h-[32px] px-3 rounded-lg border border-[var(--border-subtle)] bg-surface text-xs font-medium text-ink hover:bg-hover disabled:opacity-50"
+                    className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg border border-[var(--border-subtle)] bg-surface text-xs font-medium text-ink hover:bg-hover disabled:opacity-50"
                   >
                     {busyId === ch.id ? 'Linking...' : ch.is_active ? 'Re-Sync' : 'Link & Provision'}
                   </button>
@@ -223,7 +223,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
                 <button
                   type="button"
                   onClick={() => setConfirmChannel(null)}
-                  className="min-h-[32px] px-3 rounded-lg bg-surface text-ink-2"
+                  className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-surface text-ink-2"
                 >
                   Cancel
                 </button>
@@ -234,7 +234,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
                     setConfirmChannel(null);
                     void selectChannel(target);
                   }}
-                  className="min-h-[32px] px-3 rounded-lg bg-drive text-canvas font-semibold"
+                  className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-drive text-canvas font-semibold"
                 >
                   Confirm &amp; Link
                 </button>
@@ -272,7 +272,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
           <button
             type="button"
             onClick={() => setShowCreateForm(true)}
-            className="w-full min-h-[38px] rounded-xl border border-[var(--border-subtle)] bg-elevated text-xs font-medium text-ink-2 hover:text-ink"
+            className="w-full min-h-[44px] sm:min-h-[38px] rounded-xl border border-[var(--border-subtle)] bg-elevated text-xs font-medium text-ink-2 hover:text-ink"
           >
             + Or create a brand new channel
           </button>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { formatUserError } from '../../lib/formatUserError';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
@@ -14,8 +14,11 @@ interface EmptyDbRebuildPromptProps {
 
 export function EmptyDbRebuildPrompt({ title, hasNormal, hasVault, onDone, onError }: EmptyDbRebuildPromptProps) {
   const [rebuilding, setRebuilding] = useState(false);
+  const rebuildingRef = useRef(false);
 
   const runRebuild = async () => {
+    if (rebuildingRef.current || rebuilding) return;
+    rebuildingRef.current = true;
     setRebuilding(true);
     try {
       await apiRequest('/api/v1/storage/rebuild', {
@@ -27,6 +30,7 @@ export function EmptyDbRebuildPrompt({ title, hasNormal, hasVault, onDone, onErr
     } catch (err) {
       onError(formatUserError(err, 'Unable to rebuild Normal Drive.'));
     } finally {
+      rebuildingRef.current = false;
       setRebuilding(false);
     }
   };
@@ -38,8 +42,9 @@ export function EmptyDbRebuildPrompt({ title, hasNormal, hasVault, onDone, onErr
         <div className="space-y-1">
           <p className="font-semibold text-ink">Existing Files Found in Telegram</p>
           <p className="text-[11px] leading-relaxed text-ink-2">
-            No cloud index snapshot was found, but this channel already contains AeroDrive files
-            {hasVault && !hasNormal ? ' in Vault' : ''}. Rebuild your index now to restore your folders and files.
+            {hasVault && !hasNormal
+              ? 'Only Encrypted Vault backups were detected in this channel. Unlock and rebuild your Vault from the Vault tab after closing this prompt.'
+              : 'No cloud index snapshot was found, but this channel already contains AeroDrive files. Rebuild your index now to restore your folders and files.'}
           </p>
         </div>
       </div>
@@ -49,7 +54,7 @@ export function EmptyDbRebuildPrompt({ title, hasNormal, hasVault, onDone, onErr
             type="button"
             disabled={rebuilding}
             onClick={() => void runRebuild()}
-            className="min-h-[34px] px-3 rounded-lg bg-drive text-canvas font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+            className="min-h-[44px] sm:min-h-[34px] px-3 rounded-lg bg-drive text-canvas font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${rebuilding ? 'animate-spin' : ''}`} />
             {rebuilding ? 'Rebuilding...' : 'Rebuild Normal Drive Now'}
@@ -59,7 +64,7 @@ export function EmptyDbRebuildPrompt({ title, hasNormal, hasVault, onDone, onErr
           type="button"
           disabled={rebuilding}
           onClick={() => onDone(title)}
-          className="min-h-[34px] px-3 rounded-lg bg-surface border border-[var(--border-subtle)] text-ink-2 hover:text-ink font-medium disabled:opacity-50"
+          className="min-h-[44px] sm:min-h-[34px] px-3 rounded-lg bg-surface border border-[var(--border-subtle)] text-ink-2 hover:text-ink font-medium disabled:opacity-50"
         >
           Skip for Now
         </button>
