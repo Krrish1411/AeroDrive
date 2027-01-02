@@ -5,6 +5,7 @@
   --bg-surface-elevated: #1a2234;
   --bg-surface-hover: #202a40;
   --bg-glass: rgba(19, 25, 38, 0.96);
+  --bg-backdrop: rgba(0, 0, 0, 0.56);
   --border-subtle: rgba(148, 163, 184, 0.14);
   --border-strong: rgba(148, 163, 184, 0.28);
 
@@ -37,6 +38,7 @@
   --bg-surface-elevated: #f1f5f9;
   --bg-surface-hover: #e2e8f0;
   --bg-glass: rgba(255, 255, 255, 0.97);
+  --bg-backdrop: rgba(15, 23, 42, 0.38);
   --border-subtle: rgba(15, 23, 42, 0.1);
   --border-strong: rgba(15, 23, 42, 0.22);
 
@@ -69,6 +71,7 @@
   --bg-surface-elevated: #141414;
   --bg-surface-hover: #1f1f1f;
   --bg-glass: rgba(10, 10, 10, 0.96);
+  --bg-backdrop: rgba(0, 0, 0, 0.78);
   --border-subtle: rgba(255, 255, 255, 0.42);
   --border-strong: rgba(255, 255, 255, 0.72);
   --text-primary: #ffffff;

@@ -251,13 +251,13 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
 
       {!buffering && (
         <div className={`absolute inset-0 z-10 flex items-center justify-center gap-6 sm:gap-10 pointer-events-none transition-opacity duration-200 ${hudOpen ? 'opacity-100' : 'opacity-0'}`}>
-          <button type="button" onClick={(e) => { e.stopPropagation(); seekBy(-10); }} aria-label="Back 10 seconds" className={`w-12 h-12 rounded-full bg-black/55 border border-white/15 backdrop-blur-md text-white inline-flex flex-col items-center justify-center active:scale-95 ${hudOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
+          <button type="button" onClick={(e) => { e.stopPropagation(); seekBy(-10); }} aria-label="Back 10 seconds" className={`aero-media-pill w-12 h-12 rounded-full border border-white/15 text-white inline-flex flex-col items-center justify-center active:scale-95 ${hudOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
             <RotateCcw className="w-5 h-5" />
           </button>
-          <button type="button" onClick={(e) => { e.stopPropagation(); togglePlay(); }} aria-label={playing ? 'Pause' : 'Play'} className={`w-16 h-16 rounded-full bg-black/65 border border-white/25 backdrop-blur-md text-white inline-flex items-center justify-center shadow-2xl active:scale-95 ${hudOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
+          <button type="button" onClick={(e) => { e.stopPropagation(); togglePlay(); }} aria-label={playing ? 'Pause' : 'Play'} className={`aero-media-pill w-16 h-16 rounded-full border border-white/25 text-white inline-flex items-center justify-center shadow-2xl active:scale-95 ${hudOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
             {playing ? <Pause className="w-7 h-7 fill-current" /> : <Play className="w-7 h-7 fill-current ml-0.5" />}
           </button>
-          <button type="button" onClick={(e) => { e.stopPropagation(); seekBy(10); }} aria-label="Forward 10 seconds" className={`w-12 h-12 rounded-full bg-black/55 border border-white/15 backdrop-blur-md text-white inline-flex flex-col items-center justify-center active:scale-95 ${hudOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
+          <button type="button" onClick={(e) => { e.stopPropagation(); seekBy(10); }} aria-label="Forward 10 seconds" className={`aero-media-pill w-12 h-12 rounded-full border border-white/15 text-white inline-flex flex-col items-center justify-center active:scale-95 ${hudOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
             <RotateCw className="w-5 h-5" />
           </button>
         </div>

@@ -91,7 +91,7 @@ describe('Batch 25 frontend media player — PDF, Image Lightbox & previewers', 
 
   it('M3-M52: ImageLightbox loading pill uses high-contrast --border-subtle token', () => {
     const code = src('features/player/ImageLightbox.tsx');
-    expect(code).toContain('bg-black/60 px-3.5 py-2 text-xs font-medium text-white shadow-lg backdrop-blur-md border border-[var(--border-subtle)]');
+    expect(code).toContain('aero-media-pill flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium text-white shadow-lg border border-[var(--border-subtle)]');
   });
 
   it('M2-L40: PdfViewer Invert and SettingsEngineAndSecurity cache preset buttons expose aria-pressed', () => {

@@ -152,7 +152,7 @@ export function UpdateAvailableModal({
               <button
                 type="button"
                 onClick={() => void copyCommand()}
-                className="inline-flex min-h-[28px] items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] bg-surface px-2 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
+                className="inline-flex min-h-[44px] sm:min-h-[28px] items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] bg-surface px-2 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
               >
                 <IconCrossfade
                   active={copied}
@@ -198,7 +198,7 @@ export function UpdateAvailableModal({
               <button
                 type="button"
                 onClick={() => void handleDownloadPackage()}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[8px] bg-[var(--accent-drive)] px-3 text-xs font-semibold text-canvas"
+                className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-[8px] bg-[var(--accent-drive)] px-3 text-xs font-semibold text-canvas"
               >
                 <Download size={13} />
                 Download Package
@@ -208,7 +208,7 @@ export function UpdateAvailableModal({
               <button
                 type="button"
                 onClick={() => void openExternalUrl(info.release_url!)}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[8px] border border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)]"
+                className="inline-flex min-h-[44px] sm:min-h-[38px] items-center gap-1.5 rounded-[8px] border border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)]"
               >
                 GitHub
                 <ExternalLink size={12} />
@@ -222,14 +222,14 @@ export function UpdateAvailableModal({
                 onSkipVersion(info.latest_version);
                 onClose();
               }}
-              className="min-h-[38px] rounded-[8px] px-2 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              className="min-h-[44px] sm:min-h-[38px] rounded-[8px] px-2 text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
               Skip This Version
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[38px] rounded-[8px] border border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)]"
+              className="min-h-[44px] sm:min-h-[38px] rounded-[8px] border border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)]"
             >
               Remind Later
             </button>

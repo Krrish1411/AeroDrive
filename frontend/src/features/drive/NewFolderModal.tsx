@@ -61,6 +61,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
   return (
     <ResponsiveSheet
       open={open}
+      isDirty={name.trim().length > 0 || Boolean(color)}
       onOpenChange={(v) => { if (!v && !submitting) onClose(); }}
       title="New Folder"
       maxWidthClass="sm:max-w-sm"

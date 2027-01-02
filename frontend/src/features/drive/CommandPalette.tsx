@@ -120,7 +120,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-[60] flex items-start justify-center pt-[max(3rem,calc(12vh+env(safe-area-inset-top,0px)))] px-4 pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))] aero-modal-backdrop ${exiting ? 'aero-backdrop-exit pointer-events-none' : 'aero-backdrop-in'}`}
+      className={`fixed inset-0 z-[var(--z-modal)] flex items-start justify-center pt-[max(3rem,calc(12vh+env(safe-area-inset-top,0px)))] px-4 pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))] aero-modal-backdrop ${exiting ? 'aero-backdrop-exit pointer-events-none' : 'aero-backdrop-in'}`}
       onClick={onClose}
       role="presentation"
     >
@@ -141,7 +141,7 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
               value={query}
               onValueChange={setQuery}
               placeholder="Search files or run a command..."
-              className="w-full min-h-[46px] bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+              className="w-full min-h-[46px] bg-transparent text-sm text-ink placeholder:text-ink-muted focus-visible:outline-none"
             />
             <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-elevated text-ink-muted border border-[var(--border-subtle)]">
               ESC

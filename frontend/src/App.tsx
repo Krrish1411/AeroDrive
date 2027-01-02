@@ -134,6 +134,7 @@ export default function App() {
 
   const closePickerSafely = useCallback(() => {
     if (pickerFallbackTimerRef.current !== null) { window.clearTimeout(pickerFallbackTimerRef.current); pickerFallbackTimerRef.current = null; }
+    window.removeEventListener('focus', closePickerSafely);
     markFilePickerClosed();
   }, [markFilePickerClosed]);
   useEffect(() => () => {
@@ -235,8 +236,8 @@ export default function App() {
       style={{ '--wails-drop-target': canDrop ? 'drop' : 'none' } as React.CSSProperties}
       onDrop={(e) => { if (!canDrop || !isExternalFileDrag(e.dataTransfer)) return; e.preventDefault(); const d = Array.from(e.dataTransfer.files ?? []); if (d.length === 1) void handleConfirmUpload('individual', d); else if (d.length > 1) openUploadModal(d); }}
     >
-      <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length === 1) void handleConfirmUpload('individual', list); else if (list.length > 1) openUploadModal(list); e.target.value = ''; }} />
-      <input ref={folderInputRef} type="file" multiple {...({ webkitdirectory: '', directory: '' } as Record<string, string>)} className="hidden" onChange={(e) => { markFilePickerClosed(); const list = Array.from(e.target.files ?? []); if (list.length > 0) openUploadModal(list, true); e.target.value = ''; }} />
+      <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { closePickerSafely(); const list = Array.from(e.target.files ?? []); if (list.length === 1) void handleConfirmUpload('individual', list); else if (list.length > 1) openUploadModal(list); e.target.value = ''; }} />
+      <input ref={folderInputRef} type="file" multiple {...({ webkitdirectory: '', directory: '' } as Record<string, string>)} className="hidden" onChange={(e) => { closePickerSafely(); const list = Array.from(e.target.files ?? []); if (list.length > 0) openUploadModal(list, true); e.target.value = ''; }} />
 
       <Sidebar onTriggerUpload={triggerUploadPicker} onTriggerFolderUpload={triggerFolderPicker} />
 

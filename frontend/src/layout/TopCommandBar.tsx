@@ -135,7 +135,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
             }, 200);
           }}
           placeholder={isDesktopPlatform() ? 'Search files... (Ctrl+K)' : 'Search files...'}
-          className="w-full min-h-[44px] sm:min-h-[40px] pl-9 pr-11 sm:pr-16 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-drive"
+          className="w-full min-h-[44px] sm:min-h-[40px] pl-9 pr-11 sm:pr-16 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink placeholder:text-ink-muted focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive"
         />
         {mobileSearchOpen && (
           <button

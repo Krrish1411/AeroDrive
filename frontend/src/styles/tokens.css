@@ -70,18 +70,27 @@
 }
 
 /* Utility helpers */
+@layer utilities {
+  .safe-top {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
 
-.safe-top {
-  padding-top: env(safe-area-inset-top, 0px);
-}
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
 
-.safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
+  .safe-x {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
 
-.safe-x {
-  padding-left: env(safe-area-inset-left, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /* Disable Linux WebKitGTK hardware overlay scrollbars that bleed above modals */
@@ -107,30 +116,18 @@
   background-clip: content-box;
 }
 
-.no-scrollbar {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
 @layer components {
   .aero-modal-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: var(--z-modal);
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(0, 0, 0, 0.56);
+    background: var(--bg-backdrop);
     padding: calc(12px + env(safe-area-inset-top, 0px)) 12px
       calc(12px + max(env(safe-area-inset-bottom, 0px), var(--aero-kb-inset, 0px))) 12px;
     overflow-y: auto;
-  }
-
-  [data-theme="light"] .aero-modal-backdrop {
-    background: rgba(15, 23, 42, 0.38);
   }
 
   .aero-glass {
@@ -140,11 +137,23 @@
     border: 1px solid var(--border-subtle);
   }
 
+  .aero-media-pill {
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
   html.linux-desktop .aero-glass,
   html.android-webview .aero-glass {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     background: var(--bg-surface);
+  }
+  html.linux-desktop .aero-media-pill,
+  html.android-webview .aero-media-pill {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(0, 0, 0, 0.82);
   }
   html.linux-desktop [class*="backdrop-blur"],
   html.android-webview [class*="backdrop-blur"] {
@@ -186,8 +195,14 @@
   --destructive: var(--status-danger);
   --border: var(--border-subtle);
   --input: var(--border-strong);
-  --ring: var(--accent-drive-border);
+  --ring: var(--accent-drive);
   --radius: 0.75rem;
+  --z-modal: 60;
+  --z-menu: 70;
+  --z-nested-modal: 80;
+  --z-tooltip: 90;
+  --z-toast: 100;
+  --z-drag: 110;
   --sidebar: var(--bg-surface);
   --sidebar-foreground: var(--text-primary);
   --sidebar-primary: var(--accent-drive);
@@ -195,7 +210,7 @@
   --sidebar-accent: var(--accent-drive-soft);
   --sidebar-accent-foreground: var(--accent-drive);
   --sidebar-border: var(--border-subtle);
-  --sidebar-ring: var(--accent-drive-border);
+  --sidebar-ring: var(--accent-drive);
   --chart-1: var(--accent-drive);
   --chart-2: var(--accent-vault);
   --chart-3: var(--status-warn);

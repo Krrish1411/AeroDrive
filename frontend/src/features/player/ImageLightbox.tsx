@@ -87,7 +87,7 @@ export function ImageLightbox({
       )}
       {!showError && status === 'loading' && (
         <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
-          <div className="flex items-center gap-2 rounded-full bg-black/60 px-3.5 py-2 text-xs font-medium text-white shadow-lg backdrop-blur-md border border-[var(--border-subtle)]">
+          <div className="aero-media-pill flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium text-white shadow-lg border border-[var(--border-subtle)]">
             <Loader2 className="h-4 w-4 animate-spin text-drive" />
             <span>{thumbSrc ? 'Loading full photo...' : 'Loading preview from Telegram...'}</span>
           </div>
@@ -139,7 +139,7 @@ export function ImageLightbox({
         onDoubleClick={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
-        className={`absolute bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 [@media(max-height:480px)]:bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] [@media(max-height:480px)]:right-4 [@media(max-height:480px)]:left-auto [@media(max-height:480px)]:translate-x-0 z-20 flex items-center gap-2 sm:gap-1 px-2 py-1 rounded-full bg-black/65 border border-white/15 backdrop-blur-md text-white text-[11px] font-mono tabular-nums transition-opacity duration-200 ${
+        className={`aero-media-pill absolute bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 [@media(max-height:480px)]:bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] [@media(max-height:480px)]:right-4 [@media(max-height:480px)]:left-auto [@media(max-height:480px)]:translate-x-0 z-20 flex items-center gap-2 sm:gap-1 px-2 py-1 rounded-full border border-white/15 text-white text-[11px] font-mono tabular-nums transition-opacity duration-200 ${
           hudVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
       >

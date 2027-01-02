@@ -16,7 +16,7 @@ export function TouchDragGhost({ active, ghostRef, label, count, isFolder }: Tou
     <div
       ref={ghostRef}
       aria-hidden="true"
-      className="fixed top-0 left-0 z-[9999] pointer-events-none flex items-center gap-2 max-w-[220px] rounded-xl border border-[var(--accent-drive-border)] bg-surface px-3 py-2 text-xs font-medium text-ink shadow-lg will-change-transform motion-reduce:transition-none"
+      className="fixed top-0 left-0 z-[var(--z-drag)] pointer-events-none flex items-center gap-2 max-w-[220px] rounded-xl border border-[var(--accent-drive-border)] bg-surface px-3 py-2 text-xs font-medium text-ink shadow-lg will-change-transform motion-reduce:transition-none"
       style={{ transform: 'translate3d(-9999px, -9999px, 0)' }}
     >
       {isFolder ? (

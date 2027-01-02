@@ -193,7 +193,7 @@ export default function QrConfigTransferModal({ onClose }: QrConfigTransferModal
 
   if (!rendered) return null;
   return (
-    <div className={`fixed inset-0 z-[60] flex items-center justify-center aero-modal-backdrop pt-[max(0.75rem,env(safe-area-inset-top,0px))] pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] pb-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))] ${exiting ? 'aero-backdrop-exit pointer-events-none' : ''}`}>
+    <div className={`fixed inset-0 z-[var(--z-modal)] flex items-center justify-center aero-modal-backdrop pt-[max(0.75rem,env(safe-area-inset-top,0px))] pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] pb-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))] ${exiting ? 'aero-backdrop-exit pointer-events-none' : ''}`}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="qr-config-modal-title" className={`aero-modal rounded-2xl w-full max-w-md max-h-[96%] overflow-y-auto ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}>
         <div className="aero-modal-header flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-2">

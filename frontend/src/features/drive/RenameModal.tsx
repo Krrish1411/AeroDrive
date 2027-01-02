@@ -79,6 +79,7 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
   return (
     <ResponsiveSheet
       open
+      isDirty={name.trim() !== node.name}
       onOpenChange={(v) => { if (!v && !saving) onClose(); }}
       title="Rename Item"
       maxWidthClass="sm:max-w-sm"

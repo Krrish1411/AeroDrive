@@ -27,6 +27,7 @@ interface ResponsiveSheetProps {
   title: string;
   children: ReactNode;
   maxWidthClass?: string;
+  isDirty?: boolean;
 }
 
 export function ResponsiveSheet({
@@ -35,6 +36,7 @@ export function ResponsiveSheet({
   title,
   children,
   maxWidthClass = 'sm:max-w-md',
+  isDirty = false,
 }: ResponsiveSheetProps) {
   const isMobile = useIsMobile();
 
@@ -43,26 +45,31 @@ export function ResponsiveSheet({
     return registerOverlayCloseHandler(() => onOpenChange(false));
   }, [open, onOpenChange]);
 
+  const handleOpenChange = (next: boolean) => {
+    if (!next && isDirty) return;
+    onOpenChange(next);
+  };
+
   if (isMobile) {
     return (
-      <Drawer.Root open={open} onOpenChange={onOpenChange} repositionInputs={false}>
+      <Drawer.Root open={open} onOpenChange={handleOpenChange} dismissible={!isDirty} repositionInputs={false}>
         <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-[3px]" />
+          <Drawer.Overlay className="fixed inset-0 z-[var(--z-modal)] bg-[var(--bg-backdrop)] backdrop-blur-[3px]" />
           <Drawer.Content
             style={{
               bottom: 'var(--aero-kb-inset, 0px)',
-              maxHeight: 'calc(100dvh - var(--aero-kb-inset, 0px) - env(safe-area-inset-top, 0px))',
+              maxHeight: 'calc(100svh - var(--aero-kb-inset, 0px) - env(safe-area-inset-top, 0px))',
             }}
-            className="fixed inset-x-0 z-[60] flex flex-col rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,calc(env(safe-area-inset-bottom,0px)-var(--aero-kb-inset,0px)))]"
+            className="fixed inset-x-0 z-[var(--z-modal)] flex flex-col rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,calc(env(safe-area-inset-bottom,0px)-var(--aero-kb-inset,0px)))]"
           >
             <div className="mx-auto my-2.5 h-1.5 w-10 shrink-0 rounded-full bg-ink-muted/35" />
             <div className="flex items-center justify-between gap-2 px-5 pb-3 border-b border-[var(--border-subtle)]">
               <Drawer.Title className="text-base font-semibold text-ink truncate">
                 {title}
               </Drawer.Title>
-              <Drawer.Close aria-label="Close" className="min-h-[44px] min-w-[44px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0">
+              <button type="button" onClick={() => onOpenChange(false)} aria-label="Close" className="min-h-[44px] min-w-[44px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0">
                 <X className="w-4 h-4" />
-              </Drawer.Close>
+              </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4">{children}</div>
           </Drawer.Content>
@@ -73,7 +80,7 @@ export function ResponsiveSheet({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={`min-w-0 z-[60] overflow-hidden bg-surface border border-[var(--border-strong)] text-ink rounded-2xl p-5 shadow-2xl ${maxWidthClass}`}>
+      <DialogContent className={`min-w-0 z-[var(--z-modal)] overflow-hidden bg-surface border border-[var(--border-strong)] text-ink rounded-2xl p-5 shadow-2xl ${maxWidthClass}`}>
         <DialogHeader className="min-w-0 pb-2 border-b border-[var(--border-subtle)]">
           <DialogTitle className="text-base font-semibold text-ink truncate">{title}</DialogTitle>
         </DialogHeader>

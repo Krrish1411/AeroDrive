@@ -87,7 +87,7 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
 
   if (!rendered) return null;
   return (
-    <div className={`aero-modal-backdrop z-[60] ${exiting ? 'aero-exit pointer-events-none' : ''}`}>
+    <div className={`aero-modal-backdrop z-[var(--z-nested-modal)] ${exiting ? 'aero-exit pointer-events-none' : ''}`}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Resolve sync conflict" className={`aero-modal rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto p-5 space-y-4 ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}>
         <div className="flex items-center gap-2">
           <GitMerge className="w-5 h-5 text-warn" />
@@ -115,11 +115,11 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
           </div>
         </div>
 
-        <button type="button" onClick={() => setShowRaw((v) => !v)} className="text-[11px] text-ink-muted hover:text-ink underline">
+        <button type="button" aria-expanded={showRaw} aria-controls="conflict-raw-diff" onClick={() => setShowRaw((v) => !v)} className="text-[11px] text-ink-muted hover:text-ink underline">
           {showRaw ? 'Hide technical details' : 'Technical details'}
         </button>
         {showRaw && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] font-mono text-ink-2">
+          <div id="conflict-raw-diff" className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] font-mono text-ink-2">
             <pre className="p-2 rounded-lg bg-canvas border border-[var(--border-subtle)] whitespace-pre-wrap break-all">{conflict.local.payload_json}</pre>
             <pre className="p-2 rounded-lg bg-canvas border border-[var(--border-subtle)] whitespace-pre-wrap break-all">{conflict.remote.payload_json}</pre>
           </div>

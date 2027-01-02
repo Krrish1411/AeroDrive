@@ -185,9 +185,8 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
           id="bot-pool-panel"
           inert={!showBots || undefined}
           aria-hidden={!showBots}
-          className={`grid transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
-            showBots ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
-          }`}
+          data-minimized={!showBots ? 'true' : 'false'}
+          className="aero-transfer-collapse"
         >
           <div className="overflow-hidden">
             <div className="px-4 pb-4 pt-1 border-t border-[var(--border-subtle)]">

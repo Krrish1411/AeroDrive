@@ -180,7 +180,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
           type="button"
           onClick={onClose}
           aria-label="Back"
-          className={`pointer-events-auto h-11 w-11 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 backdrop-blur-md inline-flex items-center justify-center text-white shrink-0 transition-opacity duration-200 ${hudVisible || isPdf ? 'opacity-100' : 'opacity-85'}`}
+          className={`aero-media-pill pointer-events-auto h-11 w-11 rounded-full hover:bg-black/80 border border-white/15 inline-flex items-center justify-center text-white shrink-0 transition-opacity duration-200 ${hudVisible || isPdf ? 'opacity-100' : 'opacity-85'}`}
         >
           <ArrowLeft className="w-5 h-5" />
         </button>

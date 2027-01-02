@@ -72,47 +72,71 @@
 }
 
 @keyframes aero-shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-
-.aero-backdrop-in {
-  animation: aero-backdrop-in 180ms var(--ease-out-quart) both;
-}
-
-.aero-view-enter {
-  animation: aero-view-enter 200ms var(--ease-out-quart);
-}
-
-.aero-shimmer {
-  background: linear-gradient(90deg, var(--bg-surface-elevated) 25%, var(--bg-surface-hover) 50%, var(--bg-surface-elevated) 75%);
-  background-size: 200% 100%;
-  animation: aero-shimmer 1.4s ease-in-out infinite;
-}
-
-.aero-enter {
-  animation: aero-fade-in var(--dur-base) var(--ease-out-quart) both;
+  0% { transform: translate3d(-100%, 0, 0); }
+  100% { transform: translate3d(100%, 0, 0); }
 }
 
 @layer components {
+  .aero-backdrop-in {
+    animation: aero-backdrop-in 180ms var(--ease-out-quart) both;
+  }
+
+  .aero-view-enter {
+    animation: aero-view-enter 200ms var(--ease-out-quart);
+  }
+
+  .aero-shimmer,
+  .aero-skeleton {
+    position: relative;
+    overflow: hidden;
+    background: var(--bg-surface-elevated);
+  }
+
+  .aero-shimmer::after,
+  .aero-skeleton::after,
+  .aero-skeleton-delayed::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 0%, var(--bg-surface-hover) 50%, transparent 100%);
+    transform: translate3d(-100%, 0, 0);
+    animation: aero-shimmer 1.4s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  .aero-skeleton-delayed {
+    position: relative;
+    overflow: hidden;
+    background: var(--bg-surface-elevated);
+    opacity: 0;
+    animation: aero-skel-fade 0.15s ease-out 150ms forwards;
+  }
+
+  .aero-skeleton-delayed::after {
+    animation-delay: 150ms;
+  }
+
+  .aero-enter {
+    animation: aero-fade-in var(--dur-base) var(--ease-out-quart) both;
+  }
+
   .aero-dropdown {
     animation: aero-dropdown-in 160ms var(--ease-out-quart) both;
   }
-}
 
-.aero-modal-pop {
-  animation: aero-modal-pop 200ms var(--ease-out-quart) both;
-}
+  .aero-modal-pop {
+    animation: aero-modal-pop 200ms var(--ease-out-quart) both;
+  }
 
-.aero-press {
-  transition:
-    transform 140ms var(--ease-out-quart),
-    background-color 150ms ease,
-    border-color 150ms ease,
-    box-shadow 150ms ease;
-}
-.aero-press:active {
-  transform: scale(0.97);
+  .aero-press {
+    transition:
+      transform 140ms var(--ease-out-quart),
+      background-color 150ms ease,
+      border-color 150ms ease;
+  }
+  .aero-press:active {
+    transform: scale(0.97);
+  }
 }
 
 @layer base {
@@ -129,77 +153,74 @@
   to { opacity: 1; }
 }
 
-.aero-skeleton {
-  background: linear-gradient(90deg, var(--bg-surface-elevated) 25%, var(--bg-surface-hover) 50%, var(--bg-surface-elevated) 75%);
-  background-size: 200% 100%;
-  animation: aero-shimmer 1.4s ease-in-out infinite;
-}
+@layer components {
+  .aero-exit {
+    animation: aero-fade-in 120ms var(--ease-exit) reverse both;
+  }
 
-.aero-skeleton-delayed {
-  opacity: 0;
-  animation: aero-skel-fade 0.15s ease-out 150ms forwards, aero-shimmer 1.4s ease-in-out 150ms infinite;
-}
+  .aero-backdrop-exit {
+    animation: aero-backdrop-in 120ms var(--ease-exit) reverse both;
+  }
 
-.aero-exit {
-  animation: aero-fade-in 120ms var(--ease-exit) reverse both;
-}
+  .aero-shake {
+    animation: aero-shake 280ms var(--ease-out-quart);
+  }
 
-.aero-backdrop-exit {
-  animation: aero-backdrop-in 120ms var(--ease-exit) reverse both;
-}
+  .aero-otp-pop {
+    animation: aero-otp-pop 180ms var(--ease-out-quart);
+  }
 
-.aero-shake {
-  animation: aero-shake 280ms var(--ease-out-quart);
-}
-
-.aero-otp-pop {
-  animation: aero-otp-pop 180ms var(--ease-out-quart);
-}
-
-.aero-pill-indicator {
-  transform-origin: left top;
-  transition:
-    transform var(--dur-base) var(--ease-out-quart),
-    opacity var(--dur-base) var(--ease-out-quart);
-  will-change: transform, opacity;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .aero-hover-lift {
+  .aero-pill-indicator {
+    transform-origin: left top;
     transition:
-      transform 160ms var(--ease-out-quart),
-      background-color var(--dur-fast) var(--ease-out-quart),
-      border-color var(--dur-fast) var(--ease-out-quart),
-      box-shadow 160ms var(--ease-out-quart);
+      transform var(--dur-base) var(--ease-out-quart),
+      opacity var(--dur-base) var(--ease-out-quart);
   }
-  .aero-hover-lift:hover {
-    transform: translate3d(0, -2px, 0);
-    background-color: var(--bg-surface-hover);
-    border-color: var(--border-strong);
-    box-shadow: var(--shadow-lift);
+
+  @media (hover: hover) and (pointer: fine) {
+    .aero-hover-lift {
+      transition:
+        transform 160ms var(--ease-out-quart),
+        background-color var(--dur-fast) var(--ease-out-quart),
+        border-color var(--dur-fast) var(--ease-out-quart);
+    }
+    .aero-hover-lift:hover {
+      transform: translate3d(0, -2px, 0);
+      background-color: var(--bg-surface-hover);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-lift);
+    }
   }
-}
 
-@media (max-height: 500px) {
-  .aero-modal-header {
-    padding-top: 0.5rem;
-    padding-bottom: 0.5rem;
+  @media (max-height: 500px) {
+    .aero-modal-header {
+      padding-top: 0.5rem;
+      padding-bottom: 0.5rem;
+    }
   }
-}
 
-.aero-transfer-collapse {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 220ms cubic-bezier(0.23, 1, 0.32, 1);
-}
+  .aero-transfer-collapse {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    transition:
+      opacity 180ms var(--ease-out-quart),
+      transform 180ms var(--ease-out-quart);
+  }
 
-.aero-transfer-collapse[data-minimized="true"] {
-  grid-template-rows: 0fr;
+  .aero-transfer-collapse[data-minimized="true"] {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+    max-height: 0;
+    overflow: hidden;
+    content-visibility: auto;
+    pointer-events: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .aero-transfer-collapse { transition: none; }
-  .aero-shimmer, .aero-skeleton { animation: none; background: var(--bg-surface-elevated); opacity: 1; }
+  .aero-shimmer::after, .aero-skeleton::after, .aero-skeleton-delayed::after { animation: none; display: none; }
+  .aero-shimmer, .aero-skeleton { background: var(--bg-surface-elevated); opacity: 1; }
   .aero-skeleton-delayed { background: var(--bg-surface-elevated); opacity: 0; animation: aero-skel-fade 0.01ms linear 150ms forwards; }
   *,
   *::before,

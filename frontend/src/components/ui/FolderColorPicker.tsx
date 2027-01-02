@@ -37,7 +37,7 @@ export function FolderColorPicker({ value, onChange, compact }: FolderColorPicke
               aria-pressed={active}
               title={c.label}
               onClick={() => onChange(c.id)}
-              className="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 inline-flex items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+              className="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 inline-flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink"
             >
               <span className={`w-6 h-6 rounded-full ${c.swatch} inline-flex items-center justify-center transition-transform duration-150 hover:scale-110 ${
                 active ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface' : ''
@@ -70,7 +70,7 @@ export function FolderColorPicker({ value, onChange, compact }: FolderColorPicke
           }}
           placeholder="#22d3ee"
           maxLength={7}
-          className={`${compact ? 'w-20' : 'flex-1 min-w-0'} min-h-[44px] md:min-h-[28px] px-2 rounded-lg bg-elevated border border-[var(--border-subtle)] text-[11px] font-mono text-ink focus:outline-none focus:border-drive`}
+          className={`${compact ? 'w-20' : 'flex-1 min-w-0'} min-h-[44px] md:min-h-[28px] px-2 rounded-lg bg-elevated border border-[var(--border-subtle)] text-[11px] font-mono text-ink focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive`}
         />
         <button
           type="button"

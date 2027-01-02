@@ -1,6 +1,6 @@
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
-import { useRef, useEffect } from 'react';
+import { useCallback, useRef, useEffect } from 'react';
 import { HardDrive, KeyRound, Lock, RefreshCw } from 'lucide-react';
 import { APP_VERSION } from '../../lib/version';
 
@@ -36,27 +36,27 @@ export function AppNoticeModal({ open, onClose }: AppNoticeModalProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, open);
   const { rendered, exiting } = useAnimatedPresence(open);
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    const onBack = (e: Event) => { e.preventDefault(); onClose(); };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('aerodrive:close-local-overlays', onBack);
-    return () => { window.removeEventListener('keydown', onKeyDown); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
-  }, [open, onClose]);
-
-  if (!rendered) return null;
-
-  const isBeta = /-rc|-beta|-alpha/i.test(APP_VERSION);
-
-  const dismiss = () => {
+  const dismiss = useCallback(() => {
     try {
       localStorage.setItem('aerodrive_seen_notice_version', APP_VERSION);
     } catch {
       // Storage unavailable.
     }
     onClose();
-  };
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') dismiss(); };
+    const onBack = (e: Event) => { e.preventDefault(); dismiss(); };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('aerodrive:close-local-overlays', onBack);
+    return () => { window.removeEventListener('keydown', onKeyDown); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
+  }, [open, dismiss]);
+
+  if (!rendered) return null;
+
+  const isBeta = /-rc|-beta|-alpha/i.test(APP_VERSION);
 
   return (
     <div
