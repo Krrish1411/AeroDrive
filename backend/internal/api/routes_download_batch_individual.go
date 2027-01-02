@@ -64,6 +64,11 @@ func (s *Server) startIndividualBatchDownloads(
 				select {
 				case sem <- struct{}{}:
 				case <-j.ctx.Done():
+					s.hub.Broadcast("transfer.progress", map[string]any{
+						"job_id": j.jobID, "name": filepath.Base(j.item.relPath), "drive": drive, "direction": "download",
+						"bytes_done": 0, "bytes_total": j.item.node.SizeBytes, "speed_bps": 0,
+						"parts_done": 0, "parts_total": 1, "phase": "cancelled", "status": "cancelled",
+					})
 					return
 				}
 				defer func() { <-sem }()
@@ -98,12 +103,16 @@ func (s *Server) runIndividualDownloadFile(j individualDownloadJob, db *sql.DB, 
 	}
 
 	emit(0, 0, "running", "")
-	rawDest := filepath.Join(destRoot, j.item.relPath)
+	rawDest, err := verifyDestContainmentNoSymlink(destRoot, j.item.relPath)
+	if err != nil {
+		emit(0, 0, "failed", err.Error())
+		return
+	}
 	if err := os.MkdirAll(filepath.Dir(rawDest), 0o755); err != nil {
 		emit(0, 0, "failed", err.Error())
 		return
 	}
-	fullDest, tmp, f, err := reserveDownloadPath(filepath.Dir(rawDest), filepath.Base(rawDest))
+	fullDest, tmp, f, err := reserveDownloadPath(filepath.Dir(rawDest), sanitizeDownloadFilename(filepath.Base(rawDest)))
 	if err != nil {
 		emit(0, 0, "failed", err.Error())
 		return

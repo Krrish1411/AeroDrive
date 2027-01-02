@@ -54,8 +54,7 @@ func (s *Server) waitForStreamNetwork(streamCtx context.Context, jobID, name, dr
 	if streamCtx.Err() != nil {
 		return false
 	}
-	if s.IsOffline() || !ProbeConnectivity(1500*time.Millisecond) {
-		s.pauseGate.SetNetworkOffline(true)
+	if s.IsOffline() {
 		waitCtx, waitCancel := context.WithTimeout(streamCtx, 10*time.Minute)
 		wErr := s.pauseGate.WaitIfPaused(waitCtx, jobID, s.streamPauseCallback(jobID, name, drive, totalBytes))
 		waitCancel()

@@ -31,9 +31,14 @@ func IssueStreamTicketWithEpoch(secret, drive, nodeID string, ttl time.Duration,
 
 // IssueStreamTicketBound signs a ticket bound strictly to epoch for both normal (authEpoch) and vault (vaultEpoch).
 func IssueStreamTicketBound(secret, drive, nodeID string, ttl time.Duration, epoch uint64, now time.Time) (string, int64) {
+	return IssueStreamTicketScoped(secret, "stream", drive, nodeID, ttl, epoch, now)
+}
+
+// IssueStreamTicketScoped signs a ticket bound to endpoint kind ("stream" or "thumbs"), drive, nodeID, and epoch.
+func IssueStreamTicketScoped(secret, kind, drive, nodeID string, ttl time.Duration, epoch uint64, now time.Time) (string, int64) {
 	exp := now.Add(ttl).Unix()
 	expHex := strconv.FormatInt(exp, 16)
-	mac := computeStreamTicketMACBound(secret, drive, nodeID, expHex, epoch)
+	mac := computeStreamTicketMACScoped(secret, kind, drive, nodeID, expHex, epoch)
 	return expHex + "." + mac, exp
 }
 
@@ -75,6 +80,11 @@ func VerifyStreamTicket(secret, ticket, drive, nodeID string, now time.Time) boo
 
 // VerifyStreamTicketBound validates a ticket bound strictly to epoch for both normal and vault drives.
 func VerifyStreamTicketBound(secret, ticket, drive, nodeID string, epoch uint64, now time.Time) bool {
+	return VerifyStreamTicketScoped(secret, ticket, "stream", drive, nodeID, epoch, now)
+}
+
+// VerifyStreamTicketScoped validates signature, expiry, endpoint kind ("stream" or "thumbs"), drive, nodeID, and epoch.
+func VerifyStreamTicketScoped(secret, ticket, kind, drive, nodeID string, epoch uint64, now time.Time) bool {
 	if secret == "" || ticket == "" || drive == "" || nodeID == "" {
 		return false
 	}
@@ -86,13 +96,15 @@ func VerifyStreamTicketBound(secret, ticket, drive, nodeID string, epoch uint64,
 	if err != nil || now.Unix() > exp {
 		return false
 	}
-	expected := computeStreamTicketMACBound(secret, drive, nodeID, parts[0], epoch)
+	expected := computeStreamTicketMACScoped(secret, kind, drive, nodeID, parts[0], epoch)
 	return hmac.Equal([]byte(parts[1]), []byte(expected))
 }
 
-func computeStreamTicketMACBound(secret, drive, nodeID, expHex string, epoch uint64) string {
+func computeStreamTicketMACScoped(secret, kind, drive, nodeID, expHex string, epoch uint64) string {
 	h := hmac.New(sha256.New, []byte(secret))
 	h.Write([]byte("aerodrive-stream-ticket|"))
+	h.Write([]byte(kind))
+	h.Write([]byte("|"))
 	h.Write([]byte(drive))
 	h.Write([]byte("|"))
 	h.Write([]byte(nodeID))
@@ -140,14 +152,24 @@ func (s *Server) handleIssueStreamTicket(w http.ResponseWriter, r *http.Request)
 		Drive   string `json:"drive"`
 		NodeID  string `json:"node_id"`
 		Purpose string `json:"purpose"`
+		Kind    string `json:"kind"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid ticket request body.")
 		return
 	}
-	if (body.Drive != "normal" && body.Drive != "vault") || strings.TrimSpace(body.NodeID) == "" {
-		writeError(w, http.StatusBadRequest, "INVALID_TICKET_SCOPE", "drive ('normal'|'vault') and node_id are required.")
+	nodeID := strings.TrimSpace(body.NodeID)
+	if (body.Drive != "normal" && body.Drive != "vault") || nodeID == "" || strings.ContainsAny(nodeID, "/\\?&#") || nodeID == "." || nodeID == ".." {
+		writeError(w, http.StatusBadRequest, "INVALID_TICKET_SCOPE", "drive ('normal'|'vault') and valid node_id are required.")
 		return
+	}
+	if body.Drive == "vault" && (s.vaultHolder == nil || !s.vaultHolder.IsUnlocked()) {
+		writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
+		return
+	}
+	kind := body.Kind
+	if kind != "thumbs" {
+		kind = "stream"
 	}
 	ttl := streamTicketTTL
 	switch body.Purpose {
@@ -160,7 +182,7 @@ func (s *Server) handleIssueStreamTicket(w http.ResponseWriter, r *http.Request)
 	if body.Drive == "vault" {
 		ep = s.vaultEpoch.Load()
 	}
-	ticket, expiresAt := IssueStreamTicketBound(s.token, body.Drive, body.NodeID, ttl, ep, time.Now())
+	ticket, expiresAt := IssueStreamTicketScoped(s.token, kind, body.Drive, nodeID, ttl, ep, time.Now())
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ticket":     ticket,
 		"expires_at": expiresAt,

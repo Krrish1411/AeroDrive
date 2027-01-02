@@ -62,7 +62,11 @@ func AuthMiddlewareWithEpochs(expectedToken string, vaultEpochFn, authEpochFn fu
 				} else if drive != "vault" && authEpochFn != nil {
 					ep = authEpochFn()
 				}
-				if ticket := r.URL.Query().Get("ticket"); ticket != "" && (VerifyStreamTicketBound(expectedToken, ticket, drive, nodeID, ep, time.Now()) || (vaultEpochFn == nil && authEpochFn == nil && VerifyStreamTicketWithEpoch(expectedToken, ticket, drive, nodeID, ep, time.Now()))) {
+				kind := "stream"
+				if strings.HasPrefix(r.URL.Path, "/api/v1/thumbs/") {
+					kind = "thumbs"
+				}
+				if ticket := r.URL.Query().Get("ticket"); ticket != "" && (VerifyStreamTicketScoped(expectedToken, ticket, kind, drive, nodeID, ep, time.Now()) || (kind == "stream" && vaultEpochFn == nil && authEpochFn == nil && VerifyStreamTicketWithEpoch(expectedToken, ticket, drive, nodeID, ep, time.Now()))) {
 					next.ServeHTTP(w, r)
 					return
 				}

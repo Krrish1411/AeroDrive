@@ -28,9 +28,10 @@ type chunkEntry struct {
 }
 
 type chunkFlight struct {
-	done chan struct{}
-	data []byte
-	err  error
+	done    chan struct{}
+	data    []byte
+	err     error
+	waiters int
 }
 
 // StreamChunkCache is a bounded LRU RAM cache for 512 KB-aligned stream chunks
@@ -81,28 +82,54 @@ func (c *StreamChunkCache) GetOrFetch(
 	}
 	if fl, ok := c.inflight[key]; ok {
 		startGen := c.vaultGen
+		fl.waiters++
 		c.mu.Unlock()
 		select {
 		case <-fl.done:
-			if isVault && c.vaultGenSnapshot() != startGen {
+			var cp []byte
+			stale := isVault && c.vaultGenSnapshot() != startGen
+			fErr := fl.err
+			if !stale && fErr == nil && len(fl.data) > 0 {
+				cp = make([]byte, len(fl.data))
+				copy(cp, fl.data)
+			}
+			c.mu.Lock()
+			fl.waiters--
+			if isVault && fl.waiters == 0 && len(fl.data) > 0 {
+				clear(fl.data)
+				fl.data = nil
+			}
+			c.mu.Unlock()
+			if stale {
 				return nil, crypto.ErrVaultLocked
 			}
-			if fl.err != nil {
-				return nil, fl.err
+			if fErr != nil {
+				return nil, fErr
 			}
-			cp := make([]byte, len(fl.data))
-			copy(cp, fl.data)
 			return cp, nil
 		case <-ctx.Done():
+			c.mu.Lock()
+			fl.waiters--
+			if isVault && fl.waiters == 0 {
+				select {
+				case <-fl.done:
+					if len(fl.data) > 0 {
+						clear(fl.data)
+						fl.data = nil
+					}
+				default:
+				}
+			}
+			c.mu.Unlock()
 			return nil, ctx.Err()
 		}
 	}
-	fl := &chunkFlight{done: make(chan struct{})}
+	fl := &chunkFlight{done: make(chan struct{}), waiters: 1}
 	c.inflight[key] = fl
 	startGen := c.vaultGen
 	c.mu.Unlock()
 
-	fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 25*time.Second)
+	fetchCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	data, err := fetchFn(fetchCtx)
 	cancel()
 
@@ -125,14 +152,26 @@ func (c *StreamChunkCache) GetOrFetch(
 	close(fl.done)
 	c.mu.Unlock()
 
+	var cp []byte
+	leaderStale := isVault && c.vaultGenSnapshot() != startGen
+	if !leaderStale && err == nil && len(data) > 0 {
+		cp = make([]byte, len(data))
+		copy(cp, data)
+	}
+	c.mu.Lock()
+	fl.waiters--
+	if isVault && fl.waiters == 0 && len(fl.data) > 0 {
+		clear(fl.data)
+		fl.data = nil
+	}
+	c.mu.Unlock()
+
+	if leaderStale {
+		return nil, crypto.ErrVaultLocked
+	}
 	if err != nil {
-		if isVault && len(data) > 0 {
-			clear(data)
-		}
 		return nil, err
 	}
-	cp := make([]byte, len(data))
-	copy(cp, data)
 	return cp, nil
 }
 
@@ -230,38 +269,4 @@ func (c *StreamChunkCache) putIfGen(key chunkKey, data []byte, isVault bool, sta
 		}
 	}
 	return true
-}
-
-// WipeVault zeroes and evicts every Vault chunk held in RAM immediately on Vault lock.
-func (c *StreamChunkCache) WipeVault() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.vaultGen++
-	for el := c.ll.Front(); el != nil; {
-		next := el.Next()
-		ent := el.Value.(*chunkEntry)
-		if ent.isVault {
-			clear(ent.data)
-			c.curBytes -= int64(len(ent.data))
-			delete(c.entries, ent.key)
-			c.ll.Remove(el)
-		}
-		el = next
-	}
-}
-
-// ClearAll zeroes Vault chunks and evicts every cached entry in RAM.
-func (c *StreamChunkCache) ClearAll() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.vaultGen++
-	for el := c.ll.Front(); el != nil; el = el.Next() {
-		ent := el.Value.(*chunkEntry)
-		if ent.isVault {
-			clear(ent.data)
-		}
-	}
-	c.ll.Init()
-	clear(c.entries)
-	c.curBytes = 0
 }

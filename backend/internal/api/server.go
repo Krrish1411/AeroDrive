@@ -253,7 +253,7 @@ func NewServer(deps Deps) (*Server, error) {
 // VaultEpoch returns the current Vault stream-ticket epoch.
 func (s *Server) VaultEpoch() uint64 { return s.vaultEpoch.Load() }
 // BumpVaultEpoch rotates the Vault stream-ticket epoch, revoking existing external Vault tickets.
-func (s *Server) BumpVaultEpoch() { s.vaultEpoch.Add(1) }
+func (s *Server) BumpVaultEpoch() { s.vaultEpoch.Add(1); ClearVaultThumbNegCache() }
 // BumpAuthEpoch rotates the Normal-drive stream-ticket epoch on logout/session expiry/API change.
 func (s *Server) BumpAuthEpoch() { s.authEpoch.Add(1) }
 // SetMountPolicyFunc wires live mount policy updates from config PATCH/import.

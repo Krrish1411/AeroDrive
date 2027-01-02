@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -138,42 +139,31 @@ func (s *Server) serveThumbFallback(
 	if call.err == nil {
 		var thumbBytes []byte
 		var gErr error
-		if isPdf || isVid {
-			// Stream directly to a 0600 temp file so 12-25 MB videos/PDFs never spike Go heap RAM.
+	if isPdf || isVid {
+		if drive == "vault" {
+			call.err = crypto.ErrVaultLocked
+		} else {
 			pattern := "ad-pdf-fb-*.pdf"
 			if isVid {
 				ext := strings.ToLower(filepath.Ext(node.Name))
-				if ext == "" {
-					ext = ".mp4"
-				}
+				if ext == "" { ext = ".mp4" }
 				pattern = "ad-vid-fb-*" + ext
 			}
 			tf, fErr := os.CreateTemp("", pattern)
-			if fErr != nil {
-				call.err = fErr
-			} else {
+			if fErr != nil { call.err = fErr } else {
 				tmpPath := tf.Name()
 				_ = os.Chmod(tmpPath, 0o600)
 				defer func() { _ = os.Remove(tmpPath) }()
 				var off int64
-				rem := node.SizeBytes
-				for rem > 0 && call.err == nil {
-					if fetchCtx.Err() != nil {
-						call.err = fetchCtx.Err()
-						break
-					}
-					cl := min(int64(engine.ChunkSize), rem)
-					chunk, rErr := engine.ReadNodeRangeDB(fetchCtx, db, node, s.blobFetcher, masterKey, off, cl)
+				for rem := node.SizeBytes; rem > 0 && call.err == nil; {
+					if fetchCtx.Err() != nil { call.err = fetchCtx.Err(); break }
+					chunk, rErr := engine.ReadNodeRangeDB(fetchCtx, db, node, s.blobFetcher, masterKey, off, min(int64(engine.ChunkSize), rem))
 					if rErr != nil || len(chunk) == 0 {
-						call.err = rErr
+						if rErr == nil { call.err = io.ErrUnexpectedEOF } else { call.err = rErr }
 						break
 					}
 					_, wErr := tf.Write(chunk)
-					if drive == "vault" { clear(chunk) }
-					if wErr != nil {
-						call.err = wErr
-						break
-					}
+					if wErr != nil { call.err = wErr; break }
 					off += int64(len(chunk))
 					rem -= int64(len(chunk))
 				}
@@ -183,7 +173,8 @@ func (s *Server) serveThumbFallback(
 				}
 				largeSrc = node.SizeBytes > 3*1024*1024
 			}
-		} else {
+		}
+	} else {
 			var buf []byte
 			var off int64
 			rem := node.SizeBytes
@@ -267,7 +258,7 @@ func (s *Server) serveThumbFallback(
 	if !s.IsOffline() {
 		ttl := thumbNegTTL
 		if isPdf || isVid { ttl = thumbMediaFallbackCooldown }
-		if (call.err == nil && len(call.data) == 0) || (call.err != nil && !errors.Is(call.err, context.Canceled) && !errors.Is(call.err, context.DeadlineExceeded)) {
+		if (call.err == nil && len(call.data) == 0) || (call.err != nil && !errors.Is(call.err, context.Canceled) && !errors.Is(call.err, context.DeadlineExceeded) && !errors.Is(call.err, crypto.ErrVaultLocked)) {
 			recordThumbNeg(key, ttl)
 		}
 	}

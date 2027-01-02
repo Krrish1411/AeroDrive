@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"time"
@@ -94,7 +95,14 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		blockSz = vaultStreamBlockSize
 	}
 	isStoreZip := node.NodeType == "zip_entry" && uint16(node.ZipCompMethod) == zip.Store
+	isDeflateZip := node.NodeType == "zip_entry" && uint16(node.ZipCompMethod) != zip.Store
 	useCache := s.streamCache != nil && node.BlobID != nil && *node.BlobID != "" && (node.NodeType != "zip_entry" || isStoreZip)
+	var deflateStream io.ReadCloser
+	defer func() {
+		if deflateStream != nil {
+			_ = deflateStream.Close()
+		}
+	}()
 	cacheKey := ""
 	if node.BlobID != nil {
 		cacheKey = *node.BlobID
@@ -103,6 +111,25 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	readAligned := func(ctx context.Context, logicalOff int64, maxLen int64) ([]byte, error) {
+		if isDeflateZip && totalLen > 0 {
+			if deflateStream == nil {
+				ds, dErr := engine.OpenDeflateStream(ctx, node, s.blobFetcher, masterKey, logicalOff)
+				if dErr != nil {
+					return nil, dErr
+				}
+				deflateStream = ds
+			}
+			buf := make([]byte, maxLen)
+			n, rErr := io.ReadFull(deflateStream, buf)
+			if n > 0 {
+				return buf[:n], nil
+			}
+			clear(buf)
+			if rErr == io.EOF || rErr == io.ErrUnexpectedEOF {
+				return nil, io.EOF
+			}
+			return nil, rErr
+		}
 		if !useCache {
 			return engine.ReadNodeRangeDB(ctx, db, node, s.blobFetcher, masterKey, logicalOff, maxLen)
 		}

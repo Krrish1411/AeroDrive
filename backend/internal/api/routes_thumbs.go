@@ -97,9 +97,15 @@ WHERE blob_id = ? AND node_type != 'zip_entry' AND thumb_blob_id IS NOT NULL AND
 	if err == nil && blobID.Valid && blobID.String != "" && size > 0 && s.blobFetcher != nil {
 		var data []byte
 		if drive == "vault" {
+			startEpoch := s.VaultEpoch()
 			data, err = crypto.DecryptRange(r.Context(), func(cCtx context.Context, cOff, cLen int64) ([]byte, error) {
 				return s.blobFetcher.FetchBlobRange(cCtx, blobID.String, cOff, cLen)
 			}, masterKey, offset, size)
+			if s.VaultEpoch() != startEpoch || s.vaultHolder == nil || !s.vaultHolder.IsUnlocked() {
+				clear(data)
+				writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault was locked.")
+				return
+			}
 		} else {
 			if offset < 0 || size < 0 || size > maxAllowedPackRead || offset > maxAllowedPackRead-size {
 				err = sql.ErrNoRows

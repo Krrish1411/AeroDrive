@@ -4,12 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -116,10 +114,7 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	safeName := filepath.Base(strings.TrimSpace(node.Name))
-	if safeName == "" || safeName == "." || safeName == ".." {
-		safeName = "aerodrive-download"
-	}
+	safeName := sanitizeDownloadFilename(node.Name)
 	target, tmpPath, reservedFile, rErr := reserveDownloadPath(dlDir, safeName)
 	if rErr != nil {
 		clear(masterKey)
@@ -253,44 +248,4 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 		"name":       filepath.Base(target),
 		"queued":     true,
 	})
-}
-
-var downloadReserveMu sync.Mutex
-
-func reserveDownloadPath(dir, name string) (finalPath, tmpPath string, f *os.File, err error) {
-	downloadReserveMu.Lock()
-	defer downloadReserveMu.Unlock()
-
-	tryReserve := func(candidate string) (string, string, *os.File, bool) {
-		if _, err := os.Stat(candidate); !os.IsNotExist(err) {
-			return "", "", nil, false
-		}
-		tp := candidate + ".part"
-		if _, err := os.Stat(tp); !os.IsNotExist(err) {
-			return "", "", nil, false
-		}
-		hf, oErr := os.OpenFile(tp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if oErr != nil {
-			return "", "", nil, false
-		}
-		return candidate, tp, hf, true
-	}
-
-	if fp, tp, hf, ok := tryReserve(filepath.Join(dir, name)); ok {
-		return fp, tp, hf, nil
-	}
-	ext := filepath.Ext(name)
-	base := strings.TrimSuffix(name, ext)
-	for i := 1; i < 1000; i++ {
-		if fp, tp, hf, ok := tryReserve(filepath.Join(dir, fmt.Sprintf("%s (%d)%s", base, i, ext))); ok {
-			return fp, tp, hf, nil
-		}
-	}
-	tsCand := filepath.Join(dir, fmt.Sprintf("%s (%d)%s", base, time.Now().UnixMilli(), ext))
-	tp := tsCand + ".part"
-	hf, oErr := os.OpenFile(tp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if oErr != nil {
-		return "", "", nil, oErr
-	}
-	return tsCand, tp, hf, nil
 }
