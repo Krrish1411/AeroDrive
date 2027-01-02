@@ -171,6 +171,15 @@ func (s *Server) pauseWaitFunc(ctx context.Context, jobID, name, drive, directio
 	}
 }
 
+func (s *Server) activeTransferDrive(jobID string) string {
+	s.transfersMu.Lock()
+	defer s.transfersMu.Unlock()
+	if t, ok := s.activeTransfers[jobID]; ok && t.drive != "" {
+		return t.drive
+	}
+	return ""
+}
+
 func (s *Server) handlePauseTransfer(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !s.isTransferActive(id) {
@@ -178,7 +187,11 @@ func (s *Server) handlePauseTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pauseGate.PauseJob(id)
-	s.hub.Broadcast("transfer.progress", map[string]any{"job_id": id, "status": "paused", "phase": "paused", "speed_bps": 0})
+	payload := map[string]any{"job_id": id, "status": "paused", "phase": "paused", "speed_bps": 0}
+	if d := s.activeTransferDrive(id); d != "" {
+		payload["drive"] = d
+	}
+	s.hub.Broadcast("transfer.progress", payload)
 	writeJSON(w, http.StatusOK, map[string]any{"paused": true, "job_id": id})
 }
 
@@ -189,7 +202,11 @@ func (s *Server) handleResumeTransfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pauseGate.ResumeJob(id)
-	s.hub.Broadcast("transfer.progress", map[string]any{"job_id": id, "status": "running"})
+	payload := map[string]any{"job_id": id, "status": "running"}
+	if d := s.activeTransferDrive(id); d != "" {
+		payload["drive"] = d
+	}
+	s.hub.Broadcast("transfer.progress", payload)
 	writeJSON(w, http.StatusOK, map[string]any{"paused": false, "job_id": id})
 }
 

@@ -153,7 +153,11 @@ export const useTransferStore = create<TransferState>((set) => {
           const nextBytesDone = nextStatus === 'cancelled' || keepTerminal ? Math.max(j.bytes_done, hasBytesDone ? bytesDone : 0) : hasBytesDone ? bytesDone : j.bytes_done;
           nextJobs[existingIdx] = { ...j, id, node_id: incomingNodeId ?? j.node_id, bytes_done: nextBytesDone, bytes_total: hasBytesTotal && Number(payload.bytes_total) > 0 ? Number(payload.bytes_total) : j.bytes_total, speed_bps: nextStatus === 'cancelled' || keepTerminal ? 0 : speedBps, parts_done: partsDone ?? j.parts_done, parts_total: partsTotal ?? j.parts_total, status: nextStatus, phase: keepTerminal ? j.phase : incomingPhase ?? j.phase, error_msg: errorMsg ?? (nextStatus === 'failed' ? j.error_msg : undefined), updated_at: nowMs };
         } else {
-          nextJobs.unshift({ id, node_id: incomingNodeId, name: String(payload.name ?? id), drive: payload.drive === 'vault' ? 'vault' : 'normal', direction: payload.direction === 'download' ? 'download' : payload.direction === 'repack' ? 'repack' : 'upload', bytes_done: bytesDone, bytes_total: bytesTotal, speed_bps: speedBps, parts_done: Number(payload.parts_done ?? 0), parts_total: Number(payload.parts_total ?? 0), status: incomingStatus, phase: incomingPhase, error_msg: errorMsg, updated_at: nowMs });
+          // Ignore status-only control frames for unknown job IDs to avoid phantom normal/upload entries.
+          if (typeof payload.direction !== 'string' || typeof payload.name !== 'string' || payload.name === '') {
+            continue;
+          }
+          nextJobs.unshift({ id, node_id: incomingNodeId, name: payload.name, drive: payload.drive === 'vault' ? 'vault' : 'normal', direction: payload.direction === 'download' ? 'download' : payload.direction === 'repack' ? 'repack' : 'upload', bytes_done: bytesDone, bytes_total: bytesTotal, speed_bps: speedBps, parts_done: Number(payload.parts_done ?? 0), parts_total: Number(payload.parts_total ?? 0), status: incomingStatus, phase: incomingPhase, error_msg: errorMsg, updated_at: nowMs });
           for (let i = 0; i < nextJobs.length; i++) idxById.set(nextJobs[i].id, i);
         }
         if (typeof payload.ram_used_bytes === 'number') ramUsedMB = Math.round(payload.ram_used_bytes / (1024 * 1024));

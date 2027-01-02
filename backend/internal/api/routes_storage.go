@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
@@ -179,11 +180,18 @@ func (s *Server) flushDirtyDrivesBeforeWipe(ctx context.Context) error {
 	return nil
 }
 
+var cacheResetInFlight atomic.Bool
+
 func (s *Server) handleResetStorageCache(w http.ResponseWriter, r *http.Request) {
 	if s.normalDB == nil {
 		writeError(w, http.StatusServiceUnavailable, "DB_UNAVAILABLE", "Normal drive database is not available.")
 		return
 	}
+	if !cacheResetInFlight.CompareAndSwap(false, true) {
+		writeError(w, http.StatusConflict, "RESET_IN_PROGRESS", "A cache reset is already in progress.")
+		return
+	}
+	defer cacheResetInFlight.Store(false)
 	var body struct {
 		ForceDiscard bool `json:"force_discard"`
 	}

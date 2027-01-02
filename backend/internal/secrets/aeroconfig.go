@@ -94,7 +94,8 @@ func ImportAeroConfig(data []byte, passphrase string) (AeroConfigPayload, error)
 	nonceStart := saltStart + aeroConfigSaltLen
 	ctStart := nonceStart + gcmNonceSize
 
-	if len(data) <= ctStart || !bytes.Equal(data[:saltStart], aeroConfigMagic) {
+	const gcmTagSize = 16
+	if len(data) < ctStart+gcmTagSize || !bytes.Equal(data[:saltStart], aeroConfigMagic) {
 		return AeroConfigPayload{}, fmt.Errorf("secrets.importAeroConfig: %w", ErrInvalidAeroConfig)
 	}
 

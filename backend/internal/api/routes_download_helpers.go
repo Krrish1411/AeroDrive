@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 const maxDownloadFilenameBytes = 220
@@ -64,6 +66,9 @@ func sanitizeDownloadFilename(raw string) string {
 	clean := strings.TrimRight(strings.TrimSpace(b.String()), ". ")
 	if clean == "" || clean == "." || clean == ".." {
 		return "aerodrive-download"
+	}
+	if vfs.IsWindowsReservedName(clean) {
+		clean = "_" + clean
 	}
 	return truncateDownloadUTF8Name(clean, maxDownloadFilenameBytes)
 }

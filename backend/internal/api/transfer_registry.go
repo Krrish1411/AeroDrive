@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"os"
+	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -59,8 +60,15 @@ func (s *Server) registerDriveTransferCancel(jobID, drive string, cancel context
 	if s.activeTransfers == nil {
 		s.activeTransfers = make(map[string]activeTransfer)
 	}
+	var prevCancel context.CancelFunc
+	if prev, exists := s.activeTransfers[jobID]; exists && prev.cancel != nil {
+		prevCancel = prev.cancel
+	}
 	s.activeTransfers[jobID] = activeTransfer{drive: drive, cancel: cancel}
 	s.transfersMu.Unlock()
+	if prevCancel != nil {
+		prevCancel()
+	}
 }
 
 func (s *Server) activeDriveTransferCount(drive string) int {
@@ -113,7 +121,13 @@ func (s *Server) abortIfCancelledWithOrphanCleanup(ctx context.Context, cID, mID
 		return false
 	}
 	if cID != 0 && mID > 0 {
-		s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: cID, MessageID: mID}})
+		base := s.baseCtx
+		if base == nil {
+			base = context.Background()
+		}
+		delCtx, delCancel := context.WithTimeout(base, 5*time.Second)
+		s.deleteTelegramBlobs(delCtx, []vfs.TelegramBlobRef{{ChannelID: cID, MessageID: mID}})
+		delCancel()
 	}
 	return true
 }

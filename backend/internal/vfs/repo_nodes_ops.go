@@ -61,8 +61,12 @@ func inferNodeMimeAndCategory(name string) (string, string) {
 	return mimeType, cat
 }
 
-// RenameOrMoveNode updates a node's name and/or parent_id atomically.
-func RenameOrMoveNode(ctx context.Context, db *sql.DB, id string, newName, newParentID *string) (Node, error) {
+// RenameOrMoveNode updates a node's name, parent_id, and optional color atomically.
+func RenameOrMoveNode(ctx context.Context, db *sql.DB, id string, newName, newParentID *string, colorOpt ...*string) (Node, error) {
+	var colorPtr *string
+	if len(colorOpt) > 0 {
+		colorPtr = colorOpt[0]
+	}
 	var updated Node
 	err := WithImmediateWriteTx(ctx, db, func(tx *sql.Tx) error {
 		current, err := scanNode(tx.QueryRowContext(ctx, "SELECT "+nodeSelectCols+" FROM nodes WHERE id = ?", id))
@@ -135,7 +139,11 @@ func RenameOrMoveNode(ctx context.Context, db *sql.DB, id string, newName, newPa
 			name = u
 		}
 		now := time.Now().Unix()
-		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET name = ?, parent_id = ?, mime_type = ?, category = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`, name, parent, mimeType, category, now, id); err != nil {
+		colorVal := current.Color
+		if colorPtr != nil {
+			colorVal = *colorPtr
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET name = ?, parent_id = ?, mime_type = ?, category = ?, color = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?) WHERE id = ?`, name, parent, mimeType, category, colorVal, now, id); err != nil {
 			return fmt.Errorf("vfs.renameOrMove: update: %w", err)
 		}
 		if newParentID != nil && current.PartGroupID != nil && *current.PartGroupID != "" && current.NodeType != "file_part" {

@@ -144,7 +144,8 @@ func run() error {
 	cloudSync := newCloudSyncWire(ctx, paths, &cfg, channelMgr, blobStore, vaultDB, func() *api.Server { return srv }, func() *tg.ThumbSyncer { return thumbSyncer })
 	cloudSync.SetConflictDB(localDB.DB())
 	cloudSync.SetOnMarkDirty(func(d string) {
-		if err := vfs.MarkDriveDirtyDB(context.Background(), normalDB.DB(), d); err != nil {
+		dCtx, cancel := context.WithTimeout(ctx, 5*time.Second); defer cancel()
+		if err := vfs.MarkDriveDirtyDB(dCtx, normalDB.DB(), d); err != nil {
 			log.Printf("aerodrive: markDriveDirtyDB(%s): %v", d, err)
 		}
 	})
@@ -214,7 +215,7 @@ func run() error {
 		mountMgr.SetSyncFoldersProvider(func() []string { return pcSync.FolderPaths(ctx) })
 		pcSync.SetOnDirReady(makePCSyncDirHandler(normalDB, cloudSync, func() *api.Server { return srv }))
 		pcSync.SetOnRemove(makePCSyncRemoveHandler(ctx, normalDB, localDB, cloudSync, func() *api.Server { return srv }))
-		pcSync.SetOnFolderRemoved(func(id string) { pcUploader.CancelFolder(id); pcUploader.ClearFolderState(context.Background(), id) })
+		pcSync.SetOnFolderRemoved(func(id string) { rCtx, cancel := context.WithTimeout(ctx, 5*time.Second); defer cancel(); pcUploader.CancelFolder(id); pcUploader.ClearFolderState(rCtx, id) })
 		pcSync.SetOnRootMissing(func(f pcsync.SyncFolder) { pcUploader.CancelFolder(f.ID); log.Printf("pcsync: watched root missing: %s", f.LocalPath) })
 		_ = pcSync.LoadAndWatch(ctx)
 		pcSync.Start(); go func() { _, _ = pcSync.ScanNow(ctx) }()

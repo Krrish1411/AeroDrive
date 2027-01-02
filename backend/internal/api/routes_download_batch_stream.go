@@ -4,14 +4,18 @@ import (
 	"archive/zip"
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
 )
+
+var validBatchZipJobIDRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 // handleDownloadBatchZip streams requested files/folders directly as application/zip
 // over HTTP (zero local disk write), enabling Android MediaStore downloads with zero permission errors.
@@ -64,6 +68,14 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	jobID := strings.TrimSpace(q.Get("job_id"))
+	if jobID != "" && !validBatchZipJobIDRe.MatchString(jobID) {
+		writeError(w, http.StatusBadRequest, "INVALID_JOB_ID", "Invalid job_id format.")
+		return
+	}
+	if jobID != "" && s.isTransferActive(jobID) {
+		writeError(w, http.StatusConflict, "JOB_ID_CONFLICT", "A transfer with this job_id is already active.")
+		return
+	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	if jobID != "" {
@@ -116,7 +128,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 		}
 		p := map[string]any{
 			"job_id": jobID, "name": safeName, "drive": drive,
-			"direction": "download", "bytes_done": doneBytes, "bytes_total": totalBytes,
+			"direction": "download", "target": "stream", "bytes_done": doneBytes, "bytes_total": totalBytes,
 			"speed_bps": speed, "parts_done": partsDone, "parts_total": len(items),
 			"phase": phase, "status": status,
 		}
@@ -154,7 +166,11 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 					emitProgress(idx, "zipping_download", "running")
 				}
 			}); err != nil {
-				emitProgress(idx, "cancelled", "cancelled")
+				if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+					emitProgress(idx, "cancelled", "cancelled")
+				} else {
+					emitProgress(idx, "failed", "failed", err.Error())
+				}
 				runtime.GC()
 				return
 			}
@@ -220,7 +236,8 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	if hadErr {
-		return
+		log.Printf("aerodrive: batch zip stream aborted mid-stream (%s/%s)", drive, safeName)
+		panic(http.ErrAbortHandler)
 	}
 	if cErr := zw.Close(); cErr != nil {
 		emitProgress(len(items), "failed", "failed")

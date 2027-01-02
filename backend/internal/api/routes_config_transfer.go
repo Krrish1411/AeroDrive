@@ -91,10 +91,6 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "ERR_EMPTY_PASSPHRASE", "Passphrase is required.")
 		return
 	}
-	if isConfigImportRateLimited() {
-		writeError(w, http.StatusTooManyRequests, "TOO_MANY_REQUESTS", "Too many config import attempts. Please wait 30 seconds.")
-		return
-	}
 	encoded := body.EnvelopeB64
 	if encoded == "" {
 		encoded = body.PayloadB64
@@ -105,10 +101,25 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "ERR_INVALID_AEROCONFIG", "Invalid base64 envelope.")
 		return
 	}
+	const minAeroConfigEnvelopeBytes = 12 + 16 + 12 + 16 // magic + salt + nonce + gcmTag
+	if len(raw) < minAeroConfigEnvelopeBytes {
+		recordConfigImportFailure()
+		writeError(w, http.StatusBadRequest, "ERR_INVALID_AEROCONFIG", "Invalid or truncated configuration backup.")
+		return
+	}
 
+	configImportKDFMu.Lock()
+	if isConfigImportRateLimited() {
+		configImportKDFMu.Unlock()
+		writeError(w, http.StatusTooManyRequests, "TOO_MANY_REQUESTS", "Too many config import attempts. Please wait 30 seconds.")
+		return
+	}
 	imported, err := secrets.ImportAeroConfig(raw, body.Passphrase)
 	if err != nil {
 		recordConfigImportFailure()
+	}
+	configImportKDFMu.Unlock()
+	if err != nil {
 		if errors.Is(err, secrets.ErrInvalidPassphrase) {
 			writeError(w, http.StatusUnauthorized, "ERR_INVALID_PASSPHRASE", "Invalid passphrase.")
 			return
@@ -124,7 +135,8 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "SECRETS_READ_FAILED", "Failed to read local encrypted secrets.")
 		return
 	}
-	if imported.APIID <= 0 || len(strings.TrimSpace(imported.APIHash)) != 32 {
+	imported.APIHash = strings.TrimSpace(imported.APIHash)
+	if imported.APIID <= 0 || !isValidAPIHash(imported.APIHash) {
 		recordConfigImportFailure()
 		writeError(w, http.StatusBadRequest, "ERR_INVALID_AEROCONFIG", "Backup contains invalid Telegram API credentials.")
 		return
@@ -217,6 +229,7 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 }
 
 var (
+	configImportKDFMu sync.Mutex
 	configImportMu    sync.Mutex
 	configImportTimes []time.Time
 )

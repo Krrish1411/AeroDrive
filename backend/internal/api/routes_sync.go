@@ -193,20 +193,20 @@ func (s *Server) handleResolveConflict(w http.ResponseWriter, r *http.Request) {
 			if s.normalDB != nil && s.normalDB.DB() != nil {
 				_, _ = s.normalDB.DB().ExecContext(pullCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('restore_override_vault', '1')`)
 			}
-			go s.cloudSync.FlushNow("vault")
+			s.spawnBG(func(_ context.Context) { _ = s.cloudSync.FlushNow("vault") })
 		} else if body.Resolution == syncer.ResolutionKeepCloud && s.normalDB != nil && s.normalDB.DB() != nil {
 			_, _ = s.normalDB.DB().ExecContext(pullCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_vault', '0')`)
 		}
 	} else if body.Resolution == syncer.ResolutionKeepLocal {
 		s.markDriveDirty("normal")
-		go s.cloudSync.FlushNow("normal")
+		s.spawnBG(func(_ context.Context) { _ = s.cloudSync.FlushNow("normal") })
 	} else if body.Resolution == syncer.ResolutionKeepCloud {
 		if s.normalDB != nil && s.normalDB.DB() != nil {
 			_, _ = s.normalDB.DB().ExecContext(pullCtx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_normal', '0')`)
 		}
 	} else if body.Resolution == syncer.ResolutionKeepBoth {
 		s.markDriveDirty("normal")
-		go s.cloudSync.FlushNow("normal")
+		s.spawnBG(func(_ context.Context) { _ = s.cloudSync.FlushNow("normal") })
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"conflict": resolved})
 }
@@ -220,7 +220,7 @@ func (s *Server) handleSyncPush(w http.ResponseWriter, r *http.Request) {
 	if drive == "" {
 		drive = "normal"
 	}
-	go s.cloudSync.FlushNow(drive)
+	s.spawnBG(func(_ context.Context) { _ = s.cloudSync.FlushNow(drive) })
 	writeJSON(w, http.StatusAccepted, map[string]any{"status": "syncing", "drive": drive})
 }
 

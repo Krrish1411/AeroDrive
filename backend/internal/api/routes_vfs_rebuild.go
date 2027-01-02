@@ -44,12 +44,15 @@ func (s *Server) isVFSReadOnlyLocked(ctx context.Context) bool {
 	}
 	userVer, minVer, err := vfs.ReadSchemaInfo(ctx, s.normalDB.DB())
 	if err != nil {
-		return false
+		return true
 	}
 	return userVer > vfs.CurrentSchemaVersion || minVer > vfs.CurrentSchemaVersion
 }
 
-var backupNowInFlight atomic.Bool
+var (
+	backupNowInFlight atomic.Bool
+	rebuildInFlight   atomic.Bool
+)
 
 func (s *Server) handleVFSBackupNow(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
@@ -133,11 +136,10 @@ func (s *Server) handleRestoreVFSSnapshot(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadGateway, "SNAPSHOT_RESTORE_FAILED", err.Error())
 		return
 	}
-	if body.Drive == "vault" {
-		s.markDriveDirty("vault")
-	}
+	s.markDriveDirty(body.Drive)
 	if s.cloudSync != nil {
-		go s.cloudSync.FlushNow(body.Drive)
+		d := body.Drive
+		s.spawnBG(func(_ context.Context) { _ = s.cloudSync.FlushNow(d) })
 	}
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive, "reason": "snapshot_restore"})
 	writeJSON(w, http.StatusOK, map[string]any{"restored_nodes": restored, "msg_id": body.MsgID})
@@ -171,6 +173,11 @@ func (s *Server) handleRebuildFromTelegram(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusServiceUnavailable, "REBUILD_UNAVAILABLE", "Telegram rebuild engine is not configured.")
 		return
 	}
+	if !rebuildInFlight.CompareAndSwap(false, true) {
+		writeError(w, http.StatusConflict, "REBUILD_IN_PROGRESS", "A Telegram index rebuild is already running.")
+		return
+	}
+	defer rebuildInFlight.Store(false)
 	var body struct {
 		Drive string `json:"drive"`
 	}
@@ -189,12 +196,12 @@ func (s *Server) handleRebuildFromTelegram(w http.ResponseWriter, r *http.Reques
 	var vaultMK []byte
 	if drive == "vault" {
 		if s.vaultKeyFn == nil {
-			writeError(w, http.StatusForbidden, "VAULT_LOCKED", "Vault is locked. Unlock before rebuilding.")
+			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked. Unlock before rebuilding.")
 			return
 		}
 		mk, err := s.vaultKeyFn()
 		if err != nil || len(mk) != 32 {
-			writeError(w, http.StatusForbidden, "VAULT_LOCKED", "Vault is locked. Unlock before rebuilding.")
+			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked. Unlock before rebuilding.")
 			return
 		}
 		vaultMK = mk
@@ -204,7 +211,7 @@ func (s *Server) handleRebuildFromTelegram(w http.ResponseWriter, r *http.Reques
 	report, err := s.rebuildFromTG(r.Context(), db, drive, vaultMK)
 	if err != nil {
 		if errors.Is(err, vfs.ErrVaultLocked) {
-			writeError(w, http.StatusForbidden, "VAULT_LOCKED", "Vault is locked. Unlock before rebuilding.")
+			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked. Unlock before rebuilding.")
 			return
 		}
 		writeError(w, http.StatusBadGateway, "REBUILD_FAILED", err.Error())

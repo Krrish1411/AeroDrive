@@ -86,7 +86,11 @@ func expandDownloadNodes(ctx context.Context, db *sql.DB, nodeIDs []string) ([]b
 					children = append(children, cid)
 				}
 			}
+			rErr := rows.Err()
 			_ = rows.Close()
+			if rErr != nil {
+				return rErr
+			}
 			for _, cid := range children {
 				if err := walk(cid, rel, depth+1); err != nil {
 					return err

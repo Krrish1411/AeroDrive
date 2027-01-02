@@ -36,8 +36,9 @@ type multiPartUploadReq struct {
 	totalSize int64
 	db        *sql.DB
 	src       io.Reader
-	vaultMK   []byte
-	thumbWebP []byte
+	vaultMK         []byte
+	thumbWebP       []byte
+	startVaultEpoch uint64
 }
 
 type uploadedPartInfo struct {
@@ -58,9 +59,6 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 	partsTotal := 0
 	if req.totalSize > 0 {
 		partsTotal = int((req.totalSize + splitPartBytes - 1) / splitPartBytes)
-		if partsTotal < 2 {
-			partsTotal = 2
-		}
 	}
 	primaryNodeID := uuid.NewString()
 	partGrpID := uuid.NewString()
@@ -134,13 +132,16 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 				}
 				var ms runtime.MemStats
 				runtime.ReadMemStats(&ms)
-				s.hub.Broadcast("transfer.progress", map[string]any{
+				payload := map[string]any{
 					"job_id": req.jobID, "name": req.fileName, "drive": req.drive,
 					"direction": "upload", "bytes_done": cumDone + partDone, "bytes_total": req.totalSize,
 					"speed_bps": speedBps, "ram_used_bytes": ms.HeapAlloc,
-					"parts_done": partIdx, "parts_total": partsTotal,
-					"phase": "uploading", "status": "running",
-				})
+					"parts_done": partIdx, "phase": "uploading", "status": "running",
+				}
+				if partsTotal > 0 {
+					payload["parts_total"] = partsTotal
+				}
+				s.hub.Broadcast("transfer.progress", payload)
 			},
 		}
 
@@ -184,7 +185,13 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 			if cErr == nil || ctx.Err() != nil || counter.n > 0 || req.drive == "vault" || attempt == 2 {
 				break
 			}
-			time.Sleep(time.Duration(attempt+1) * 2 * time.Second)
+			t := time.NewTimer(time.Duration(attempt+1) * 2 * time.Second)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				cErr = ctx.Err()
+			case <-t.C:
+			}
 		}
 		if cErr != nil || ctx.Err() != nil {
 			if cID != 0 && mID > 0 {

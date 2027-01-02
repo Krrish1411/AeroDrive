@@ -117,6 +117,7 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 	}
 	if drive == "vault" {
 		if pErr := s.persistVaultIfUnlocked(r.Context()); pErr != nil {
+			s.markDriveDirty(drive)
 			writeError(w, http.StatusInternalServerError, "VAULT_PERSIST_FAILED", "Vault metadata could not be persisted; old volume was kept safe.")
 			return
 		}
@@ -209,6 +210,7 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 		}
 		if drive == "vault" {
 			if pErr := s.persistVaultIfUnlocked(r.Context()); pErr != nil {
+				s.markDriveDirty(drive)
 				writeError(w, http.StatusInternalServerError, "VAULT_PERSIST_FAILED", "Vault metadata could not be persisted; old volume was kept safe.")
 				return
 			}

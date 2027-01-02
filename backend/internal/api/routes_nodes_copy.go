@@ -67,7 +67,8 @@ func (s *Server) handleDeleteNodes(w http.ResponseWriter, r *http.Request) {
 	s.deleteTelegramBlobs(r.Context(), refs)
 	if res.DeletedNodes > 0 && s.thumbPrune != nil {
 		idsCopy := append([]string(nil), allDeletedIDs...)
-		go s.thumbPrune(s.baseCtx, body.Drive, idsCopy)
+		driveCopy := body.Drive
+		s.spawnBG(func(ctx context.Context) { s.thumbPrune(ctx, driveCopy, idsCopy) })
 	}
 	s.markDriveDirty(body.Drive)
 	s.hub.Broadcast("drive.refresh", map[string]any{"drive": body.Drive})
@@ -172,8 +173,8 @@ func copyNodeRecursive(ctx context.Context, tx *sql.Tx, srcID, targetParentID st
 		return 0, fmt.Errorf("folder copy exceeded max depth %d", maxCopyDepth)
 	}
 	var nodeType, srcName string
-	var blobID, partGroupID sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT node_type, name, blob_id, part_group_id FROM nodes WHERE id = ? AND is_trashed = 0`, srcID).Scan(&nodeType, &srcName, &blobID, &partGroupID); err != nil {
+	var blobID, partGroupID, thumbBlobID sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT node_type, name, blob_id, part_group_id, thumb_blob_id FROM nodes WHERE id = ? AND is_trashed = 0`, srcID).Scan(&nodeType, &srcName, &blobID, &partGroupID, &thumbBlobID); err != nil {
 		return 0, err
 	}
 	isFolder := nodeType == "folder" || nodeType == "zip_folder"
@@ -194,6 +195,11 @@ FROM nodes WHERE id = ?`, newID, targetParentID, copyName, newPartGroup, srcID);
 	}
 	if blobID.Valid && blobID.String != "" {
 		if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, blobID.String); err != nil {
+			return 0, err
+		}
+	}
+	if thumbBlobID.Valid && thumbBlobID.String != "" && thumbBlobID.String != blobID.String {
+		if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, thumbBlobID.String); err != nil {
 			return 0, err
 		}
 	}

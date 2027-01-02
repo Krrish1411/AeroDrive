@@ -30,6 +30,19 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.authMgr.Status())
 }
 
+func isValidAPIHash(hash string) bool {
+	if len(hash) != 32 {
+		return false
+	}
+	for i := 0; i < len(hash); i++ {
+		ch := hash[i]
+		if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Server) handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 	if !s.requireAuthMgr(w) {
 		return
@@ -43,15 +56,9 @@ func (s *Server) handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.APIHash = strings.TrimSpace(body.APIHash)
-	if body.APIID <= 0 || len(body.APIHash) != 32 {
+	if body.APIID <= 0 || !isValidAPIHash(body.APIHash) {
 		writeError(w, http.StatusBadRequest, "ERR_INVALID_API_CREDENTIALS", "API ID must be a positive number and API Hash must be exactly 32 hex characters.")
 		return
-	}
-	for _, ch := range body.APIHash {
-		if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')) {
-			writeError(w, http.StatusBadRequest, "ERR_INVALID_API_CREDENTIALS", "API Hash must contain only hex characters (0-9, a-f).")
-			return
-		}
 	}
 	prevSnap := s.authMgr.Status()
 	// Flush and lock Vault BEFORE SaveCredentials wipes active sessions when credentials change.

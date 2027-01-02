@@ -21,7 +21,12 @@ func (s *Server) handleEmptyOrLargeStreamUpload(
 	hintTotal int64,
 	part io.Reader,
 	vaultMK, thumbWebP []byte,
+	startVaultEpochOpt ...uint64,
 ) (handled bool, reader io.Reader) {
+	var startVaultEpoch uint64
+	if len(startVaultEpochOpt) > 0 {
+		startVaultEpoch = startVaultEpochOpt[0]
+	}
 	if s.commitVol == nil {
 		return false, part
 	}
@@ -44,7 +49,7 @@ func (s *Server) handleEmptyOrLargeStreamUpload(
 		drive: drive, parentID: parentID, fileName: fileName,
 		mimeType: inferMimeType(fileName), cat: inferCategory(fileName),
 		jobID: jobID, totalSize: hintTotal, db: db, src: src,
-		vaultMK: vaultMK, thumbWebP: thumbWebP,
+		vaultMK: vaultMK, thumbWebP: thumbWebP, startVaultEpoch: startVaultEpoch,
 	})
 	if mpErr != nil {
 		writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_FAILED", mpErr.Error())

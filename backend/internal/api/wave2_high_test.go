@@ -129,7 +129,10 @@ func TestWave2VaultAutoLockLiveUpdateAndTouch(t *testing.T) {
 
 	// SetAutoLock(60ms) re-arms auto-lock live
 	mgr.SetAutoLock(60 * time.Millisecond)
-	time.Sleep(120 * time.Millisecond)
+	deadline := time.Now().Add(2 * time.Second)
+	for mgr.IsUnlocked() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
 	if mgr.IsUnlocked() {
 		t.Fatalf("expected live SetAutoLock(60ms) to lock vault")
 	}

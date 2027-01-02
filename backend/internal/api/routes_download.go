@@ -33,11 +33,11 @@ func (s *Server) handleCancelTransfer(w http.ResponseWriter, r *http.Request) {
 	if ok && entry.cancel != nil {
 		entry.cancel()
 	}
-	s.hub.Broadcast("transfer.progress", map[string]any{
-		"job_id": jobID,
-		"phase":  "cancelled",
-		"status": "cancelled",
-	})
+	payload := map[string]any{"job_id": jobID, "phase": "cancelled", "status": "cancelled"}
+	if ok && entry.drive != "" {
+		payload["drive"] = entry.drive
+	}
+	s.hub.Broadcast("transfer.progress", payload)
 	s.ramPurger.PurgeNow(false)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"cancelled": true,
@@ -108,7 +108,7 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dlDir := filepath.Join(home, "Downloads", "AeroDrive")
-	if err := os.MkdirAll(dlDir, 0o755); err != nil {
+	if err := os.MkdirAll(dlDir, 0o700); err != nil {
 		clear(masterKey)
 		writeError(w, http.StatusInternalServerError, "DOWNLOAD_DIR_FAILED", err.Error())
 		return
@@ -134,6 +134,7 @@ func (s *Server) handleDownloadToDisk(w http.ResponseWriter, r *http.Request) {
 			"name":        filepath.Base(target),
 			"drive":       body.Drive,
 			"direction":   "download",
+			"target":      "disk",
 			"bytes_done":  done,
 			"bytes_total": node.SizeBytes,
 			"speed_bps":   speedBps,

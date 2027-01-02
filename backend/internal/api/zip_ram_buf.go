@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"io"
+	"math"
 )
 
 const ramZipChunkSize = 512 * 1024
@@ -96,8 +97,14 @@ func (r *chunkedRAMReader) Seek(offset int64, whence int) (int64, error) {
 	case io.SeekStart:
 		next = offset
 	case io.SeekCurrent:
+		if (offset > 0 && r.pos > math.MaxInt64-offset) || (offset < 0 && r.pos < math.MinInt64-offset) {
+			return 0, fmt.Errorf("seek offset overflow")
+		}
 		next = r.pos + offset
 	case io.SeekEnd:
+		if (offset > 0 && r.buf.length > math.MaxInt64-offset) || (offset < 0 && r.buf.length < math.MinInt64-offset) {
+			return 0, fmt.Errorf("seek offset overflow")
+		}
 		next = r.buf.length + offset
 	default:
 		return 0, fmt.Errorf("invalid whence")

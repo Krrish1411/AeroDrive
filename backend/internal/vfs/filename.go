@@ -21,6 +21,11 @@ func isBidiControlRune(r rune) bool {
 	return (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069)
 }
 
+// IsWindowsReservedName reports whether name matches a Windows reserved device name (e.g. CON, NUL.txt, COM1.pdf).
+func IsWindowsReservedName(name string) bool {
+	return isWindowsReservedName(name)
+}
+
 func isWindowsReservedName(name string) bool {
 	base := name
 	if dot := strings.IndexByte(name, '.'); dot >= 0 {

@@ -87,7 +87,7 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dlDir := filepath.Join(home, "Downloads", "AeroDrive")
-	if err := os.MkdirAll(dlDir, 0o755); err != nil {
+	if err := os.MkdirAll(dlDir, 0o700); err != nil {
 		clear(masterKey)
 		writeError(w, http.StatusInternalServerError, "DOWNLOAD_DIR_FAILED", err.Error())
 		return
@@ -137,7 +137,7 @@ func (s *Server) handleDownloadBatch(w http.ResponseWriter, r *http.Request) {
 		}
 		p := map[string]any{
 			"job_id": jobID, "name": name, "drive": body.Drive,
-			"direction": "download", "bytes_done": bytesDone, "bytes_total": totalBytes,
+			"direction": "download", "target": "disk", "bytes_done": bytesDone, "bytes_total": totalBytes,
 			"speed_bps": speed, "parts_done": doneParts, "parts_total": len(items),
 			"phase": status, "status": status,
 		}

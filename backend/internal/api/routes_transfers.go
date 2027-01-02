@@ -132,7 +132,7 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusBadRequest, "INVALID_FILENAME", sErr.Error())
 				return
 			}
-			handled, nextPart := s.handleEmptyOrLargeStreamUpload(w, upCtxBase, db, drive, parentID, fileName, jobID, hintTotal, part, vaultMK, thumbWebP)
+			handled, nextPart := s.handleEmptyOrLargeStreamUpload(w, upCtxBase, db, drive, parentID, fileName, jobID, hintTotal, part, vaultMK, thumbWebP, startVaultEpoch)
 			if handled {
 				_ = part.Close()
 				return
@@ -278,12 +278,10 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 	mimeType := inferMimeType(fileName)
 	if blobID == "" {
 		if nodeID, hit, dErr := engine.CheckAndLinkIndividualDedup(r.Context(), db, parentID, fileName, mimeType, cat, hashHex); dErr == nil && hit {
-			if len(thumbWebP) > 0 && s.thumbCache != nil {
+			if len(thumbWebP) > 0 && s.thumbCache != nil && (drive != "vault" || (s.vaultHolder != nil && s.vaultHolder.IsUnlocked() && s.VaultEpoch() == startVaultEpoch)) {
 				s.thumbCache.Put(drive, nodeID, thumbWebP)
 			}
-			if drive == "vault" {
-				s.persistVaultIfUnlocked(r.Context())
-			}
+			if drive == "vault" { clear(thumbWebP); s.persistVaultIfUnlocked(r.Context()) }
 			writeJSON(w, http.StatusCreated, map[string]any{"node_id": nodeID, "deduped": true})
 			return
 		}

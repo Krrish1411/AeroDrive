@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
@@ -61,17 +62,33 @@ VALUES (?, ?, ?, 'file_part', ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 			return "", err
 		}
 	}
+	if req.drive == "vault" {
+		defer clear(req.thumbWebP)
+		if s.vaultHolder == nil || !s.vaultHolder.IsUnlocked() || s.VaultEpoch() != req.startVaultEpoch {
+			rollback()
+			return "", crypto.ErrVaultLocked
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		rollback()
 		return "", err
 	}
 
-	if len(req.thumbWebP) > 0 {
+	vaultOK := req.drive != "vault" || (s.vaultHolder != nil && s.vaultHolder.IsUnlocked() && (req.startVaultEpoch == 0 || s.VaultEpoch() == req.startVaultEpoch))
+	if len(req.thumbWebP) > 0 && vaultOK {
 		if s.thumbCache != nil {
 			s.thumbCache.Put(req.drive, primaryNodeID, req.thumbWebP)
 		}
 		if s.thumbSync != nil {
-			go s.thumbSync(s.baseCtx, req.drive, primaryNodeID, append([]byte(nil), req.thumbWebP...))
+			cp := append([]byte(nil), req.thumbWebP...)
+			startEp := req.startVaultEpoch
+			go func() {
+				if req.drive == "vault" && (s.vaultHolder == nil || !s.vaultHolder.IsUnlocked() || (startEp > 0 && s.VaultEpoch() != startEp)) {
+					clear(cp)
+					return
+				}
+				s.thumbSync(s.baseCtx, req.drive, primaryNodeID, cp)
+			}()
 		}
 	}
 	if req.drive == "vault" {

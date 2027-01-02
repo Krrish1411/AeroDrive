@@ -120,6 +120,12 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' A
 			if s.baseCtx.Err() != nil || s.IsOffline() {
 				return
 			}
+			if ldb := s.localStateDB(); ldb != nil {
+				var stillExists int
+				if ldb.QueryRowContext(s.baseCtx, `SELECT 1 FROM sync_folders WHERE id = ? LIMIT 1`, f.ID).Scan(&stillExists) != nil {
+					return
+				}
+			}
 			packed, rErr := pcsync.RepackFolderToBundle(
 				s.baseCtx, s.normalDB.DB(), f.RemoteFolderID, s.blobFetcher,
 				func(cCtx context.Context, filename string, reader io.Reader) (pcsync.CommittedBundle, error) {
@@ -177,7 +183,7 @@ func (s *Server) handlePCSyncRepack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.IsOffline() {
-		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled.")
+		writeError(w, http.StatusServiceUnavailable, "ERR_OFFLINE_READ_ONLY", "Offline mode is enabled.")
 		return
 	}
 	var body struct {
@@ -219,8 +225,21 @@ WHERE n.parent_id = ? AND n.node_type = 'file' AND n.is_trashed = 0 AND b.kind =
 		writeError(w, http.StatusServiceUnavailable, "REPACK_NOT_CONFIGURED", "Telegram storage worker is not configured.")
 		return
 	}
+	releaseRepack, acquired := s.tryAcquireRepackLock(drive, remoteID)
+	if !acquired {
+		writeError(w, http.StatusConflict, "REPACK_IN_PROGRESS", "A repack is already running for this folder.")
+		return
+	}
+	var folderName string
+	_ = db.QueryRowContext(r.Context(), `SELECT name FROM nodes WHERE id = ?`, remoteID).Scan(&folderName)
+	if folderName == "" {
+		folderName = "Synced Folder"
+	}
 
-	go func(targetFolderID, targetDrive string) {
+	s.bgWG.Add(1)
+	go func(targetFolderID, targetDrive, targetName string) {
+		defer s.bgWG.Done()
+		defer releaseRepack()
 		ctx := s.baseCtx
 		packed, err := pcsync.RepackFolderToBundle(
 			ctx, db, targetFolderID, s.blobFetcher,
@@ -243,15 +262,16 @@ WHERE n.parent_id = ? AND n.node_type = 'file' AND n.is_trashed = 0 AND b.kind =
 		if err != nil {
 			log.Printf("aerodrive: pcsync repack failed (%s): %v", targetFolderID, err)
 			s.hub.Broadcast("transfer.progress", map[string]any{
-				"job_id": "repack-" + targetFolderID, "drive": targetDrive,
-				"direction": "repack", "phase": "failed", "status": "failed", "error": "Folder optimization failed.",
+				"job_id": "repack-" + targetFolderID, "name": targetName, "drive": targetDrive,
+				"direction": "repack", "bytes_done": 0, "bytes_total": 0,
+				"phase": "failed", "status": "failed", "error": "Folder optimization failed.",
 			})
 			return
 		}
 		if packed > 0 {
 			s.markDriveDirty(targetDrive)
 		}
-	}(remoteID, drive)
+	}(remoteID, drive, folderName)
 
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"folder_id":        body.FolderID,

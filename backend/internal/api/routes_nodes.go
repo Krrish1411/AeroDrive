@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
@@ -42,9 +43,15 @@ func (s *Server) markDriveDirty(drive string) {
 		return
 	}
 	if s.normalDB != nil && s.normalDB.DB() != nil {
-		if err := vfs.MarkDriveDirtyDB(context.Background(), s.normalDB.DB(), drive); err != nil {
+		base := s.baseCtx
+		if base == nil {
+			base = context.Background()
+		}
+		dCtx, cancel := context.WithTimeout(base, 5*time.Second)
+		if err := vfs.MarkDriveDirtyDB(dCtx, s.normalDB.DB(), drive); err != nil {
 			log.Printf("api.markDriveDirty(%s): %v", drive, err)
 		}
+		cancel()
 	}
 }
 
@@ -102,7 +109,7 @@ func isValidFolderColor(c string) bool {
 
 func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
-		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		writeError(w, http.StatusServiceUnavailable, "ERR_OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
 		return
 	}
 	var body struct {
@@ -154,7 +161,7 @@ func (s *Server) handleCreateFolder(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
-		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is read-only.")
+		writeError(w, http.StatusServiceUnavailable, "ERR_OFFLINE_READ_ONLY", "Offline mode is read-only.")
 		return
 	}
 	id := r.PathValue("id")
@@ -178,7 +185,7 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 	}
 	var node vfs.Node
 	var err error
-	if body.Name != nil || body.ParentID != nil {
+	if body.Name != nil || body.ParentID != nil || body.Color != nil {
 		parentID := body.ParentID
 		if parentID != nil && *parentID == "" {
 			root := vfs.NormalRootID
@@ -187,7 +194,7 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 			}
 			parentID = &root
 		}
-		node, err = vfs.RenameOrMoveNode(r.Context(), db, id, body.Name, parentID)
+		node, err = vfs.RenameOrMoveNode(r.Context(), db, id, body.Name, parentID, body.Color)
 	} else {
 		node, err = vfs.GetNode(r.Context(), db, id)
 	}
@@ -203,14 +210,6 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 		log.Printf("api.nodes.patch(%s): %v", body.Drive, err)
 		writeError(w, http.StatusBadRequest, "UPDATE_NODE_FAILED", "Failed to update item.")
 		return
-	}
-	if body.Color != nil {
-		if _, err := db.ExecContext(r.Context(), `UPDATE nodes SET color = ?, updated_at = strftime('%s','now') WHERE id = ?`, *body.Color, id); err != nil {
-			log.Printf("api.nodes.patchColor(%s): %v", body.Drive, err)
-			writeError(w, http.StatusInternalServerError, "UPDATE_COLOR_FAILED", "Failed to update folder color.")
-			return
-		}
-		node.Color = *body.Color
 	}
 	if body.Name != nil || body.ParentID != nil {
 		op := "rename"
@@ -233,7 +232,7 @@ func (s *Server) handlePatchNode(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleTrashNodes(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
-		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		writeError(w, http.StatusServiceUnavailable, "ERR_OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
 		return
 	}
 	var body struct {
@@ -264,7 +263,7 @@ func (s *Server) handleTrashNodes(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleRestoreNodes(w http.ResponseWriter, r *http.Request) {
 	if s.IsOffline() {
-		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		writeError(w, http.StatusServiceUnavailable, "ERR_OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
 		return
 	}
 	var body struct {
