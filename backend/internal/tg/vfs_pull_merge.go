@@ -199,6 +199,12 @@ WHERE id NOT IN (SELECT id FROM src.blobs)
 	var remoteMaxUpdatedAt, remotePushTs int64
 	_ = tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(updated_at), 0) FROM src.nodes`).Scan(&remoteMaxUpdatedAt)
 	_ = tx.QueryRowContext(ctx, `SELECT CAST(value AS INTEGER) FROM src.meta WHERE key = 'last_push_ts' LIMIT 1`).Scan(&remotePushTs)
+	if remoteMaxUpdatedAt > 1e11 {
+		remoteMaxUpdatedAt /= 1000
+	}
+	if remotePushTs > 1e11 {
+		remotePushTs /= 1000
+	}
 	cutoffTs := remoteMaxUpdatedAt
 	if remotePushTs > cutoffTs {
 		cutoffTs = remotePushTs

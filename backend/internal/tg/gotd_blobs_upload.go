@@ -3,6 +3,7 @@ package tg
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"strings"
@@ -11,6 +12,32 @@ import (
 	"github.com/gotd/td/telegram/uploader"
 	"github.com/gotd/td/tg"
 )
+
+func isDeterministicNonBotErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	u := strings.ToUpper(err.Error())
+	for _, tok := range []string{
+		"FILE_TOO_LARGE",
+		"TOPIC_DELETED",
+		"TOPIC_CLOSED",
+		"MESSAGE_ID_INVALID",
+		"MEDIA_EMPTY",
+		"DOCUMENT_INVALID",
+		"FILE_ID_INVALID",
+		"FILE_PARTS_INVALID",
+		"INPUT_USER_DEACTIVATED",
+	} {
+		if strings.Contains(u, tok) {
+			return true
+		}
+	}
+	return false
+}
 
 func isPermanentBotErr(err error) bool {
 	if err == nil {
@@ -118,6 +145,9 @@ func (b *GotdBlobStore) runWithClient(ctx context.Context, fn func(context.Conte
 			if bErr == nil {
 				return nil
 			}
+			if ctx.Err() != nil || isDeterministicNonBotErr(bErr) {
+				return bErr
+			}
 			if isPermanentBotErr(bErr) {
 				b.pool.MarkDegraded(w.ID, true)
 				continue
@@ -170,6 +200,9 @@ func (b *GotdBlobStore) runWithUploadReader(ctx context.Context, r io.Reader, fn
 			rel()
 			if bErr == nil {
 				return nil
+			}
+			if ctx.Err() != nil || isDeterministicNonBotErr(bErr) {
+				return bErr
 			}
 			if _, sErr := rs.Seek(startPos, io.SeekStart); sErr != nil {
 				return sErr

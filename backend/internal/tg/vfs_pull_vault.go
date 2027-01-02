@@ -36,8 +36,7 @@ func fetchTopicMessagesPaginated(ctx context.Context, api *tg.Client, peer *tg.I
 			if page == 0 {
 				return nil, err
 			}
-			log.Printf("tg.fetchTopicMessagesPaginated: topic %d page %d failed: %v", topicID, page, err)
-			break
+			return nil, fmt.Errorf("tg.fetchTopicMessagesPaginated: topic %d page %d failed: %w", topicID, page, err)
 		}
 		msgs := extractTGMessageClasses(replies)
 		if len(msgs) == 0 {
@@ -50,7 +49,7 @@ func fetchTopicMessagesPaginated(ctx context.Context, api *tg.Client, peer *tg.I
 				minID = m.ID
 			}
 		}
-		if len(msgs) < 100 || minID <= 0 {
+		if len(msgs) < 100 || minID <= 0 || minID == offsetID {
 			break
 		}
 		offsetID = minID
@@ -95,7 +94,7 @@ func fetchTopicDocumentsPaginated(ctx context.Context, api *tg.Client, peer *tg.
 				minID = m.ID
 			}
 		}
-		if len(msgs) < pageSize || minID <= 0 {
+		if len(msgs) < pageSize || minID <= 0 || minID == offsetID {
 			break
 		}
 		if page == maxPages-1 {
@@ -130,8 +129,8 @@ func pullValidVaultSnapshot(
 			continue
 		}
 		data := vbuf.Bytes()
-		if len(data) < 64 || !bytes.HasPrefix(data, vaultVDBMagic) {
-			log.Printf("tg.pullValidVaultSnapshot: invalid vault.vdb magic/size (msg %d, %d bytes); trying older candidate", vc.msgID, len(data))
+		if int64(len(data)) != vc.doc.Size || len(data) < 64 || !bytes.HasPrefix(data, vaultVDBMagic) {
+			log.Printf("tg.pullValidVaultSnapshot: invalid vault.vdb magic/size (msg %d, got %d want %d bytes); trying older candidate", vc.msgID, len(data), vc.doc.Size)
 			continue
 		}
 		if !vaultMissing {

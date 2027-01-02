@@ -2,11 +2,11 @@ package tg
 
 import (
 	"context"
+	"math/rand/v2"
 	"sync/atomic"
 	"time"
 
 	"github.com/gotd/td/tg"
-	"github.com/gotd/td/tgerr"
 )
 
 func fetchChannelHistoryFallback(ctx context.Context, api *tg.Client, peer tg.InputPeerClass) []tg.MessageClass {
@@ -55,7 +55,7 @@ func withFloodWaitRetry(ctx context.Context, fn func() error) error {
 		if err == nil {
 			return nil
 		}
-		wait, ok := tgerr.AsFloodWait(err)
+		wait, _, ok := parseFloodWait(err)
 		if ok && wait > 0 {
 			if ptr := floodWaitObserver.Load(); ptr != nil && *ptr != nil {
 				(*ptr)(wait)
@@ -64,7 +64,8 @@ func withFloodWaitRetry(ctx context.Context, fn func() error) error {
 		if !ok || wait <= 0 || wait > 45*time.Second || attempt == 2 {
 			return err
 		}
-		timer := time.NewTimer(wait + time.Second)
+		jitter := time.Duration(250+rand.IntN(1251)) * time.Millisecond
+		timer := time.NewTimer(wait + time.Second + jitter)
 		select {
 		case <-ctx.Done():
 			timer.Stop()

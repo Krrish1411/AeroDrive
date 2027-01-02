@@ -15,10 +15,11 @@ type RebuiltMessage struct {
 	MsgID       int64
 	ChannelID   int64
 	TopicID     int64
-	FileName    string
-	MimeType    string
-	SizeBytes   int64
-	CreatedAt   int64
+	FileName        string
+	MimeType        string
+	SizeBytes       int64
+	CipherSizeBytes int64
+	CreatedAt       int64
 	BlobKind    string // "individual", "zip_volume", "vault_volume"
 	IsEncrypted bool
 	NodeID      string

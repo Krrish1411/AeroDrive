@@ -130,19 +130,22 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 				blobKind := "individual"
 				isEnc := false
 				if drive == "vault" {
-					blobKind = "vault_volume"
 					isEnc = true
+					if meta.NodeType == "zip_folder" {
+						blobKind = "vault_volume"
+					}
 				} else if meta.NodeType == "zip_folder" {
 					blobKind = "zip_volume"
 				}
 				rebuiltMsgs = append(rebuiltMsgs, vfs.RebuiltMessage{
-					MsgID:       int64(m.ID),
-					ChannelID:   chID,
-					TopicID:     targetTopic,
-					FileName:    fileName,
-					MimeType:    mimeType,
-					SizeBytes:   size,
-					CreatedAt:   int64(m.Date),
+					MsgID:           int64(m.ID),
+					ChannelID:       chID,
+					TopicID:         targetTopic,
+					FileName:        fileName,
+					MimeType:        mimeType,
+					SizeBytes:       size,
+					CipherSizeBytes: doc.Size,
+					CreatedAt:       int64(m.Date),
 					BlobKind:    blobKind,
 					IsEncrypted: isEnc,
 					NodeID:      meta.NodeID,
@@ -163,6 +166,8 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 		// Scan OpsEvents from #Normal-VFS-Backups or #Vault-VFS-Backups across all pages (capped at rebuildMaxPages).
 		if topicVFS > 0 {
 			opsOffset := 0
+			batchSeen := make(map[string]map[int]struct{})
+			batchTotal := make(map[string]int)
 			for page := 0; page < rebuildMaxPages && runCtx.Err() == nil; page++ {
 				replies, rErr := client.API().MessagesGetReplies(runCtx, &tg.MessagesGetRepliesRequest{
 					Peer:     peer,
@@ -178,8 +183,6 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 					break
 				}
 				minID := 0
-				batchSeen := make(map[string]map[int]struct{})
-				batchTotal := make(map[string]int)
 				for _, mc := range msgs {
 					m, ok := mc.(*tg.Message)
 					if !ok {
@@ -224,15 +227,15 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 						}
 					}
 				}
-				for bKey, tot := range batchTotal {
-					if len(batchSeen[bKey]) < tot {
-						log.Printf("aerodrive: tg.rebuild (%s): incomplete mkdir_tree batch %s (%d/%d chunks)", drive, bKey, len(batchSeen[bKey]), tot)
-					}
-				}
 				if len(msgs) < rebuildPageSize || minID == 0 || minID == opsOffset {
 					break
 				}
 				opsOffset = minID
+			}
+			for bKey, tot := range batchTotal {
+				if len(batchSeen[bKey]) < tot {
+					log.Printf("aerodrive: tg.rebuild (%s): incomplete mkdir_tree batch %s (%d/%d chunks)", drive, bKey, len(batchSeen[bKey]), tot)
+				}
 			}
 		}
 		return nil

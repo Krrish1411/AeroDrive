@@ -17,17 +17,17 @@ func (b *GotdBlobStore) DeleteMessages(ctx context.Context, channelID int64, msg
 		return nil
 	}
 	runErr := b.runWithUserClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
-		if b.commitQueue != nil {
-			if err := b.commitQueue.Acquire(runCtx); err != nil {
-				return err
-			}
-		}
 		if channelID != 0 {
 			ch, pErr := resolveInputChannelWithMeta(runCtx, client.API(), b.metaDB, channelID)
 			if pErr != nil {
 				return pErr
 			}
 			for i := 0; i < len(msgIDs); i += maxDeleteBatchSize {
+				if b.commitQueue != nil {
+					if err := b.commitQueue.Acquire(runCtx); err != nil {
+						return err
+					}
+				}
 				end := min(len(msgIDs), i+maxDeleteBatchSize)
 				batch := msgIDs[i:end]
 				if err := withFloodWaitRetry(runCtx, func() error {
@@ -43,6 +43,11 @@ func (b *GotdBlobStore) DeleteMessages(ctx context.Context, channelID int64, msg
 			return nil
 		}
 		for i := 0; i < len(msgIDs); i += maxDeleteBatchSize {
+			if b.commitQueue != nil {
+				if err := b.commitQueue.Acquire(runCtx); err != nil {
+					return err
+				}
+			}
 			end := min(len(msgIDs), i+maxDeleteBatchSize)
 			batch := msgIDs[i:end]
 			if err := withFloodWaitRetry(runCtx, func() error {

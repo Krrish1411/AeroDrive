@@ -9,7 +9,6 @@ import (
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/telegram/auth"
 	"github.com/gotd/td/tg"
-	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 )
 
@@ -40,10 +39,7 @@ func (b *GotdAuthBackend) newClient(apiID int, apiHash string) *telegram.Client 
 	storage := NewEncryptedSessionStorage(b.store, b.storeMu, "")
 	return telegram.NewClient(apiID, apiHash, telegram.Options{
 		SessionStorage: storage,
-		Device: telegram.DeviceConfig{
-			DeviceModel: "AeroDrive",
-			AppVersion:  config.AppVersion,
-		},
+		Device:         AeroDriveDeviceConfig(),
 	})
 }
 

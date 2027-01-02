@@ -36,14 +36,17 @@ func (t *ThumbSyncer) uploadAndCommitVaultPack(
 	if err != nil {
 		return vaultActivePack{}, err
 	}
-	if isEpochStale != nil && isEpochStale() {
-		if newMsgID > 0 {
+	committed := false
+	defer func() {
+		if !committed && newMsgID > 0 {
 			delCh := newChID
 			if delCh == 0 {
 				delCh = chID
 			}
 			t.recordDeleteFailure(delCh, []int{int(newMsgID)})
 		}
+	}()
+	if isEpochStale != nil && isEpochStale() {
 		clear(plainPack)
 		return vaultActivePack{}, crypto.ErrVaultLocked
 	}
@@ -79,9 +82,11 @@ WHERE id = ? OR (thumb_blob_id = ? AND thumb_offset = ? AND thumb_size = ?)`,
 			return vaultActivePack{}, err
 		}
 	}
+	prevRefCountZero := false
 	if prevBlobID != "" && prevBlobID != newBlobID {
 		var left int
 		if err := tx.QueryRowContext(upCtx, `SELECT COUNT(1) FROM nodes WHERE thumb_blob_id = ?`, prevBlobID).Scan(&left); err == nil && left == 0 {
+			prevRefCountZero = true
 			if _, err := tx.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID); err != nil {
 				return vaultActivePack{}, err
 			}
@@ -90,7 +95,8 @@ WHERE id = ? OR (thumb_blob_id = ? AND thumb_offset = ? AND thumb_size = ?)`,
 	if err := tx.Commit(); err != nil {
 		return vaultActivePack{}, err
 	}
-	if prevMsgID > 0 {
+	committed = true
+	if prevMsgID > 0 && prevRefCountZero {
 		delCh := newChID
 		if delCh == 0 {
 			delCh = chID

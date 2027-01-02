@@ -188,10 +188,13 @@ func (t *ThumbSyncer) flushNormal(ctx context.Context) {
 		t.requeueNormal(batch)
 		return
 	}
-	if t.stopped.Load() {
-		if newMsgID > 0 {
+	committed := false
+	defer func() {
+		if !committed && newMsgID > 0 {
 			t.recordDeleteFailure(chID, []int{int(newMsgID)})
 		}
+	}()
+	if t.stopped.Load() {
 		return
 	}
 	if topicID == 0 {
@@ -235,6 +238,7 @@ WHERE thumb_blob_id = ?`, newBlobID, now, prevBlobID); err != nil {
 		log.Printf("aerodrive: thumbs commit tx: %v", err)
 		return
 	}
+	committed = true
 
 	_ = t.packMgr.CommitUploaded(drive, newBlobID, newMsgID, packData, entries, frozen)
 	if prevMsgID > 0 {

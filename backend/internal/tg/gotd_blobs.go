@@ -227,6 +227,7 @@ func (b *GotdBlobStore) CommitVolume(ctx context.Context, kind string, r io.Read
 		return nil
 	})
 	if runErr != nil {
+		runErr = b.handleTopicError(ctx, topicKey, runErr)
 		return "", 0, 0, 0, fmt.Errorf("tg.gotd.commitVolume: %w", runErr)
 	}
 	if curCh := b.metaInt(ctx, MetaStorageChannelID); curCh != 0 && curCh != chID {
@@ -284,7 +285,7 @@ func (b *GotdBlobStore) UploadSnapshot(ctx context.Context, topicKey, fileName, 
 		})
 	})
 	if err != nil {
-		return err
+		return b.handleTopicError(ctx, topicKey, err)
 	}
 	if curCh := b.metaInt(ctx, MetaStorageChannelID); curCh != 0 && curCh != chID {
 		return fmt.Errorf("tg.gotd.uploadSnapshot: storage channel switched during upload (%d -> %d)", chID, curCh)

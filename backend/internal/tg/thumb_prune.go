@@ -114,10 +114,17 @@ func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, 
 		log.Printf("aerodrive: thumbs prune re-upload (%s): %v", drive, err)
 		return
 	}
-	if t.stopped.Load() {
-		if newMsgID > 0 {
-			t.recordDeleteFailure(newChID, []int{int(newMsgID)})
+	committed := false
+	defer func() {
+		if !committed && newMsgID > 0 {
+			delCh := newChID
+			if delCh == 0 {
+				delCh = chID
+			}
+			t.recordDeleteFailure(delCh, []int{int(newMsgID)})
 		}
+	}()
+	if t.stopped.Load() {
 		return
 	}
 	if topicID == 0 {
@@ -158,6 +165,7 @@ UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at
 	if err := tx.Commit(); err != nil {
 		return
 	}
+	committed = true
 	t.normalMu.Lock()
 	_ = packMgr.CommitUploaded(drive, newBlobID, newMsgID, packData, entries, false)
 	t.normalMu.Unlock()

@@ -257,9 +257,26 @@ func (u *UserClient) Run(ctx context.Context, fn func(runCtx context.Context, cl
 		return runErr
 	}
 	if isBrokenConnErr(runErr) {
-		u.Reset()
+		u.resetIfSame(client)
 	}
 	return runErr
+}
+
+func (u *UserClient) resetIfSame(target *telegram.Client) {
+	u.mu.Lock()
+	if u.client != target {
+		u.mu.Unlock()
+		return
+	}
+	cancel := u.stopFn
+	u.stopFn = nil
+	u.client = nil
+	u.running = false
+	u.lastErr = nil
+	u.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 // Reset cancels the active MTProto connection so the next call reconnects cleanly.

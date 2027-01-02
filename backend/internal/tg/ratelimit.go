@@ -2,8 +2,10 @@ package tg
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -155,17 +157,25 @@ func (l *WorkerLimiter) getOrCreateSlot(workerID string) *atomic.Int64 {
 }
 
 func parseFloodWait(err error) (wait time.Duration, isPremium bool, ok bool) {
-	if d, matched := tgerr.AsFloodWait(err); matched {
-		if d < 0 {
-			d = 0
+	var rpcErr *tgerr.Error
+	if errors.As(err, &rpcErr) && strings.HasPrefix(rpcErr.Type, "FLOOD_PREMIUM_WAIT") {
+		sec := rpcErr.Argument
+		if sec < 0 {
+			sec = 0
 		}
-		return d, false, true
+		return time.Duration(sec) * time.Second, true, true
 	}
 	msg := err.Error()
 	if m := reFloodPremiumWait.FindStringSubmatch(msg); len(m) == 2 {
 		if sec, convErr := strconv.Atoi(m[1]); convErr == nil {
 			return time.Duration(sec) * time.Second, true, true
 		}
+	}
+	if d, matched := tgerr.AsFloodWait(err); matched {
+		if d < 0 {
+			d = 0
+		}
+		return d, false, true
 	}
 	if m := reFloodWait.FindStringSubmatch(msg); len(m) == 2 {
 		if sec, convErr := strconv.Atoi(m[1]); convErr == nil {

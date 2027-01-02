@@ -128,12 +128,16 @@ func (m *BotManager) ListBots() ([]BotInfo, error) {
 	defer m.mu.RUnlock()
 	out := make([]BotInfo, 0, len(payload.BotTokens))
 	for _, b := range payload.BotTokens {
+		deg := m.degraded[b.ID]
+		if !deg && m.pool != nil {
+			deg = m.pool.IsDegraded(b.ID)
+		}
 		out = append(out, BotInfo{
 			ID:       b.ID,
 			Label:    b.Label,
 			Username: b.Username,
 			Enabled:  b.Enabled,
-			Degraded: m.degraded[b.ID],
+			Degraded: deg,
 		})
 	}
 	return out, nil

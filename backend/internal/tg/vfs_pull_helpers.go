@@ -4,13 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"log"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/syncer"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -22,11 +20,12 @@ func countUserNodes(ctx context.Context, db *sql.DB) int {
 }
 
 func writeTempSQLiteAndCount(ctx context.Context, raw []byte) (int, string, error) {
-	f, err := os.CreateTemp("", "ad-pull-*.db")
+	f, err := os.CreateTemp(privatePullTempDir(), "ad-pull-*.db")
 	if err != nil {
 		return 0, "", err
 	}
 	tmpPath := f.Name()
+	_ = os.Chmod(tmpPath, 0o600)
 	if _, err := f.Write(raw); err != nil {
 		_ = f.Close()
 		_ = os.Remove(tmpPath)
@@ -68,9 +67,11 @@ func restoreNormalSnapshotWithConflicts(ctx context.Context, dst *sql.DB, srcPat
 	if err != nil {
 		return 0, nil, err
 	}
-	var qc string
-	if err = tx.QueryRowContext(ctx, `PRAGMA src.quick_check(1);`).Scan(&qc); err != nil || qc != "ok" {
-		return 0, nil, fmt.Errorf("tg.restoreNormalSnapshot: src integrity check failed (%s): %v", qc, err)
+	if err = checkSrcIntegrity(ctx, tx, "restoreNormalSnapshot"); err != nil {
+		return 0, nil, err
+	}
+	if err = checkSrcForwardCompat(ctx, tx); err != nil {
+		return 0, nil, err
 	}
 	var localDirty string
 	if qErr := tx.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'dirty_normal'`).Scan(&localDirty); qErr != nil && qErr != sql.ErrNoRows {
@@ -112,7 +113,7 @@ func restoreNormalSnapshotWithConflicts(ctx context.Context, dst *sql.DB, srcPat
 		}
 	}
 	if err = markPulledNodesSynced(ctx, tx, nowTS); err != nil { return 0, nil, err }
-	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta SELECT key, value FROM src.meta WHERE key LIKE 'folder_color_%' OR key LIKE 'vault_%'`); err != nil { return 0, nil, err }
+	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta SELECT key, value FROM src.meta WHERE key LIKE 'folder_color_%'`); err != nil { return 0, nil, err }
 	if srcEpoch > localEpoch {
 		if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('rollback_epoch', ?)`, strconv.FormatInt(srcEpoch, 10)); err != nil {
 			return 0, nil, err
@@ -158,9 +159,11 @@ func replaceNormalSnapshotFull(ctx context.Context, dst *sql.DB, srcPath string,
 	if err != nil {
 		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: begin: %w", err)
 	}
-	var qc string
-	if err = tx.QueryRowContext(ctx, `PRAGMA src.quick_check(1);`).Scan(&qc); err != nil || qc != "ok" {
-		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: src integrity check failed (%s): %v", qc, err)
+	if err = checkSrcIntegrity(ctx, tx, "replaceNormalSnapshotFull"); err != nil {
+		return 0, err
+	}
+	if err = checkSrcForwardCompat(ctx, tx); err != nil {
+		return 0, err
 	}
 	var localEpochStr, srcEpochStr string
 	_ = tx.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = 'rollback_epoch'`).Scan(&localEpochStr)
@@ -182,7 +185,7 @@ func replaceNormalSnapshotFull(ctx context.Context, dst *sql.DB, srcPath string,
 	if tableExistsInSchema(ctx, tx, "src", "node_props") && tableExistsInSchema(ctx, tx, "main", "node_props") {
 		if err = copyTableByCommonColumns(ctx, tx, "node_props"); err != nil { return 0, err }
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta SELECT key, value FROM src.meta WHERE key LIKE 'folder_color_%' OR key LIKE 'vault_%'`); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta SELECT key, value FROM src.meta WHERE key LIKE 'folder_color_%'`); err != nil {
 		return 0, fmt.Errorf("tg.replaceNormalSnapshotFull: meta: %w", err)
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES ('rollback_epoch', ?)`, strconv.FormatInt(nextEpoch, 10)); err != nil {
@@ -251,12 +254,7 @@ func backupMainDBFile(ctx context.Context, db *sql.DB) error {
 	if len(raw) == 0 {
 		return nil
 	}
-	bakPath := mainPath + ".pre-restore.bak"
-	if err := config.AtomicWriteFile(bakPath, raw, 0o600); err != nil {
-		log.Printf("tg.backupMainDBFile: write %s failed: %v", bakPath, err)
-		return fmt.Errorf("tg.backupMainDBFile: write %s: %w", bakPath, err)
-	}
-	return nil
+	return rotatePreRestoreBackup(mainPath, raw)
 }
 
 func seedKeep3Meta(ctx context.Context, db *sql.DB, key string, cands []snapCandidate) {

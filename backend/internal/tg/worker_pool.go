@@ -96,13 +96,15 @@ func (p *WorkerPool) DrainAndClearBots(ctx context.Context) {
 	var bots []*Worker
 	for _, id := range p.order {
 		if w := p.workers[id]; w != nil && w.IsBot {
-			w.mu.Lock()
-			w.Enabled = false
-			w.mu.Unlock()
 			bots = append(bots, w)
 		}
 	}
 	p.mu.RUnlock()
+	for _, w := range bots {
+		w.mu.Lock()
+		w.Enabled = false
+		w.mu.Unlock()
+	}
 
 	if len(bots) > 0 && ctx != nil {
 		for {
@@ -148,6 +150,20 @@ func (p *WorkerPool) ClearBots() {
 	for _, c := range toClose {
 		c.Close()
 	}
+}
+
+// IsDegraded reports whether the named worker is currently marked degraded in the pool.
+func (p *WorkerPool) IsDegraded(id string) bool {
+	p.mu.RLock()
+	w := p.workers[id]
+	p.mu.RUnlock()
+	if w == nil {
+		return false
+	}
+	w.mu.RLock()
+	deg := w.Degraded
+	w.mu.RUnlock()
+	return deg
 }
 
 // MarkDegraded toggles the degraded state on the named worker.

@@ -54,7 +54,11 @@ func (b *GotdBlobStore) populateRebuiltZipManifests(ctx context.Context, drive s
 		}
 		size := m.SizeBytes
 		if drive == "vault" {
-			size = advcPlainSizeFromCipher(m.SizeBytes)
+			cipherSize := m.CipherSizeBytes
+			if cipherSize <= 0 {
+				cipherSize = m.SizeBytes
+			}
+			size = advcPlainSizeFromCipher(cipherSize)
 			if size <= 0 {
 				continue
 			}
