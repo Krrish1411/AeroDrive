@@ -60,7 +60,9 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND is_trashed = 0 LIMIT 1
 			return
 		}
 		if localDB != nil && localDB.DB() != nil {
-			_, _ = localDB.DB().ExecContext(parentCtx, `DELETE FROM sync_folder_files WHERE folder_id = ? AND rel_path = ?`, folder.ID, filepath.ToSlash(rel))
+			slashRel := filepath.ToSlash(rel)
+			escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(slashRel)
+			_, _ = localDB.DB().ExecContext(parentCtx, `DELETE FROM sync_folder_files WHERE folder_id = ? AND (rel_path = ? OR rel_path LIKE ? ESCAPE '\')`, folder.ID, slashRel, escaped+"/%")
 		}
 		if cloudSync != nil {
 			cloudSync.MarkDirty("normal")

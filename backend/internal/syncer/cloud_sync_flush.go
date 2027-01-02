@@ -18,6 +18,9 @@ func (c *CloudSync) runSerializedFlush(drive string, fn func(string) error) erro
 		c.flushDone = make(map[string]chan struct{})
 		c.lastErr = make(map[string]error)
 	}
+	if c.manualPending == nil {
+		c.manualPending = make(map[string]bool)
+	}
 	if c.flushing[drive] {
 		c.redirty[drive] = true
 		c.mu.Unlock()
@@ -33,12 +36,18 @@ func (c *CloudSync) runSerializedFlush(drive string, fn func(string) error) erro
 		c.mu.Lock()
 		c.lastErr[drive] = err
 		c.flushing[drive] = false
+		runManualNow := c.manualPending[drive] && !c.stopped
+		delete(c.manualPending, drive)
 		needAgain := c.redirty[drive] && !c.stopped
 		delete(c.redirty, drive)
 		delete(c.flushDone, drive)
 		close(doneCh)
 		c.mu.Unlock()
 		c.flushWG.Done()
+		if runManualNow {
+			c.FlushManual(drive)
+			return
+		}
 		if needAgain {
 			c.scheduleRetry(drive)
 		}
@@ -107,12 +116,15 @@ func (c *CloudSync) runSerializedFlushWait(ctx context.Context, drive string, fn
 func (c *CloudSync) runFlushWithRetry(drive string) {
 	c.mu.Lock()
 	delete(c.idleTimers, drive)
+	dirtyAt, hadDirty := c.dirtySince[drive]
 	fn := c.onFlush
 	c.mu.Unlock()
 	if fn == nil {
 		c.mu.Lock()
-		delete(c.dirtySince, drive)
-		delete(c.retryAttempts, drive)
+		if !hadDirty || c.dirtySince[drive].Equal(dirtyAt) {
+			delete(c.dirtySince, drive)
+			delete(c.retryAttempts, drive)
+		}
 		c.mu.Unlock()
 		return
 	}
@@ -124,8 +136,11 @@ func (c *CloudSync) runFlushWithRetry(drive string) {
 		return
 	}
 	c.mu.Lock()
-	delete(c.dirtySince, drive)
-	delete(c.retryAttempts, drive)
+	_, timerPending := c.idleTimers[drive]
+	if (!hadDirty || c.dirtySince[drive].Equal(dirtyAt)) && !timerPending && !c.redirty[drive] {
+		delete(c.dirtySince, drive)
+		delete(c.retryAttempts, drive)
+	}
 	c.mu.Unlock()
 }
 

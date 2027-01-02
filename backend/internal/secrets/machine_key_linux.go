@@ -123,15 +123,25 @@ func deriveMachineKey(dataDir string) ([]byte, error) {
 		if ok {
 			return key, nil
 		}
-		log.Printf("aerodrive: secrets: secret-tool unavailable, falling back to machine-id HKDF")
+		linuxHeadlessKeyWarnOnce.Do(func() {
+			log.Printf("aerodrive: warning: secret-tool unavailable; falling back to legacy host-derived key (machine-id HKDF offers weak offline protection — install libsecret/secret-tool for OS keyring security)")
+		})
 	}
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return nil, fmt.Errorf("secrets.linuxKey: mkdir: %w", err)
+	}
+	_ = os.Chmod(dataDir, 0o700)
+	saltPath = filepath.Join(dataDir, linuxSaltFileName)
 	machineID, err := readLinuxMachineID()
 	if err != nil {
 		return nil, fmt.Errorf("secrets.linuxKey: %w", err)
 	}
-	salt, err := loadOrCreateSalt(filepath.Join(dataDir, linuxSaltFileName))
+	salt, err := loadOrCreateSalt(saltPath)
 	if err != nil {
 		return nil, fmt.Errorf("secrets.linuxKey: %w", err)
+	}
+	if fi, sErr := os.Stat(saltPath); sErr == nil && fi.Mode().Perm()&0o077 != 0 {
+		_ = os.Chmod(saltPath, 0o600)
 	}
 
 	info := fmt.Sprintf("aerodrive-secrets-v1:%d", os.Getuid())

@@ -1,9 +1,11 @@
 package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // AtomicWriteFile writes data durably to target via temp file in the same directory:
@@ -38,7 +40,13 @@ func AtomicWriteFile(target string, data []byte, perm os.FileMode) error {
 		return fmt.Errorf("atomicWrite: close tmp: %w", err)
 	}
 	if prev, rErr := os.ReadFile(target); rErr == nil && len(prev) > 0 {
-		_ = writeAtomicNoBak(target+".bak", prev, 0o600)
+		shouldBackup := true
+		if strings.HasSuffix(strings.ToLower(target), ".json") && !json.Valid(prev) {
+			shouldBackup = false
+		}
+		if shouldBackup {
+			_ = writeAtomicNoBak(target+".bak", prev, 0o600)
+		}
 	}
 	if err := os.Rename(tmp, target); err != nil {
 		_ = os.Remove(tmp)

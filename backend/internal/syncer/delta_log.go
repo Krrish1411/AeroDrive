@@ -16,6 +16,8 @@ type DeltaEntry struct {
 	TableName   string `json:"table_name"`
 	RowID       string `json:"row_id"`
 	PayloadJSON string `json:"payload_json"`
+	Rev         int64  `json:"rev,omitempty"`
+	DeviceID    string `json:"device_id,omitempty"`
 	CreatedAt   int64  `json:"created_at"`
 	Uploaded    bool   `json:"uploaded"`
 }

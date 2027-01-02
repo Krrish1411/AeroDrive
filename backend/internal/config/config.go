@@ -203,6 +203,15 @@ func Load(paths Paths) (AppConfig, error) {
 		return AppConfig{}, fmt.Errorf("config.load: read %s: %w", paths.ConfigFile(), err)
 	}
 	if err := json.Unmarshal(data, &cfg); err != nil {
+		// If primary config.json was non-empty but corrupt JSON, fall back to config.json.bak.
+		if bak, bErr := os.ReadFile(paths.ConfigFile() + ".bak"); bErr == nil && len(bak) > 0 {
+			cfgBak := DefaultConfig(paths.DataDir)
+			if json.Unmarshal(bak, &cfgBak) == nil {
+				cfgBak.DataDir = paths.DataDir
+				cfgBak.Sanitize()
+				return cfgBak, nil
+			}
+		}
 		return AppConfig{}, fmt.Errorf("config.load: decode json: %w", err)
 	}
 	cfg.DataDir = paths.DataDir

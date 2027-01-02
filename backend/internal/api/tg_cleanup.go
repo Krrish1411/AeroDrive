@@ -78,7 +78,11 @@ func (s *Server) deleteTelegramBlobs(ctx context.Context, refs []vfs.TelegramBlo
 	byChannel := make(map[int64][]int)
 	seen := make(map[[2]int64]bool)
 	for _, ref := range refs {
-		if ref.ChannelID <= 0 || ref.MessageID <= 0 {
+		if ref.ChannelID == 0 || ref.MessageID <= 0 {
+			continue
+		}
+		if ref.ChannelID < 0 {
+			log.Printf("aerodrive: deleteTelegramBlobs skipping negative channel_id=%d msg_id=%d", ref.ChannelID, ref.MessageID)
 			continue
 		}
 		k := [2]int64{ref.ChannelID, ref.MessageID}
@@ -239,7 +243,7 @@ func (s *Server) PurgeExpiredTrashAll(ctx context.Context) {
 			s.deleteTelegramBlobs(ctx, res.TelegramBlobsToDelete)
 			if s.thumbPrune != nil && len(res.DeletedNodeIDs) > 0 {
 				idsCopy := append([]string(nil), res.DeletedNodeIDs...)
-				go s.thumbPrune(s.baseCtx, "normal", idsCopy)
+				s.spawnBG(func(bgCtx context.Context) { s.thumbPrune(bgCtx, "normal", idsCopy) })
 			}
 			s.markDriveDirty("normal")
 			s.hub.Broadcast("drive.refresh", map[string]any{"drive": "normal"})
@@ -255,7 +259,7 @@ func (s *Server) PurgeExpiredTrashAll(ctx context.Context) {
 				}
 				if s.thumbPrune != nil && len(res.DeletedNodeIDs) > 0 {
 					idsCopy := append([]string(nil), res.DeletedNodeIDs...)
-					go s.thumbPrune(s.baseCtx, "vault", idsCopy)
+					s.spawnBG(func(bgCtx context.Context) { s.thumbPrune(bgCtx, "vault", idsCopy) })
 				}
 				s.markDriveDirty("vault")
 				s.hub.Broadcast("drive.refresh", map[string]any{"drive": "vault"})

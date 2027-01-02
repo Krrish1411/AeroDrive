@@ -2,11 +2,9 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
-	"net"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -262,34 +260,18 @@ func run() error {
 	}
 	srv.StartNetMonitor(ctx, 3*time.Second)
 	startBackgroundJobs(ctx, &cfg, normalDB.DB(), channelMgr, blobStore, userClient, cloudSync, srv, syncPullFn)
+	var autoMountWG sync.WaitGroup
 	if cfg.AutoMountOnStartup && mountMgr != nil {
-		go func() {
-			if mErr := mountMgr.Mount(""); mErr != nil {
-				log.Printf("aerodrive: auto-mount on startup skipped: %v", mErr)
-			} else {
-				log.Printf("aerodrive: auto-mounted drive on startup")
-			}
-		}()
+		startTrackedAutoMount(ctx, &autoMountWG, mountMgr.Mount)
 	}
 
-	tcpAddr, _ := addr.(*net.TCPAddr)
-	boundPort := *port
-	if tcpAddr != nil {
-		boundPort = tcpAddr.Port
-	}
-	readyLine, _ := json.Marshal(map[string]any{
-		"event":   "AERODRIVE_READY",
-		"url":     "http://" + addr.String(),
-		"port":    boundPort,
-		"token":   token,
-		"version": config.AppVersion,
-	})
-	fmt.Println(string(readyLine))
+	emitReadyLine(addr, *port, token, config.AppVersion)
 	log.Printf("AeroDrive %s listening on http://%s (ram_cap_mb=%d offline=%t)", appVersion, addr.String(), cfg.RAMCapMB, cfg.OfflineMode)
 
 	<-ctx.Done()
 	log.Printf("AeroDrive shutting down gracefully...")
 
+	autoMountWG.Wait()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {

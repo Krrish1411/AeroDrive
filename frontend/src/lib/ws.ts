@@ -269,6 +269,11 @@ function dispatchFrame(frame: WSFrame): void {
       useUiStore.getState().addConflict(p as unknown as ConflictDTO);
       break;
     }
+    case 'sync.conflict_overflow': {
+      const cap = typeof p.cap === 'number' ? p.cap : 200;
+      useUiStore.getState().showToast(`Sync conflicts hit the ${cap}-item limit. Please resolve existing conflicts to see new ones.`);
+      break;
+    }
     case 'vfs.integrity_blocked': {
       useUiStore.getState().showToast('Cloud VFS sync paused by Safety Guard — unexpected file drop detected.');
       break;

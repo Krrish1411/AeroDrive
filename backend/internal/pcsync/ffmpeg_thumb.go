@@ -66,6 +66,7 @@ func (p *FFmpegThumbProbe) ExtractVideoThumbWebP(ctx context.Context, filePath s
 	data, rErr := io.ReadAll(io.LimitReader(stdout, maxFFmpegThumbStdoutBytes))
 	wErr := cmd.Wait()
 	if rErr != nil || wErr != nil || len(data) == 0 {
+		clear(data)
 		return nil, nil
 	}
 	_ = bytes.Buffer{}

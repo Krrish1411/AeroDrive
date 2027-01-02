@@ -30,12 +30,21 @@ type wsClient struct {
 
 // WSHub manages loopback WebSocket subscribers and throttles transfer.progress events.
 type WSHub struct {
-	mu               sync.RWMutex
-	clients          map[*wsClient]struct{}
+	mu                sync.RWMutex
+	clients           map[*wsClient]struct{}
 	lastProgressByJob map[string]time.Time
 	upgrader          websocket.Upgrader
 	onConnect         func(c *wsClient)
+	allowedPortFn     func() int
+	pumpWG            sync.WaitGroup
 	closed            bool
+}
+
+// SetAllowedPortFn restricts WebSocket Origin checks to the server's active port when known.
+func (h *WSHub) SetAllowedPortFn(fn func() int) {
+	h.mu.Lock()
+	h.allowedPortFn = fn
+	h.mu.Unlock()
 }
 
 // SetOnConnect registers an optional callback invoked when a new WS client connects.
@@ -67,18 +76,29 @@ func (h *WSHub) SendToClient(c *wsClient, eventType string, payload any) {
 
 // NewWSHub creates a new event hub restricted to loopback origins.
 func NewWSHub() *WSHub {
-	return &WSHub{
+	h := &WSHub{
 		clients:           make(map[*wsClient]struct{}),
 		lastProgressByJob: make(map[string]time.Time),
-		upgrader: websocket.Upgrader{
-			ReadBufferSize:  1024,
-			WriteBufferSize: 4096,
-			CheckOrigin: func(r *http.Request) bool {
-				origin := r.Header.Get("Origin")
-				return origin == "" || isLoopbackOrigin(origin)
-			},
+	}
+	h.upgrader = websocket.Upgrader{
+		ReadBufferSize:  1024,
+		WriteBufferSize: 4096,
+		CheckOrigin: func(r *http.Request) bool {
+			origin := r.Header.Get("Origin")
+			if origin == "" {
+				return true
+			}
+			h.mu.RLock()
+			portFn := h.allowedPortFn
+			h.mu.RUnlock()
+			expectedPort := 0
+			if portFn != nil {
+				expectedPort = portFn()
+			}
+			return isLoopbackOriginForPort(origin, expectedPort)
 		},
 	}
+	return h
 }
 
 // ServeWS upgrades an authenticated HTTP request into a WebSocket telemetry stream.
@@ -101,12 +121,17 @@ func (h *WSHub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	}
 	h.clients[c] = struct{}{}
 	onConn := h.onConnect
+	h.pumpWG.Add(2)
 	h.mu.Unlock()
 
-	go h.writePump(c)
+	go func() {
+		defer h.pumpWG.Done()
+		h.writePump(c)
+	}()
 	if onConn != nil {
 		onConn(c)
 	}
+	defer h.pumpWG.Done()
 	h.readPump(c)
 }
 
@@ -208,6 +233,12 @@ func (h *WSHub) Close() {
 	for _, c := range clients {
 		close(c.send)
 		_ = c.conn.Close()
+	}
+	done := make(chan struct{})
+	go func() { h.pumpWG.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
 	}
 }
 

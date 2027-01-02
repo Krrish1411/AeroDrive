@@ -109,9 +109,18 @@ func LoopbackHostMiddleware(next http.Handler) http.Handler {
 
 // LoopbackCORSMiddleware reflects only strict loopback/local app origins (zero wildcard *).
 func LoopbackCORSMiddleware(next http.Handler) http.Handler {
+	return LoopbackCORSMiddlewareForPort(nil, next)
+}
+
+// LoopbackCORSMiddlewareForPort restricts http/https loopback origins to the active server port when known.
+func LoopbackCORSMiddlewareForPort(portFn func() int, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		if origin != "" && isLoopbackOrigin(origin) {
+		expectedPort := 0
+		if portFn != nil {
+			expectedPort = portFn()
+		}
+		if origin != "" && isLoopbackOriginForPort(origin, expectedPort) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Range")
@@ -144,6 +153,10 @@ func allowsQueryToken(path string) bool {
 }
 
 func isLoopbackOrigin(origin string) bool {
+	return isLoopbackOriginForPort(origin, 0)
+}
+
+func isLoopbackOriginForPort(origin string, expectedPort int) bool {
 	u, err := url.Parse(origin)
 	if err != nil || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 		return false
@@ -151,9 +164,28 @@ func isLoopbackOrigin(origin string) bool {
 	host := strings.ToLower(u.Hostname())
 	switch u.Scheme {
 	case "wails":
-		return host == "wails" || host == "wails.localhost" || host == "localhost" || host == "127.0.0.1"
-	case "http", "https", "capacitor":
-		return host == "127.0.0.1" || host == "localhost" || host == "wails.localhost"
+		return host == "wails" || host == "wails.localhost" || host == "localhost"
+	case "capacitor":
+		return host == "localhost"
+	case "https":
+		if host == "localhost" && u.Port() == "" {
+			return true
+		}
+		if host != "127.0.0.1" && host != "localhost" && host != "wails.localhost" {
+			return false
+		}
+		if expectedPort > 0 {
+			return u.Port() == fmt.Sprintf("%d", expectedPort)
+		}
+		return true
+	case "http":
+		if host != "127.0.0.1" && host != "localhost" && host != "wails.localhost" {
+			return false
+		}
+		if expectedPort > 0 {
+			return u.Port() == fmt.Sprintf("%d", expectedPort)
+		}
+		return true
 	default:
 		return false
 	}

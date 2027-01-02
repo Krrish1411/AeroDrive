@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -65,19 +67,10 @@ func newPCSyncUploader(
 		}
 		relDir := filepath.Dir(filepath.ToSlash(relPath))
 		if relDir != "." && relDir != "" && relDir != "/" {
-			for _, seg := range strings.Split(strings.TrimPrefix(relDir, "/"), "/") {
-				if seg == "" || seg == "." || seg == ".." {
-					continue
-				}
-				var existingSub string
-				qErr := db.QueryRowContext(ctx, `
-SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' AND is_trashed = 0 LIMIT 1`,
-					parentID, seg).Scan(&existingSub)
-				if qErr == nil && existingSub != "" {
-					parentID = existingSub
-				} else if created, cErr := vfs.CreateFolder(ctx, db, uuid.NewString(), parentID, seg); cErr == nil {
-					parentID = created.ID
-				}
+			var dirErr error
+			parentID, dirErr = ensurePCSyncParentDirs(ctx, db, parentID, relDir)
+			if dirErr != nil {
+				return "", false, dirErr
 			}
 		}
 		fileName := filepath.Base(relPath)
@@ -156,8 +149,18 @@ SELECT id, COALESCE(blob_id, '') FROM nodes WHERE parent_id = ? AND name = ? AND
 		defer func() { _ = tx.Rollback() }()
 		if _, bErr := tx.ExecContext(ctx, `INSERT INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, dead_bytes, is_encrypted, created_at) VALUES (?, 'individual', ?, ?, ?, ?, ?, 1, 0, 0, ?)`, blobID, chatID, topicID, msgID, size, hashHex, now); bErr != nil { return "", false, bErr }
 		if existingNodeID != "" {
-			if _, nErr := tx.ExecContext(ctx, `UPDATE nodes SET blob_id = ?, size_bytes = ?, mime_type = ?, category = ?, updated_at = ? WHERE id = ?`, blobID, size, mimeType, cat, now, existingNodeID); nErr != nil { return "", false, nErr }
-			if existingBlobID != "" && existingBlobID != blobID {
+			res, nErr := tx.ExecContext(ctx, `UPDATE nodes SET blob_id = ?, size_bytes = ?, mime_type = ?, category = ?, updated_at = ? WHERE id = ? AND is_trashed = 0`, blobID, size, mimeType, cat, now, existingNodeID)
+			if nErr != nil {
+				return "", false, nErr
+			}
+			aff, _ := res.RowsAffected()
+			if aff == 0 {
+				nodeID = uuid.NewString()
+				if _, iErr := tx.ExecContext(ctx, `INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, is_trashed, created_at, updated_at) VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`, nodeID, parentID, fileName, mimeType, cat, size, blobID, now, now); iErr != nil {
+					return "", false, iErr
+				}
+				existingBlobID = ""
+			} else if existingBlobID != "" && existingBlobID != blobID {
 				_, _ = tx.ExecContext(ctx, `UPDATE blobs SET ref_count = (SELECT COUNT(*) FROM nodes WHERE blob_id = ?) WHERE id = ?`, existingBlobID, existingBlobID)
 			}
 		} else {
@@ -228,4 +231,29 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' A
 			}
 		}
 	}
+}
+
+func ensurePCSyncParentDirs(ctx context.Context, db *sql.DB, parentID, relDir string) (string, error) {
+	for _, seg := range strings.Split(strings.TrimPrefix(relDir, "/"), "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			continue
+		}
+		var existingSub string
+		qErr := db.QueryRowContext(ctx, `
+SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' AND is_trashed = 0 LIMIT 1`,
+			parentID, seg).Scan(&existingSub)
+		if qErr == nil && existingSub != "" {
+			parentID = existingSub
+			continue
+		}
+		if qErr != nil && !errors.Is(qErr, sql.ErrNoRows) {
+			return "", fmt.Errorf("pcsync.ensureDir lookup %q: %w", seg, qErr)
+		}
+		created, cErr := vfs.CreateFolder(ctx, db, uuid.NewString(), parentID, seg)
+		if cErr != nil {
+			return "", fmt.Errorf("pcsync.ensureDir create %q: %w", seg, cErr)
+		}
+		parentID = created.ID
+	}
+	return parentID, nil
 }

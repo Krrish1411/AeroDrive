@@ -78,7 +78,7 @@ func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := newUpdateHTTPClient()
 	tryAtomFallback := func(apiReason string, networkErr bool) {
 		if atomRel, ok := fetchLatestReleaseFromAtom(ctx, client, s.version, includePre); ok {
 			applyReleaseToResp(&baseResp, s.version, pkgFmt, atomRel)

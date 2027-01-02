@@ -159,8 +159,9 @@ func NewServer(deps Deps) (*Server, error) {
 
 	mux.HandleFunc("GET /ws", s.hub.ServeWS)
 
-	apiHandler := LoopbackCORSMiddleware(AuthMiddlewareWithEpochs(s.token, s.vaultEpoch.Load, s.authEpoch.Load, OfflineGuardMiddleware(s.IsOffline, mux)))
+	apiHandler := LoopbackCORSMiddlewareForPort(s.boundPort, AuthMiddlewareWithEpochs(s.token, s.vaultEpoch.Load, s.authEpoch.Load, OfflineGuardMiddleware(s.IsOffline, mux)))
 	handler := LoopbackHostMiddleware(wrapStaticHandler(deps.UIDir, apiHandler))
+	s.hub.SetAllowedPortFn(s.boundPort)
 	s.httpSrv = &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -205,10 +206,17 @@ func (s *Server) Start(port int) (net.Addr, error) {
 	if err != nil {
 		return nil, fmt.Errorf("api.server.start: listen %s: %w", addr, err)
 	}
+	if tcpAddr, ok := ln.Addr().(*net.TCPAddr); ok {
+		s.boundPortVal.Store(int32(tcpAddr.Port))
+	}
 	if s.baseCtx != nil {
 		s.startRAMTelemetryTicker(s.baseCtx)
 		go s.ramPurger.StartIdleLoop(s.baseCtx.Done())
 	}
 	go s.serveHTTP(ln)
 	return ln.Addr(), nil
+}
+
+func (s *Server) boundPort() int {
+	return int(s.boundPortVal.Load())
 }

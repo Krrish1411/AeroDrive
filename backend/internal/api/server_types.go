@@ -112,6 +112,7 @@ type runtimeState struct {
 	baseCtx         context.Context
 	baseCancel      context.CancelFunc
 	shutdownTrigger func()
+	boundPortVal    atomic.Int32
 	authEpoch       atomic.Uint64
 	bgWG            sync.WaitGroup
 	pauseGate       *transferPauseGate

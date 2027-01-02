@@ -120,35 +120,44 @@ func (s *Store) Seal(payload SecretsPayload) error {
 	return nil
 }
 
-// Unseal reads and decrypts secrets.enc, falling back to secrets.enc.bak if missing or corrupt.
+// Unseal reads and decrypts secrets.enc, failing closed on corruption or tamper.
+// Backup recovery is only performed when the caller explicitly invokes RestoreFromBackup.
 func (s *Store) Unseal() (SecretsPayload, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	raw, err := os.ReadFile(s.path)
-	if err == nil && len(raw) > 0 {
-		if payload, uErr := s.unsealRaw(raw); uErr == nil {
-			return payload, nil
-		}
-	}
-	bakRaw, bakErr := os.ReadFile(s.path + ".bak")
-	if bakErr == nil && len(bakRaw) > 0 {
-		if payload, uErr := s.unsealRaw(bakRaw); uErr == nil {
-			log.Printf("secrets.unseal: recovered store from %s.bak", s.path)
-			return payload, nil
-		}
-	}
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			if bakErr == nil && len(bakRaw) > 0 {
-				return SecretsPayload{}, fmt.Errorf("secrets.unseal: backup corrupted: %w", ErrCorruptedStore)
-			}
-			if errors.Is(bakErr, os.ErrNotExist) {
-				return SecretsPayload{}, fmt.Errorf("secrets.unseal: %w", ErrNotFound)
-			}
+			return SecretsPayload{}, fmt.Errorf("secrets.unseal: %w", ErrNotFound)
 		}
 		return SecretsPayload{}, fmt.Errorf("secrets.unseal: read: %w", err)
 	}
+	if len(raw) == 0 {
+		return SecretsPayload{}, fmt.Errorf("secrets.unseal: empty store: %w", ErrCorruptedStore)
+	}
 	return s.unsealRaw(raw)
+}
+
+// RestoreFromBackup explicitly recovers secrets from secrets.enc.bak when confirmed by the user.
+func (s *Store) RestoreFromBackup() (SecretsPayload, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	bakRaw, bakErr := os.ReadFile(s.path + ".bak")
+	if bakErr != nil {
+		if errors.Is(bakErr, os.ErrNotExist) {
+			return SecretsPayload{}, fmt.Errorf("secrets.restoreBackup: %w", ErrNotFound)
+		}
+		return SecretsPayload{}, fmt.Errorf("secrets.restoreBackup: read: %w", bakErr)
+	}
+	if len(bakRaw) == 0 {
+		return SecretsPayload{}, fmt.Errorf("secrets.restoreBackup: empty backup: %w", ErrCorruptedStore)
+	}
+	payload, err := s.unsealRaw(bakRaw)
+	if err != nil {
+		return SecretsPayload{}, fmt.Errorf("secrets.restoreBackup: %w", err)
+	}
+	log.Printf("secrets.restoreBackup: explicitly recovered store from %s.bak", s.path)
+	return payload, nil
 }
 
 func (s *Store) unsealRaw(raw []byte) (SecretsPayload, error) {
