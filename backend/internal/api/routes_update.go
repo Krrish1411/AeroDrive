@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -114,7 +115,7 @@ func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = resp.Body.Close() }()
 
 	var releases []ghRelease
-	if err := json.NewDecoder(resp.Body).Decode(&releases); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&releases); err != nil {
 		tryAtomFallback("invalid_github_json", false)
 		return
 	}
@@ -189,7 +190,7 @@ func fetchLatestReleaseFromAtom(ctx context.Context, client *http.Client, versio
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var feed ghAtomFeed
-	if err := xml.NewDecoder(resp.Body).Decode(&feed); err != nil {
+	if err := xml.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&feed); err != nil {
 		return nil, false
 	}
 	var best *ghRelease

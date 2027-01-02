@@ -137,9 +137,19 @@ export const useTransferStore = create<TransferState>((set) => {
         if (existingIdx >= 0) {
           nextJobs = nextJobs.map((j, idx) => {
             if (idx !== existingIdx) return j;
-            const nextStatus = j.status === 'cancelled' ? 'cancelled' : incomingStatus;
-            const nextBytesDone = nextStatus === 'cancelled' ? Math.max(j.bytes_done, hasBytesDone ? bytesDone : 0) : hasBytesDone ? bytesDone : j.bytes_done;
-            return { ...j, id, bytes_done: nextBytesDone, bytes_total: hasBytesTotal && Number(payload.bytes_total) > 0 ? Number(payload.bytes_total) : j.bytes_total, speed_bps: nextStatus === 'cancelled' ? 0 : speedBps, parts_done: partsDone ?? j.parts_done, parts_total: partsTotal ?? j.parts_total, status: nextStatus, phase: incomingPhase ?? j.phase, error_msg: errorMsg ?? (nextStatus === 'failed' ? j.error_msg : undefined), updated_at: nowMs };
+            const isExistingTerminal =
+              j.status === 'cancelled' || j.status === 'completed' || j.status === 'deduped' || j.status === 'failed';
+            const isIncomingTerminal =
+              incomingStatus === 'cancelled' || incomingStatus === 'completed' || incomingStatus === 'deduped' || incomingStatus === 'failed';
+            const nextStatus =
+              j.status === 'cancelled'
+                ? 'cancelled'
+                : isExistingTerminal && !isIncomingTerminal
+                  ? j.status
+                  : incomingStatus;
+            const keepTerminal = isExistingTerminal && nextStatus === j.status;
+            const nextBytesDone = nextStatus === 'cancelled' || keepTerminal ? Math.max(j.bytes_done, hasBytesDone ? bytesDone : 0) : hasBytesDone ? bytesDone : j.bytes_done;
+            return { ...j, id, bytes_done: nextBytesDone, bytes_total: hasBytesTotal && Number(payload.bytes_total) > 0 ? Number(payload.bytes_total) : j.bytes_total, speed_bps: nextStatus === 'cancelled' || keepTerminal ? 0 : speedBps, parts_done: partsDone ?? j.parts_done, parts_total: partsTotal ?? j.parts_total, status: nextStatus, phase: keepTerminal ? j.phase : incomingPhase ?? j.phase, error_msg: errorMsg ?? (nextStatus === 'failed' ? j.error_msg : undefined), updated_at: nowMs };
           });
         } else {
           nextJobs = [{ id, name: String(payload.name ?? id), drive: payload.drive === 'vault' ? 'vault' : 'normal', direction: payload.direction === 'download' ? 'download' : payload.direction === 'repack' ? 'repack' : 'upload', bytes_done: bytesDone, bytes_total: bytesTotal, speed_bps: speedBps, parts_done: Number(payload.parts_done ?? 0), parts_total: Number(payload.parts_total ?? 0), status: incomingStatus, phase: incomingPhase, error_msg: errorMsg, updated_at: nowMs }, ...nextJobs];

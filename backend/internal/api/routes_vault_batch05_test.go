@@ -40,8 +40,8 @@ func TestVaultChangePasswordRollbackOnSyncFailure(t *testing.T) {
 	srv := &Server{
 		paths:     config.Paths{DataDir: dir},
 		normalDB:  ndb,
-		vaultDB:   vfs.NewVaultDB(filepath.Join(dir, "vault.vdb")),
-		cloudSync: cs,
+		vaultDeps: vaultDeps{vaultDB: vfs.NewVaultDB(filepath.Join(dir, "vault.vdb"))},
+		syncDeps:  syncDeps{cloudSync: cs},
 	}
 	if err := writeVaultHeaderAtomic(srv.vaultHeaderPath(), hdr); err != nil {
 		t.Fatalf("write header: %v", err)
@@ -119,10 +119,9 @@ func TestVaultLockUnlockSerialized(t *testing.T) {
 		t.Fatalf("vdb.Unlock: %v", err)
 	}
 	srv := &Server{
-		paths:       config.Paths{DataDir: dir},
-		normalDB:    ndb,
-		vaultDB:     vdb,
-		vaultHolder: vh,
+		paths:     config.Paths{DataDir: dir},
+		normalDB:  ndb,
+		vaultDeps: vaultDeps{vaultDB: vdb, vaultHolder: vh},
 	}
 
 	var wg sync.WaitGroup

@@ -218,9 +218,18 @@ function dispatchFrame(frame: WSFrame): void {
       }
       break;
     }
+    case 'auth.session_reset':
     case 'auth.session_expired': {
       void wipeVaultBiometric();
-      useUiStore.getState().showToast('Telegram session expired — please sign in again.');
+      useVaultStore.getState().markLocked();
+      useDriveStore.getState().clearSelection();
+      useTransferStore.getState().clearAll();
+      useUiStore.getState().setTransferWidgetOpen(false);
+      useUiStore.getState().showToast(
+        frame.type === 'auth.session_reset'
+          ? 'API credentials changed — please sign in again.'
+          : 'Telegram session expired — please sign in again.'
+      );
       window.dispatchEvent(new CustomEvent('aerodrive:session-expired'));
       break;
     }

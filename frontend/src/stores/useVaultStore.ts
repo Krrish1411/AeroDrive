@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { apiRequest } from '../lib/api';
+import { apiRequest, ApiError } from '../lib/api';
 import { formatUserError } from '../lib/formatUserError';
 import { useTransferStore } from './useTransferStore';
 import { useUiStore } from './useUiStore';
@@ -99,6 +99,10 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       clearVaultClientCaches();
       set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && err.code === 'VAULT_TRANSFER_ACTIVE') {
+        set({ pendingLockAfterTransfers: true });
+        return;
+      }
       // Never fake-lock the UI when backend lock fails; stay in sync with RAM key state.
       useUiStore.getState().showToast(formatUserError(err, 'Could not lock Vault — please retry.'));
     }

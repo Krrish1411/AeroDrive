@@ -2,6 +2,8 @@ package thumbs
 
 import (
 	"container/list"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"sort"
@@ -64,6 +66,16 @@ func (c *ThumbCache) GetByKey(key string) ([]byte, string, bool) {
 	path := filepath.Join(c.diskDir, safeKey+".thumb")
 	data, err := os.ReadFile(path)
 	if err != nil {
+		if os.IsNotExist(err) {
+			if el, ok := c.diskIndex[safeKey]; ok {
+				c.diskUsed -= el.Value.(*diskEntry).size
+				if c.diskUsed < 0 {
+					c.diskUsed = 0
+				}
+				c.diskOrder.Remove(el)
+				delete(c.diskIndex, safeKey)
+			}
+		}
 		return nil, "", false
 	}
 	now := time.Now()
@@ -74,6 +86,7 @@ func (c *ThumbCache) GetByKey(key string) ([]byte, string, bool) {
 		el := c.diskOrder.PushFront(&diskEntry{nodeID: safeKey, size: int64(len(data))})
 		c.diskIndex[safeKey] = el
 		c.diskUsed += int64(len(data))
+		c.evictDiskLRULocked()
 	}
 	return data, sniffThumbMIME(data), true
 }
@@ -168,6 +181,7 @@ func sanitizeKey(raw string) string {
 	}
 	var b strings.Builder
 	b.Grow(len(raw))
+	replaced := false
 	for i := 0; i < len(raw); i++ {
 		ch := raw[i]
 		isAlphaNum := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
@@ -175,7 +189,13 @@ func sanitizeKey(raw string) string {
 			b.WriteByte(ch)
 		} else {
 			b.WriteByte('_')
+			replaced = true
 		}
+	}
+	if replaced {
+		sum := sha256.Sum256([]byte(raw))
+		b.WriteByte('_')
+		b.WriteString(hex.EncodeToString(sum[:4]))
 	}
 	return b.String()
 }

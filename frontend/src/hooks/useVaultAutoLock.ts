@@ -18,7 +18,7 @@ export function useVaultAutoLock(): void {
   const tickCountdown = useVaultStore((s) => s.tickCountdown);
   const setAutoLockSec = useVaultStore((s) => s.setAutoLockSec);
   const hasActiveVaultTransfer = useTransferStore((s) =>
-    s.jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued'))
+    s.jobs.some((j) => j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused'))
   );
 
   useEffect(() => {

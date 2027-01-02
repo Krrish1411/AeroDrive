@@ -26,12 +26,22 @@ func (c *cappedTempWriter) Write(p []byte) (int, error) {
 	}
 	n, err := c.f.Write(p)
 	c.written += int64(n)
-	return len(p), err
+	return n, err
 }
 
 type activeTransfer struct {
 	drive  string
 	cancel context.CancelFunc
+}
+
+func (s *Server) isTransferActive(jobID string) bool {
+	if jobID == "" {
+		return false
+	}
+	s.transfersMu.Lock()
+	_, ok := s.activeTransfers[jobID]
+	s.transfersMu.Unlock()
+	return ok
 }
 
 func (s *Server) registerTransferCancel(jobID string, cancel context.CancelFunc) {

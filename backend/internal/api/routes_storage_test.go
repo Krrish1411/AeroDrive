@@ -35,7 +35,7 @@ func TestCreateStorageChannelResetsOldChannelState(t *testing.T) {
 		t.Fatalf("unlock vault: %v", err)
 	}
 
-	srv := &Server{normalDB: ndb, vaultDB: vfs.NewVaultDB(filepath.Join(tmp, "vault.vdb")), vaultHolder: vh}
+	srv := &Server{normalDB: ndb, vaultDeps: vaultDeps{vaultDB: vfs.NewVaultDB(filepath.Join(tmp, "vault.vdb")), vaultHolder: vh}}
 	srv.resetStateForNewChannel(ctx, true)
 
 	var nodeCount int

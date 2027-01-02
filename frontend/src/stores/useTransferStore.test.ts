@@ -61,4 +61,29 @@ describe('useTransferStore.pauseAllActive', () => {
     expect(next.jobs.find((j) => j.id === 'q-1')?.status).toBe('paused');
     expect(next.jobs.find((j) => j.id === 'done-1')?.status).toBe('completed');
   });
+
+  it('preserves terminal statuses against out-of-order running frames', () => {
+    const s = useTransferStore.getState();
+    for (const st of ['completed', 'deduped', 'failed', 'cancelled'] as const) {
+      s.addJob({
+        id: `term-${st}`,
+        name: `${st}.bin`,
+        drive: 'normal',
+        direction: 'upload',
+        bytes_done: 500,
+        bytes_total: 500,
+        speed_bps: 0,
+        parts_done: 1,
+        parts_total: 1,
+        status: st,
+        updated_at: 1,
+      });
+      s.upsertProgress({ job_id: `term-${st}`, status: 'paused', bytes_done: 100, speed_bps: 999 });
+    }
+    const jobs = useTransferStore.getState().jobs;
+    expect(jobs.find((j) => j.id === 'term-completed')?.status).toBe('completed');
+    expect(jobs.find((j) => j.id === 'term-deduped')?.status).toBe('deduped');
+    expect(jobs.find((j) => j.id === 'term-failed')?.status).toBe('failed');
+    expect(jobs.find((j) => j.id === 'term-cancelled')?.status).toBe('cancelled');
+  });
 });

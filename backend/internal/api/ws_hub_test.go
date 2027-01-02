@@ -36,7 +36,7 @@ func TestWSHubConcurrentBroadcastAndClientCount(t *testing.T) {
 
 func TestTransferCancelAndClearAbortsContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Server{hub: NewWSHub()}
+	s := &Server{runtimeState: runtimeState{hub: NewWSHub()}}
 	s.registerTransferCancel("job-1", cancel)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/transfers/job-1/cancel", nil)
 	req.SetPathValue("jobId", "job-1")

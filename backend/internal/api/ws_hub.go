@@ -121,7 +121,7 @@ func (h *WSHub) Broadcast(eventType string, payload any) {
 				jobKey = jid
 			}
 			for _, k := range []string{"status", "phase"} {
-				if sv, ok := pm[k].(string); ok && (sv == "completed" || sv == "failed" || sv == "cancelled") {
+				if sv, ok := pm[k].(string); ok && (sv == "completed" || sv == "failed" || sv == "cancelled" || sv == "paused" || sv == "deduped") {
 					isTerminal = true
 					break
 				}

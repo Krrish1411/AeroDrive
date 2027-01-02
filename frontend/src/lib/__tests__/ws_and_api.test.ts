@@ -136,5 +136,14 @@ describe('ws.ts connection guard & event handlers', () => {
 
     ws.onmessage?.({ data: JSON.stringify({ type: 'vfs.integrity_blocked', ts: 4, payload: { message: 'Drop blocked' } }) });
     expect(toastSpy).toHaveBeenCalled();
+
+    const dispatched: string[] = [];
+    (globalThis.window as unknown as { dispatchEvent: (e: { type: string }) => void }).dispatchEvent = (e) => {
+      dispatched.push(e.type);
+    };
+    useVaultStore.setState({ unlocked: true });
+    ws.onmessage?.({ data: JSON.stringify({ type: 'auth.session_reset', ts: 5, payload: { reason: 'config_import' } }) });
+    expect(useVaultStore.getState().unlocked).toBe(false);
+    expect(dispatched).toContain('aerodrive:session-expired');
   });
 });

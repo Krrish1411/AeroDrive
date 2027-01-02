@@ -31,6 +31,9 @@ func compareSemver(current, latest string) int {
 
 func parseSemver(v string) (major, minor, patch int, pre string) {
 	s := strings.TrimPrefix(strings.TrimSpace(v), "v")
+	if idx := strings.IndexByte(s, '+'); idx >= 0 {
+		s = s[:idx]
+	}
 	if idx := strings.IndexByte(s, '-'); idx >= 0 {
 		pre = s[idx+1:]
 		s = s[:idx]

@@ -137,61 +137,14 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		s.flushAndLockVault(r.Context(), "config_import")
 	}
 
-	s.cfgMu.Lock()
+	s.cfgMu.RLock()
 	prevCfg := s.cfg
+	s.cfgMu.RUnlock()
+
+	nextCfg := prevCfg
 	if imported.Settings != nil {
-		if v, ok := imported.Settings["theme"].(string); ok && v != "" {
-			s.cfg.Theme = v
-		}
-		if v, ok := imported.Settings["accent_color"].(string); ok && v != "" {
-			s.cfg.AccentColor = v
-		}
-		if rawMap, ok := imported.Settings["custom_shortcuts"].(map[string]any); ok {
-			cs := make(map[string]string, len(rawMap))
-			for k, val := range rawMap {
-				if sv, ok := val.(string); ok && sv != "" {
-					cs[k] = sv
-				}
-			}
-			s.cfg.CustomShortcuts = cs
-		}
-		if v, ok := imported.Settings["default_view"].(string); ok && v != "" {
-			s.cfg.DefaultView = v
-		}
-		if v, ok := imported.Settings["ram_cap_mb"].(float64); ok && v > 0 {
-			s.cfg.RAMCapMB = int(v)
-		}
-		if v, ok := imported.Settings["vault_lock_on_blur"].(bool); ok {
-			s.cfg.VaultLockOnBlur = v
-		}
-		if v, ok := imported.Settings["vault_auto_lock_minutes"].(float64); ok && v >= 0 {
-			s.cfg.VaultAutoLockMinutes = int(v)
-		}
-		if v, ok := imported.Settings["repack_dead_threshold_pct"].(float64); ok && v > 0 {
-			s.cfg.RepackDeadThresholdPct = int(v)
-		}
-		if v, ok := imported.Settings["mount_in_place_cap_mb"].(float64); ok && v > 0 {
-			s.cfg.MountInPlaceCapMB = int(v)
-		}
-		if v, ok := imported.Settings["show_mount_edit_warning"].(bool); ok {
-			s.cfg.ShowMountEditWarning = v
-		}
-		if v, ok := imported.Settings["mount_lru_cache_mb"].(float64); ok && v >= 0 {
-			s.cfg.MountLRUCacheMB = int(v)
-		}
-		if v, ok := imported.Settings["local_cache_cap_mb"].(float64); ok && v > 0 {
-			s.cfg.LocalCacheCapMB = int(v)
-		}
-		if v, ok := imported.Settings["safe_gpu_fallback"].(bool); ok {
-			s.cfg.SafeGPUFallback = v
-		}
-		if v, ok := imported.Settings["transfer_mode"].(string); ok && v != "" {
-			s.cfg.TransferMode = config.TransferMode(v)
-		}
-		s.cfg.Sanitize()
-		if err := config.Save(s.paths, s.cfg); err != nil {
-			s.cfg = prevCfg
-			s.cfgMu.Unlock()
+		applyImportedSettings(&nextCfg, imported.Settings)
+		if err := config.Save(s.paths, nextCfg); err != nil {
 			log.Printf("aerodrive: config save failed: %v", err)
 			writeError(w, http.StatusInternalServerError, "CONFIG_SAVE_FAILED", "Failed to save configuration.")
 			return
@@ -216,16 +169,17 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := s.secrets.Seal(current); err != nil {
-		s.cfg = prevCfg
 		if imported.Settings != nil {
-			_ = config.Save(s.paths, prevCfg)
+			if rbErr := config.Save(s.paths, prevCfg); rbErr != nil {
+				log.Printf("aerodrive: config rollback failed: %v", rbErr)
+			}
 		}
-		s.cfgMu.Unlock()
 		log.Printf("aerodrive: secrets save failed: %v", err)
 		writeError(w, http.StatusInternalServerError, "SECRETS_SAVE_FAILED", "Failed to save imported secrets.")
 		return
 	}
-	nextCfg := s.cfg
+	s.cfgMu.Lock()
+	s.cfg = nextCfg
 	s.cfgMu.Unlock()
 
 	if s.botMgr != nil {

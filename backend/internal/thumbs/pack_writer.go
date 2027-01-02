@@ -88,12 +88,38 @@ func (b *PackBuilder) Flush(masterKey []byte) error {
 
 	pack, err := BuildPack(batch, masterKey)
 	if err != nil {
+		b.requeueBatch(batch)
 		return err
 	}
 	if b.onFlush != nil {
-		return b.onFlush(pack)
+		if err := b.onFlush(pack); err != nil {
+			if pack.Encrypted {
+				clear(pack.Payload)
+			}
+			b.requeueBatch(batch)
+			return err
+		}
+	}
+	if pack.Encrypted {
+		for i := range batch {
+			clear(batch[i].Data)
+		}
 	}
 	return nil
+}
+
+func (b *PackBuilder) requeueBatch(batch []ThumbItem) {
+	if len(batch) == 0 {
+		return
+	}
+	var batchBytes int64
+	for _, it := range batch {
+		batchBytes += int64(len(it.Data))
+	}
+	b.mu.Lock()
+	b.items = append(batch, b.items...)
+	b.bytes += batchBytes
+	b.mu.Unlock()
 }
 
 // BuildPack encodes items into ATPK_V1\x00 + uint32(count) + concatenated raw thumbnail bytes.

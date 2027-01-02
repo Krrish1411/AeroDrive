@@ -22,6 +22,9 @@ func wrapStaticHandler(uiDir string, apiHandler http.Handler) http.Handler {
 	if err != nil {
 		return apiHandler
 	}
+	if realUI, evalErr := filepath.EvalSymlinks(absUI); evalErr == nil {
+		absUI = realUI
+	}
 	fileServer := http.FileServer(http.Dir(absUI))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -41,9 +44,11 @@ func wrapStaticHandler(uiDir string, apiHandler http.Handler) http.Handler {
 		candidate := filepath.Join(absUI, cleaned)
 		prefix := absUI + string(filepath.Separator)
 		if (candidate == absUI || strings.HasPrefix(candidate, prefix)) && cleaned != "." && !strings.HasPrefix(cleaned, "..") {
-			if info, statErr := os.Stat(candidate); statErr == nil && !info.IsDir() {
-				fileServer.ServeHTTP(w, r)
-				return
+			if resolved, evalErr := filepath.EvalSymlinks(candidate); evalErr == nil && strings.HasPrefix(resolved, prefix) {
+				if info, statErr := os.Stat(resolved); statErr == nil && !info.IsDir() {
+					fileServer.ServeHTTP(w, r)
+					return
+				}
 			}
 		}
 		http.ServeFile(w, r, indexPath)

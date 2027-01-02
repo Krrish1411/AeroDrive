@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -81,6 +82,28 @@ func AuthMiddlewareWithEpochs(expectedToken string, vaultEpochFn, authEpochFn fu
 			return
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+// LoopbackHostMiddleware blocks DNS-rebinding requests whose Host header is not a loopback host.
+func LoopbackHostMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if host == "" {
+			writeError(w, http.StatusForbidden, "FORBIDDEN_HOST", "Invalid Host header.")
+			return
+		}
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		} else {
+			host = strings.Trim(host, "[]")
+		}
+		switch strings.ToLower(host) {
+		case "127.0.0.1", "localhost", "::1":
+			next.ServeHTTP(w, r)
+		default:
+			writeError(w, http.StatusForbidden, "FORBIDDEN_HOST", "Request blocked: non-loopback Host header.")
+		}
 	})
 }
 

@@ -3,7 +3,64 @@ package api
 import (
 	"context"
 	"time"
+
+	"github.com/krrish1411/aerodrive/backend/internal/config"
 )
+
+func applyImportedSettings(cfg *config.AppConfig, settings map[string]any) {
+	if settings == nil {
+		return
+	}
+	if v, ok := settings["theme"].(string); ok && v != "" {
+		cfg.Theme = v
+	}
+	if v, ok := settings["accent_color"].(string); ok && v != "" {
+		cfg.AccentColor = v
+	}
+	if rawMap, ok := settings["custom_shortcuts"].(map[string]any); ok {
+		cs := make(map[string]string, len(rawMap))
+		for k, val := range rawMap {
+			if sv, ok := val.(string); ok && sv != "" {
+				cs[k] = sv
+			}
+		}
+		cfg.CustomShortcuts = cs
+	}
+	if v, ok := settings["default_view"].(string); ok && v != "" {
+		cfg.DefaultView = v
+	}
+	if v, ok := settings["ram_cap_mb"].(float64); ok && v > 0 {
+		cfg.RAMCapMB = int(v)
+	}
+	if v, ok := settings["vault_lock_on_blur"].(bool); ok {
+		cfg.VaultLockOnBlur = v
+	}
+	if v, ok := settings["vault_auto_lock_minutes"].(float64); ok && v >= 0 {
+		cfg.VaultAutoLockMinutes = int(v)
+	}
+	if v, ok := settings["repack_dead_threshold_pct"].(float64); ok && v > 0 {
+		cfg.RepackDeadThresholdPct = int(v)
+	}
+	if v, ok := settings["mount_in_place_cap_mb"].(float64); ok && v > 0 {
+		cfg.MountInPlaceCapMB = int(v)
+	}
+	if v, ok := settings["show_mount_edit_warning"].(bool); ok {
+		cfg.ShowMountEditWarning = v
+	}
+	if v, ok := settings["mount_lru_cache_mb"].(float64); ok && v >= 0 {
+		cfg.MountLRUCacheMB = int(v)
+	}
+	if v, ok := settings["local_cache_cap_mb"].(float64); ok && v > 0 {
+		cfg.LocalCacheCapMB = int(v)
+	}
+	if v, ok := settings["safe_gpu_fallback"].(bool); ok {
+		cfg.SafeGPUFallback = v
+	}
+	if v, ok := settings["transfer_mode"].(string); ok && v != "" {
+		cfg.TransferMode = config.TransferMode(v)
+	}
+	cfg.Sanitize()
+}
 
 // CancelAllActiveTransfers cancels all normal and vault transfers and waits up to wait for them to unregister.
 func (s *Server) CancelAllActiveTransfers(wait time.Duration) {

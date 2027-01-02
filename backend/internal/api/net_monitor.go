@@ -45,10 +45,17 @@ func (s *Server) runVerifyAndPullOnOnline(ctx context.Context) {
 	s.verifyAndPullOnOnline(ctx)
 }
 
-func (s *Server) handleNetCheck(w http.ResponseWriter, _ *http.Request) {
-	wasOffline := s.pauseGate != nil && s.pauseGate.IsNetworkOffline()
-	online := ProbeConnectivity(2 * time.Second)
+func (s *Server) probeAndUpdateNetwork() (wasOffline, online bool) {
+	s.netCheckMu.Lock()
+	defer s.netCheckMu.Unlock()
+	wasOffline = s.pauseGate != nil && s.pauseGate.IsNetworkOffline()
+	online = ProbeConnectivity(2 * time.Second)
 	s.pauseGate.SetNetworkOffline(!online)
+	return wasOffline, online
+}
+
+func (s *Server) handleNetCheck(w http.ResponseWriter, _ *http.Request) {
+	wasOffline, online := s.probeAndUpdateNetwork()
 	offlineMode := s.IsOffline()
 	s.hub.Broadcast("network.status", map[string]any{
 		"online":       online,
@@ -71,9 +78,7 @@ func (s *Server) StartNetMonitor(ctx context.Context, interval time.Duration) {
 	}
 	go func() {
 		check := func(forceBroadcast bool) {
-			online := ProbeConnectivity(2 * time.Second)
-			prevOffline := s.pauseGate != nil && s.pauseGate.IsNetworkOffline()
-			s.pauseGate.SetNetworkOffline(!online)
+			prevOffline, online := s.probeAndUpdateNetwork()
 			if forceBroadcast || prevOffline == online {
 				s.hub.Broadcast("network.status", map[string]any{
 					"online":       online,
@@ -124,7 +129,9 @@ func (s *Server) verifyAndPullOnOnline(ctx context.Context) {
 	}
 	if exists {
 		if s.syncPullFn != nil {
-			_, _ = s.syncPullFn(tCtx)
+			if _, err := s.syncPullFn(tCtx); err != nil {
+				return
+			}
 		}
 		s.flushDirtyQueuesOnOnline(ctx)
 	}

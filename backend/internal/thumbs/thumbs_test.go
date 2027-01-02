@@ -10,6 +10,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
@@ -129,7 +130,8 @@ func TestThumbCacheHydratesDiskLRUOnRestartAndHardensFilename(t *testing.T) {
 		t.Fatalf("expected hydrated diskUsed <= 100, got %d", c.diskUsed)
 	}
 
-	if got := safeFileName("../../etc/passwd"); got != "______etc_passwd.thumb" {
-		t.Fatalf("expected sanitized filename, got %q", got)
+	got := safeFileName("../../etc/passwd")
+	if !strings.HasPrefix(got, "______etc_passwd_") || !strings.HasSuffix(got, ".thumb") {
+		t.Fatalf("expected sanitized filename with collision-free hash suffix, got %q", got)
 	}
 }

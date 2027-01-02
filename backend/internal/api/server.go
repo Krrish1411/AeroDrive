@@ -8,60 +8,14 @@ import (
 	"net/http"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/config"
-	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
-	"github.com/krrish1411/aerodrive/backend/internal/mount"
 	"github.com/krrish1411/aerodrive/backend/internal/pcsync"
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
-	"github.com/krrish1411/aerodrive/backend/internal/syncer"
-	"github.com/krrish1411/aerodrive/backend/internal/tg"
-	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
-
-// Deps supplies all runtime dependencies required by the local loopback HTTP/WS server.
-type Deps struct {
-	Version     string
-	Token       string
-	UIDir       string
-	Paths       config.Paths
-	Config      config.AppConfig
-	NormalDB    *vfs.NormalDB
-	LocalDB     *vfs.LocalDB
-	VaultDB     *vfs.VaultDB
-	VaultHolder *crypto.VaultKeyHolder
-	Secrets     *secrets.Store
-	AuthMgr     *tg.AuthManager
-	QRMgr       *tg.QRLoginManager
-	BotMgr      *tg.BotManager
-	BlobFetcher engine.BlobRangeFetcher
-	CommitVol      engine.VolumeCommitFunc
-	DeleteMessages      func(ctx context.Context, channelID int64, msgIDs []int) error
-	PostOpsEvent        func(ctx context.Context, drive, text string) (int64, error)
-	PostOpsEventWithKey func(ctx context.Context, drive string, ev tg.OpsEvent, vaultKey []byte) (int64, error)
-	RebuildFromTG  func(ctx context.Context, db *sql.DB, drive string, vaultMK []byte) (vfs.RebuildReport, error)
-	StartTGClient  func(ctx context.Context)
-	ResetTGClient   func()
-	SetTransferMode func(mode config.TransferMode)
-	VaultKeyFn  func() ([]byte, error)
-	CloudSync   *syncer.CloudSync
-	PCSync      *pcsync.FolderWatcher
-	ThumbCache  *thumbs.ThumbCache
-	ThumbSync         func(ctx context.Context, drive, nodeID string, thumb []byte)
-	ThumbPrune        func(ctx context.Context, drive string, nodeIDs []string)
-	VaultThumbWipe    func()
-	VaultThumbFlush   func(ctx context.Context) error
-	SyncPullFn        func(ctx context.Context) (tg.VFSPullResult, error)
-	ListSnapshots     func(ctx context.Context, drive string) ([]tg.RemoteSnapshotInfo, error)
-	RestoreSnapshot   func(ctx context.Context, drive string, msgID int64) (int, error)
-	ProbeChannelFiles func(ctx context.Context) (bool, bool, error)
-	MountMgr          *mount.Manager
-	ChannelMgr  *tg.ChannelManager
-}
 
 // Server serves the AeroDrive REST API and WebSocket telemetry strictly on 127.0.0.1.
 type Server struct {
@@ -73,57 +27,14 @@ type Server struct {
 	normalDB    *vfs.NormalDB
 	localDB     *vfs.LocalDB
 	ownsLocalDB bool
-	vaultDB     *vfs.VaultDB
-	vaultHolder *crypto.VaultKeyHolder
 	secrets     *secrets.Store
-	authMgr     *tg.AuthManager
-	qrMgr       *tg.QRLoginManager
-	botMgr      *tg.BotManager
-	blobFetcher engine.BlobRangeFetcher
-	commitVol     engine.VolumeCommitFunc
-	deleteMsgs    func(ctx context.Context, channelID int64, msgIDs []int) error
-	postOpsEv     func(ctx context.Context, drive, text string) (int64, error)
-	postOpsEvKey  func(ctx context.Context, drive string, ev tg.OpsEvent, vaultKey []byte) (int64, error)
-	rebuildFromTG func(ctx context.Context, db *sql.DB, drive string, vaultMK []byte) (vfs.RebuildReport, error)
-	startTGClient func(ctx context.Context)
-	resetTGClient   func()
-	setTransferMode func(mode config.TransferMode)
-	setMountPolicy  func(capMB int, showWarning bool)
-	pcSyncUploader  *pcsync.SyncUploader
-	vaultKeyFn  func() ([]byte, error)
-	cloudSync   *syncer.CloudSync
-	pcSync      *pcsync.FolderWatcher
-	thumbCache  *thumbs.ThumbCache
-	streamCache *engine.StreamChunkCache
-	thumbSync         func(ctx context.Context, drive, nodeID string, thumb []byte)
-	thumbPrune        func(ctx context.Context, drive string, nodeIDs []string)
-	vaultThumbWipe    func()
-	vaultThumbFlush   func(ctx context.Context) error
-	syncPullFn        func(ctx context.Context) (tg.VFSPullResult, error)
-	listSnapshots     func(ctx context.Context, drive string) ([]tg.RemoteSnapshotInfo, error)
-	restoreSnapshot   func(ctx context.Context, drive string, msgID int64) (int, error)
-	probeChannelFiles func(ctx context.Context) (bool, bool, error)
-	mountMgr          *mount.Manager
-	channelMgr  *tg.ChannelManager
-	hub         *WSHub
-	httpSrv     *http.Server
-	baseCtx         context.Context
-	baseCancel      context.CancelFunc
-	shutdownTrigger func()
-	vaultEpoch      atomic.Uint64
-	authEpoch       atomic.Uint64
-	vaultSetupMu    sync.Mutex
-	vaultStateMu    sync.Mutex
-	bgWG            sync.WaitGroup
-	stagedVaultMu   sync.Mutex
-	stagedVault     *stagedVaultSetup
-	pauseGate       *transferPauseGate
-	ramPurger       *ramPurger
-	transfersMu     sync.Mutex
-	activeTransfers map[string]activeTransfer
-	repackMu        sync.Mutex
-	repackInFlight  map[string]struct{}
+
+	tgDeps
+	vaultDeps
+	syncDeps
+	runtimeState
 }
+
 func NewServer(deps Deps) (*Server, error) {
 	if deps.Token == "" {
 		return nil, fmt.Errorf("api.newServer: empty launch token")
@@ -147,22 +58,29 @@ func NewServer(deps Deps) (*Server, error) {
 	}
 	s := &Server{
 		version: deps.Version, token: deps.Token, paths: deps.Paths, cfg: deps.Config,
-		normalDB: deps.NormalDB, localDB: localDB, ownsLocalDB: ownsLocalDB,
-		vaultDB: deps.VaultDB, vaultHolder: deps.VaultHolder, secrets: deps.Secrets,
-		authMgr: deps.AuthMgr, qrMgr: deps.QRMgr, botMgr: deps.BotMgr,
-		blobFetcher: deps.BlobFetcher, commitVol: deps.CommitVol,
-		deleteMsgs: deps.DeleteMessages, postOpsEv: deps.PostOpsEvent, postOpsEvKey: deps.PostOpsEventWithKey,
-		rebuildFromTG: deps.RebuildFromTG, startTGClient: deps.StartTGClient, resetTGClient: deps.ResetTGClient,
-		setTransferMode: deps.SetTransferMode,
-		vaultKeyFn: deps.VaultKeyFn, cloudSync: deps.CloudSync, pcSync: deps.PCSync,
-		thumbCache: deps.ThumbCache, streamCache: engine.NewStreamChunkCache(engine.DefaultStreamCacheBytes),
-		thumbSync: deps.ThumbSync, thumbPrune: deps.ThumbPrune,
-		vaultThumbWipe: deps.VaultThumbWipe, vaultThumbFlush: deps.VaultThumbFlush,
-		syncPullFn: deps.SyncPullFn, listSnapshots: deps.ListSnapshots,
-		restoreSnapshot: deps.RestoreSnapshot, probeChannelFiles: deps.ProbeChannelFiles,
-		mountMgr: deps.MountMgr, channelMgr: deps.ChannelMgr,
-		hub: NewWSHub(), pauseGate: newTransferPauseGate(),
-		ramPurger: newRAMPurger(purgeIdlePackCache), baseCtx: baseCtx, baseCancel: baseCancel,
+		normalDB: deps.NormalDB, localDB: localDB, ownsLocalDB: ownsLocalDB, secrets: deps.Secrets,
+		tgDeps: tgDeps{
+			authMgr: deps.AuthMgr, qrMgr: deps.QRMgr, botMgr: deps.BotMgr,
+			blobFetcher: deps.BlobFetcher, commitVol: deps.CommitVol,
+			deleteMsgs: deps.DeleteMessages, postOpsEv: deps.PostOpsEvent, postOpsEvKey: deps.PostOpsEventWithKey,
+			rebuildFromTG: deps.RebuildFromTG, startTGClient: deps.StartTGClient, resetTGClient: deps.ResetTGClient,
+			channelMgr: deps.ChannelMgr, probeChannelFiles: deps.ProbeChannelFiles,
+		},
+		vaultDeps: vaultDeps{
+			vaultDB: deps.VaultDB, vaultHolder: deps.VaultHolder, vaultKeyFn: deps.VaultKeyFn,
+			vaultThumbWipe: deps.VaultThumbWipe, vaultThumbFlush: deps.VaultThumbFlush,
+		},
+		syncDeps: syncDeps{
+			cloudSync: deps.CloudSync, pcSync: deps.PCSync, setTransferMode: deps.SetTransferMode,
+			mountMgr: deps.MountMgr, syncPullFn: deps.SyncPullFn, listSnapshots: deps.ListSnapshots,
+			restoreSnapshot: deps.RestoreSnapshot, thumbCache: deps.ThumbCache,
+			streamCache: engine.NewStreamChunkCache(engine.DefaultStreamCacheBytes),
+			thumbSync:   deps.ThumbSync, thumbPrune: deps.ThumbPrune,
+		},
+		runtimeState: runtimeState{
+			hub: NewWSHub(), pauseGate: newTransferPauseGate(),
+			ramPurger: newRAMPurger(purgeIdlePackCache), baseCtx: baseCtx, baseCancel: baseCancel,
+		},
 	}
 	cleanupOrphanZipSpools(deps.Paths.DataDir)
 	s.hub.SetOnConnect(func(c *wsClient) {
@@ -242,7 +160,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("GET /ws", s.hub.ServeWS)
 
 	apiHandler := LoopbackCORSMiddleware(AuthMiddlewareWithEpochs(s.token, s.vaultEpoch.Load, s.authEpoch.Load, OfflineGuardMiddleware(s.IsOffline, mux)))
-	handler := wrapStaticHandler(deps.UIDir, apiHandler)
+	handler := LoopbackHostMiddleware(wrapStaticHandler(deps.UIDir, apiHandler))
 	s.httpSrv = &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,

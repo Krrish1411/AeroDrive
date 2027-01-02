@@ -173,6 +173,10 @@ func (s *Server) pauseWaitFunc(ctx context.Context, jobID, name, drive, directio
 
 func (s *Server) handlePauseTransfer(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !s.isTransferActive(id) {
+		writeError(w, http.StatusNotFound, "TRANSFER_NOT_FOUND", "Transfer is not active.")
+		return
+	}
 	s.pauseGate.PauseJob(id)
 	s.hub.Broadcast("transfer.progress", map[string]any{"job_id": id, "status": "paused", "phase": "paused", "speed_bps": 0})
 	writeJSON(w, http.StatusOK, map[string]any{"paused": true, "job_id": id})
@@ -180,6 +184,10 @@ func (s *Server) handlePauseTransfer(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleResumeTransfer(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !s.isTransferActive(id) {
+		writeError(w, http.StatusNotFound, "TRANSFER_NOT_FOUND", "Transfer is not active.")
+		return
+	}
 	s.pauseGate.ResumeJob(id)
 	s.hub.Broadcast("transfer.progress", map[string]any{"job_id": id, "status": "running"})
 	writeJSON(w, http.StatusOK, map[string]any{"paused": false, "job_id": id})
