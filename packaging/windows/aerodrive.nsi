@@ -1,7 +1,7 @@
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.9.0-rc44"
+  !define VERSION "0.9.0-rc45"
 !endif
 !ifndef VIPRODUCTVERSION
   !define VIPRODUCTVERSION "0.9.0.0"

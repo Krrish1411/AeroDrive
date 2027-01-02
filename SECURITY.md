@@ -6,7 +6,7 @@ AeroDrive is currently distributed as active pre-release builds on the `0.9.0-rc
 
 | Version | Supported |
 | :--- | :--- |
-| `0.9.0-rc44` (latest) | Yes |
+| `0.9.0-rc45` (latest) | Yes |
 | Earlier `0.9.0-rc*` | Upgrade to latest |
 
 ## Reporting a Vulnerability
