@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Drawer } from 'vaul';
 import { registerOverlayCloseHandler } from '../../lib/androidBackNav';
@@ -64,10 +64,12 @@ export function ResponsiveSheet({
     </div>
   ) : null;
 
+  const handleOpenChangeRef = useRef(handleOpenChange);
+  handleOpenChangeRef.current = handleOpenChange;
   useEffect(() => {
     if (!open) return;
-    return registerOverlayCloseHandler(() => handleOpenChange(false));
-  });
+    return registerOverlayCloseHandler(() => handleOpenChangeRef.current(false));
+  }, [open]);
 
   if (isMobile) {
     return (
@@ -79,7 +81,7 @@ export function ResponsiveSheet({
               bottom: 'var(--aero-kb-inset, 0px)',
               maxHeight: 'calc(100svh - var(--aero-kb-inset, 0px) - env(safe-area-inset-top, 0px))',
             }}
-            className="fixed inset-x-0 z-[var(--z-modal)] flex flex-col rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,calc(env(safe-area-inset-bottom,0px)-var(--aero-kb-inset,0px)))]"
+            className="fixed inset-x-0 z-[var(--z-modal)] flex flex-col rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] pb-[max(16px,calc(env(safe-area-inset-bottom,0px)-var(--aero-kb-inset,0px)))]"
           >
             <div className="mx-auto my-2.5 h-1.5 w-10 shrink-0 rounded-full bg-ink-muted/35" />
             <div className="flex items-center justify-between gap-2 px-5 pb-3 border-b border-[var(--border-subtle)]">
@@ -90,7 +92,7 @@ export function ResponsiveSheet({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-4">{discardBar}{children}</div>
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4">{discardBar}{children}</div>
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.Root>

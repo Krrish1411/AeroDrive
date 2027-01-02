@@ -11,7 +11,7 @@ export function Footer() {
             />
             <div>
               <p className="text-sm font-bold text-slate-900 dark:text-white">AeroDrive</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
                 RAM-first Telegram cloud drive &amp; encrypted vault.
               </p>
             </div>
@@ -53,7 +53,7 @@ export function Footer() {
           </div>
         </div>
 
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-slate-600 dark:text-slate-400">
           Zero tracking. Zero analytics. Open-source MIT.
         </p>
       </div>

@@ -28,6 +28,7 @@ export function AeroToaster() {
   return (
     <Toaster
       position={isMobile ? 'top-center' : 'bottom-right'}
+      style={{ zIndex: 'var(--z-toast)' }}
       offset={
         isMobile
           ? { top: 'calc(4rem + env(safe-area-inset-top, 0px))' }

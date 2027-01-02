@@ -11,6 +11,11 @@ export function useAnimatedPresence(open: boolean, exitMs = 120) {
       return;
     }
     if (!rendered) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setRendered(false);
+      setExiting(false);
+      return;
+    }
     setExiting(true);
     const t = window.setTimeout(() => {
       setRendered(false);

@@ -61,9 +61,18 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
   };
 
   useEffect(() => {
-    apiRequest<{ active_channel_title?: string }>('/api/v1/storage/channels?local=true')
-      .then((res) => setChannelTitle(res.active_channel_title || 'Not linked'))
-      .catch(() => setChannelTitle('Unavailable'));
+    const fetchActive = () => {
+      apiRequest<{ active_channel_title?: string }>('/api/v1/storage/channels?local=true')
+        .then((res) => setChannelTitle(res.active_channel_title || 'Not linked'))
+        .catch(() => setChannelTitle('Unavailable'));
+    };
+    fetchActive();
+    window.addEventListener('online', fetchActive);
+    window.addEventListener('aerodrive:drive-refresh', fetchActive);
+    return () => {
+      window.removeEventListener('online', fetchActive);
+      window.removeEventListener('aerodrive:drive-refresh', fetchActive);
+    };
   }, []);
 
   return (

@@ -42,7 +42,7 @@ export function FolderColorPicker({ value, onChange, compact }: FolderColorPicke
               <span className={`w-6 h-6 rounded-full ${c.swatch} inline-flex items-center justify-center transition-transform duration-150 hover:scale-110 ${
                 active ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface' : ''
               }`}>
-                {active && <Check className={`w-3 h-3 stroke-[3] ${['indigo', 'violet', 'rose', 'blue', 'purple', 'red', 'slate'].includes(c.id) ? 'text-white' : 'text-black/85'}`} />}
+                {active && <Check className={`w-3 h-3 stroke-[3] ${['indigo', 'violet', 'blue', 'purple', 'red', 'slate'].includes(c.id) ? 'text-white' : 'text-black/90'}`} />}
               </span>
             </button>
           );

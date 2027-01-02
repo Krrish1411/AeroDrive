@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FileUp, FolderPlus, FolderUp, Plus } from 'lucide-react';
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence';
 import { registerOverlayCloseHandler } from '../lib/androidBackNav';
 import { useDriveStore } from '../stores/useDriveStore';
 
@@ -15,6 +16,7 @@ export function MobileUploadFab({
   onNewFolder,
 }: MobileUploadFabProps) {
   const [open, setOpen] = useState(false);
+  const { rendered, exiting } = useAnimatedPresence(open);
   const hasSelection = useDriveStore((s) => s.selectedIds.length > 0);
 
   useEffect(() => {
@@ -43,18 +45,18 @@ export function MobileUploadFab({
 
   return (
     <>
-      {open && (
+      {rendered && (
         <div
-          className="md:hidden fixed inset-0 z-[var(--z-backdrop)] bg-black/25"
+          className={`md:hidden fixed inset-0 z-[var(--z-backdrop)] bg-black/25 ${exiting ? 'aero-backdrop-exit pointer-events-none' : 'aero-backdrop-in'}`}
           onClick={() => setOpen(false)}
           role="presentation"
         />
       )}
 
       <div className="md:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] right-4 z-[var(--z-fab)] flex flex-col items-end gap-2.5 pointer-events-none">
-        {open && (
+        {rendered && (
           <div
-            className="pointer-events-auto origin-bottom-right rounded-2xl bg-surface border border-[var(--border-subtle)] shadow-2xl p-1.5 min-w-[180px] aero-enter"
+            className={`pointer-events-auto origin-bottom-right rounded-2xl bg-surface border border-[var(--border-subtle)] shadow-2xl p-1.5 min-w-[180px] ${exiting ? 'aero-exit pointer-events-none' : 'aero-enter'}`}
             role="menu"
           >
             <button

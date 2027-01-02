@@ -204,6 +204,7 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
           void fetchNodes();
         }}
         onDropOnBreadcrumb={(target, ids) => void handleDropSelectedHere(target, ids)}
+        onRefresh={() => void fetchNodes()}
         onPaste={() => void handlePaste()}
         onCancelClipboard={() => setClipboard(null)}
       />

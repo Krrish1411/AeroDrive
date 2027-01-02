@@ -94,6 +94,10 @@
 }
 
 /* Disable Linux WebKitGTK hardware overlay scrollbars that bleed above modals */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
 *::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -194,7 +198,7 @@
   --accent-foreground: var(--text-primary);
   --destructive: var(--status-danger);
   --border: var(--border-subtle);
-  --input: var(--border-strong);
+  --input: var(--border-input);
   --ring: var(--accent-drive);
   --radius: 0.75rem;
   --z-backdrop: 30;

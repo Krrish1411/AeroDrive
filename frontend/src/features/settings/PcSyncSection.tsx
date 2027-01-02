@@ -210,7 +210,7 @@ export function PcSyncSection() {
       {loadError && (
         <div role="alert" className="flex items-center justify-between gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
           <span>{loadError}</span>
-          <button type="button" onClick={() => void loadFolders()} className="underline font-medium shrink-0">
+          <button type="button" onClick={() => void loadFolders()} className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-2 inline-flex items-center justify-center underline font-medium shrink-0">
             Retry
           </button>
         </div>

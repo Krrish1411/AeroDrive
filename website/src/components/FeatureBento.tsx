@@ -52,8 +52,12 @@ export function FeatureBento() {
   const ref = useScrollReveal<HTMLElement>();
   const rectRef = useRef<DOMRect | null>(null);
   const rafRef = useRef<number | null>(null);
+  const finePointerMqRef = useRef<MediaQueryList | null>(null);
+  const reducedMotionMqRef = useRef<MediaQueryList | null>(null);
 
   useEffect(() => {
+    finePointerMqRef.current = window.matchMedia('(hover: hover) and (pointer: fine)');
+    reducedMotionMqRef.current = window.matchMedia('(prefers-reduced-motion: reduce)');
     const clearRect = () => { rectRef.current = null; };
     window.addEventListener('resize', clearRect);
     return () => {
@@ -63,14 +67,12 @@ export function FeatureBento() {
   }, []);
 
   const handlePointerEnter = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!finePointerMqRef.current?.matches || reducedMotionMqRef.current?.matches) return;
     rectRef.current = e.currentTarget.getBoundingClientRect();
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!finePointerMqRef.current?.matches || reducedMotionMqRef.current?.matches) return;
     const el = e.currentTarget;
     const rect = rectRef.current ?? el.getBoundingClientRect();
     rectRef.current = rect;

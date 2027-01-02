@@ -21,7 +21,7 @@ const TOPICS = [
     id: 'normal',
     label: '#Normal-Drive',
     badge: 'normal_vfs.db',
-    color: 'text-[#0EA5E9]',
+    color: 'text-[#0369A1] dark:text-[#0EA5E9]',
     dot: 'bg-[#0EA5E9]',
     files: [
       { name: 'Project-Assets.zip', meta: 'Virtual ZIP • 142 MB', icon: Archive },
@@ -33,7 +33,7 @@ const TOPICS = [
     id: 'vault',
     label: '#Encrypted-Vault',
     badge: 'AES-256-GCM',
-    color: 'text-[#10B981]',
+    color: 'text-[#047857] dark:text-[#10B981]',
     dot: 'bg-[#10B981]',
     files: [
       { name: 'vault_vfs.db', meta: 'RAM-Only • Wiped on lock', icon: Lock },
@@ -45,7 +45,7 @@ const TOPICS = [
     id: 'vfs',
     label: '#Normal-VFS-Backups',
     badge: 'Keep-3 Auto-Prune',
-    color: 'text-[#06B6D4]',
+    color: 'text-[#0E7490] dark:text-[#06B6D4]',
     dot: 'bg-[#06B6D4]',
     files: [
       { name: 'normal_vfs.db.zst', meta: 'Latest snapshot • Synced', icon: Database },
@@ -57,7 +57,7 @@ const TOPICS = [
     id: 'thumbs',
     label: '#Thumbnails',
     badge: 'Rolling .atp',
-    color: 'text-indigo-400',
+    color: 'text-indigo-700 dark:text-indigo-400',
     dot: 'bg-indigo-400',
     files: [
       { name: 'thumb_pack_normal.atp', meta: 'Active • 18 / 80 items', icon: ImageIcon },
@@ -116,7 +116,7 @@ export function HeroSection({ release }: HeroSectionProps) {
             <span className="font-mono font-semibold text-[#0369a1] dark:text-[#38bdf8]">
               {release.tag}
             </span>
-            <span className="text-slate-400">•</span>
+            <span aria-hidden="true" className="text-slate-500 dark:text-slate-400">•</span>
             <span>{release.isPrerelease ? 'Pre-release' : 'Latest Release'}</span>
           </a>
 
@@ -167,7 +167,7 @@ export function HeroSection({ release }: HeroSectionProps) {
               <div className="flex items-center gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400">
                 <span>RAM: 512 KB Ring</span>
                 <span>•</span>
-                <span className="text-[#10B981]">SSD: 0 B</span>
+                <span className="text-[#047857] dark:text-[#10B981]">SSD: 0 B</span>
                 <span className="hidden sm:inline">• MTProto</span>
               </div>
             </div>

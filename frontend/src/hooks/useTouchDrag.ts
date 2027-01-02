@@ -124,10 +124,14 @@ export function useTouchDrag(
       stopAutoScroll();
       return;
     }
+    let cachedRect = scrollRef?.current?.getBoundingClientRect() ?? null;
+    const refreshRect = () => { cachedRect = scrollRef?.current?.getBoundingClientRect() ?? null; };
+    const isNearEdge = (py: number): boolean =>
+      Boolean(cachedRect && (py < cachedRect.top + EDGE_ZONE_PX || py > cachedRect.bottom - EDGE_ZONE_PX));
     const tick = () => {
       const container = scrollRef?.current;
-      if (container && activeRef.current) {
-        const rect = container.getBoundingClientRect();
+      if (container && activeRef.current && cachedRect) {
+        const rect = cachedRect;
         const py = pointerRef.current.y;
         let dir = 0;
         let ratio = 0;
@@ -138,34 +142,40 @@ export function useTouchDrag(
           dir = 1;
           ratio = Math.min(1, Math.max(0, (py - (rect.bottom - EDGE_ZONE_PX)) / EDGE_ZONE_PX));
         }
-        let delta = 0;
-        if (dir !== 0) {
-          if (edgeHoldStartRef.current === null) edgeHoldStartRef.current = performance.now();
-          const boost = Math.min(2.2, 1 + (performance.now() - edgeHoldStartRef.current) / 900);
-          delta = Math.sign(dir) * Math.max(MIN_SCROLL_PX, Math.round(ratio * ratio * MAX_SCROLL_PX * boost));
-        } else {
+        if (dir === 0) {
           edgeHoldStartRef.current = null;
+          rafRef.current = null;
+          return;
         }
-        if (delta !== 0) {
-          const prev = container.scrollTop;
-          container.scrollTop += delta;
-          if (container.scrollTop !== prev) {
-            const validFid = hitTestFolder(pointerRef.current.x, pointerRef.current.y);
-            if (validFid !== hoveredRef.current) {
-              hoveredRef.current = validFid;
-              setDrag((s) => ({ ...s, hoveredFolderId: validFid }));
-            }
+        if (edgeHoldStartRef.current === null) edgeHoldStartRef.current = performance.now();
+        const boost = Math.min(2.2, 1 + (performance.now() - edgeHoldStartRef.current) / 900);
+        const delta = Math.sign(dir) * Math.max(MIN_SCROLL_PX, Math.round(ratio * ratio * MAX_SCROLL_PX * boost));
+        const prev = container.scrollTop;
+        container.scrollTop += delta;
+        if (container.scrollTop !== prev) {
+          const validFid = hitTestFolder(pointerRef.current.x, pointerRef.current.y);
+          if (validFid !== hoveredRef.current) {
+            hoveredRef.current = validFid;
+            setDrag((s) => ({ ...s, hoveredFolderId: validFid }));
           }
         }
+        rafRef.current = window.requestAnimationFrame(tick);
+      } else {
+        rafRef.current = null;
       }
-      rafRef.current = window.requestAnimationFrame(tick);
     };
-    rafRef.current = window.requestAnimationFrame(tick);
+    const ensureAutoScroll = () => {
+      if (rafRef.current === null && isNearEdge(pointerRef.current.y)) {
+        rafRef.current = window.requestAnimationFrame(tick);
+      }
+    };
+    ensureAutoScroll();
 
     const onTouchMove = (e: TouchEvent) => {
       if (e.touches.length === 1) {
         e.preventDefault();
         move(e.touches[0].clientX, e.touches[0].clientY);
+        ensureAutoScroll();
       }
     };
     const onTouchEnd = () => end();
@@ -173,6 +183,7 @@ export function useTouchDrag(
     const onVisibility = () => {
       if (document.hidden) cancel();
     };
+    window.addEventListener('resize', refreshRect, { passive: true });
     window.addEventListener('touchmove', onTouchMove, { passive: false });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
     window.addEventListener('touchcancel', onCancel, { passive: true });
@@ -180,6 +191,7 @@ export function useTouchDrag(
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       stopAutoScroll();
+      window.removeEventListener('resize', refreshRect);
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('touchcancel', onCancel);

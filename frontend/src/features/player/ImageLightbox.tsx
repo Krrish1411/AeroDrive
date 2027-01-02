@@ -94,7 +94,7 @@ export function ImageLightbox({
       {!showError && status === 'loading' && (
         <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
           <div className="aero-media-pill flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium text-white shadow-lg border border-[var(--border-subtle)]">
-            <Loader2 className="h-4 w-4 animate-spin text-drive" />
+            <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none text-drive" />
             <span>{thumbSrc ? 'Loading full photo...' : 'Loading preview from Telegram...'}</span>
           </div>
         </div>

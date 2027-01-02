@@ -191,7 +191,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
     } catch { setStreamErrorMsg('Could not read subtitle file.'); }
   };
 
-  if (!probeDone) return <div className="flex flex-col items-center justify-center gap-2 p-8 text-xs text-white/75"><Loader2 className="w-6 h-6 animate-spin text-drive" /><span>Checking desktop video player...</span></div>;
+  if (!probeDone) return <div className="flex flex-col items-center justify-center gap-2 p-8 text-xs text-white/75"><Loader2 className="w-6 h-6 animate-spin motion-reduce:animate-none text-drive" /><span>Checking desktop video player...</span></div>;
   if (blockInline) {
     return (
       <VideoExternalFallback
@@ -203,7 +203,7 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
       />
     );
   }
-  if (!effectiveStreamUrl) return <div className="flex flex-col items-center justify-center gap-2 p-8 text-xs text-white/75"><Loader2 className="w-6 h-6 animate-spin text-drive" /><span>Loading video stream...</span></div>;
+  if (!effectiveStreamUrl) return <div className="flex flex-col items-center justify-center gap-2 p-8 text-xs text-white/75"><Loader2 className="w-6 h-6 animate-spin motion-reduce:animate-none text-drive" /><span>Loading video stream...</span></div>;
   if (streamErrorMsg) return <VideoStreamErrorView message={streamErrorMsg} onRetry={() => { setStreamErrorMsg(null); setBuffering(true); setRetryNonce((n) => n + 1); }} />;
   if (unsupported) return <VideoUnsupportedView extUrl={extUrl} onOpenExternal={onOpenExternal} />;
 
@@ -211,12 +211,12 @@ export function VideoPlayer({ node, drive, streamUrl: propStreamUrl, externalStr
     <div className="relative w-full h-full flex items-center justify-center bg-black min-h-0 overflow-hidden">
       {buffering && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 text-xs text-white/80 pointer-events-none">
-          <Loader2 className="w-7 h-7 animate-spin text-drive" />
+          <Loader2 className="w-7 h-7 animate-spin motion-reduce:animate-none text-drive" />
           <span>Buffering video...</span>
           {stalled && (
             <div className="pointer-events-auto mt-1 flex flex-wrap items-center justify-center gap-2">
-              <button type="button" onClick={() => { setStalled(false); setBuffering(true); setRetryNonce((n) => n + 1); }} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-elevated border border-[var(--border-strong)] text-ink text-xs font-semibold">Retry</button>
-              {onOpenExternal && <button type="button" onClick={onOpenExternal} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-drive text-canvas text-xs font-semibold"><ExternalLink className="w-3.5 h-3.5" /> Open in External Player</button>}
+              <button type="button" onClick={() => { setStalled(false); setBuffering(true); setRetryNonce((n) => n + 1); }} className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-4 py-1.5 rounded-full bg-elevated border border-[var(--border-strong)] text-ink text-xs font-semibold">Retry</button>
+              {onOpenExternal && <button type="button" onClick={onOpenExternal} className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-4 py-1.5 rounded-full bg-drive text-canvas text-xs font-semibold"><ExternalLink className="w-3.5 h-3.5" /> Open in External Player</button>}
             </div>
           )}
         </div>

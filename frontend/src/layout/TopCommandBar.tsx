@@ -202,7 +202,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
             {syncError ? (
               <>Sync<span className="hidden sm:inline"> issue</span></>
             ) : !wsConnected ? (
-              'Reconnecting...'
+              <>Reconnect<span className="hidden sm:inline">ing...</span></>
             ) : syncState === 'synced' ? (
               'Synced'
             ) : syncState === 'syncing' || syncState === 'pulling' ? (

@@ -13,6 +13,7 @@ import { MediaPlayerFooter } from './MediaPlayerFooter';
 import { ImageLightbox } from './ImageLightbox';
 import { openExternalMedia } from './openExternalMedia';
 import { useMediaStreamTicket } from './useMediaStreamTicket';
+import { registerOverlayCloseHandler } from '../../lib/androidBackNav';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 const VIDEO_EXT_RE = /\.(mp4|m4v|mov|webm|mkv|avi|3gp|ogv)$/i;
@@ -94,6 +95,7 @@ export default function MediaPlayerModal({ node: initialNode, drive, onClose }: 
   const confirmRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, !confirmTrash);
   useFocusTrap(confirmRef, confirmTrash);
+  useEffect(() => (confirmTrash ? registerOverlayCloseHandler(() => setConfirmTrash(false)) : undefined), [confirmTrash]);
 
   const handleTrash = useCallback(async () => {
     setConfirmTrash(false);

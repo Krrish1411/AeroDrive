@@ -164,7 +164,7 @@ export function MoveFolderModal({ drive, nodeIds, onClose, onMoved, onError }: M
                 type="button"
                 disabled={moving}
                 onClick={() => setPathStack((s) => s.slice(0, idx + 1))}
-                className={`px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1.5 truncate max-w-[150px] transition-colors disabled:opacity-50 ${
+                className={`min-h-[44px] md:min-h-[30px] px-2.5 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1.5 truncate max-w-[150px] transition-colors disabled:opacity-50 ${
                   idx === pathStack.length - 1
                     ? 'bg-[var(--accent-drive-soft)] text-drive'
                     : 'text-ink-2 hover:bg-hover'

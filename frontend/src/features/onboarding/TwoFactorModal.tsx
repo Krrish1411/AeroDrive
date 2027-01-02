@@ -70,7 +70,7 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
 
   return (
     <div
-      className={`aero-modal-backdrop ${exiting ? 'aero-exit pointer-events-none' : ''}`}
+      className={`aero-modal-backdrop ${exiting ? 'aero-backdrop-exit pointer-events-none' : ''}`}
       onClick={() => { if (!busy) onClose(); }}
     >
       <div

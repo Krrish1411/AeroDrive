@@ -81,7 +81,7 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
               href="https://my.telegram.org"
               target="_blank"
               rel="noreferrer"
-              className="text-drive hover:underline inline-flex items-center gap-1"
+              className="text-drive hover:underline min-h-[44px] md:min-h-0 inline-flex items-center gap-1"
             >
               my.telegram.org <ExternalLink className="w-3.5 h-3.5" />
             </a>{' '}

@@ -94,14 +94,14 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
             variant="outline"
             disabled={submitting}
             onClick={onClose}
-            className="min-h-[40px] h-auto rounded-[8px] border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)]"
+            className="min-h-[44px] sm:min-h-[40px] h-auto rounded-[8px] border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)]"
           >
             Cancel
           </Button>
           <Button
             type="submit"
             disabled={submitting}
-            className="min-h-[40px] h-auto rounded-[8px] bg-[var(--accent-drive)] hover:bg-[var(--accent-drive)]/90 px-4 text-xs font-semibold text-[var(--bg-canvas)]"
+            className="min-h-[44px] sm:min-h-[40px] h-auto rounded-[8px] bg-[var(--accent-drive)] hover:bg-[var(--accent-drive)]/90 px-4 text-xs font-semibold text-[var(--bg-canvas)]"
           >
             {submitting ? 'Creating...' : 'Create'}
           </Button>

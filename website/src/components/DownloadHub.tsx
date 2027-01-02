@@ -101,22 +101,22 @@ export function DownloadHub({ release }: DownloadHubProps) {
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-2">
-          <p className="text-xs font-mono font-semibold uppercase tracking-wider text-[#0EA5E9] dark:text-[#06B6D4]">
+          <p className="text-xs font-mono font-semibold uppercase tracking-wider text-[#0369A1] dark:text-[#06B6D4]">
             Download
           </p>
           <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-            Get AeroDrive <span className="font-mono text-[#0EA5E9] dark:text-[#06B6D4]">{release.tag}</span>
+            Get AeroDrive <span className="font-mono text-[#0369A1] dark:text-[#06B6D4]">{release.tag}</span>
           </h2>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
             <a
               href={release.checksumsUrl || `${release.htmlUrl}`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 hover:text-[#0EA5E9] font-mono"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center gap-1 hover:text-[#0369A1] dark:hover:text-[#06B6D4] font-mono"
             >
               <ShieldCheck className="w-3.5 h-3.5" /> SHA256SUMS.txt
             </a>
-            <a href={release.htmlUrl} target="_blank" rel="noreferrer" className="hover:text-[#0EA5E9]">
+            <a href={release.htmlUrl} target="_blank" rel="noreferrer" className="min-h-[44px] sm:min-h-0 inline-flex items-center hover:text-[#0369A1] dark:hover:text-[#06B6D4]">
               Release Notes ↗
             </a>
           </div>
@@ -174,7 +174,7 @@ export function DownloadHub({ release }: DownloadHubProps) {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-base font-bold text-slate-900 dark:text-white">{c.title}</h3>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                    <p className="text-xs text-slate-600 dark:text-slate-400 font-mono">
                       {c.subtitle}
                       {c.asset && c.asset.size > 0 ? ` • ${formatSize(c.asset.size)}` : ''}
                     </p>
@@ -182,7 +182,7 @@ export function DownloadHub({ release }: DownloadHubProps) {
                   {renderAssetLink(c.asset, 'Download')}
                 </div>
                 <div className="space-y-1.5">
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{c.caption}</p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">{c.caption}</p>
                   <div className="rounded-xl bg-slate-100 dark:bg-[#070B14] border border-slate-200 dark:border-slate-800 p-2.5 flex items-center gap-2">
                     <code className="flex-1 text-[11px] font-mono text-slate-700 dark:text-slate-300 overflow-x-auto whitespace-nowrap select-all">
                       {c.command}
@@ -193,7 +193,7 @@ export function DownloadHub({ release }: DownloadHubProps) {
                       className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 shrink-0 cursor-pointer"
                     >
                       {copied ? (
-                        <Check key="check" className="w-3.5 h-3.5 text-[#10B981] icon-swap-enter" />
+                        <Check key="check" className="w-3.5 h-3.5 text-[#047857] dark:text-[#10B981] icon-swap-enter" />
                       ) : (
                         <Copy key="copy" className="w-3.5 h-3.5 icon-swap-enter" />
                       )}
@@ -219,7 +219,7 @@ export function DownloadHub({ release }: DownloadHubProps) {
             >
               <div className="min-w-0 space-y-1">
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">{w.title}</h3>
-                <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                <p className="text-xs font-mono text-slate-600 dark:text-slate-400">
                   {w.sub}
                   {w.asset && w.asset.size > 0 ? ` • ${formatSize(w.asset.size)}` : ''}
                 </p>
@@ -234,7 +234,7 @@ export function DownloadHub({ release }: DownloadHubProps) {
         <div className="rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 p-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-11 h-11 rounded-xl bg-[#10B981]/10 border border-[#10B981]/25 flex items-center justify-center shrink-0">
-              <Smartphone className="w-5 h-5 text-[#10B981]" />
+              <Smartphone className="w-5 h-5 text-[#047857] dark:text-[#10B981]" />
             </div>
             <div className="space-y-1">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { formatUserError } from '../../lib/formatUserError';
 import { Copy, Download, FolderInput, MoreVertical, Pencil, Scissors, Trash2, X } from 'lucide-react';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
@@ -54,7 +55,9 @@ export function SelectionActionBar({
     return () => window.removeEventListener('aerodrive:close-local-overlays', onCloseOverlays);
   }, [downloadOpen, moreOpen]);
 
-  if (selectedCount === 0 || hidden) return null;
+  const visible = selectedCount > 0 && !hidden;
+  const { rendered, exiting } = useAnimatedPresence(visible);
+  if (!rendered) return null;
   const drawerShift = transferWidgetOpen || transfersPanelOpen ? 'md:left-[calc(50%-180px)]' : 'md:left-1/2';
 
   const runMore = (fn: () => void) => {
@@ -66,7 +69,7 @@ export function SelectionActionBar({
     <div
       role="toolbar"
       aria-label="Selection actions"
-      className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-4 left-1/2 ${drawerShift} -translate-x-1/2 z-[var(--z-fab)] max-w-[calc(100vw-1.5rem)] px-3 py-1.5 sm:py-2 rounded-2xl bg-surface/95 sm:backdrop-blur-md border border-[var(--accent-drive-border)] shadow-2xl flex items-center justify-between gap-2 sm:gap-2.5 aero-enter`}
+      className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-4 left-1/2 ${drawerShift} -translate-x-1/2 z-[var(--z-fab)] max-w-[calc(100vw-1.5rem)] px-3 py-1.5 sm:py-2 rounded-2xl bg-surface/95 sm:backdrop-blur-md border border-[var(--accent-drive-border)] shadow-2xl flex items-center justify-between gap-2 sm:gap-2.5 ${exiting ? 'aero-exit pointer-events-none' : 'aero-enter'}`}
     >
       <div className="flex items-center gap-2 shrink-0">
         <span className="text-xs font-mono font-semibold text-drive tabular-nums inline-flex items-center gap-1">

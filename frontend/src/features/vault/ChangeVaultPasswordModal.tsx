@@ -117,7 +117,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
   };
 
   return (
-    <div className={`aero-modal-backdrop ${exiting ? 'aero-exit pointer-events-none' : ''}`}>
+    <div className={`aero-modal-backdrop ${exiting ? 'aero-backdrop-exit pointer-events-none' : ''}`}>
       <div
         ref={containerRef}
         role="dialog"

@@ -36,7 +36,7 @@ export function AeroToggle({
           }`}
         >
           <span
-            className={`block h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] group-active:scale-x-110 ${
+            className={`block h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 motion-reduce:transition-none ease-[cubic-bezier(0.23,1,0.32,1)] group-active:scale-x-110 ${
               checked ? 'translate-x-5 origin-right' : 'translate-x-0 origin-left'
             }`}
           />

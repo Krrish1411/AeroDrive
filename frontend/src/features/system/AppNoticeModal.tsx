@@ -60,7 +60,7 @@ export function AppNoticeModal({ open, onClose }: AppNoticeModalProps) {
 
   return (
     <div
-      className={`aero-modal-backdrop ${exiting ? 'aero-exit pointer-events-none' : ''}`}
+      className={`aero-modal-backdrop ${exiting ? 'aero-backdrop-exit pointer-events-none' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="app-notice-title"
@@ -68,7 +68,7 @@ export function AppNoticeModal({ open, onClose }: AppNoticeModalProps) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        ref={dialogRef} className={`aero-modal w-full max-w-md rounded-[14px] p-5 ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}
+        ref={dialogRef} className={`aero-modal w-full max-w-md max-h-[96%] overflow-y-auto overscroll-contain rounded-[14px] p-5 ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}
       >
         <div className="flex flex-wrap items-center gap-2">
           <h2 id="app-notice-title" className="text-sm font-semibold text-[var(--text-primary)]">
@@ -99,7 +99,7 @@ export function AppNoticeModal({ open, onClose }: AppNoticeModalProps) {
           <button
             type="button"
             onClick={dismiss}
-            className="min-h-[40px] rounded-[8px] bg-[var(--accent-drive)] px-4 text-xs font-semibold text-canvas"
+            className="min-h-[44px] sm:min-h-[40px] rounded-[8px] bg-[var(--accent-drive)] px-4 text-xs font-semibold text-canvas"
           >
             Got it, Continue
           </button>

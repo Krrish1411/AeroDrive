@@ -178,7 +178,7 @@ export function SettingsDesktopAndShortcuts({ cfg, update }: SettingsDesktopAndS
             <button
               type="button"
               onClick={() => update('custom_shortcuts', {})}
-              className="min-h-[30px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-[11px] text-ink-2 hover:text-ink inline-flex items-center gap-1"
+              className="min-h-[44px] sm:min-h-[30px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-[11px] text-ink-2 hover:text-ink inline-flex items-center gap-1"
             >
               <RotateCcw className="w-3 h-3" /> Reset Defaults
             </button>

@@ -116,7 +116,7 @@ html {
   max-height: 0;
   overflow: hidden;
   pointer-events: none;
-  transition: opacity 200ms var(--ease-out-expo), transform 200ms var(--ease-out-expo);
+  transition: none;
 }
 
 .accordion-grid[data-open="true"] {
@@ -125,6 +125,7 @@ html {
   max-height: none;
   overflow: visible;
   pointer-events: auto;
+  transition: opacity 200ms var(--ease-out-expo), transform 200ms var(--ease-out-expo);
 }
 
 .accordion-inner {

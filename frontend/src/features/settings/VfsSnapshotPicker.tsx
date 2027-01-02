@@ -163,9 +163,10 @@ export function VfsSnapshotPicker() {
                     {new Date(snap.created_at * 1000).toLocaleString()}
                   </span>
                 </div>
-                <p className="text-[11px] font-mono text-ink-muted truncate">
-                  {snap.file_name} • {formatBytes(snap.size_bytes)}
-                </p>
+                <div className="flex items-center gap-1.5 text-[11px] font-mono text-ink-muted min-w-0">
+                  <span className="truncate">{snap.file_name}</span>
+                  <span className="shrink-0 tabular-nums">• {formatBytes(snap.size_bytes)}</span>
+                </div>
               </div>
               {confirmMsgId === snap.msg_id ? (
                 <div className="flex items-center gap-1.5 shrink-0">

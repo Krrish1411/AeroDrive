@@ -105,7 +105,7 @@ export function ConflictDiffModal({ conflict }: ConflictDiffModalProps) {
 
   if (!rendered) return null;
   return (
-    <div className={`aero-modal-backdrop z-[var(--z-nested-modal)] ${exiting ? 'aero-exit pointer-events-none' : ''}`}>
+    <div className={`aero-modal-backdrop z-[var(--z-nested-modal)] ${exiting ? 'aero-backdrop-exit pointer-events-none' : ''}`}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Resolve sync conflict" className={`aero-modal rounded-2xl w-full max-w-lg max-h-[96%] overflow-y-auto p-5 space-y-4 ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">

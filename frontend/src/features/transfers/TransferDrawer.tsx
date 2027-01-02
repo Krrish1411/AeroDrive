@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { ChevronDown, ChevronUp, Trash2, X } from 'lucide-react';
 import { AnimatedCounter } from '../../components/ui/AnimatedCounter';
 import { apiRequest, formatBytes } from '../../lib/api';
@@ -117,7 +118,8 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
   const skipSort = hidden || (!isFullHeight && transferWidgetMinimized);
   const activeLabel = activeDlCount > 0 && activeUpCount === 0 ? 'Downloading' : activeUpCount > 0 && activeDlCount === 0 ? 'Uploading' : 'Syncing';
   const sortedJobs = useMemo(() => (skipSort ? [] : [...jobs].sort((a, b) => statusRank(a.status) - statusRank(b.status) || (b.updated_at ?? 0) - (a.updated_at ?? 0))), [skipSort, jobs]);
-  if (hidden) return null;
+  const { rendered, exiting } = useAnimatedPresence(!hidden);
+  if (!rendered) return null;
   const MAX_VISIBLE = 30;
   const visibleJobs = showAllTerminal || sortedJobs.length <= MAX_VISIBLE ? sortedJobs : sortedJobs.slice(0, MAX_VISIBLE);
 
@@ -129,7 +131,7 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
           ? 'hidden md:flex flex-col w-[360px] shrink-0 border-l border-[var(--border-subtle)] bg-surface h-full'
           : compact
             ? 'flex flex-col bg-surface w-full h-full'
-            : 'hidden md:flex flex-col fixed bottom-4 left-4 z-[var(--z-fab)] w-[356px] max-w-[calc(100vw-2rem)] rounded-2xl bg-surface/95 backdrop-blur-md border border-[var(--border-strong)] shadow-2xl overflow-hidden aero-enter'
+            : `hidden md:flex flex-col fixed bottom-4 left-4 z-[var(--z-fab)] w-[356px] max-w-[calc(100vw-2rem)] rounded-2xl bg-surface/95 backdrop-blur-md border border-[var(--border-strong)] shadow-2xl overflow-hidden ${exiting ? 'aero-exit pointer-events-none' : 'aero-enter'}`
       }
     >
       <div className={compact ? 'p-4 border-b border-[var(--border-subtle)] space-y-2.5' : 'px-3.5 py-2.5 bg-elevated/90 border-b border-[var(--border-subtle)]'}>

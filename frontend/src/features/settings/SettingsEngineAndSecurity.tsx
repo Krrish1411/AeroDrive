@@ -248,7 +248,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
               <LogOut className="w-3.5 h-3.5" /> Log Out
             </button>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => { setConfirmLogout(false); setSyncFlushBlocked(false); }}

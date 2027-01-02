@@ -112,7 +112,7 @@ export function VfsRecoverySection() {
       {statusError && (
         <div role="alert" className="rounded-lg border border-danger/35 bg-danger/10 px-3 py-2 flex items-center justify-between gap-2 text-xs text-danger">
           <span>{statusError}</span>
-          <button type="button" onClick={loadStatus} className="underline font-medium shrink-0">Retry</button>
+          <button type="button" onClick={loadStatus} className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-2 inline-flex items-center justify-center underline font-medium shrink-0">Retry</button>
         </div>
       )}
 

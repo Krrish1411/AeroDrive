@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { useDriveStore } from '../../stores/useDriveStore';
 import type { NodeDTO } from '../../lib/types';
 import { CategoryFilterDropdown } from './CategoryFilterDropdown';
@@ -30,6 +30,7 @@ interface DriveGridHeaderProps {
   clipboard: DriveClipboard | null;
   onNavigateBreadcrumb: (idx: number) => void;
   onDropOnBreadcrumb: (target: NodeDTO, ids: string[]) => void;
+  onRefresh?: () => void;
   onPaste: () => void;
   onCancelClipboard: () => void;
 }
@@ -40,6 +41,7 @@ export function DriveGridHeader({
   clipboard,
   onNavigateBreadcrumb,
   onDropOnBreadcrumb,
+  onRefresh,
   onPaste,
   onCancelClipboard,
 }: DriveGridHeaderProps) {
@@ -141,27 +143,32 @@ export function DriveGridHeader({
             })}
           </nav>
         </div>
+        {onRefresh && (
+          <button type="button" onClick={onRefresh} aria-label="Refresh files" className="md:hidden min-h-[44px] min-w-[44px] rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2 shrink-0">
+            <RefreshCw className="w-4 h-4" />
+          </button>
+        )}
         <CategoryFilterDropdown />
       </div>
 
       {clipboard && clipboard.drive === drive && (
-        <div role="status" aria-live="polite" className="px-3 md:px-5 py-2 bg-[var(--accent-drive-soft)] border-b border-[var(--accent-drive-border)] flex items-center justify-between gap-2 text-xs">
+        <div role="status" aria-live="polite" className="px-3 md:px-5 py-2 bg-[var(--accent-drive-soft)] border-b border-[var(--accent-drive-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-medium text-drive">
             {clipboard.ids.length} {clipboard.ids.length === 1 ? 'item' : 'items'} ready to{' '}
             {clipboard.mode === 'cut' ? 'move' : 'copy'} here
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onPaste}
-              className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-drive text-canvas font-semibold"
+              className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-drive text-canvas font-semibold shrink-0 whitespace-nowrap"
             >
               Paste Here
             </button>
             <button
               type="button"
               onClick={onCancelClipboard}
-              className="min-h-[44px] sm:min-h-[32px] px-2.5 rounded-lg bg-surface border border-[var(--border-subtle)] text-ink-2 hover:bg-hover"
+              className="min-h-[44px] sm:min-h-[32px] px-2.5 rounded-lg bg-surface border border-[var(--border-subtle)] text-ink-2 hover:bg-hover shrink-0 whitespace-nowrap"
             >
               Cancel
             </button>

@@ -73,7 +73,7 @@ export function MobileTransferBanner() {
         ) : isDone ? (
           <CheckCircle2 className="w-4 h-4 text-vault shrink-0" />
         ) : (
-          <Loader2 className="w-4 h-4 text-drive animate-spin shrink-0" />
+          <Loader2 className="w-4 h-4 text-drive animate-spin motion-reduce:animate-none shrink-0" />
         )}
         <div className="min-w-0 flex-1">
           <p className="text-xs font-medium text-ink truncate">{label}</p>

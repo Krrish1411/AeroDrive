@@ -31,7 +31,7 @@ export function SetupAccordion() {
       className="reveal-section mx-auto max-w-4xl px-4 sm:px-6 py-16 sm:py-20 space-y-8"
     >
       <div className="space-y-2 text-center">
-        <p className="text-xs font-mono font-semibold uppercase tracking-wider text-[#0EA5E9] dark:text-[#06B6D4]">
+        <p className="text-xs font-mono font-semibold uppercase tracking-wider text-[#0369A1] dark:text-[#06B6D4]">
           Quick Start
         </p>
         <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">

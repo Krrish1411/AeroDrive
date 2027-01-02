@@ -181,12 +181,12 @@ export function FileActionMenu({
         <Drawer.Root open onOpenChange={(v) => { if (!v && !showDownloadChoice && !showOptimizeModal) onClose(); }}>
           <Drawer.Portal>
             <Drawer.Overlay className="fixed inset-0 z-[var(--z-menu)] bg-[var(--bg-backdrop)] backdrop-blur-[3px]" />
-            <Drawer.Content className="fixed inset-x-0 bottom-0 z-[var(--z-menu)] flex flex-col max-h-[85%] rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,env(safe-area-inset-bottom))]">
+            <Drawer.Content className="fixed inset-x-0 bottom-0 z-[var(--z-menu)] flex flex-col max-h-[85%] rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] pb-[max(16px,env(safe-area-inset-bottom))]">
               <div className="mx-auto my-2.5 h-1.5 w-10 shrink-0 rounded-full bg-ink-muted/35" />
               <Drawer.Title className="px-4 pb-2.5 text-sm font-semibold text-ink truncate border-b border-[var(--border-subtle)]">
                 {node.name}
               </Drawer.Title>
-              <div className="overflow-y-auto">{actions}</div>
+              <div className="overflow-y-auto overscroll-contain">{actions}</div>
             </Drawer.Content>
           </Drawer.Portal>
         </Drawer.Root>

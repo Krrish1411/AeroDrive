@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
+import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
 
 export interface AeroSelectOption<T extends string> {
@@ -30,6 +31,7 @@ export function AeroSelect<T extends string>({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const selected = options.find((o) => o.value === value) ?? options[0];
+  const { rendered, exiting } = useAnimatedPresence(open, 100);
 
   const toggleOpen = () => {
     setOpen((prev) => {
@@ -100,11 +102,11 @@ export function AeroSelect<T extends string>({
         />
       </button>
 
-      {open && (
+      {rendered && (
         <div
           ref={listRef}
           role="listbox"
-          className={`aero-dropdown absolute right-0 left-0 ${openUp ? 'bottom-full mb-1.5 origin-bottom' : 'mt-1.5 origin-top'} max-h-60 overflow-y-auto z-[var(--z-menu)] rounded-xl bg-elevated border border-[var(--border-strong)] shadow-xl p-1 space-y-0.5`}
+          className={`${exiting ? 'aero-exit pointer-events-none' : 'aero-dropdown'} absolute right-0 left-0 ${openUp ? 'bottom-full mb-1.5 origin-bottom' : 'mt-1.5 origin-top'} max-h-60 overflow-y-auto z-[var(--z-menu)] rounded-xl bg-elevated border border-[var(--border-strong)] shadow-xl p-1 space-y-0.5`}
         >
           {options.map((opt, idx) => {
             const active = opt.value === value;

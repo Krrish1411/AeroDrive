@@ -96,7 +96,7 @@ export function CategoryFilterDropdown() {
         <div
           ref={menuRef}
           role="menu"
-          className="absolute right-0 top-[calc(100%+6px)] z-50 w-44 rounded-xl border border-[var(--border-subtle)] bg-surface shadow-xl p-1 origin-top-right aero-dropdown"
+          className="absolute right-0 top-[calc(100%+6px)] z-[var(--z-menu)] w-44 rounded-xl border border-[var(--border-subtle)] bg-surface shadow-xl p-1 origin-top-right aero-dropdown"
         >
           {FILTER_OPTIONS.map(({ id, label, Icon }) => {
             const selected = id === category;

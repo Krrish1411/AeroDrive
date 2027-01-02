@@ -255,7 +255,7 @@ export function PdfViewer({ node, drive, streamUrl }: PdfViewerProps) {
           </div>
         ) : !doc ? (
           <div className="py-12 flex flex-col items-center gap-2 text-xs text-ink-muted tabular-nums">
-            <Loader2 className="w-5 h-5 animate-spin text-drive" />
+            <Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none text-drive" />
             <span role="status" aria-live="polite">
               {loadProgress && loadProgress.total > 0
                 ? `Loading PDF... ${Math.min(100, Math.round((loadProgress.loaded / loadProgress.total) * 100))}% (${formatBytes(loadProgress.loaded)} / ${formatBytes(loadProgress.total)})`

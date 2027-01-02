@@ -163,7 +163,7 @@ export default function TrashAndRepackView() {
   return (
     <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-8 space-y-4 max-w-6xl w-full">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label="Trash and cleanup tabs" className="inline-flex rounded-xl bg-surface border border-[var(--border-subtle)] p-1"
+        <div role="tablist" aria-label="Trash and cleanup tabs" className="inline-flex max-w-full overflow-x-auto no-scrollbar rounded-xl bg-surface border border-[var(--border-subtle)] p-1"
           onKeyDown={(e) => {
             if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
               e.preventDefault();
@@ -172,10 +172,10 @@ export default function TrashAndRepackView() {
               document.getElementById(`trash-tab-${next}`)?.focus();
             }
           }}>
-          <button id="trash-tab-trash" type="button" role="tab" aria-selected={tab === 'trash'} aria-controls="trash-panel-trash" tabIndex={tab === 'trash' ? 0 : -1} onClick={() => setTab('trash')} className={`min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${tab === 'trash' ? 'bg-elevated text-ink' : 'text-ink-2'}`}>
+          <button id="trash-tab-trash" type="button" role="tab" aria-selected={tab === 'trash'} aria-controls="trash-panel-trash" tabIndex={tab === 'trash' ? 0 : -1} onClick={() => setTab('trash')} className={`shrink-0 whitespace-nowrap min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${tab === 'trash' ? 'bg-elevated text-ink' : 'text-ink-2'}`}>
             <Trash2 className="w-3.5 h-3.5" /> Normal Trash ({topLevelTrashed.length})
           </button>
-          <button id="trash-tab-repack" type="button" role="tab" aria-selected={tab === 'repack'} aria-controls="trash-panel-repack" tabIndex={tab === 'repack' ? 0 : -1} onClick={() => setTab('repack')} className={`min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${tab === 'repack' ? 'bg-elevated text-drive' : 'text-ink-2'}`}>
+          <button id="trash-tab-repack" type="button" role="tab" aria-selected={tab === 'repack'} aria-controls="trash-panel-repack" tabIndex={tab === 'repack' ? 0 : -1} onClick={() => setTab('repack')} className={`shrink-0 whitespace-nowrap min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${tab === 'repack' ? 'bg-elevated text-drive' : 'text-ink-2'}`}>
             <PackageCheck className="w-3.5 h-3.5" /> Clean Up Space ({candidates.length})
           </button>
         </div>
