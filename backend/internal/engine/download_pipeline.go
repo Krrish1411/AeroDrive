@@ -54,7 +54,14 @@ func RunResumableDownload(
 	startOffset := job.FlushedBytes
 	remaining := job.TotalBytes - startOffset
 	totalChunks := (remaining + ChunkSize - 1) / ChunkSize
-	ring := NewReorderRing(pool, 0, window)
+	ringWindow := window
+	if capSlots := pool.Capacity(); capSlots > 0 && ringWindow > capSlots {
+		ringWindow = capSlots
+	}
+	if ringWindow < 1 {
+		ringWindow = 1
+	}
+	ring := NewReorderRing(pool, 0, ringWindow)
 
 	dlCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -109,6 +116,13 @@ func RunResumableDownload(
 				wantLen := ChunkSize
 				if off+int64(wantLen) > job.TotalBytes {
 					wantLen = int(job.TotalBytes - off)
+				}
+
+				if err := ring.Reserve(dlCtx, seq); err != nil {
+					if dlCtx.Err() == nil {
+						errOnce.Do(func() { fetchErr = err; cancel() })
+					}
+					return
 				}
 
 				buf, err := pool.Acquire(dlCtx)

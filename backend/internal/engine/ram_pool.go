@@ -76,6 +76,11 @@ func (p *RAMBudgetPool) MaxSlots() int {
 	return p.maxSlots
 }
 
+// Capacity returns the maximum number of concurrently leased 512 KB buffers.
+func (p *RAMBudgetPool) Capacity() int {
+	return p.maxSlots
+}
+
 // InUse returns the number of currently leased buffers.
 func (p *RAMBudgetPool) InUse() int64 {
 	return p.inUse.Load()

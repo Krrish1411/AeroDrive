@@ -46,6 +46,33 @@ func (m *ChannelManager) storedChannelAccessHash(ctx context.Context, channelID 
 	return 0
 }
 
+var (
+	resolveChannelDirectFn = resolveChannelDirect
+	findChannelByIDFn      = findChannelByID
+)
+
+func verifyChannelWithFallback(ctx context.Context, api *tg.Client, activeID, accessHash int64) (*tg.Channel, error) {
+	if accessHash != 0 {
+		ch, cErr := resolveChannelDirectFn(ctx, api, activeID, accessHash)
+		if cErr == nil {
+			if ch != nil && ch.AccessHash != 0 {
+				channelHashCache.Store(channelHashCacheKey("user", activeID), ch.AccessHash)
+			}
+			return ch, nil
+		}
+		if isChannelGoneErr(cErr) {
+			channelHashCache.Delete(channelHashCacheKey("user", activeID))
+		}
+		// Always fall back to dialog scan on ANY error (including CHANNEL_INVALID from stale access_hash)
+		// before declaring the channel deleted.
+	}
+	ch, cErr := findChannelByIDFn(ctx, api, activeID)
+	if cErr == nil && ch != nil && ch.AccessHash != 0 {
+		channelHashCache.Store(channelHashCacheKey("user", activeID), ch.AccessHash)
+	}
+	return ch, cErr
+}
+
 // VerifyActiveChannel checks whether the linked Telegram storage channel still exists
 // and the user has not left it. Network errors return exists=true so flaky connections
 // never falsely lock users out.
@@ -58,27 +85,23 @@ func (m *ChannelManager) VerifyActiveChannel(ctx context.Context) (exists bool, 
 	found := false
 	left := false
 	resolvedTitle := activeTitle
+	var refreshedHash int64
 	runErr := m.runWithClient(ctx, func(runCtx context.Context, client *telegram.Client) error {
-		var ch *tg.Channel
-		var cErr error
-		if accessHash != 0 {
-			ch, cErr = resolveChannelDirect(runCtx, client.API(), activeID, accessHash)
-			if cErr != nil && !isChannelGoneErr(cErr) {
-				ch, cErr = findChannelByID(runCtx, client.API(), activeID)
-			}
-		} else {
-			ch, cErr = findChannelByID(runCtx, client.API(), activeID)
-		}
+		ch, cErr := verifyChannelWithFallback(runCtx, client.API(), activeID, accessHash)
 		if cErr != nil {
 			return cErr
 		}
 		found = true
 		left = ch.Left
+		refreshedHash = ch.AccessHash
 		if ch.Title != "" {
 			resolvedTitle = ch.Title
 		}
 		return nil
 	})
+	if runErr == nil && m.meta != nil && refreshedHash != 0 && refreshedHash != accessHash {
+		_ = m.meta.SetMeta(ctx, "storage_channel_access_hash", strconv.FormatInt(refreshedHash, 10))
+	}
 	if runErr != nil {
 		if errors.Is(runErr, ErrSessionExpired) || IsSessionRevokedErr(runErr) {
 			return false, activeID, resolvedTitle, "session_expired"

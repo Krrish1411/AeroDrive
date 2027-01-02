@@ -118,19 +118,10 @@ func (s *Server) handleCreateStorageChannel(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadGateway, "CHANNEL_CREATE_FAILED", err.Error())
 		return
 	}
-	if prevMissing {
-		if s.normalDB != nil {
-			_ = vfs.ResetNormalDriveData(r.Context(), s.normalDB.DB())
-		}
-		if s.thumbCache != nil {
-			s.thumbCache.ClearDisk()
-		}
-		if s.streamCache != nil {
-			s.streamCache.ClearAll()
-		}
-		if s.hub != nil {
-			s.hub.Broadcast("drive.refresh", map[string]any{"drive": "normal"})
-		}
+	switchingChannel := prevID != 0 && prevID != topo.ChannelID
+	shouldReset := prevMissing || switchingChannel
+	if shouldReset {
+		s.resetStateForNewChannel(r.Context(), switchingChannel)
 	}
 	if s.hub != nil {
 		s.hub.Broadcast("sync.status", map[string]any{
@@ -141,15 +132,28 @@ func (s *Server) handleCreateStorageChannel(w http.ResponseWriter, r *http.Reque
 			"vfs_msg_id":   0,
 		})
 	}
-	if !prevMissing && s.normalDB != nil {
-		_, _ = s.normalDB.DB().ExecContext(r.Context(), `DELETE FROM meta WHERE key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty'`)
-		var nodeCount int
-		_ = s.normalDB.DB().QueryRowContext(r.Context(), `SELECT COUNT(*) FROM nodes WHERE id != 'root'`).Scan(&nodeCount)
-		if nodeCount > 0 {
-			s.markDriveDirty("normal")
-		}
+	writeJSON(w, http.StatusCreated, map[string]any{"topology": topo, "title": title, "cache_reset": shouldReset})
+}
+
+func (s *Server) resetStateForNewChannel(ctx context.Context, switchingExisting bool) {
+	if switchingExisting {
+		s.cancelAllActiveTransfers(800 * time.Millisecond)
+		s.flushAndLockVault(ctx, "channel_switch")
+		tg.PurgeRefCaches()
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"topology": topo, "title": title, "cache_reset": prevMissing})
+	if s.normalDB != nil {
+		_ = vfs.ResetNormalDriveData(ctx, s.normalDB.DB())
+		_, _ = s.normalDB.DB().ExecContext(ctx, `DELETE FROM meta WHERE key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty' OR key = 'dirty_normal'`)
+	}
+	if s.thumbCache != nil {
+		s.thumbCache.ClearDisk()
+	}
+	if s.streamCache != nil {
+		s.streamCache.ClearAll()
+	}
+	if s.hub != nil {
+		s.hub.Broadcast("drive.refresh", map[string]any{"drive": "normal"})
+	}
 }
 
 func (s *Server) flushDirtyDrivesBeforeWipe(ctx context.Context) error {

@@ -36,6 +36,33 @@ func NewReorderRing(pool *RAMBudgetPool, startSeq int64, maxWindow int) *Reorder
 	return r
 }
 
+// Reserve blocks until seq falls within the active lookahead window [nextSeq, nextSeq+maxWindow)
+// so workers never exhaust RAMBudgetPool slots on far-ahead chunks while nextSeq is still waiting.
+func (r *ReorderRing) Reserve(ctx context.Context, seq int64) error {
+	stopWake := context.AfterFunc(ctx, func() {
+		r.mu.Lock()
+		r.cond.Broadcast()
+		r.mu.Unlock()
+	})
+	defer stopWake()
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for !r.closed && r.err == nil && seq >= r.nextSeq+int64(r.maxWindow) {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		r.cond.Wait()
+	}
+	if r.closed || r.err != nil {
+		if r.err != nil {
+			return r.err
+		}
+		return context.Canceled
+	}
+	return nil
+}
+
 // Push inserts a downloaded chunk at seq, applying backpressure if beyond the lookahead window.
 func (r *ReorderRing) Push(ctx context.Context, seq int64, buf *ChunkBuf) error {
 	stopWake := context.AfterFunc(ctx, func() {
@@ -69,7 +96,7 @@ func (r *ReorderRing) Push(ctx context.Context, seq int64, buf *ChunkBuf) error 
 		return nil
 	}
 	r.pending[seq] = buf
-	r.cond.Signal()
+	r.cond.Broadcast()
 	r.mu.Unlock()
 	return nil
 }
