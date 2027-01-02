@@ -181,7 +181,7 @@ func ExtractFromPack(packBytes []byte, offset, size int64) ([]byte, error) {
 	if len(packBytes) < ATPHeaderSize || !bytes.Equal(packBytes[0:8], atpMagic) {
 		return nil, fmt.Errorf("thumbs.extract: %w", ErrCorruptPack)
 	}
-	if offset < ATPHeaderSize || !validRange(offset, size, int64(len(packBytes))) {
+	if size <= 0 || offset < ATPHeaderSize || !validRange(offset, size, int64(len(packBytes))) {
 		return nil, fmt.Errorf("thumbs.extract: bounds out of range: %w", ErrCorruptPack)
 	}
 	out := make([]byte, size)

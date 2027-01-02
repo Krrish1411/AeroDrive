@@ -77,6 +77,7 @@ func (t *ThumbSyncer) PruneDeletedThumbnails(ctx context.Context, drive string, 
 	}
 
 	t.normalMu.Lock()
+	expectedGen := packMgr.CurrentGeneration(drive)
 	packData, prevMsgID, entries, changed, empty, err := packMgr.RemoveNodes(drive, delSet)
 	t.normalMu.Unlock()
 	if err != nil || !changed {
@@ -167,7 +168,9 @@ UPDATE nodes SET thumb_blob_id = ?, thumb_offset = ?, thumb_size = ?, updated_at
 	}
 	committed = true
 	t.normalMu.Lock()
-	_ = packMgr.CommitUploaded(drive, newBlobID, newMsgID, packData, entries, false)
+	if cErr := packMgr.CommitUploadedWithGen(drive, newBlobID, newMsgID, packData, entries, false, expectedGen); cErr != nil {
+		log.Printf("aerodrive: thumbs prune stale pack (%s): %v", drive, cErr)
+	}
 	t.normalMu.Unlock()
 	if prevMsgID > 0 {
 		if delErr := t.blobStore.DeleteMessages(upCtx, newChID, []int{int(prevMsgID)}); delErr != nil {

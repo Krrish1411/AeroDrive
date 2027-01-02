@@ -27,7 +27,10 @@ func (m *ActivePackManager) RemoveNodes(
 		return nil, 0, nil, false, false, nil
 	}
 	prevMsgID = st.MsgID
-	existing, _ := os.ReadFile(m.packPath(drive))
+	existing, pErr := os.ReadFile(m.packPath(drive))
+	if pErr != nil {
+		return nil, prevMsgID, st.Entries, false, false, pErr
+	}
 
 	var buf bytes.Buffer
 	kept := make([]ActivePackEntry, 0, len(st.Entries))

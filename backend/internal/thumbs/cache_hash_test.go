@@ -10,7 +10,7 @@ func TestThumbCacheHashKeyAndDynamicLRUEviction(t *testing.T) {
 	dir := t.TempDir()
 	c := NewThumbCache(dir, 1024, 1024)
 
-	payload1 := bytes.Repeat([]byte("A"), 400)
+	payload1 := append([]byte("RIFF\x88\x01\x00\x00WEBP"), bytes.Repeat([]byte("A"), 388)...)
 	payload2 := bytes.Repeat([]byte("B"), 400)
 	payload3 := bytes.Repeat([]byte("C"), 400)
 

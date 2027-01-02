@@ -96,9 +96,26 @@ func (m *ActivePackManager) StageAppendBatch(drive string, items []ActivePackIte
 // CommitUploaded atomically persists the staged pack and state after upload succeeds.
 // If frozen is true, the active pack files are cleared so the next upload starts fresh.
 func (m *ActivePackManager) CommitUploaded(drive, blobID string, msgID int64, packData []byte, entries []ActivePackEntry, frozen bool) error {
+	return m.commitUploadedLocked(drive, blobID, msgID, packData, entries, frozen, 0, false)
+}
+
+// CommitUploadedWithGen atomically persists the staged pack only if the on-disk generation matches expectedGen.
+// Returns ErrPackGenerationMismatch if another flush or RemoveNodes updated the pack in the meantime.
+func (m *ActivePackManager) CommitUploadedWithGen(drive, blobID string, msgID int64, packData []byte, entries []ActivePackEntry, frozen bool, expectedGen uint64) error {
+	return m.commitUploadedLocked(drive, blobID, msgID, packData, entries, frozen, expectedGen, true)
+}
+
+func (m *ActivePackManager) commitUploadedLocked(drive, blobID string, msgID int64, packData []byte, entries []ActivePackEntry, frozen bool, expectedGen uint64, checkGen bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	var cur ActivePackState
+	if raw, rErr := os.ReadFile(m.statePath(drive)); rErr == nil {
+		_ = json.Unmarshal(raw, &cur)
+	}
+	if checkGen && cur.Generation != expectedGen {
+		return ErrPackGenerationMismatch
+	}
 	if frozen {
 		_ = os.Remove(m.packPath(drive))
 		_ = os.Remove(m.statePath(drive))
@@ -110,7 +127,12 @@ func (m *ActivePackManager) CommitUploaded(drive, blobID string, msgID int64, pa
 	if err := config.AtomicWriteFile(m.packPath(drive), packData, 0o600); err != nil {
 		return fmt.Errorf("thumbs.activePack: write pack: %w", err)
 	}
-	rawState, err := json.Marshal(ActivePackState{MsgID: msgID, BlobID: blobID, Entries: entries})
+	rawState, err := json.Marshal(ActivePackState{
+		MsgID:      msgID,
+		BlobID:     blobID,
+		Generation: cur.Generation + 1,
+		Entries:    entries,
+	})
 	if err != nil {
 		return err
 	}
@@ -125,10 +147,19 @@ func (m *ActivePackManager) Hydrate(drive, blobID string, msgID int64, data []by
 	if err := os.MkdirAll(m.dir, 0o700); err != nil {
 		return fmt.Errorf("thumbs.activePack: mkdir: %w", err)
 	}
+	var cur ActivePackState
+	if raw, rErr := os.ReadFile(m.statePath(drive)); rErr == nil {
+		_ = json.Unmarshal(raw, &cur)
+	}
 	if err := config.AtomicWriteFile(m.packPath(drive), data, 0o600); err != nil {
 		return fmt.Errorf("thumbs.activePack: hydrate pack: %w", err)
 	}
-	raw, err := json.Marshal(ActivePackState{MsgID: msgID, BlobID: blobID, Entries: entries})
+	raw, err := json.Marshal(ActivePackState{
+		MsgID:      msgID,
+		BlobID:     blobID,
+		Generation: cur.Generation + 1,
+		Entries:    entries,
+	})
 	if err != nil {
 		return err
 	}

@@ -30,8 +30,12 @@ func ExtractPdfThumbPdftoppm(ctx context.Context, inputPath string) ([]byte, err
 	tCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(tCtx, bin, "-f", "1", "-l", "1", "-scale-to", "560", "-png", "-singlefile", inputPath, prefix)
+	cmd := exec.CommandContext(tCtx, bin, "-f", "1", "-l", "1", "-scale-to", "560", "-png", "-singlefile", "--", inputPath, prefix)
+	cmd.WaitDelay = 500 * time.Millisecond
 	if err := cmd.Run(); err != nil {
+		if tCtx.Err() != nil {
+			return nil, tCtx.Err()
+		}
 		return nil, nil
 	}
 	raw, err := os.ReadFile(prefix + ".png")
@@ -57,7 +61,8 @@ func ExtractPdfThumbPdftoppmRAM(ctx context.Context, pdfBytes []byte) ([]byte, e
 	tCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(tCtx, bin, "-f", "1", "-l", "1", "-scale-to", "560", "-png", "-singlefile")
+	cmd := exec.CommandContext(tCtx, bin, "-f", "1", "-l", "1", "-scale-to", "560", "-png", "-singlefile", "-")
+	cmd.WaitDelay = 500 * time.Millisecond
 	cmd.Stdin = bytes.NewReader(pdfBytes)
 	stdout, pErr := cmd.StdoutPipe()
 	if pErr != nil {
@@ -66,8 +71,19 @@ func ExtractPdfThumbPdftoppmRAM(ctx context.Context, pdfBytes []byte) ([]byte, e
 	if sErr := cmd.Start(); sErr != nil {
 		return nil, nil
 	}
-	raw, rErr := io.ReadAll(io.LimitReader(stdout, maxThumbSubprocessOutput))
+	raw, rErr := io.ReadAll(io.LimitReader(stdout, maxThumbSubprocessOutput+1))
+	if int64(len(raw)) > maxThumbSubprocessOutput {
+		clear(raw)
+		_ = stdout.Close()
+		cancel()
+		_ = cmd.Wait()
+		return nil, nil
+	}
 	wErr := cmd.Wait()
+	if tCtx.Err() != nil {
+		clear(raw)
+		return nil, tCtx.Err()
+	}
 	if rErr != nil || wErr != nil || len(raw) == 0 {
 		clear(raw)
 		return nil, nil

@@ -3,6 +3,7 @@ package thumbs
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,11 +26,15 @@ type ActivePackEntry struct {
 	Size   int64  `json:"size"`
 }
 
+// ErrPackGenerationMismatch is returned when CommitUploadedWithGen detects a concurrent pack update/prune.
+var ErrPackGenerationMismatch = errors.New("ERR_PACK_GENERATION_MISMATCH")
+
 // ActivePackState stores the active rolling thumbnail pack metadata on local disk.
 type ActivePackState struct {
-	MsgID   int64             `json:"msg_id"`
-	BlobID  string            `json:"blob_id"`
-	Entries []ActivePackEntry `json:"entries"`
+	MsgID      int64             `json:"msg_id"`
+	BlobID     string            `json:"blob_id"`
+	Generation uint64            `json:"generation,omitempty"`
+	Entries    []ActivePackEntry `json:"entries"`
 }
 
 // ActivePackManager manages one rolling open .atp pack per drive so thumbnails
@@ -154,6 +159,17 @@ func (m *ActivePackManager) CurrentBlobID(drive string) string {
 		_ = json.Unmarshal(raw, &st)
 	}
 	return st.BlobID
+}
+
+// CurrentGeneration returns the monotonic generation counter of the active pack state for drive.
+func (m *ActivePackManager) CurrentGeneration(drive string) uint64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var st ActivePackState
+	if raw, err := os.ReadFile(m.statePath(drive)); err == nil {
+		_ = json.Unmarshal(raw, &st)
+	}
+	return st.Generation
 }
 
 // Reset clears in-memory/on-disk active rolling pack state for drive so the next

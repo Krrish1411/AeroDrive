@@ -81,8 +81,8 @@ func (c *ThumbCache) Get(drive, nodeID string) ([]byte, bool) {
 	}
 
 	key := sanitizeKey(nodeID)
-	if el, ok := c.diskIndex[key]; ok {
-		c.diskOrder.MoveToFront(el)
+	if key == "" {
+		return nil, false
 	}
 	path := filepath.Join(c.diskDir, key+".thumb")
 	data, err := os.ReadFile(path)
@@ -101,6 +101,14 @@ func (c *ThumbCache) Get(drive, nodeID string) ([]byte, bool) {
 	}
 	now := time.Now()
 	_ = os.Chtimes(path, now, now)
+	if el, ok := c.diskIndex[key]; ok {
+		c.diskOrder.MoveToFront(el)
+	} else {
+		el := c.diskOrder.PushFront(&diskEntry{nodeID: key, size: int64(len(data))})
+		c.diskIndex[key] = el
+		c.diskUsed += int64(len(data))
+		c.evictDiskLRULocked()
+	}
 	return data, true
 }
 

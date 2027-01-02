@@ -60,13 +60,11 @@ func (c *ThumbCache) GetByKey(key string) ([]byte, string, bool) {
 	if safeKey == "" {
 		return nil, "", false
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
 	path := filepath.Join(c.diskDir, safeKey+".thumb")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
+			c.mu.Lock()
 			if el, ok := c.diskIndex[safeKey]; ok {
 				c.diskUsed -= el.Value.(*diskEntry).size
 				if c.diskUsed < 0 {
@@ -75,11 +73,13 @@ func (c *ThumbCache) GetByKey(key string) ([]byte, string, bool) {
 				c.diskOrder.Remove(el)
 				delete(c.diskIndex, safeKey)
 			}
+			c.mu.Unlock()
 		}
 		return nil, "", false
 	}
 	now := time.Now()
 	_ = os.Chtimes(path, now, now)
+	c.mu.Lock()
 	if el, ok := c.diskIndex[safeKey]; ok {
 		c.diskOrder.MoveToFront(el)
 	} else {
@@ -88,6 +88,7 @@ func (c *ThumbCache) GetByKey(key string) ([]byte, string, bool) {
 		c.diskUsed += int64(len(data))
 		c.evictDiskLRULocked()
 	}
+	c.mu.Unlock()
 	return data, sniffThumbMIME(data), true
 }
 
@@ -197,7 +198,12 @@ func sanitizeKey(raw string) string {
 		b.WriteByte('_')
 		b.WriteString(hex.EncodeToString(sum[:4]))
 	}
-	return b.String()
+	out := b.String()
+	if len(out) > 120 {
+		sum := sha256.Sum256([]byte(raw))
+		return hex.EncodeToString(sum[:])
+	}
+	return out
 }
 
 func sniffThumbMIME(data []byte) string {
@@ -207,7 +213,13 @@ func sniffThumbMIME(data []byte) string {
 	if len(data) >= 4 && data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47 {
 		return "image/png"
 	}
-	return "image/webp"
+	if len(data) >= 12 && string(data[0:4]) == "RIFF" && string(data[8:12]) == "WEBP" {
+		return "image/webp"
+	}
+	if len(data) >= 6 && (string(data[0:6]) == "GIF87a" || string(data[0:6]) == "GIF89a") {
+		return "image/gif"
+	}
+	return "application/octet-stream"
 }
 
 var _ = (*list.List)(nil)

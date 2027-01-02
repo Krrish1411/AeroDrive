@@ -2,12 +2,14 @@ package api
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
-	"os/exec"
 	"sync"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/engine"
+	"github.com/krrish1411/aerodrive/backend/internal/thumbs"
 )
 
 type thumbCall struct {
@@ -50,8 +52,9 @@ var (
 	packCache      = make(map[string]cachedPack)
 	packCacheBytes int64
 	packFlights    = make(map[string]*thumbCall)
-	decodeBudgetMu sync.Mutex
-	decodeInFlight int64
+	decodeBudgetMu   sync.Mutex
+	decodeInFlight   int64
+	decodeBudgetWake = make(chan struct{})
 )
 
 func (s *Server) packCacheLimitBytes() int64 {
@@ -74,9 +77,12 @@ func (s *Server) acquireThumbDecodeBudget(ctx context.Context, need int64) (func
 	}
 	// Reserve half of configured RAM cap for decode buffers so multiple large decodes never OOM.
 	limit /= 2
+	if need > limit {
+		return nil, fmt.Errorf("thumbs.budget: need %d > limit %d: %w", need, limit, thumbs.ErrThumbTooLarge)
+	}
 	for {
 		decodeBudgetMu.Lock()
-		if decodeInFlight == 0 || decodeInFlight+need <= limit {
+		if decodeInFlight+need <= limit {
 			decodeInFlight += need
 			decodeBudgetMu.Unlock()
 			return func() {
@@ -85,14 +91,17 @@ func (s *Server) acquireThumbDecodeBudget(ctx context.Context, need int64) (func
 				if decodeInFlight < 0 {
 					decodeInFlight = 0
 				}
+				close(decodeBudgetWake)
+				decodeBudgetWake = make(chan struct{})
 				decodeBudgetMu.Unlock()
 			}, nil
 		}
+		wake := decodeBudgetWake
 		decodeBudgetMu.Unlock()
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(40 * time.Millisecond):
+		case <-wake:
 		}
 	}
 }
@@ -131,7 +140,13 @@ func sniffThumbMIME(data []byte) string {
 	if len(data) >= 4 && data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47 {
 		return "image/png"
 	}
-	return "image/webp"
+	if len(data) >= 12 && string(data[0:4]) == "RIFF" && string(data[8:12]) == "WEBP" {
+		return "image/webp"
+	}
+	if len(data) >= 6 && (string(data[0:6]) == "GIF87a" || string(data[0:6]) == "GIF89a") {
+		return "image/gif"
+	}
+	return "application/octet-stream"
 }
 
 func writeThumbResponse(w http.ResponseWriter, drive string, data []byte) {
@@ -147,6 +162,10 @@ func writeThumbResponse(w http.ResponseWriter, drive string, data []byte) {
 }
 
 func fetchNormalPackCached(ctx context.Context, fetcher engine.BlobRangeFetcher, blobID string, minEnd int64, maxCacheBytes ...int64) ([]byte, error) {
+	return fetchNormalPackCachedAttempt(ctx, fetcher, blobID, minEnd, true, maxCacheBytes...)
+}
+
+func fetchNormalPackCachedAttempt(ctx context.Context, fetcher engine.BlobRangeFetcher, blobID string, minEnd int64, allowRetry bool, maxCacheBytes ...int64) (data []byte, err error) {
 	if minEnd > maxAllowedPackRead {
 		return nil, context.Canceled
 	}
@@ -167,7 +186,10 @@ func fetchNormalPackCached(ctx context.Context, fetcher engine.BlobRangeFetcher,
 		select {
 		case <-existing.done:
 			if existing.err == nil && int64(len(existing.data)) < minEnd {
-				return fetchNormalPackCached(ctx, fetcher, blobID, minEnd, limitBytes)
+				if !allowRetry {
+					return nil, errors.New("thumb pack shorter than requested range")
+				}
+				return fetchNormalPackCachedAttempt(ctx, fetcher, blobID, minEnd, false, limitBytes)
 			}
 			return existing.data, existing.err
 		case <-ctx.Done():
@@ -178,13 +200,26 @@ func fetchNormalPackCached(ctx context.Context, fetcher engine.BlobRangeFetcher,
 	packFlights[blobID] = call
 	packCacheMu.Unlock()
 
+	defer func() {
+		if rec := recover(); rec != nil {
+			err = fmt.Errorf("thumb pack fetch panic: %v", rec)
+			data = nil
+		}
+		call.data = data
+		call.err = err
+		packCacheMu.Lock()
+		delete(packFlights, blobID)
+		packCacheMu.Unlock()
+		close(call.done)
+	}()
+
 	readLen := max(maxThumbPackRead, minEnd)
 	if readLen > maxAllowedPackRead {
 		readLen = maxAllowedPackRead
 	}
 	// Detach from leader's cancellation so waiters aren't aborted when the first caller scrolls away.
 	fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), thumbFetchTimeout)
-	data, err := fetcher.FetchBlobRange(fetchCtx, blobID, 0, readLen)
+	data, err = fetcher.FetchBlobRange(fetchCtx, blobID, 0, readLen)
 	cancel()
 	if err == nil && len(data) > 0 && int64(len(data)) <= limitBytes {
 		packCacheMu.Lock()
@@ -211,13 +246,9 @@ func fetchNormalPackCached(ctx context.Context, fetcher engine.BlobRangeFetcher,
 		packCacheBytes += int64(len(data))
 		packCacheMu.Unlock()
 	}
-
-	call.data = data
-	call.err = err
-	close(call.done)
-	packCacheMu.Lock()
-	delete(packFlights, blobID)
-	packCacheMu.Unlock()
+	if !allowRetry && err == nil && int64(len(data)) < minEnd {
+		return nil, errors.New("thumb pack shorter than requested range")
+	}
 	return data, err
 }
 
@@ -243,27 +274,4 @@ func purgeAllPackCache() {
 
 func purgeIdlePackCache() {
 	purgeAllPackCache()
-}
-
-var (
-	ffmpegLookOnce  sync.Once
-	ffmpegAvailable bool
-	pdfLookOnce     sync.Once
-	pdfAvailable    bool
-)
-
-func hasFFmpegBinary() bool {
-	ffmpegLookOnce.Do(func() {
-		_, err := exec.LookPath("ffmpeg")
-		ffmpegAvailable = err == nil
-	})
-	return ffmpegAvailable
-}
-
-func hasPdftoppmBinary() bool {
-	pdfLookOnce.Do(func() {
-		_, err := exec.LookPath("pdftoppm")
-		pdfAvailable = err == nil
-	})
-	return pdfAvailable
 }

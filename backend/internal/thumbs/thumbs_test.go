@@ -40,7 +40,7 @@ func TestGenerateThumbnailRAMAndWebPValidation(t *testing.T) {
 		t.Fatalf("expected 640x480 thumb, got %dx%d", cfg.Width, cfg.Height)
 	}
 
-	validWebP := append([]byte("RIFF\x00\x00\x00\x00WEBP"), make([]byte, 32)...)
+	validWebP := append([]byte("RIFF\x24\x00\x00\x00WEBPVP8 "), make([]byte, 28)...)
 	if err := ValidateClientWebP(validWebP); err != nil {
 		t.Fatalf("valid webp rejected: %v", err)
 	}

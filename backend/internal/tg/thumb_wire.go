@@ -168,6 +168,7 @@ func (t *ThumbSyncer) flushNormal(ctx context.Context) {
 		t.tryHydrateActivePack(ctx, db, drive, kind)
 	}
 	prevBlobID := t.packMgr.CurrentBlobID(drive)
+	expectedGen := t.packMgr.CurrentGeneration(drive)
 	packData, prevMsgID, frozen, entries, err := t.packMgr.StageAppendBatch(drive, batch)
 	if err != nil {
 		log.Printf("aerodrive: thumbs stage flush (%s): %v", drive, err)
@@ -240,7 +241,9 @@ WHERE thumb_blob_id = ?`, newBlobID, now, prevBlobID); err != nil {
 	}
 	committed = true
 
-	_ = t.packMgr.CommitUploaded(drive, newBlobID, newMsgID, packData, entries, frozen)
+	if err := t.packMgr.CommitUploadedWithGen(drive, newBlobID, newMsgID, packData, entries, frozen, expectedGen); err != nil {
+		log.Printf("aerodrive: thumbs commit stale pack (%s): %v", drive, err)
+	}
 	if prevMsgID > 0 {
 		if delErr := t.blobStore.DeleteMessages(upCtx, chID, []int{int(prevMsgID)}); delErr != nil {
 			t.recordDeleteFailure(chID, []int{int(prevMsgID)})

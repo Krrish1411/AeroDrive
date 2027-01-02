@@ -2,6 +2,7 @@ package thumbs
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -27,12 +28,19 @@ var (
 	ErrThumbTooLarge    = errors.New("ERR_THUMB_TOO_LARGE")
 )
 
-// ValidateClientWebP checks WebP (RIFF....WEBP) or JPEG (FF D8 FF) magic bytes and the 140 KB size cap.
+// ValidateClientWebP checks WebP (RIFF....WEBP + valid chunk FourCC & size) or JPEG (FF D8 FF) magic bytes and the 140 KB size cap.
 func ValidateClientWebP(data []byte) error {
 	if len(data) == 0 || len(data) > MaxClientThumbBytes {
 		return fmt.Errorf("thumbs.validateWebP: size %d: %w", len(data), ErrThumbTooLarge)
 	}
-	isWebP := len(data) >= 12 && bytes.Equal(data[0:4], []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP"))
+	isWebP := false
+	if len(data) >= 20 && bytes.Equal(data[0:4], []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP")) {
+		riffSize := uint64(binary.LittleEndian.Uint32(data[4:8]))
+		fourCC := string(data[12:16])
+		if riffSize >= 12 && riffSize+8 <= uint64(len(data)) && (fourCC == "VP8 " || fourCC == "VP8L" || fourCC == "VP8X") {
+			isWebP = true
+		}
+	}
 	isJPEG := len(data) >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF
 	if !isWebP && !isJPEG {
 		return fmt.Errorf("thumbs.validateWebP: bad header: %w", ErrInvalidThumbWebP)
@@ -94,12 +102,16 @@ func GenerateThumbnailFromBytes(raw []byte, maxPixels int64) ([]byte, error) {
 	// Downscale BEFORE EXIF rotation so 64 MP rotated photos never allocate a second full-res RGBA buffer.
 	dstW, dstH := fitWithinMaxEdge(w, h, MaxThumbEdge)
 	dst := image.NewRGBA(image.Rect(0, 0, dstW, dstH))
+	defer clear(dst.Pix)
 	draw.BiLinear.Scale(dst, dst.Bounds(), src, bounds, draw.Over, nil)
 	src = nil
 
 	var finalImg image.Image = dst
 	if orient > 1 {
 		finalImg = applyExifOrientation(dst, orient)
+		if rot, ok := finalImg.(*image.RGBA); ok && rot != dst {
+			defer clear(rot.Pix)
+		}
 	}
 
 	var buf bytes.Buffer
