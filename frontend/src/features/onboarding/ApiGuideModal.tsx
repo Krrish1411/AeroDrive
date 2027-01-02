@@ -3,6 +3,7 @@ import { Check, Copy, ExternalLink, ShieldCheck } from 'lucide-react';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
+import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
 import { isValidTelegramApiHash } from './apiValidation';
 
 interface ApiGuideModalProps {
@@ -121,7 +122,7 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
                   apiHashRef.current?.focus();
                 }
               }}
-              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+              onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
               placeholder="12345678"
               className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-ink font-mono text-sm focus:outline-none focus:border-drive"
             />
@@ -141,7 +142,7 @@ export function ApiGuideModal({ initialApiId, savedHashHint, onClose, onSaved }:
               enterKeyHint="done"
               value={apiHash}
               onChange={(e) => setApiHash(e.target.value)}
-              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+              onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
               placeholder={savedHashHint ? 'Saved encrypted — paste new hash to replace' : '32-character hexadecimal hash'}
               className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-ink font-mono text-sm focus:outline-none focus:border-drive"
             />

@@ -96,22 +96,17 @@ func (m *ChannelManager) provisionTopicsOnChannel(
 			*req.dest = msgID
 		}
 	}
+	batch := make(map[string]string, len(required)+3)
 	for _, req := range required {
-		if sErr := m.meta.SetMeta(ctx, req.key, strconv.Itoa(*req.dest)); sErr != nil {
-			return StorageTopology{}, fmt.Errorf("tg.provisionTopics: set meta %q: %w", req.key, sErr)
-		}
+		batch[req.key] = strconv.Itoa(*req.dest)
 	}
-
-	if sErr := m.meta.SetMeta(ctx, MetaStorageChannelID, strconv.FormatInt(inputCh.ChannelID, 10)); sErr != nil {
-		return StorageTopology{}, fmt.Errorf("tg.provisionTopics: set channel id: %w", sErr)
-	}
-	if sErr := m.meta.SetMeta(ctx, "storage_channel_access_hash", strconv.FormatInt(inputCh.AccessHash, 10)); sErr != nil {
-		return StorageTopology{}, fmt.Errorf("tg.provisionTopics: set channel access_hash: %w", sErr)
+	batch[MetaStorageChannelID] = strconv.FormatInt(inputCh.ChannelID, 10)
+	batch["storage_channel_access_hash"] = strconv.FormatInt(inputCh.AccessHash, 10)
+	batch[MetaStorageChannelTitle] = title
+	if sErr := m.meta.SetMetaBatch(ctx, batch); sErr != nil {
+		return StorageTopology{}, fmt.Errorf("tg.provisionTopics: persist topology batch: %w", sErr)
 	}
 	CacheChannelAccessHash(inputCh.ChannelID, inputCh.AccessHash)
-	if sErr := m.meta.SetMeta(ctx, MetaStorageChannelTitle, title); sErr != nil {
-		return StorageTopology{}, fmt.Errorf("tg.provisionTopics: set channel title: %w", sErr)
-	}
 	return topo, nil
 }
 

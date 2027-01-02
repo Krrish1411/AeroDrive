@@ -50,29 +50,32 @@ export function MobileTransferBanner() {
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      onClick={() => { setVisible(false); setActiveView('transfers'); }}
-      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setVisible(false); setActiveView('transfers'); } }}
-      className={`md:hidden fixed ${hasSelection ? 'bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))]' : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'} left-3 right-20 z-30 flex items-center gap-2 px-3 py-2 rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] shadow-xl aero-enter motion-reduce:transition-none cursor-pointer`}
+      role="region"
+      aria-label="Active transfer"
+      className={`md:hidden fixed ${hasSelection ? 'bottom-[calc(8.75rem+env(safe-area-inset-bottom,0px))]' : 'bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'} left-3 right-20 z-30 flex items-center gap-2 px-3 py-2 rounded-2xl bg-surface/95 border border-[var(--accent-drive-border)] shadow-xl aero-enter motion-reduce:transition-none`}
     >
-      {isFailed ? (
-        <AlertCircle className="w-4 h-4 text-danger shrink-0" />
-      ) : isDone ? (
-        <CheckCircle2 className="w-4 h-4 text-vault shrink-0" />
-      ) : (
-        <Loader2 className="w-4 h-4 text-drive animate-spin shrink-0" />
-      )}
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-medium text-ink truncate">{label}</p>
-        <p className="text-[11px] font-mono text-ink-2">
-          {isFailed ? 'Failed' : isDone ? 'Completed' : <AnimatedCounter value={pct} suffix="%" />}
-        </p>
-      </div>
       <button
         type="button"
-        onClick={(e) => {
-          e.stopPropagation();
+        onClick={() => { setVisible(false); setActiveView('transfers'); }}
+        className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+      >
+        {isFailed ? (
+          <AlertCircle className="w-4 h-4 text-danger shrink-0" />
+        ) : isDone ? (
+          <CheckCircle2 className="w-4 h-4 text-vault shrink-0" />
+        ) : (
+          <Loader2 className="w-4 h-4 text-drive animate-spin shrink-0" />
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-medium text-ink truncate">{label}</p>
+          <p className="text-[11px] font-mono text-ink-2">
+            {isFailed ? 'Failed' : isDone ? 'Completed' : <AnimatedCounter value={pct} suffix="%" />}
+          </p>
+        </div>
+      </button>
+      <button
+        type="button"
+        onClick={() => {
           setVisible(false);
           setActiveView('transfers');
         }}
@@ -83,8 +86,7 @@ export function MobileTransferBanner() {
       <button
         type="button"
         aria-label="Dismiss"
-        onClick={(e) => {
-          e.stopPropagation();
+        onClick={() => {
           setDismissedSig(sig);
           setVisible(false);
         }}

@@ -3,15 +3,18 @@ package api
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
+	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
 
 func TestWaitForStreamNetworkDoesNotToggleGlobalOffline(t *testing.T) {
@@ -126,4 +129,57 @@ func TestFetchNormalPackCachedRespectsLargerWaiterMinEnd(t *testing.T) {
 	}
 	purgeAllPackCache()
 	_ = crypto.ErrVaultLocked
+}
+
+func TestServeThumbFallbackVaultSkipsPlaintextTmp(t *testing.T) {
+	srv, _, vdb, _ := newBatch08TestServer(t)
+	mk := make([]byte, 32)
+	mk[0] = 3
+	if err := vdb.Unlock(t.Context(), mk); err != nil {
+		t.Fatalf("vdb.Unlock: %v", err)
+	}
+	t.Cleanup(func() { _ = vdb.Lock() })
+	sqlDB, err := vdb.DB()
+	if err != nil {
+		t.Fatalf("vdb.DB: %v", err)
+	}
+	srv.blobFetcher = &packTestFetcher{data: bytes.Repeat([]byte{0x25}, 64)}
+	now := time.Now().Unix()
+	if _, err := sqlDB.Exec(`INSERT OR IGNORE INTO blobs (id, kind, channel_id, topic_id, message_id, size_bytes, blake3_hash, ref_count, created_at)
+		VALUES ('blob-v', 'individual', 1, 1, 1, 64, 'hash-v', 2, ?)`, now); err != nil {
+		t.Fatalf("insert blob-v: %v", err)
+	}
+	cases := []struct {
+		id   string
+		name string
+		mime string
+		cat  string
+	}{
+		{id: "v-pdf-1", name: "secret.pdf", mime: "application/pdf", cat: "doc"},
+		{id: "v-vid-1", name: "secret.mp4", mime: "video/mp4", cat: "video"},
+	}
+	for _, tc := range cases {
+		_, err := sqlDB.Exec(`INSERT INTO nodes (id, parent_id, name, node_type, mime_type, category, size_bytes, blob_id, created_at, updated_at)
+			VALUES (?, ?, ?, 'file', ?, ?, 64, 'blob-v', ?, ?)`, tc.id, vfs.VaultRootID, tc.name, tc.mime, tc.cat, now, now)
+		if err != nil {
+			t.Fatalf("insert %s: %v", tc.id, err)
+		}
+		tmpBefore, _ := filepath.Glob(filepath.Join(os.TempDir(), "ad-*-fb-*"))
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/thumbs/vault/"+tc.id, nil)
+		rec := httptest.NewRecorder()
+		srv.serveThumbFallback(rec, req, sqlDB, "vault", tc.id, "vault:"+tc.id, sql.NullString{String: "blob-v", Valid: true}, mk)
+		tmpAfter, _ := filepath.Glob(filepath.Join(os.TempDir(), "ad-*-fb-*"))
+		if len(tmpAfter) > len(tmpBefore) {
+			t.Fatalf("M2-H19: vault fallback for %s created plaintext /tmp file(s): %v", tc.id, tmpAfter)
+		}
+		for _, p := range tmpAfter {
+			if strings.Contains(filepath.Base(p), "ad-pdf-fb-") || strings.Contains(filepath.Base(p), "ad-vid-fb-") {
+				t.Fatalf("M2-H19: unexpected temp file %s", p)
+			}
+		}
+		if rec.Code == http.StatusOK {
+			t.Fatalf("M2-H19: expected non-200 for vault %s fallback, got 200", tc.id)
+		}
+		_ = vfs.ErrNodeNotFound
+	}
 }

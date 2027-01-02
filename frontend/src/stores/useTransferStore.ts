@@ -134,6 +134,7 @@ export const useTransferStore = create<TransferState>((set) => {
         const errorMsg = typeof payload.error_msg === 'string' ? payload.error_msg : typeof payload.error === 'string' ? payload.error : undefined;
         const partsDone = typeof payload.parts_done === 'number' ? payload.parts_done : undefined;
         const partsTotal = typeof payload.parts_total === 'number' ? payload.parts_total : undefined;
+        const incomingNodeId = typeof payload.node_id === 'string' && payload.node_id ? payload.node_id : undefined;
         const existingIdx = idxById.get(id) ?? -1;
         if (existingIdx < 0 && (incomingStatus === 'running' || incomingStatus === 'queued' || incomingStatus === 'paused') && isTombstoned(id, nowMs)) continue;
         if (existingIdx >= 0) {
@@ -150,9 +151,9 @@ export const useTransferStore = create<TransferState>((set) => {
                 : incomingStatus;
           const keepTerminal = isExistingTerminal && nextStatus === j.status;
           const nextBytesDone = nextStatus === 'cancelled' || keepTerminal ? Math.max(j.bytes_done, hasBytesDone ? bytesDone : 0) : hasBytesDone ? bytesDone : j.bytes_done;
-          nextJobs[existingIdx] = { ...j, id, bytes_done: nextBytesDone, bytes_total: hasBytesTotal && Number(payload.bytes_total) > 0 ? Number(payload.bytes_total) : j.bytes_total, speed_bps: nextStatus === 'cancelled' || keepTerminal ? 0 : speedBps, parts_done: partsDone ?? j.parts_done, parts_total: partsTotal ?? j.parts_total, status: nextStatus, phase: keepTerminal ? j.phase : incomingPhase ?? j.phase, error_msg: errorMsg ?? (nextStatus === 'failed' ? j.error_msg : undefined), updated_at: nowMs };
+          nextJobs[existingIdx] = { ...j, id, node_id: incomingNodeId ?? j.node_id, bytes_done: nextBytesDone, bytes_total: hasBytesTotal && Number(payload.bytes_total) > 0 ? Number(payload.bytes_total) : j.bytes_total, speed_bps: nextStatus === 'cancelled' || keepTerminal ? 0 : speedBps, parts_done: partsDone ?? j.parts_done, parts_total: partsTotal ?? j.parts_total, status: nextStatus, phase: keepTerminal ? j.phase : incomingPhase ?? j.phase, error_msg: errorMsg ?? (nextStatus === 'failed' ? j.error_msg : undefined), updated_at: nowMs };
         } else {
-          nextJobs.unshift({ id, name: String(payload.name ?? id), drive: payload.drive === 'vault' ? 'vault' : 'normal', direction: payload.direction === 'download' ? 'download' : payload.direction === 'repack' ? 'repack' : 'upload', bytes_done: bytesDone, bytes_total: bytesTotal, speed_bps: speedBps, parts_done: Number(payload.parts_done ?? 0), parts_total: Number(payload.parts_total ?? 0), status: incomingStatus, phase: incomingPhase, error_msg: errorMsg, updated_at: nowMs });
+          nextJobs.unshift({ id, node_id: incomingNodeId, name: String(payload.name ?? id), drive: payload.drive === 'vault' ? 'vault' : 'normal', direction: payload.direction === 'download' ? 'download' : payload.direction === 'repack' ? 'repack' : 'upload', bytes_done: bytesDone, bytes_total: bytesTotal, speed_bps: speedBps, parts_done: Number(payload.parts_done ?? 0), parts_total: Number(payload.parts_total ?? 0), status: incomingStatus, phase: incomingPhase, error_msg: errorMsg, updated_at: nowMs });
           for (let i = 0; i < nextJobs.length; i++) idxById.set(nextJobs[i].id, i);
         }
         if (typeof payload.ram_used_bytes === 'number') ramUsedMB = Math.round(payload.ram_used_bytes / (1024 * 1024));

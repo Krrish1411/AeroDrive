@@ -66,6 +66,7 @@ export interface StorageStatsDTO {
 
 export interface TransferJobDTO {
   id: string;
+  node_id?: string;
   name: string;
   drive: DriveType;
   direction: 'upload' | 'download' | 'repack';

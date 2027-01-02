@@ -222,7 +222,8 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 	s.vaultStateMu.Lock()
 	if err := s.vaultDB.Unlock(r.Context(), mk); err != nil {
 		s.vaultStateMu.Unlock()
-		writeError(w, http.StatusUnauthorized, "ERR_VAULT_CORRUPTED", err.Error())
+		log.Printf("aerodrive: vault db unlock failed: %v", err)
+		writeError(w, http.StatusUnauthorized, "ERR_VAULT_CORRUPTED", "Failed to decrypt Vault database.")
 		return
 	}
 	if err := s.vaultHolder.Unlock(mk); err != nil {

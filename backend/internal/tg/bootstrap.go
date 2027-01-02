@@ -49,6 +49,7 @@ type StorageTopology struct {
 type MetaStore interface {
 	GetMeta(ctx context.Context, key string) (string, bool, error)
 	SetMeta(ctx context.Context, key, value string) error
+	SetMetaBatch(ctx context.Context, kv map[string]string) error
 }
 
 // BootstrapAPI abstracts the Telegram forum supergroup discovery and provisioning RPCs.
@@ -87,6 +88,28 @@ INSERT INTO meta (key, value) VALUES (?, ?)
 ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
 	if err != nil {
 		return fmt.Errorf("tg.meta.set %s: %w", key, err)
+	}
+	return nil
+}
+
+func (s *SQLMetaStore) SetMetaBatch(ctx context.Context, kv map[string]string) error {
+	if len(kv) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("tg.meta.setBatch begin: %w", err)
+	}
+	for k, v := range kv {
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO meta (key, value) VALUES (?, ?)
+ON CONFLICT(key) DO UPDATE SET value = excluded.value`, k, v); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("tg.meta.setBatch %s: %w", k, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("tg.meta.setBatch commit: %w", err)
 	}
 	return nil
 }

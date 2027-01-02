@@ -36,6 +36,8 @@ type CloudSync struct {
 	retryAttempts    map[string]int
 	flushing         map[string]bool
 	redirty          map[string]bool
+	flushDone        map[string]chan struct{}
+	lastErr          map[string]error
 	flushWG          sync.WaitGroup
 	conflicts        map[string]Conflict
 	conflictDB       *sql.DB
@@ -57,6 +59,8 @@ func NewCloudSync(deviceID string, onFlush func(drive string) error, emit func(e
 		retryAttempts:    make(map[string]int),
 		flushing:         make(map[string]bool),
 		redirty:          make(map[string]bool),
+		flushDone:        make(map[string]chan struct{}),
+		lastErr:          make(map[string]error),
 		conflicts:        make(map[string]Conflict),
 		onFlush:          onFlush,
 		emit:             emit,

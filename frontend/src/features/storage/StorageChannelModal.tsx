@@ -4,6 +4,7 @@ import { useRef, useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, Database, Plus, Radio, RefreshCw, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
+import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
 import { useDriveStore } from '../../stores/useDriveStore';
 import { useTransferStore } from '../../stores/useTransferStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -253,7 +254,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
               enterKeyHint="done"
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
-              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+              onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
               disabled={busyId !== null}
               placeholder="AeroDrive — @username"
               className="w-full min-h-[42px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:outline-none focus:border-drive"

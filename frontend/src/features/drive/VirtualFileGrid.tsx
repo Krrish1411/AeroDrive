@@ -13,13 +13,10 @@ import type { NodeDTO } from '../../lib/types';
 import { computeFileColumns, computeFolderColumns } from './driveGridLayout';
 import { moveDroppedNodes, pasteClipboardNodes } from './drivePaste';
 import { useDriveGridShortcuts } from './useDriveGridShortcuts';
-import { FileActionMenu } from './FileActionMenu';
 import { DriveGridHeader } from './DriveGridHeader';
+import { DriveGridErrorState, DriveGridLoadingGrid, DriveGridOverlays } from './DriveGridOverlays';
 import { EmptyFolderState } from './EmptyFolderState';
 import { FileCard } from './FileCard';
-import { TouchDragGhost } from './TouchDragGhost';
-import { MoveFolderModal } from './MoveFolderModal';
-import { RenameModal } from './RenameModal';
 import { SelectionActionBar } from './SelectionActionBar';
 
 export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?: () => void; onNewFolder?: () => void }) {
@@ -207,15 +204,9 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
           document.body
         )}
         {error ? (
-          <div className="rounded-xl p-6 bg-[var(--status-danger-soft)] text-danger text-sm text-center space-y-2.5">
-            <p>{error}</p>
-            <button type="button" onClick={() => void fetchNodes()} className="min-h-[44px] md:min-h-[34px] px-4 rounded-lg bg-surface border border-[var(--border-subtle)] text-xs font-medium text-ink hover:bg-hover">Retry</button>
-          </div>
+          <DriveGridErrorState error={error} onRetry={() => void fetchNodes()} />
         ) : loading && items.length === 0 ? (
-          <div aria-busy="true" className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 py-2">
-            <span className="sr-only">Loading files...</span>
-            {Array.from({ length: 8 }, (_, i) => (<div key={i} className="rounded-xl border border-[var(--border-subtle)] bg-surface overflow-hidden"><div className="aspect-[16/10] aero-skeleton aero-skeleton-delayed" /><div className="p-2.5 space-y-2"><div className="h-3 w-3/4 rounded aero-skeleton aero-skeleton-delayed" /><div className="h-2.5 w-1/3 rounded aero-skeleton aero-skeleton-delayed" /></div></div>))}
-          </div>
+          <DriveGridLoadingGrid />
         ) : items.length === 0 ? (
           <EmptyFolderState searchQuery={searchQuery} onUploadFiles={onUploadFiles} onNewFolder={onNewFolder} />
         ) : (
@@ -261,36 +252,27 @@ export function VirtualFileGrid({ onUploadFiles, onNewFolder }: { onUploadFiles?
         )}
       </div>
 
-      {menuState && (
-        <FileActionMenu
-          node={menuState.node}
-          drive={drive}
-          x={menuState.x}
-          y={menuState.y}
-          hasClipboard={Boolean(clipboard && clipboard.ids.length > 0)}
-          onClose={() => setMenuState(null)}
-          onOpen={handleOpenNode}
-          onRename={(n) => setRenameTarget(n)}
-          onMove={(ids) => setMoveTargets(ids)}
-          onCut={handleCut}
-          onCopy={handleCopy}
-          onPaste={() => void handlePaste()}
-          onColorChange={(n, color) => {
-            void apiRequest(`/api/v1/nodes/${encodeURIComponent(n.id)}`, { method: 'PATCH', body: JSON.stringify({ drive, color }) })
-              .then(() => { showToast('Folder color updated'); return fetchNodes(); })
-              .catch((err) => showToast(formatUserError(err, 'Color update failed')));
-          }}
-          onTrash={(ids) => void handleTrash(ids)}
-        />
-      )}
-
-      {renameTarget && (
-        <RenameModal node={renameTarget} drive={drive} onClose={() => setRenameTarget(null)} onRenamed={() => { showToast('Renamed successfully'); void fetchNodes(); }} onError={(msg) => showToast(msg)} />
-      )}
-      {moveTargets && (
-        <MoveFolderModal drive={drive} nodeIds={moveTargets} onClose={() => setMoveTargets(null)} onMoved={() => { clearSelection(); showToast('Moved successfully'); void Promise.all([fetchNodes(), fetchStats()]); }} onError={(msg) => showToast(msg)} />
-      )}
-      <TouchDragGhost active={touchDrag.drag.active} ghostRef={touchDrag.ghostRef} label={touchDrag.drag.label} count={touchDrag.drag.ids.length} isFolder={items.find((n) => n.id === touchDrag.drag.ids[0])?.node_type === 'folder'} />
+      <DriveGridOverlays
+        drive={drive}
+        items={items}
+        menuState={menuState}
+        setMenuState={setMenuState}
+        hasClipboard={Boolean(clipboard && clipboard.ids.length > 0)}
+        renameTarget={renameTarget}
+        setRenameTarget={setRenameTarget}
+        moveTargets={moveTargets}
+        setMoveTargets={setMoveTargets}
+        handleOpenNode={handleOpenNode}
+        handleCut={handleCut}
+        handleCopy={handleCopy}
+        handlePaste={handlePaste}
+        handleTrash={handleTrash}
+        fetchNodes={fetchNodes}
+        fetchStats={fetchStats}
+        clearSelection={clearSelection}
+        showToast={showToast}
+        touchDrag={touchDrag}
+      />
     </div>
   );
 }

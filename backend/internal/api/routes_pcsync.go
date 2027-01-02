@@ -126,6 +126,7 @@ SELECT id FROM nodes WHERE parent_id = ? AND name = ? AND node_type = 'folder' A
 				},
 				func(dCtx context.Context, refs []vfs.TelegramBlobRef) { s.deleteTelegramBlobs(dCtx, refs) },
 				func(ev string, payload any) { s.hub.Broadcast(ev, payload) },
+				filepath.Join(s.paths.DataDir, "spool"),
 			)
 			if rErr == nil && packed > 0 {
 				s.markDriveDirty(f.Drive)
@@ -232,6 +233,7 @@ WHERE n.parent_id = ? AND n.node_type = 'file' AND n.is_trashed = 0 AND b.kind =
 			func(ev string, payload any) {
 				s.hub.Broadcast(ev, payload)
 			},
+			filepath.Join(s.paths.DataDir, "spool"),
 		)
 		if err != nil {
 			log.Printf("aerodrive: pcsync repack failed (%s): %v", targetFolderID, err)

@@ -125,6 +125,10 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 				return buf[:n], nil
 			}
 			clear(buf)
+			if deflateStream != nil {
+				_ = deflateStream.Close()
+				deflateStream = nil
+			}
 			if rErr == io.EOF || rErr == io.ErrUnexpectedEOF {
 				return nil, io.EOF
 			}
@@ -165,6 +169,10 @@ func (s *Server) handleStreamNode(w http.ResponseWriter, r *http.Request) {
 		if (readErr != nil || len(firstChunk) == 0) && !errors.Is(readErr, tg.ErrSessionExpired) && !errors.Is(readErr, crypto.ErrVaultLocked) && streamCtx.Err() == nil {
 			select {
 			case <-time.After(250 * time.Millisecond):
+				if deflateStream != nil {
+					_ = deflateStream.Close()
+					deflateStream = nil
+				}
 				firstChunk, readErr = readAligned(streamCtx, start, firstLen)
 			case <-streamCtx.Done():
 				readErr = streamCtx.Err()

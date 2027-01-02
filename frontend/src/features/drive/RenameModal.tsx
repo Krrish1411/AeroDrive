@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatUserError } from '../../lib/formatUserError';
+import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
 import { AlertTriangle } from 'lucide-react';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { apiRequest } from '../../lib/api';
@@ -90,7 +91,7 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
           value={name}
           onChange={(e) => { setName(e.target.value); if (error) setError(null); }}
           enterKeyHint="done"
-          onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+          onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
           className="w-full min-h-[44px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
         />
 

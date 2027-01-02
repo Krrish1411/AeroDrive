@@ -158,37 +158,39 @@ func EncodeOpsEventChunked(ev OpsEvent, vaultKey []byte, maxLen int) ([]string, 
 	if len(single) <= maxLen || len(ev.Tree) <= 1 {
 		return []string{single}, nil
 	}
-	var out []string
+	var batches [][]OpsFolderNode
 	var batch []OpsFolderNode
 	for _, node := range ev.Tree {
 		candidate := append(batch, node)
 		part := ev
 		part.Tree = candidate
+		part.BatchIdx = 99
+		part.BatchTot = 99
 		enc, eErr := EncodeOpsEvent(part, vaultKey)
 		if eErr != nil {
 			return nil, eErr
 		}
 		if len(enc) > maxLen && len(batch) > 0 {
-			prev := ev
-			prev.Tree = batch
-			prevEnc, pErr := EncodeOpsEvent(prev, vaultKey)
-			if pErr != nil {
-				return nil, pErr
-			}
-			out = append(out, prevEnc)
+			batches = append(batches, batch)
 			batch = []OpsFolderNode{node}
 		} else {
 			batch = candidate
 		}
 	}
 	if len(batch) > 0 {
-		last := ev
-		last.Tree = batch
-		lastEnc, lErr := EncodeOpsEvent(last, vaultKey)
-		if lErr != nil {
-			return nil, lErr
+		batches = append(batches, batch)
+	}
+	out := make([]string, 0, len(batches))
+	for i, b := range batches {
+		part := ev
+		part.Tree = b
+		part.BatchIdx = i
+		part.BatchTot = len(batches)
+		enc, eErr := EncodeOpsEvent(part, vaultKey)
+		if eErr != nil {
+			return nil, eErr
 		}
-		out = append(out, lastEnc)
+		out = append(out, enc)
 	}
 	return out, nil
 }

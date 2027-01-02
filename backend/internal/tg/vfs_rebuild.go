@@ -178,6 +178,8 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 					break
 				}
 				minID := 0
+				batchSeen := make(map[string]map[int]struct{})
+				batchTotal := make(map[string]int)
 				for _, mc := range msgs {
 					m, ok := mc.(*tg.Message)
 					if !ok {
@@ -192,6 +194,14 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 					ev, found, dErr := DecodeOpsEvent(m.Message, vaultMK)
 					if found && dErr == nil && ev.Drive == drive {
 						if ev.Op == "mkdir_tree" && len(ev.Tree) > 0 {
+							if ev.BatchTot > 1 {
+								bKey := fmt.Sprintf("%d:%d", ev.Timestamp, ev.BatchTot)
+								if batchSeen[bKey] == nil {
+									batchSeen[bKey] = make(map[int]struct{})
+								}
+								batchSeen[bKey][ev.BatchIdx] = struct{}{}
+								batchTotal[bKey] = ev.BatchTot
+							}
 							for _, fn := range ev.Tree {
 								rebuiltOps = append(rebuiltOps, vfs.RebuiltOp{
 									Op:          "mkdir",
@@ -212,6 +222,11 @@ func (b *GotdBlobStore) RebuildDriveFromTelegram(ctx context.Context, db *sql.DB
 								MsgID:       int64(m.ID),
 							})
 						}
+					}
+				}
+				for bKey, tot := range batchTotal {
+					if len(batchSeen[bKey]) < tot {
+						log.Printf("aerodrive: tg.rebuild (%s): incomplete mkdir_tree batch %s (%d/%d chunks)", drive, bKey, len(batchSeen[bKey]), tot)
 					}
 				}
 				if len(msgs) < rebuildPageSize || minID == 0 || minID == opsOffset {

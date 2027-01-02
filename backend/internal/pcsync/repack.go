@@ -46,6 +46,7 @@ func RepackFolderToBundle(
 	commitFn func(ctx context.Context, filename string, r io.Reader) (CommittedBundle, error),
 	deleteFn func(ctx context.Context, refs []vfs.TelegramBlobRef),
 	emit func(ev string, payload any),
+	spoolDir ...string,
 ) (int, error) {
 	if db == nil || fetcher == nil || commitFn == nil {
 		return 0, fmt.Errorf("pcsync.repack: missing dependencies")
@@ -122,7 +123,7 @@ ORDER BY n.name ASC`, remoteFolderID)
 			bundleName = fmt.Sprintf("PCSync_Bundle_%s_part%d.zip", ts, bIdx+1)
 		}
 		lastBundleName = bundleName
-		packedCount, bErr := packAndCommitPCSyncBatch(ctx, db, remoteFolderID, jobID, bundleName, batch, totalBytes, fetcher, commitFn, deleteFn, emit)
+		packedCount, bErr := packAndCommitPCSyncBatch(ctx, db, remoteFolderID, jobID, bundleName, batch, totalBytes, fetcher, commitFn, deleteFn, emit, spoolDir...)
 		if bErr != nil {
 			return totalPacked, bErr
 		}

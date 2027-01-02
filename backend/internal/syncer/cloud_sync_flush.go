@@ -14,26 +14,94 @@ func (c *CloudSync) runSerializedFlush(drive string, fn func(string) error) erro
 		c.flushing = make(map[string]bool)
 		c.redirty = make(map[string]bool)
 	}
+	if c.flushDone == nil {
+		c.flushDone = make(map[string]chan struct{})
+		c.lastErr = make(map[string]error)
+	}
 	if c.flushing[drive] {
 		c.redirty[drive] = true
 		c.mu.Unlock()
 		return nil
 	}
 	c.flushing[drive] = true
+	doneCh := make(chan struct{})
+	c.flushDone[drive] = doneCh
 	c.flushWG.Add(1)
 	c.mu.Unlock()
+	var err error
 	defer func() {
 		c.mu.Lock()
+		c.lastErr[drive] = err
 		c.flushing[drive] = false
 		needAgain := c.redirty[drive] && !c.stopped
 		delete(c.redirty, drive)
+		delete(c.flushDone, drive)
+		close(doneCh)
 		c.mu.Unlock()
 		c.flushWG.Done()
 		if needAgain {
 			c.scheduleRetry(drive)
 		}
 	}()
-	return fn(drive)
+	err = fn(drive)
+	return err
+}
+
+func (c *CloudSync) runSerializedFlushWait(ctx context.Context, drive string, fn func(string) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	if c.flushing == nil {
+		c.flushing = make(map[string]bool)
+		c.redirty = make(map[string]bool)
+	}
+	if c.flushDone == nil {
+		c.flushDone = make(map[string]chan struct{})
+		c.lastErr = make(map[string]error)
+	}
+	if c.flushing[drive] {
+		c.redirty[drive] = true
+		for c.flushing[drive] {
+			doneCh := c.flushDone[drive]
+			c.mu.Unlock()
+			select {
+			case <-doneCh:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			c.mu.Lock()
+		}
+		err := c.lastErr[drive]
+		c.mu.Unlock()
+		return err
+	}
+	c.flushing[drive] = true
+	doneCh := make(chan struct{})
+	c.flushDone[drive] = doneCh
+	c.flushWG.Add(1)
+	c.mu.Unlock()
+	defer c.flushWG.Done()
+
+	for {
+		err := fn(drive)
+		c.mu.Lock()
+		c.lastErr[drive] = err
+		needAgain := c.redirty[drive] && !c.stopped
+		delete(c.redirty, drive)
+		prevCh := c.flushDone[drive]
+		if !needAgain {
+			c.flushing[drive] = false
+			delete(c.flushDone, drive)
+			close(prevCh)
+			c.mu.Unlock()
+			return err
+		}
+		nextCh := make(chan struct{})
+		c.flushDone[drive] = nextCh
+		close(prevCh)
+		c.mu.Unlock()
+	}
 }
 
 func (c *CloudSync) runFlushWithRetry(drive string) {
@@ -95,7 +163,7 @@ func (c *CloudSync) FlushNowContext(ctx context.Context, drive string) error {
 	fn := c.onFlush
 	c.mu.Unlock()
 	if fn != nil {
-		if err := c.runSerializedFlush(drive, fn); err != nil {
+		if err := c.runSerializedFlushWait(ctx, drive, fn); err != nil {
 			if ctx.Err() == nil && !errors.Is(err, vfs.ErrVFSSuddenDrop) {
 				c.scheduleRetry(drive)
 			}

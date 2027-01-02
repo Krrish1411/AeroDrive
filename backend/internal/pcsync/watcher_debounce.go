@@ -126,7 +126,8 @@ func (fw *FolderWatcher) watchTree(root string) error {
 		if err != nil || !d.IsDir() {
 			return nil
 		}
-		if ShouldIgnorePath(p) {
+		rel, rErr := filepath.Rel(root, p)
+		if rErr == nil && rel != "." && ShouldIgnorePath(rel) {
 			return filepath.SkipDir
 		}
 		return fw.watcher.Add(p)

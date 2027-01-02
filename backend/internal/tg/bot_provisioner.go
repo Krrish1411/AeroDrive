@@ -21,6 +21,7 @@ type HTTPBotProvisioner struct {
 	UserClient       *UserClient
 	MetaDB           *sql.DB
 	StorageChannelID func(context.Context) int64
+	LookupBotToken   func(botUserID int64) (string, bool)
 	mu               sync.Mutex
 	botUsernames     map[int64]string
 }
@@ -156,6 +157,13 @@ func (p *HTTPBotProvisioner) PromoteBotAdmin(ctx context.Context, botUserID int6
 	p.mu.Lock()
 	username := p.botUsernames[botUserID]
 	p.mu.Unlock()
+	if username == "" && p.LookupBotToken != nil {
+		if tok, ok := p.LookupBotToken(botUserID); ok && strings.TrimSpace(tok) != "" {
+			if _, resolvedUser, vErr := p.ValidateBotToken(ctx, tok); vErr == nil && resolvedUser != "" {
+				username = strings.TrimPrefix(strings.TrimSpace(resolvedUser), "@")
+			}
+		}
+	}
 	if username == "" {
 		return fmt.Errorf("tg.botProvisioner: bot username unavailable for AccessHash resolution")
 	}

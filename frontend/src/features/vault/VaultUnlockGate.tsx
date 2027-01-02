@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Fingerprint, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
+import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
 import { isDesktopPlatform } from '../../lib/platform';
 import {
   enrollVaultBiometric,
@@ -202,7 +203,7 @@ export function VaultUnlockGate() {
                 enterKeyHint="done"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+                onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
                 placeholder="Enter Vault Master Password"
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
               />
@@ -225,7 +226,7 @@ export function VaultUnlockGate() {
               maxLength={2048}
               value={mnemonic}
               onChange={(e) => setMnemonic(e.target.value)}
-              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+              onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
               placeholder="Enter your 24 recovery words separated by spaces"
               className="w-full p-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
             />

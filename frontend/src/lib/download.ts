@@ -123,7 +123,7 @@ export async function downloadDriveFile(
       (j) =>
         j.direction === 'download' &&
         j.drive === drive &&
-        j.name === fileName &&
+        j.node_id === nodeId &&
         (j.status === 'running' || j.status === 'queued')
     );
   if (activeDownloadKeys.has(dlKey) || hasActiveJob) {
@@ -134,7 +134,7 @@ export async function downloadDriveFile(
   if (isDesktopPlatform()) {
     const jobId = `dl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     useTransferStore.getState().addJob({
-      id: jobId, name: fileName, drive, direction: 'download',
+      id: jobId, node_id: nodeId, name: fileName, drive, direction: 'download',
       bytes_done: 0, bytes_total: 0, speed_bps: 0, parts_done: 0, parts_total: 1, status: 'running',
     });
     useUiStore.getState().setTransferWidgetOpen(true);
@@ -163,7 +163,7 @@ export async function downloadDriveFile(
     const jobId = `dl-a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const sizeBytes = useDriveStore.getState().items.find((n) => n.id === nodeId)?.size_bytes ?? 0;
     useTransferStore.getState().addJob({
-      id: jobId, name: fileName, drive, direction: 'download',
+      id: jobId, node_id: nodeId, name: fileName, drive, direction: 'download',
       bytes_done: 0, bytes_total: sizeBytes, speed_bps: 0, parts_done: 0, parts_total: 1, status: 'running',
     });
     useUiStore.getState().setTransferWidgetOpen(true);

@@ -158,3 +158,61 @@ func TestPurgeRefCachesForWorkerAndDCMigrateMutex(t *testing.T) {
 	}
 	PurgeRefCaches()
 }
+
+func TestSetMetaBatchAtomicRollback(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := dir + "/normal.db"
+	ndb, err := vfs.OpenNormalDB(t.Context(), dbPath)
+	if err != nil {
+		t.Fatalf("OpenNormalDB: %v", err)
+	}
+	defer func() { _ = ndb.Close() }()
+	meta := NewSQLMetaStore(ndb.DB())
+	if err := meta.SetMetaBatch(t.Context(), map[string]string{"k1": "v1", "k2": "v2"}); err != nil {
+		t.Fatalf("SetMetaBatch commit failed: %v", err)
+	}
+	v1, ok1, err := meta.GetMeta(t.Context(), "k1")
+	if err != nil || !ok1 || v1 != "v1" {
+		t.Fatalf("expected k1=v1, got %q ok=%v err=%v", v1, ok1, err)
+	}
+	// Force atomic rollback via CHECK constraint trigger on bad key.
+	_, _ = ndb.DB().Exec(`CREATE TRIGGER deny_bad BEFORE INSERT ON meta WHEN NEW.key = 'bad' BEGIN SELECT RAISE(ABORT, 'boom'); END;`)
+	if err := meta.SetMetaBatch(t.Context(), map[string]string{"good_after": "should_rollback", "bad": "fail"}); err == nil {
+		t.Fatal("M2-H13: expected SetMetaBatch error on trigger abort")
+	}
+	if _, ok, _ := meta.GetMeta(t.Context(), "good_after"); ok {
+		t.Fatal("M2-H13: SetMetaBatch did not roll back atomically")
+	}
+}
+
+func TestPromoteBotAdminColdRestartGetMeFallback(t *testing.T) {
+	var hits int
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"id":77777,"is_bot":true,"username":"cold_restart_bot"}}`))
+	}))
+	defer ts.Close()
+	p := &HTTPBotProvisioner{
+		BaseURL:          ts.URL,
+		Client:           ts.Client(),
+		UserClient:       &UserClient{},
+		StorageChannelID: func(context.Context) int64 { return 1001 },
+		LookupBotToken: func(id int64) (string, bool) {
+			if id == 77777 {
+				return "77777:abcdefghijklmno", true
+			}
+			return "", false
+		},
+	}
+	// Fails later on unstarted UserClient.Run, NOT on missing username.
+	err := p.PromoteBotAdmin(context.Background(), 77777, BotAdminRights{PostMessages: true})
+	if hits != 1 {
+		t.Fatalf("M2-H15: expected getMe fallback hit=1, got %d (err=%v)", hits, err)
+	}
+	p.mu.Lock()
+	gotUser := p.botUsernames[77777]
+	p.mu.Unlock()
+	if gotUser != "cold_restart_bot" {
+		t.Fatalf("M2-H15: expected cached username cold_restart_bot, got %q", gotUser)
+	}
+}

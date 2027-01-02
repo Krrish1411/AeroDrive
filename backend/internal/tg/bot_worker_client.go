@@ -10,11 +10,12 @@ import (
 	"github.com/gotd/td/telegram"
 )
 
-// BotMTProtoClient maintains a lazy, in-memory MTProto session authenticated via Auth().Bot.
+// BotMTProtoClient maintains a lazy MTProto session authenticated via Auth().Bot.
 type BotMTProtoClient struct {
 	apiID   int
 	apiHash string
 	token   string
+	storage session.Storage
 
 	mu      sync.Mutex
 	client  *telegram.Client
@@ -25,9 +26,14 @@ type BotMTProtoClient struct {
 	lastErr error
 }
 
-// NewBotMTProtoClient constructs a lazy MTProto bot worker client with in-memory session storage.
-func NewBotMTProtoClient(apiID int, apiHash, token string) *BotMTProtoClient {
-	return &BotMTProtoClient{apiID: apiID, apiHash: apiHash, token: token}
+// NewBotMTProtoClient constructs a lazy MTProto bot worker client.
+// When storage is provided it persists the bot auth key across restarts.
+func NewBotMTProtoClient(apiID int, apiHash, token string, storage ...session.Storage) *BotMTProtoClient {
+	var st session.Storage
+	if len(storage) > 0 {
+		st = storage[0]
+	}
+	return &BotMTProtoClient{apiID: apiID, apiHash: apiHash, token: token, storage: st}
 }
 
 func (c *BotMTProtoClient) ensureConnected(ctx context.Context) (*telegram.Client, error) {
@@ -59,8 +65,12 @@ func (c *BotMTProtoClient) ensureConnected(ctx context.Context) (*telegram.Clien
 		c.mu.Unlock()
 		return nil, errors.New("tg.botClient: missing credentials or bot token")
 	}
+	st := c.storage
+	if st == nil {
+		st = &session.StorageMemory{}
+	}
 	client := telegram.NewClient(c.apiID, c.apiHash, telegram.Options{
-		SessionStorage: &session.StorageMemory{},
+		SessionStorage: st,
 		Device:         AeroDriveDeviceConfig(),
 	})
 	connCtx, cancel := context.WithCancel(context.Background())

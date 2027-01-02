@@ -94,6 +94,8 @@ func EncryptedSize(plainSize int64) int64 {
 	total := int64(ADVCHeaderSize) + fullBlocks*ADVCCipherBlockSz
 	if rem > 0 {
 		total += rem + ADVCTagSize
+	} else {
+		total += ADVCTagSize
 	}
 	return total
 }
@@ -169,7 +171,19 @@ func (r *advcEncryptReader) Read(p []byte) (int, error) {
 	nRead, err := io.ReadFull(r.src, r.plainBuf)
 	if err == io.EOF {
 		r.eof = true
-		return 0, io.EOF
+		if r.blockIndex == 0 {
+			return 0, io.EOF
+		}
+		if r.blockIndex > math.MaxUint32 {
+			return 0, fmt.Errorf("crypto.advc: block index overflow")
+		}
+		nonce := makeBlockNonce(r.noncePref, uint32(r.blockIndex))
+		aad := makeBlockAADForHeader(ADVCHeader{Version: 3, Flags: r.flags}, r.blockIndex, true)
+		r.pending = r.aead.Seal(nil, nonce, nil, aad)
+		r.blockIndex++
+		n := copy(p, r.pending)
+		r.pending = r.pending[n:]
+		return n, nil
 	}
 	if err != nil && err != io.ErrUnexpectedEOF {
 		return 0, fmt.Errorf("crypto.advc.readPlain: %w", err)

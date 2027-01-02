@@ -1,6 +1,8 @@
 package syncer
 
 import (
+	"context"
+	"errors"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -82,5 +84,55 @@ func TestCloudSyncPersistsConflictsAcrossRestart(t *testing.T) {
 	cs3.SetConflictDB(ldb.DB())
 	if len(cs3.ListConflicts()) != 0 {
 		t.Fatalf("expected resolved conflict deleted from local_state.db")
+	}
+}
+
+func TestFlushNowContextWaitsForActiveAndRedirtyFlush(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls atomic.Int32
+	wantErr := errors.New("redirty-boom")
+
+	cs := NewCloudSync("dev-1", func(_ string) error {
+		n := calls.Add(1)
+		if n == 1 {
+			close(started)
+			<-release
+			return nil
+		}
+		return wantErr
+	}, nil)
+
+	firstDone := make(chan error, 1)
+	go func() {
+		firstDone <- cs.FlushNowContext(t.Context(), "normal")
+	}()
+	<-started
+
+	secondDone := make(chan error, 1)
+	go func() {
+		secondDone <- cs.FlushNowContext(t.Context(), "normal")
+	}()
+	time.Sleep(25 * time.Millisecond)
+	select {
+	case err := <-secondDone:
+		t.Fatalf("M-H12: FlushNowContext returned early while active flush still running: %v", err)
+	default:
+	}
+
+	close(release)
+	if err := <-firstDone; !errors.Is(err, wantErr) {
+		t.Fatalf("M-H12: expected first waiter to observe redirty err %v, got %v", wantErr, err)
+	}
+	err2 := <-secondDone
+	if calls.Load() < 2 {
+		t.Fatalf("M-H12: expected redirty flush to execute, calls=%d err2=%v", calls.Load(), err2)
+	}
+	cs.Stop()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := cs.FlushNowContext(ctx, "normal"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
 	}
 }

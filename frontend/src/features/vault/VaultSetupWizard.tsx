@@ -4,6 +4,7 @@ import { useRef, useMemo, useState, useEffect } from 'react';
 import { Check, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
+import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
 import { acquireSecureScreen, releaseSecureScreen } from '../../lib/secureScreen';
 import { useVaultStore } from '../../stores/useVaultStore';
 import { useDriveStore } from '../../stores/useDriveStore';
@@ -179,7 +180,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
                   enterKeyHint="done"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+                  onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
                   placeholder="Create strong Vault Master Password"
                   className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
                 />
@@ -194,7 +195,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
                   enterKeyHint="done"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+                  onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
                   placeholder="Confirm Vault Master Password"
                   className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
                 />
@@ -253,7 +254,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
                       type="text"
                       value={quizInput[idx] ?? ''}
                       onChange={(e) => setQuizInput((p) => ({ ...p, [idx]: e.target.value }))}
-                      onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+                      onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
                       className="w-full min-h-[44px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
                     />
                   </div>

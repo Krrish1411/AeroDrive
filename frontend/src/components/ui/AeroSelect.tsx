@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
+import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
 
 export interface AeroSelectOption<T extends string> {
   value: T;
@@ -77,7 +78,7 @@ export function AeroSelect<T extends string>({
   useEffect(() => {
     if (!open || !listRef.current) return;
     const el = listRef.current.querySelectorAll<HTMLElement>('[role="option"]')[activeIdx];
-    el?.scrollIntoView({ block: 'nearest' });
+    scrollIntoViewRespectingMotion(el, { block: 'nearest', behavior: 'auto' });
   }, [open, activeIdx]);
 
   return (

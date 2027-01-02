@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import { scrollIntoViewRespectingMotion } from '../lib/scrollIntoViewRespectingMotion';
 import type { NodeDTO } from '../lib/types';
 
 interface UseDriveKeyboardNavOpts {
@@ -136,7 +137,7 @@ export function useDriveKeyboardNav({
         const cardEl = containerRef.current?.querySelector<HTMLElement>(
           `[data-file-card="true"][data-node-id="${CSS.escape(nextNode.id)}"]`
         );
-        cardEl?.scrollIntoView({ block: 'nearest' });
+        scrollIntoViewRespectingMotion(cardEl, { block: 'nearest', behavior: 'auto' });
       });
     };
 

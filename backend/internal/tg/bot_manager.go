@@ -104,7 +104,7 @@ func (m *BotManager) HydratePool() error {
 		var botClient *BotMTProtoClient
 		connected := false
 		if payload.APIID > 0 && strings.TrimSpace(payload.APIHash) != "" {
-			botClient = NewBotMTProtoClient(payload.APIID, payload.APIHash, strings.TrimSpace(b.Token))
+			botClient = NewBotMTProtoClient(payload.APIID, payload.APIHash, strings.TrimSpace(b.Token), NewEncryptedSessionStorage(m.store, m.storeMu, b.ID))
 			connected = true
 		}
 		m.pool.Register(&Worker{ID: b.ID, Label: b.Label, IsBot: true, Enabled: true, Connected: connected, Client: botClient})
@@ -191,7 +191,7 @@ func (m *BotManager) AddBot(ctx context.Context, label, rawToken string) (BotInf
 		var botClient *BotMTProtoClient
 		connected := false
 		if apiID > 0 && apiHash != "" {
-			botClient = NewBotMTProtoClient(apiID, apiHash, token)
+			botClient = NewBotMTProtoClient(apiID, apiHash, token, NewEncryptedSessionStorage(m.store, m.storeMu, id))
 			connected = true
 		}
 		m.pool.Register(&Worker{ID: id, Label: lbl, IsBot: true, Enabled: true, Connected: connected, Client: botClient})

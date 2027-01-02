@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, KeyRound, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
+import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
 import { acquireSecureScreen, releaseSecureScreen } from '../../lib/secureScreen';
 import { wipeVaultBiometric } from '../../lib/vaultBiometric';
 import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
@@ -155,7 +156,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
               maxLength={2048}
               value={mnemonic}
               onChange={(e) => setMnemonic(e.target.value)}
-              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+              onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
               placeholder="Enter your 24 recovery words separated by spaces"
               required
               className="w-full p-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
@@ -167,7 +168,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
               maxLength={512}
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+              onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
               placeholder="Current Vault password"
               required
               className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
@@ -184,7 +185,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
               maxLength={512}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+              onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
               placeholder="New password (min 10 chars, Aa1!)"
               minLength={10}
               required
@@ -218,7 +219,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
               maxLength={512}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+              onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
               placeholder="Confirm new password"
               minLength={10}
               required

@@ -4,6 +4,7 @@ import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
+import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
 
 interface TwoFactorModalProps {
   open: boolean;
@@ -115,7 +116,7 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
               enterKeyHint="done"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+              onFocus={(e) => scrollIntoViewRespectingMotion(e.currentTarget, { block: 'center', behavior: 'smooth' })}
               placeholder="Enter Telegram 2FA Password"
               className="w-full min-h-[46px] pl-3.5 pr-11 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:outline-none focus:border-drive"
             />
