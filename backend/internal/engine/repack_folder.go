@@ -20,6 +20,7 @@ type RepackFolderResult struct {
 	ReclaimedBytes  int64                 `json:"reclaimed_bytes"`
 	ActiveEntries   int                   `json:"active_entries"`
 	OldTelegramRefs []vfs.TelegramBlobRef `json:"-"`
+	NewTelegramRefs []vfs.TelegramBlobRef `json:"-"`
 }
 
 // RepackFolderTree recursively repacks all active descendants (both zip_entry and loose file nodes)
@@ -262,5 +263,6 @@ WHERE id = ?`, folderBlobVal, blobSize, now, folderID); err != nil {
 		ReclaimedBytes:  reclaimed,
 		ActiveEntries:   updatedNodes,
 		OldTelegramRefs: refsToDelete,
+		NewTelegramRefs: volumeTelegramRefs(vols, kind),
 	}, nil
 }

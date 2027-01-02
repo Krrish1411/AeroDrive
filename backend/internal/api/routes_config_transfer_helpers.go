@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/config"
@@ -88,7 +89,10 @@ func (s *Server) flushAndLockVault(ctx context.Context, reason string) {
 		fCancel()
 	}
 	pCtx, pCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	_ = s.persistVaultIfUnlocked(pCtx)
+	if pErr := s.persistVaultIfUnlocked(pCtx); pErr != nil {
+		log.Printf("[vault] flushAndLockVault persist failed (%s): %v", reason, pErr)
+		s.markDriveDirty("vault")
+	}
 	pCancel()
 	if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
 		s.vaultHolder.Lock(reason)

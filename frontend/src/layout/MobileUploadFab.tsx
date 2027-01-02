@@ -18,6 +18,10 @@ export function MobileUploadFab({
   const hasSelection = useDriveStore((s) => s.selectedIds.length > 0);
 
   useEffect(() => {
+    if (hasSelection && open) setOpen(false);
+  }, [hasSelection, open]);
+
+  useEffect(() => {
     if (!open) return;
     const unregisterOverlay = registerOverlayCloseHandler(() => setOpen(false));
     const onKeyDown = (e: KeyboardEvent) => {

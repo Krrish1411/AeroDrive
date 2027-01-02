@@ -112,6 +112,9 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if drive == "vault" && s.VaultEpoch() != startEpoch {
+		if len(res.NewTelegramRefs) > 0 {
+			s.deleteTelegramBlobs(context.WithoutCancel(r.Context()), res.NewTelegramRefs)
+		}
 		writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault was locked during repack.")
 		return
 	}
@@ -208,6 +211,9 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if drive == "vault" && s.VaultEpoch() != startEpoch {
+			if len(res.NewTelegramRefs) > 0 {
+				s.deleteTelegramBlobs(context.WithoutCancel(r.Context()), res.NewTelegramRefs)
+			}
 			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault was locked during repack.")
 			return
 		}

@@ -176,19 +176,19 @@ func newCloudSyncWire(
 			var rErr error
 			if ndb != nil {
 				tmpFile, tfErr := os.CreateTemp(paths.DataDir, "ad-snap-*.db")
-				if tfErr == nil {
+				if tfErr != nil {
+					rErr = fmt.Errorf("snapshot create temp: %w", tfErr)
+				} else {
 					tmpPath := tmpFile.Name()
 					_ = tmpFile.Close()
 					_ = os.Remove(tmpPath)
 					defer func() { _ = os.Remove(tmpPath) }()
-					if _, vErr := ndb.ExecContext(syncCtx, `VACUUM INTO ?`, tmpPath); vErr == nil {
+					if _, vErr := ndb.ExecContext(syncCtx, `VACUUM INTO ?`, tmpPath); vErr != nil {
+						rErr = fmt.Errorf("snapshot vacuum into: %w", vErr)
+					} else {
 						_ = os.Chmod(tmpPath, 0o600)
 						raw, rErr = os.ReadFile(tmpPath)
-					} else {
-						raw, rErr = os.ReadFile(paths.NormalDBPath())
 					}
-				} else {
-					raw, rErr = os.ReadFile(paths.NormalDBPath())
 				}
 			} else {
 				raw, rErr = os.ReadFile(paths.NormalDBPath())

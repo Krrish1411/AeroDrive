@@ -93,9 +93,6 @@ VALUES (?, 'vault_thumb_pack', ?, ?, ?, ?, NULL, ?, 0, 1, ?)`,
 		if delErr := t.blobStore.DeleteMessages(upCtx, delCh, []int{int(prevMsgID)}); delErr != nil {
 			t.recordDeleteFailure(delCh, []int{int(prevMsgID)})
 		}
-		if prevBlobID != "" && prevBlobID != newBlobID {
-			_, _ = db.ExecContext(upCtx, `DELETE FROM blobs WHERE id = ?`, prevBlobID)
-		}
 	}
 	t.cleanupOrphanThumbPacks(upCtx, db, "vault_thumb_pack", newChID)
 	if t.cloudSync != nil {

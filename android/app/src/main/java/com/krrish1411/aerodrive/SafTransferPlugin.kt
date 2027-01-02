@@ -2,13 +2,10 @@ package com.krrish1411.aerodrive
 
 import android.Manifest
 import android.app.Activity
-import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import androidx.activity.result.ActivityResult
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
@@ -104,19 +101,14 @@ class SafTransferPlugin : Plugin() {
                     treeUri = treeUri, drive = drive, parentId = parentId, mode = mode, jobId = jobId,
                     isCancelled = { uploadEntry.cancelled }, onConn = { uploadEntry.conn = it }
                 ) { bytesDone, bytesTotal, partsDone, partsTotal, activeName ->
-                    notifyListeners("safUploadProgress", JSObject().apply {
-                        put("job_id", jobId); put("bytes_done", bytesDone); put("bytes_total", bytesTotal)
-                        put("parts_done", partsDone); put("parts_total", partsTotal); put("name", activeName); put("status", "running")
-                    })
+                    notifyListeners("safUploadProgress", SafTransferHelpers.folderUploadProgress(jobId, bytesDone, bytesTotal, partsDone, partsTotal, activeName))
                 }
                 completed = true
                 call.resolve(JSObject().apply { put("ok", true) })
             } catch (e: Exception) { call.reject("folder_upload_error: ${e.message}", e) } finally {
                 SafTransferRegistry.removeUpload(jobId, uploadEntry)
                 try { uploadEntry.conn?.disconnect() } catch (_: Exception) {}
-                if (completed) {
-                    try { appCtx.contentResolver.releasePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-                }
+                if (completed) SafTransferHelpers.releasePersistableRead(appCtx, treeUri)
             }
         }
     }
@@ -152,24 +144,13 @@ class SafTransferPlugin : Plugin() {
         }
         SafTransferRegistry.transferPool.execute {
             if (uploadEntry.cancelled) { SafTransferRegistry.removeUpload(jobId, uploadEntry); call.reject("cancelled", "CANCELLED"); return@execute }
-            try {
-                val (fileName, fileSize) = SafFolderHelper.queryMeta(appCtx, uri)
-                val qs = buildString {
-                    append("?drive=").append(Uri.encode(drive))
-                    if (parentId.isNotEmpty()) append("&parent_id=").append(Uri.encode(parentId))
-                    append("&name=").append(Uri.encode(fileName)).append("&size_bytes=").append(fileSize).append("&client_job_id=").append(Uri.encode(jobId))
-                }
-                val status = SafUploadRetryHelper.retryTransientHttpUpload(isCancelled = { uploadEntry.cancelled }) {
-                    SafFolderHelper.streamSingleMultipart(
-                        context = appCtx, urlStr = "${endpoint.url}$uploadPath$qs", token = endpoint.token, uri = uri,
-                        fileName = fileName, drive = drive, parentId = parentId, chunkSize = CHUNK_SIZE, totalBytes = fileSize.coerceAtLeast(0L),
-                        isCancelled = { uploadEntry.cancelled }, onConn = { uploadEntry.conn = it },
-                        onProgress = { done, total -> notifyListeners("safUploadProgress", JSObject().apply { put("job_id", jobId); put("bytes_done", done); put("bytes_total", total); put("name", fileName); put("status", "running") }) }
-                    )
-                }
-                if (status !in 200..299) { call.reject("upload_failed_http_$status"); return@execute }
-                call.resolve(JSObject().apply { put("name", fileName); put("sizeBytes", fileSize); put("status", status) })
-            } catch (e: Exception) { call.reject("upload_error: ${e.message}", e) } finally { SafTransferRegistry.removeUpload(jobId, uploadEntry); try { uploadEntry.conn?.disconnect() } catch (_: Exception) {} }
+            SafTransferHelpers.executeSingleFileUpload(
+                appCtx = appCtx, endpoint = endpoint, uploadPath = uploadPath, uri = uri,
+                drive = drive, parentId = parentId, jobId = jobId, chunkSize = CHUNK_SIZE, uploadEntry = uploadEntry,
+                onProgress = { notifyListeners("safUploadProgress", it) },
+                onSuccess = { call.resolve(it) },
+                onError = { msg, e -> if (e == null) call.reject(msg) else call.reject(msg, e) },
+            )
         }
     }
 
@@ -178,7 +159,7 @@ class SafTransferPlugin : Plugin() {
         if (call == null) return
         if (result.resultCode != Activity.RESULT_OK) { call.reject("cancelled"); return }
         val uri = result.data?.data ?: run { call.reject("no_folder_selected"); return }
-        takePersistableRead(uri, result.data?.flags ?: 0)
+        SafTransferHelpers.takePersistableRead(context, uri, result.data?.flags ?: 0)
         call.resolve(JSObject().apply { put("uri", uri.toString()) })
     }
 
@@ -187,7 +168,7 @@ class SafTransferPlugin : Plugin() {
         if (call == null) return
         if (result.resultCode != Activity.RESULT_OK) { call.reject("cancelled"); return }
         val uri = result.data?.data ?: run { call.reject("no_folder_selected"); return }
-        takePersistableRead(uri, result.data?.flags ?: 0)
+        SafTransferHelpers.takePersistableRead(context, uri, result.data?.flags ?: 0)
         interactivePool.execute {
             try {
                 val scan = SafFolderHelper.scanTree(context, uri)
@@ -198,7 +179,7 @@ class SafTransferPlugin : Plugin() {
                     put("totalBytes", scan.totalBytes)
                 })
             } catch (e: Exception) {
-                try { context.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+                SafTransferHelpers.releasePersistableRead(context, uri)
                 call.reject("folder_scan_error: ${e.message}", e)
             }
         }
@@ -207,14 +188,8 @@ class SafTransferPlugin : Plugin() {
     @PluginMethod
     fun releaseTreeUri(call: PluginCall) {
         val raw = call.getString("treeUri")
-        if (!raw.isNullOrBlank()) {
-            try { context.contentResolver.releasePersistableUriPermission(Uri.parse(raw), Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-        }
+        if (!raw.isNullOrBlank()) SafTransferHelpers.releasePersistableRead(context, Uri.parse(raw))
         call.resolve(JSObject().apply { put("released", true) })
-    }
-
-    private fun takePersistableRead(uri: Uri, flags: Int) {
-        try { context.contentResolver.takePersistableUriPermission(uri, flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
     }
 
     @PermissionCallback
@@ -246,39 +221,25 @@ class SafTransferPlugin : Plugin() {
             }
             SafTransferRegistry.transferPool.execute {
                 if (entry.cancelled) { SafTransferRegistry.removeDownload(jobId, entry); call.reject("cancelled", "CANCELLED"); return@execute }
-                var target: java.io.File? = null
-                try {
-                    val f = SafDownloadHelper.resolveLegacyDownloadFile(appCtx, fileName); target = f
-                    val total = SafDownloadHelper.downloadResumableToFile(f, endpoint.url, streamPath, endpoint.token, CHUNK_SIZE, { entry.cancelled }, { entry.conn = it }, appCtx) { done, totalBytes, speedBps, phase ->
-                        notifyListeners("safDownloadProgress", JSObject().apply { put("jobId", jobId); put("bytesDone", done); put("bytesTotal", totalBytes); put("speedBps", speedBps); put("phase", phase) })
-                    }
-                    call.resolve(JSObject().apply { put("uri", Uri.fromFile(f).toString()); put("file_name", f.name); put("bytesWritten", total) })
-                } catch (e: Exception) {
-                    target?.delete()
-                    if (entry.cancelled) call.reject("cancelled", "CANCELLED") else call.reject("download_error: ${e.message}", e)
-                } finally { SafTransferRegistry.removeDownload(jobId, entry); try { entry.conn?.disconnect() } catch (_: Exception) {} }
+                SafTransferHelpers.executeLegacyDownload(
+                    appCtx = appCtx, endpoint = endpoint, streamPath = streamPath, fileName = fileName,
+                    jobId = jobId, chunkSize = CHUNK_SIZE, entry = entry,
+                    onProgress = { notifyListeners("safDownloadProgress", it) },
+                    onSuccess = { call.resolve(it) },
+                    onError = { msg, e -> if (e == null) call.reject(msg, "CANCELLED") else call.reject(msg, e) },
+                )
             }
             return
         }
         SafTransferRegistry.transferPool.execute {
             if (entry.cancelled) { SafTransferRegistry.removeDownload(jobId, entry); call.reject("cancelled", "CANCELLED"); return@execute }
-            val resolver = appCtx.contentResolver
-            val safeName = SafFolderHelper.sanitizeName(fileName)
-            val values = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, safeName); put(MediaStore.Downloads.MIME_TYPE, mimeType); put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/AeroDrive"); put(MediaStore.Downloads.IS_PENDING, 1) }
-            val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: run { SafTransferRegistry.removeDownload(jobId, entry); call.reject("mediastore_insert_failed"); return@execute }
-            entry.itemUri = itemUri
-            try {
-                val total = SafDownloadHelper.downloadResumableToMediaStore(
-                    resolver, itemUri, endpoint.url, streamPath, endpoint.token, CHUNK_SIZE, { entry.cancelled }, { entry.conn = it },
-                    fileName = safeName, onBeforeFinalize = { SafTransferRegistry.removeDownload(jobId, entry); entry.itemUri = null }
-                ) { done, totalBytes, speedBps, phase ->
-                    notifyListeners("safDownloadProgress", JSObject().apply { put("jobId", jobId); put("bytesDone", done); put("bytesTotal", totalBytes); put("speedBps", speedBps); put("phase", phase) })
-                }
-                call.resolve(JSObject().apply { put("uri", itemUri.toString()); put("file_name", safeName); put("bytesWritten", total) })
-            } catch (e: Exception) {
-                entry.itemUri?.let { u -> try { resolver.delete(u, null, null) } catch (_: Exception) {} }
-                if (entry.cancelled) call.reject("cancelled", "CANCELLED") else call.reject("download_error: ${e.message}", e)
-            } finally { SafTransferRegistry.removeDownload(jobId, entry); try { entry.conn?.disconnect() } catch (_: Exception) {} }
+            SafTransferHelpers.executeMediaStoreDownload(
+                appCtx = appCtx, endpoint = endpoint, streamPath = streamPath, fileName = fileName,
+                mimeType = mimeType, jobId = jobId, chunkSize = CHUNK_SIZE, entry = entry,
+                onProgress = { notifyListeners("safDownloadProgress", it) },
+                onSuccess = { call.resolve(it) },
+                onError = { msg, e -> if (e == null && msg == "cancelled") call.reject(msg, "CANCELLED") else if (e == null) call.reject(msg) else call.reject(msg, e) },
+            )
         }
     }
 

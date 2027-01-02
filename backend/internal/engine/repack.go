@@ -20,7 +20,8 @@ type RepackResult struct {
 	NewSizeBytes   int64               `json:"new_size_bytes"`
 	ReclaimedBytes int64               `json:"reclaimed_bytes"`
 	ActiveEntries  int                 `json:"active_entries"`
-	OldTelegramRef vfs.TelegramBlobRef `json:"old_telegram_ref"`
+	OldTelegramRef vfs.TelegramBlobRef   `json:"old_telegram_ref"`
+	NewTelegramRefs []vfs.TelegramBlobRef `json:"-"`
 }
 
 // VolumeCommitFunc uploads the compacted volume stream and returns its permanent Telegram ref.
@@ -243,7 +244,8 @@ WHERE blob_id = ? AND node_type = 'zip_folder'`, folderBlobVal, blobSize, now, o
 		OldSizeBytes:   oldSize,
 		NewSizeBytes:   blobSize,
 		ReclaimedBytes: reclaimed,
-		ActiveEntries:  updatedNodes,
-		OldTelegramRef: oldRef,
+		ActiveEntries:   updatedNodes,
+		OldTelegramRef:  oldRef,
+		NewTelegramRefs: volumeTelegramRefs(vols, oldRef.Kind),
 	}, nil
 }

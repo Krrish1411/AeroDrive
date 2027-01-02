@@ -270,6 +270,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), 0, ?, ?)`,
 	if err := reconstructFoldersAndReplayOps(ctx, tx, drive, rootID, sortedMsgs, ops, existingNodes, referencedParents, &report, now); err != nil {
 		return RebuildReport{}, err
 	}
+	if _, err := repairOrphanAndCycleNodesTx(ctx, tx); err != nil {
+		return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: repair orphans: %w", err)
+	}
 
 	var actualNodes int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM nodes WHERE id NOT IN ('root', 'vault_root')`).Scan(&actualNodes); err != nil {
@@ -289,7 +292,6 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), 0, ?, ?)`,
 	if err := tx.Commit(); err != nil {
 		return RebuildReport{}, fmt.Errorf("vfs.applyTelegramRebuild: commit: %w", err)
 	}
-	_, _ = RepairOrphanAndCycleNodes(ctx, db)
 	sort.Strings(report.IncompleteGroups)
 	return report, nil
 }
