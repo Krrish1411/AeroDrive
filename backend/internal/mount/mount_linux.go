@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -31,8 +32,10 @@ type Manager struct {
 	vaultHolder *crypto.VaultKeyHolder
 	adapter     *Adapter
 	cache       *IdleFreeingLRUCache
-	blobFetcher engine.BlobRangeFetcher
-	writeHooks  WriteHooks
+	blobFetcher  engine.BlobRangeFetcher
+	writeHooks   WriteHooks
+	vaultEpochFn func() uint64
+	localEpoch   atomic.Uint64
 }
 // SetBlobFetcher attaches the live or mock Telegram blob range fetcher for FUSE reads.
 func (m *Manager) SetBlobFetcher(fetcher engine.BlobRangeFetcher) {
@@ -90,13 +93,6 @@ func (m *Manager) Status() Status {
 		Driver:     "go-fuse-pure",
 		Reason:     reason,
 	}
-}
-
-// OnVaultLock immediately evicts all cached decrypted Vault chunks and wipes open write buffers.
-func (m *Manager) OnVaultLock() {
-	if m == nil { return }
-	m.wipeAllVaultHandles()
-	if m.cache != nil { m.cache.InvalidatePrefix("vault:") }
 }
 
 func forceLazyUnmount(mp string) error {

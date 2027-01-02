@@ -153,6 +153,13 @@ func (s *Server) WipeVaultRuntimeState(reason string) {
 // Master Key is still valid in RAM, then kicks off cloud sync if Vault has unsent changes.
 func (s *Server) FlushVaultBeforeLock(ctx context.Context) error {
 	base := context.WithoutCancel(ctx)
+	if s.activeDriveTransferCount("vault") > 0 {
+		s.cancelDriveTransfers("vault")
+		deadline := time.Now().Add(800 * time.Millisecond)
+		for time.Now().Before(deadline) && s.activeDriveTransferCount("vault") > 0 {
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
 	if s.vaultThumbFlush != nil {
 		fCtx, fCancel := context.WithTimeout(base, 5*time.Second)
 		_ = s.vaultThumbFlush(fCtx)

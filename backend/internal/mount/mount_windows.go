@@ -33,6 +33,9 @@ func (m *Manager) SetBlobFetcher(_ engine.BlobRangeFetcher) {}
 // SetWriteHooks is a no-op on Windows until WinFsp write callbacks are mounted.
 func (m *Manager) SetWriteHooks(_ WriteHooks) {}
 
+// SetVaultEpochFn is a no-op on Windows until WinFsp data callbacks are mounted.
+func (m *Manager) SetVaultEpochFn(_ func() uint64) {}
+
 // SetCacheLimitMB updates the idle-freeing LRU cache budget on Windows.
 func (m *Manager) SetCacheLimitMB(mb int) {
 	if m.cache != nil {

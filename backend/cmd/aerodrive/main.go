@@ -126,6 +126,7 @@ func run() error {
 	mountAdapter := mount.NewAdapter(cfg.MountInPlaceCapMB, cfg.ShowMountEditWarning, broadcast)
 	mountCache := mount.NewIdleFreeingLRUCache(cfg.MountLRUCacheMB, 0, 0)
 	mountMgr := mount.NewManager(normalDB, vaultDB, vaultHolder, mountAdapter, mountCache)
+	mountMgr.SetVaultEpochFn(func() uint64 { if srv != nil { return srv.VaultEpoch() }; return 0 })
 	blobStore := tg.NewGotdBlobStore(secretStore, storeMu, pool, normalDB.DB())
 	channelMgr := tg.NewChannelManager(secretStore, storeMu, normalDB.DB())
 	var userClient *tg.UserClient

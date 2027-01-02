@@ -30,6 +30,42 @@ func unregisterVaultHandle(h *fuseWriteHandle) {
 	vaultHandlesMu.Unlock()
 }
 
+// SetVaultEpochFn wires the backend Vault epoch counter for FUSE read TOCTOU checks.
+func (m *Manager) SetVaultEpochFn(fn func() uint64) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.vaultEpochFn = fn
+	m.mu.Unlock()
+}
+
+func (m *Manager) vaultEpoch() uint64 {
+	if m == nil {
+		return 0
+	}
+	m.mu.Lock()
+	fn := m.vaultEpochFn
+	m.mu.Unlock()
+	ep := m.localEpoch.Load()
+	if fn != nil {
+		ep += fn()
+	}
+	return ep
+}
+
+// OnVaultLock immediately bumps the local Vault epoch, wipes open write buffers, and evicts cached Vault chunks.
+func (m *Manager) OnVaultLock() {
+	if m == nil {
+		return
+	}
+	m.localEpoch.Add(1)
+	m.wipeAllVaultHandles()
+	if m.cache != nil {
+		m.cache.InvalidatePrefix("vault:")
+	}
+}
+
 func (m *Manager) wipeAllVaultHandles() {
 	vaultHandlesMu.Lock()
 	snapshot := make([]*fuseWriteHandle, 0, len(vaultHandles))

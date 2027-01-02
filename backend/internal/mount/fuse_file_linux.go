@@ -117,10 +117,12 @@ func (f *fuseFileNode) Read(ctx context.Context, _ fs.FileHandle, dest []byte, o
 	}
 
 	var masterKey []byte
+	var startEpoch uint64
 	if f.drive == "vault" {
 		if !f.mgr.isVaultUnlocked() {
 			return nil, syscall.EACCES
 		}
+		startEpoch = f.mgr.vaultEpoch()
 		mk, err := f.mgr.vaultHolder.CopyKey()
 		if err != nil {
 			return nil, syscall.EACCES
@@ -153,6 +155,10 @@ func (f *fuseFileNode) Read(ctx context.Context, _ fs.FileHandle, dest []byte, o
 	if err != nil {
 		log.Printf("aerodrive.fuse: read %s/%s failed: %v", f.drive, f.nodeID, err)
 		return nil, syscall.EIO
+	}
+	if f.drive == "vault" && (!f.mgr.isVaultUnlocked() || f.mgr.vaultEpoch() != startEpoch) {
+		clear(data)
+		return nil, syscall.EACCES
 	}
 	if f.mgr.cache != nil {
 		f.mgr.cache.Put(cacheKey, data, f.drive == "vault")

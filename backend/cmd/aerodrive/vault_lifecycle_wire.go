@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"time"
 
 	"github.com/krrish1411/aerodrive/backend/internal/api"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
@@ -28,6 +29,9 @@ func handleSessionExpired(
 	getUserClient func() *tg.UserClient,
 	authMgr *tg.AuthManager,
 ) {
+	if srv := getSrv(); srv != nil {
+		srv.CancelAllActiveTransfers(800 * time.Millisecond)
+	}
 	if vaultHolder != nil && vaultHolder.IsUnlocked() {
 		vaultHolder.Lock("session_expired")
 	} else if srv := getSrv(); srv != nil {

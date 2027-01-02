@@ -74,12 +74,9 @@ func (s *Server) cancelDriveTransfers(drive string) int {
 	}
 	s.transfersMu.Lock()
 	var toCancel []context.CancelFunc
-	for id, t := range s.activeTransfers {
-		if t.drive == drive {
-			if t.cancel != nil {
-				toCancel = append(toCancel, t.cancel)
-			}
-			delete(s.activeTransfers, id)
+	for _, t := range s.activeTransfers {
+		if t.drive == drive && t.cancel != nil {
+			toCancel = append(toCancel, t.cancel)
 		}
 	}
 	s.transfersMu.Unlock()

@@ -5,6 +5,11 @@ import (
 	"time"
 )
 
+// CancelAllActiveTransfers cancels all normal and vault transfers and waits up to wait for them to unregister.
+func (s *Server) CancelAllActiveTransfers(wait time.Duration) {
+	s.cancelAllActiveTransfers(wait)
+}
+
 func (s *Server) cancelAllActiveTransfers(wait time.Duration) {
 	if s.activeDriveTransferCount("vault") == 0 && s.activeDriveTransferCount("normal") == 0 {
 		return
