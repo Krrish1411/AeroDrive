@@ -86,7 +86,7 @@ internal object SafTransferHelpers {
     fun buildMediaStoreDownloadValues(safeName: String, mimeType: String): ContentValues =
         ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-            put(MediaStore.Downloads.MIME_TYPE, mimeType)
+            put(MediaStore.Downloads.MIME_TYPE, SafUploadRetryHelper.sanitizeMimeType(mimeType))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/AeroDrive")
                 put(MediaStore.Downloads.IS_PENDING, 1)
@@ -205,12 +205,17 @@ internal object SafTransferHelpers {
                 onError("upload_failed_http_$status", null)
                 return
             }
+            if (uploadEntry.cancelled) {
+                onError("cancelled", null)
+                return
+            }
             onSuccess(JSObject().apply { put("name", fileName); put("sizeBytes", fileSize); put("status", status) })
         } catch (e: Exception) {
             onError("upload_error: ${e.message}", e)
         } finally {
             SafTransferRegistry.removeUpload(jobId, uploadEntry)
             try { uploadEntry.conn?.disconnect() } catch (_: Exception) {}
+            releasePersistableRead(appCtx, uri)
         }
     }
 }

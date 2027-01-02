@@ -37,6 +37,7 @@ android {
     }
     buildTypes {
         release {
+            // Local release builds without keystore env vars emit unsigned APKs; CI enforces signing in release.yml.
             if (signingConfigs.release.storeFile != null) {
                 signingConfig signingConfigs.release
             }
@@ -68,12 +69,3 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
-
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
-}

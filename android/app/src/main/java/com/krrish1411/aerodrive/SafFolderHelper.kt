@@ -115,6 +115,7 @@ object SafFolderHelper {
                 if (SafUploadRetryHelper.isRetryableHttpStatus(code)) throw IOException("zip_upload_http_$code")
                 throw IllegalStateException("zip_upload_http_$code")
             }
+            if (isCancelled()) throw IOException("cancelled")
             onProgress?.invoke(scan.totalBytes, scan.totalBytes, scan.entries.size, scan.entries.size, scan.rootName)
         } finally {
             onConn(null)
@@ -135,8 +136,10 @@ object SafFolderHelper {
         onProgress: UploadProgressFn?
     ) {
         val folderCache = mutableMapOf<String, String>()
-        val topId = SafMetaHelper.ensureFolder(endpointUrl, token, drive, rootParentId, scan.rootName, onConn)
-            ?: throw IOException("create_folder_failed:${scan.rootName}")
+        val topId = SafUploadRetryHelper.retryTransientUpload(isCancelled = isCancelled) {
+            SafMetaHelper.ensureFolder(endpointUrl, token, drive, rootParentId, scan.rootName, onConn)
+                ?: throw IOException("create_folder_failed:${scan.rootName}")
+        }
         folderCache[""] = topId
 
         // Create every directory (including empty nested subfolders) before uploading files.
@@ -147,8 +150,10 @@ object SafFolderHelper {
             var acc = ""
             for (seg in segs) {
                 acc = if (acc.isEmpty()) seg else "$acc/$seg"
-                curParent = folderCache[acc] ?: (SafMetaHelper.ensureFolder(endpointUrl, token, drive, curParent, seg, onConn)
-                    ?: throw IOException("create_folder_failed:$seg")).also { folderCache[acc] = it }
+                curParent = folderCache[acc] ?: SafUploadRetryHelper.retryTransientUpload(isCancelled = isCancelled) {
+                    SafMetaHelper.ensureFolder(endpointUrl, token, drive, curParent, seg, onConn)
+                        ?: throw IOException("create_folder_failed:$seg")
+                }.also { folderCache[acc] = it }
             }
         }
 
@@ -189,6 +194,7 @@ object SafFolderHelper {
             if (status !in 200..299) throw IllegalStateException("file_upload_http_$status")
             totalSent += if (lastFileStreamed > 0L) lastFileStreamed else entry.sizeBytes.coerceAtLeast(0L)
         }
+        if (isCancelled()) throw IOException("cancelled")
         onProgress?.invoke(scan.totalBytes, scan.totalBytes, scan.entries.size, scan.entries.size, scan.rootName)
     }
 
@@ -264,9 +270,15 @@ object SafFolderHelper {
     )
 
     fun sanitizeName(raw: String): String {
-        var cleaned = raw.replace("\u0000", "").replace("/", "_").replace("\\", "_")
-            .replace("\"", "_").replace("\r", "").replace("\n", "").trim()
-            .trimEnd('.', ' ')
+        val sb = StringBuilder(raw.length)
+        for (ch in raw) {
+            when {
+                ch.code in 0x00..0x1F || ch.code == 0x7F -> {}
+                ch == '/' || ch == '\\' || ch == '"' || ch == '<' || ch == '>' || ch == ':' || ch == '|' || ch == '?' || ch == '*' -> sb.append('_')
+                else -> sb.append(ch)
+            }
+        }
+        var cleaned = sb.toString().trim().trimEnd('.', ' ')
         if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") return "file"
         val stem = cleaned.substringBefore('.').uppercase()
         if (stem in RESERVED_WIN_NAMES) cleaned = "_$cleaned"

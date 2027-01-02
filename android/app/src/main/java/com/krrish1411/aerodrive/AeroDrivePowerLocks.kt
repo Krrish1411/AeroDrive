@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
+import android.util.Log
 
 class AeroDrivePowerLocks(private val context: Context) {
     private val lock = Any()
@@ -50,8 +51,8 @@ class AeroDrivePowerLocks(private val context: Context) {
     }
 
     fun release() = synchronized(lock) {
-        try { wakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
-        try { wifiLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
+        try { wakeLock?.let { if (it.isHeld) it.release() } } catch (e: Exception) { Log.d("AeroDrive", "wakeLock release failed", e) }
+        try { wifiLock?.let { if (it.isHeld) it.release() } } catch (e: Exception) { Log.d("AeroDrive", "wifiLock release failed", e) }
     }
 
     companion object {

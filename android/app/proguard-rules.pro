@@ -7,3 +7,4 @@
 -keepclassmembers class * { @com.getcapacitor.annotation.ActivityCallback <methods>; }
 -keepclassmembers class * { @com.getcapacitor.annotation.PermissionCallback <methods>; }
 -keep class com.krrish1411.aerodrive.AeroDriveService { *; }
+-keep class com.krrish1411.aerodrive.**Receiver { *; }

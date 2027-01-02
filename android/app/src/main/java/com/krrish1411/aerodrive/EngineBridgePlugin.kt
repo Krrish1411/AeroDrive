@@ -138,15 +138,22 @@ class EngineBridgePlugin : Plugin() {
             putExtra(AeroDriveService.EXTRA_ACTIVE, active)
         }
         if (active) {
+            val alreadyActive = AeroDriveService.isForegroundActive()
             try {
-                ContextCompat.startForegroundService(context, intent)
+                if (alreadyActive) {
+                    context.startService(intent)
+                } else {
+                    ContextCompat.startForegroundService(context, intent)
+                }
                 call.resolve(JSObject().apply {
-                    put("active", AeroDriveService.isForegroundActive())
+                    put("active", alreadyActive)
+                    put("pending", !alreadyActive)
                     put("requested", true)
                 })
             } catch (e: Exception) {
                 call.resolve(JSObject().apply {
                     put("active", false)
+                    put("pending", false)
                     put("requested", false)
                     put("reason", e.message ?: "fgs_start_blocked")
                 })
@@ -250,29 +257,7 @@ class EngineBridgePlugin : Plugin() {
 
     @PluginMethod
     fun openExternalMedia(call: PluginCall) {
-        val raw = call.getString("url")?.trim() ?: ""
-        val uri = try { Uri.parse(raw) } catch (_: Exception) { null }
-        val path = uri?.path ?: ""
-        val expectedPort = AeroDriveService.currentEndpoint()?.port
-        if (uri == null || uri.scheme != "http" || uri.host != "127.0.0.1" || !path.startsWith("/api/v1/stream/")) {
-            call.reject("non_loopback_url_rejected")
-            return
-        }
-        if (!isAllowedExternalMediaPort(uri.port, expectedPort)) {
-            call.reject("loopback_port_mismatch")
-            return
-        }
-        val mime = normalizeExternalMediaMime(call.getString("mime"))
-        try {
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, mime)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-            call.resolve(JSObject().apply { put("opened", true) })
-        } catch (e: Exception) {
-            call.reject("no_external_player: ${e.message}", e)
-        }
+        EngineBridgeMediaHelper.openExternalMedia(context, call)
     }
 
     @PluginMethod

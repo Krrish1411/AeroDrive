@@ -36,7 +36,7 @@ internal object SafTreeScanner {
         var totalBytes = 0L
 
         fun walk(docId: String, prefix: String, depth: Int) {
-            if (depth > MAX_SCAN_DEPTH) return
+            if (depth > MAX_SCAN_DEPTH) throw IllegalStateException("folder_too_deep")
             val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
             val cols = arrayOf(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -56,10 +56,13 @@ internal object SafTreeScanner {
                     val rel = if (prefix.isEmpty()) name else "$prefix/$name"
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                         if (!visited.add(childId)) continue
+                        if (entries.size + dirs.size >= MAX_SCAN_ENTRIES) {
+                            throw IllegalStateException("folder_too_large")
+                        }
                         dirs.add(rel)
                         walk(childId, rel, depth + 1)
                     } else {
-                        if (entries.size >= MAX_SCAN_ENTRIES) {
+                        if (entries.size + dirs.size >= MAX_SCAN_ENTRIES) {
                             throw IllegalStateException("folder_too_large")
                         }
                         val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)

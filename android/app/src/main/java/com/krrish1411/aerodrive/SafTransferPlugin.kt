@@ -46,6 +46,7 @@ class SafTransferPlugin : Plugin() {
     fun pickAndUploadFile(call: PluginCall) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
             type = call.getString("mimeType") ?: "*/*"
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
         }
@@ -103,6 +104,10 @@ class SafTransferPlugin : Plugin() {
                 ) { bytesDone, bytesTotal, partsDone, partsTotal, activeName ->
                     notifyListeners("safUploadProgress", SafTransferHelpers.folderUploadProgress(jobId, bytesDone, bytesTotal, partsDone, partsTotal, activeName))
                 }
+                if (uploadEntry.cancelled) {
+                    call.reject("cancelled", "CANCELLED")
+                    return@execute
+                }
                 completed = true
                 call.resolve(JSObject().apply { put("ok", true) })
             } catch (e: Exception) { call.reject("folder_upload_error: ${e.message}", e) } finally {
@@ -130,13 +135,14 @@ class SafTransferPlugin : Plugin() {
         if (call == null) return
         if (result.resultCode != Activity.RESULT_OK) { call.reject("cancelled"); return }
         val uri = result.data?.data ?: run { call.reject("no_file_selected"); return }
+        val appCtx = context.applicationContext
+        SafTransferHelpers.takePersistableRead(appCtx, uri, result.data?.flags ?: 0)
         val endpoint = AeroDriveService.currentEndpoint() ?: run { call.reject("engine_not_ready"); return }
         val drive = call.getString("drive") ?: "normal"
         val parentId = call.getString("parentId") ?: ""
         val uploadPath = call.getString("uploadPath") ?: DEFAULT_UPLOAD_PATH
         if (!SafZipValidator.isSafeUploadPath(uploadPath)) { call.reject("invalid_upload_path"); return }
         val jobId = call.getString("jobId") ?: "saf-file-${UUID.randomUUID()}"
-        val appCtx = context.applicationContext
         val uploadEntry = SafTransferRegistry.ActiveUpload()
         if (!SafTransferRegistry.tryRegisterUpload(jobId, uploadEntry)) {
             call.reject("transfer_already_active")
@@ -149,7 +155,7 @@ class SafTransferPlugin : Plugin() {
                 drive = drive, parentId = parentId, jobId = jobId, chunkSize = CHUNK_SIZE, uploadEntry = uploadEntry,
                 onProgress = { notifyListeners("safUploadProgress", it) },
                 onSuccess = { call.resolve(it) },
-                onError = { msg, e -> if (e == null) call.reject(msg) else call.reject(msg, e) },
+                onError = { msg, e -> if (e == null && msg == "cancelled") call.reject(msg, "CANCELLED") else if (e == null) call.reject(msg) else call.reject(msg, e) },
             )
         }
     }
@@ -168,10 +174,11 @@ class SafTransferPlugin : Plugin() {
         if (call == null) return
         if (result.resultCode != Activity.RESULT_OK) { call.reject("cancelled"); return }
         val uri = result.data?.data ?: run { call.reject("no_folder_selected"); return }
-        SafTransferHelpers.takePersistableRead(context, uri, result.data?.flags ?: 0)
+        val appCtx = context.applicationContext
+        SafTransferHelpers.takePersistableRead(appCtx, uri, result.data?.flags ?: 0)
         interactivePool.execute {
             try {
-                val scan = SafFolderHelper.scanTree(context, uri)
+                val scan = SafFolderHelper.scanTree(appCtx, uri)
                 call.resolve(JSObject().apply {
                     put("treeUri", uri.toString())
                     put("name", scan.rootName)
@@ -179,7 +186,7 @@ class SafTransferPlugin : Plugin() {
                     put("totalBytes", scan.totalBytes)
                 })
             } catch (e: Exception) {
-                SafTransferHelpers.releasePersistableRead(context, uri)
+                SafTransferHelpers.releasePersistableRead(appCtx, uri)
                 call.reject("folder_scan_error: ${e.message}", e)
             }
         }
@@ -251,9 +258,10 @@ class SafTransferPlugin : Plugin() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             requestPermissionForAlias("storage", call, "onStoragePermissionResult"); return
         }
+        val appCtx = context.applicationContext
         interactivePool.execute {
             try {
-                call.resolve(JSObject().apply { put("file_name", SafDownloadHelper.saveBytesToDownloads(context, b64, name, mime)) })
+                call.resolve(JSObject().apply { put("file_name", SafDownloadHelper.saveBytesToDownloads(appCtx, b64, name, mime)) })
             } catch (e: Exception) { call.reject("save_failed: ${e.message}", e) }
         }
     }

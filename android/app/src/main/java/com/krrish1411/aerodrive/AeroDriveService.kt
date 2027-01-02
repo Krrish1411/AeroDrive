@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.util.Log
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -99,6 +100,7 @@ class AeroDriveService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
+                timedOut = false
                 ensureEngineStarted()
                 return START_NOT_STICKY
             }
@@ -162,7 +164,13 @@ class AeroDriveService : Service() {
                 }
                 val prevStop = synchronized(engineLifecycleLock) { pendingStopThread }
                 if (prevStop != null && prevStop.isAlive) {
-                    try { prevStop.join(19_000) } catch (_: InterruptedException) {}
+                    try {
+                        prevStop.join(19_000)
+                    } catch (e: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        Log.d("AeroDrive", "interrupted waiting for previous engine stop", e)
+                        return@execute
+                    }
                 }
                 val proc = synchronized(engineLifecycleLock) {
                     if (isEngineAlive()) return@execute
@@ -177,7 +185,7 @@ class AeroDriveService : Service() {
                         mainHandler.removeCallbacks(renewWakeLockRunnable)
                         powerLocks.release()
                         if (foregroundActiveRef.compareAndSet(true, false)) {
-                            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+                            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (e: Exception) { Log.d("AeroDrive", "stopForeground on exit failed", e) }
                         }
                         sendBroadcast(
                             Intent(ACTION_ENGINE_EXITED)
@@ -233,7 +241,12 @@ class AeroDriveService : Service() {
         }
         t.start()
         if (block) {
-            try { t.join(5_000) } catch (_: InterruptedException) {}
+            try {
+                t.join(5_000)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                Log.d("AeroDrive", "interrupted waiting for engine stop thread", e)
+            }
         }
     }
 

@@ -134,7 +134,7 @@ object SafDownloadHelper {
                     if (conn.getHeaderField("Accept-Ranges")?.equals("none", ignoreCase = true) == true) rangeSupported = false
                     if (totalWritten > 0L && code == 200) {
                         if (++fullRestarts > 1) throw IOException("download_stream_not_resumable")
-                        try { output.close() } catch (_: Exception) {}
+                        try { output.close() } catch (e: Exception) { android.util.Log.d("AeroDrive", "output close on restart failed", e) }
                         output = truncateAndReopen()
                         totalWritten = 0L
                         expectedTotal = -1L

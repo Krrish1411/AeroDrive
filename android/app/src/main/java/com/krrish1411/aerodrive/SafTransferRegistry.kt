@@ -66,7 +66,10 @@ internal object SafTransferRegistry {
         if (!hasSweptPending.compareAndSet(false, true)) return
         transferPool.execute {
             try {
-                if (activeDownloads.isNotEmpty()) return@execute
+                if (activeDownloads.isNotEmpty()) {
+                    hasSweptPending.set(false)
+                    return@execute
+                }
                 val resolver = appContext.contentResolver
                 val cutoffSec = (System.currentTimeMillis() / 1000L) - STALE_PENDING_AGE_SEC
                 val relPath = "${Environment.DIRECTORY_DOWNLOADS}/AeroDrive/"
@@ -74,7 +77,7 @@ internal object SafTransferRegistry {
                 val args = arrayOf(relPath, cutoffSec.toString())
                 resolver.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI, selection, args)
             } catch (_: Exception) {
-                // Best-effort cleanup on startup.
+                hasSweptPending.set(false)
             }
         }
     }

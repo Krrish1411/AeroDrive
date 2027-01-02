@@ -250,7 +250,15 @@ class VaultBiometricPlugin : Plugin() {
     }
 
     private fun clearPendingAuth(reason: String) {
-        activePromptRef.getAndSet(null)?.cancelAuthentication()
+        val prompt = activePromptRef.getAndSet(null)
+        if (prompt != null) {
+            val act = activity
+            if (act != null) {
+                act.runOnUiThread { prompt.cancelAuthentication() }
+            } else {
+                ContextCompat.getMainExecutor(context.applicationContext).execute { prompt.cancelAuthentication() }
+            }
+        }
         pendingCall.getAndSet(null)?.reject(reason)
     }
 

@@ -63,6 +63,21 @@ public class MainActivity extends BridgeActivity {
                         } catch (Exception ignored) {
                         }
                     }
+                    runOnUiThread(() -> {
+                        android.widget.LinearLayout panel = new android.widget.LinearLayout(MainActivity.this);
+                        panel.setOrientation(android.widget.LinearLayout.VERTICAL);
+                        panel.setGravity(android.view.Gravity.CENTER);
+                        panel.setPadding(64, 64, 64, 64);
+                        android.widget.TextView msg = new android.widget.TextView(MainActivity.this);
+                        msg.setText("AeroDrive display crashed. Active transfers are still running.");
+                        msg.setGravity(android.view.Gravity.CENTER);
+                        panel.addView(msg);
+                        android.widget.Button btn = new android.widget.Button(MainActivity.this);
+                        btn.setText("Reload AeroDrive");
+                        btn.setOnClickListener(v -> recreate());
+                        panel.addView(btn);
+                        setContentView(panel);
+                    });
                     return true;
                 }
             });

@@ -111,7 +111,9 @@ internal object SafDownloadUtils {
             }
         }
         if (chunkExpected <= 0L && contentLength > 0L) chunkExpected = contentLength
-        if (total <= 0L && statusCode == 200 && contentLength > 0L) total = offset + contentLength
+        if (total <= 0L && statusCode == 200 && contentLength > 0L) {
+            total = if (contentLength <= Long.MAX_VALUE - offset) offset + contentLength else -1L
+        }
         return chunkExpected to total
     }
 
