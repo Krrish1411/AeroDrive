@@ -3,6 +3,7 @@ import { formatUserError } from '../../lib/formatUserError';
 import { HelpCircle, KeyRound, Lock, QrCode, ShieldCheck, Zap } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import QrConfigTransferModal from '../settings/QrConfigTransferModal';
+import { isValidTelegramApiHash } from './apiValidation';
 
 interface StepOneApiSetupProps {
   onSaved: () => void;
@@ -25,7 +26,7 @@ export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) 
       setError('Enter a valid numeric Telegram API ID.');
       return;
     }
-    if (!/^[0-9a-fA-F]{32}$/.test(hash)) {
+    if (!isValidTelegramApiHash(hash)) {
       setError('API Hash must be exactly 32 hex characters (0-9, a-f).');
       return;
     }
@@ -67,29 +68,37 @@ export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) 
       </div>
 
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-2.5">
-        <input
-          type="text"
-          inputMode="numeric"
-          value={apiId}
-          onChange={(e) => setApiId(e.target.value)}
-          onFocus={(e) => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-          placeholder="API ID (e.g. 12345678)"
-          className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-drive"
-        />
-        <input
-          type="text"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          enterKeyHint="done"
-          value={apiHash}
-          onChange={(e) => setApiHash(e.target.value)}
-          onFocus={(e) => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-          placeholder="API Hash (32 characters)"
-          className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-drive"
-        />
-        {error && <p className="text-xs text-[var(--status-danger)] text-center">{error}</p>}
+        <div>
+          <label htmlFor="step-one-api-id" className="sr-only">Telegram API ID</label>
+          <input
+            id="step-one-api-id"
+            type="text"
+            inputMode="numeric"
+            value={apiId}
+            onChange={(e) => setApiId(e.target.value)}
+            onFocus={(e) => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+            placeholder="API ID (e.g. 12345678)"
+            className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-drive"
+          />
+        </div>
+        <div>
+          <label htmlFor="step-one-api-hash" className="sr-only">Telegram API Hash</label>
+          <input
+            id="step-one-api-hash"
+            type="text"
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="done"
+            value={apiHash}
+            onChange={(e) => setApiHash(e.target.value)}
+            onFocus={(e) => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+            placeholder="API Hash (32 characters)"
+            className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-drive"
+          />
+        </div>
+        {error && <p role="alert" className="text-xs text-[var(--status-danger)] text-center">{error}</p>}
         <button
           type="submit"
           disabled={busy}
@@ -103,7 +112,7 @@ export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) 
       <button
         type="button"
         onClick={() => setImportOpen(true)}
-        className="w-full min-h-[40px] rounded-xl border border-[var(--border-subtle)] bg-elevated text-xs text-ink hover:bg-hover flex items-center justify-center gap-1.5"
+        className="w-full min-h-[44px] md:min-h-[36px] rounded-xl border border-[var(--border-subtle)] bg-elevated text-xs text-ink hover:bg-hover flex items-center justify-center gap-1.5"
       >
         <QrCode className="w-3.5 h-3.5 text-drive" />
         Import .aeroconfig or QR Backup
@@ -111,7 +120,7 @@ export function StepOneApiSetup({ onSaved, onOpenGuide }: StepOneApiSetupProps) 
       <button
         type="button"
         onClick={onOpenGuide}
-        className="w-full min-h-[34px] text-xs text-ink-2 hover:text-ink flex items-center justify-center gap-1.5"
+        className="w-full min-h-[44px] md:min-h-[36px] text-xs text-ink-2 hover:text-ink flex items-center justify-center gap-1.5"
       >
         <HelpCircle className="w-3.5 h-3.5" />
         Need help? View 3-step guide

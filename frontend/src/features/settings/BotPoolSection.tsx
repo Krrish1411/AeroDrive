@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bot, CheckCircle2, Plus, Trash2, AlertTriangle } from 'lucide-react';
+import { Bot, CheckCircle2, Loader2, Plus, Trash2, AlertTriangle } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
 import { useTransferStore } from '../../stores/useTransferStore';
@@ -8,13 +8,17 @@ import type { BotInfoDTO } from '../../lib/types';
 
 export function BotPoolSection() {
   const [bots, setBots] = useState<BotInfoDTO[]>([]);
+  const [loading, setLoading] = useState(true);
   const [label, setLabel] = useState('');
   const [token, setToken] = useState('');
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const setActiveBotCount = useTransferStore((s) => s.setActiveBotCount);
 
   const loadBots = async () => {
+    setLoading(true);
     try {
       const res = await apiRequest<{ bots: BotInfoDTO[] }>('/api/v1/bots');
       const list = res.bots ?? [];
@@ -22,6 +26,8 @@ export function BotPoolSection() {
       setActiveBotCount(list.filter((b) => b.enabled && !b.degraded).length);
     } catch (err) {
       setError(formatUserError(err, 'Failed to load worker bots.'));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -67,11 +73,17 @@ export function BotPoolSection() {
   };
 
   const handleRemove = async (id: string) => {
+    if (removingId) return;
+    setRemovingId(id);
+    setError(null);
     try {
       await apiRequest(`/api/v1/bots/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      setConfirmRemoveId(null);
       await loadBots();
     } catch (err) {
       setError(formatUserError(err, 'Failed to remove bot'));
+    } finally {
+      setRemovingId(null);
     }
   };
 
@@ -89,20 +101,30 @@ export function BotPoolSection() {
       </p>
 
       <form onSubmit={handleAdd} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <input
-          type="text"
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          placeholder="Label (e.g. Bot 1)"
-          className="min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs focus:outline-none focus:border-drive"
-        />
-        <input
-          type="password"
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-          placeholder="BotFather token"
-          className="min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:outline-none focus:border-drive"
-        />
+        <div className="space-y-1">
+          <label htmlFor="bot-pool-label" className="sr-only">Bot label</label>
+          <input
+            id="bot-pool-label"
+            type="text"
+            aria-label="Bot label"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            placeholder="Label (e.g. Bot 1)"
+            className="w-full min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs focus:outline-none focus:border-drive"
+          />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="bot-pool-token" className="sr-only">BotFather token</label>
+          <input
+            id="bot-pool-token"
+            type="password"
+            aria-label="BotFather token"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            placeholder="BotFather token"
+            className="w-full min-h-[44px] md:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:outline-none focus:border-drive"
+          />
+        </div>
         <button
           type="submit"
           disabled={adding || bots.length >= 10}
@@ -112,49 +134,83 @@ export function BotPoolSection() {
         </button>
       </form>
 
-      {error && <p className="text-xs text-danger">{error}</p>}
+      {error && <p role="alert" className="text-xs text-danger">{error}</p>}
 
-      <div className="space-y-1.5">
-        {bots.map((b) => (
-          <div
-            key={b.id}
-            className="flex items-center justify-between px-3 py-2 rounded-lg bg-elevated text-xs"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              {b.degraded ? (
-                <AlertTriangle className="w-3.5 h-3.5 text-warn shrink-0" />
+      {loading ? (
+        <div className="flex items-center gap-2 py-2 text-xs text-ink-muted">
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          <span>Loading worker bots...</span>
+        </div>
+      ) : bots.length === 0 ? (
+        <p className="text-xs text-ink-muted py-1">
+          No worker bots added yet. Add a BotFather token to speed up parallel uploads.
+        </p>
+      ) : (
+        <div className="space-y-1.5">
+          {bots.map((b) => (
+            <div
+              key={b.id}
+              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-elevated text-xs"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {b.degraded ? (
+                  <AlertTriangle className="w-3.5 h-3.5 text-warn shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-vault shrink-0" />
+                )}
+                <span className="font-medium truncate">{b.label}</span>
+                <span className="text-ink-muted font-mono truncate">@{b.username}</span>
+                {b.degraded && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-medium text-warn shrink-0">
+                    <AlertTriangle className="w-3 h-3" /> Degraded
+                  </span>
+                )}
+              </div>
+              {confirmRemoveId === b.id ? (
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <span className="text-[11px] text-danger">Remove {b.label}?</span>
+                  <button
+                    type="button"
+                    disabled={removingId === b.id}
+                    onClick={() => void handleRemove(b.id)}
+                    aria-label={`Confirm remove ${b.label}`}
+                    className="min-h-[44px] md:min-h-[36px] px-2.5 rounded-lg bg-danger-bg text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                  >
+                    {removingId === b.id ? 'Removing...' : 'Confirm'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={removingId === b.id}
+                    onClick={() => setConfirmRemoveId(null)}
+                    className="min-h-[44px] md:min-h-[36px] px-2.5 rounded-lg bg-surface border border-[var(--border-subtle)] text-xs text-ink-2 hover:bg-hover disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                </div>
               ) : (
-                <CheckCircle2 className="w-3.5 h-3.5 text-vault shrink-0" />
-              )}
-              <span className="font-medium truncate">{b.label}</span>
-              <span className="text-ink-muted font-mono truncate">@{b.username}</span>
-              {b.degraded && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-medium text-warn shrink-0">
-                  <AlertTriangle className="w-3 h-3" /> Degraded
-                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={testingId === b.id}
+                    onClick={() => void handleTest(b.id)}
+                    className="min-h-[44px] md:min-h-[36px] px-2.5 rounded-lg bg-elevated hover:bg-hover text-xs text-drive active:scale-[0.97] disabled:opacity-50"
+                  >
+                    {testingId === b.id ? 'Testing...' : 'Test'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRemoveId(b.id)}
+                    aria-label={`Remove ${b.label}`}
+                    className="min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] rounded-lg hover:bg-hover text-danger inline-flex items-center justify-center active:scale-[0.97]"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               )}
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                disabled={testingId === b.id}
-                onClick={() => void handleTest(b.id)}
-                className="min-h-[44px] md:min-h-[36px] px-2.5 rounded-lg bg-elevated hover:bg-hover text-xs text-drive active:scale-[0.97] disabled:opacity-50"
-              >
-                {testingId === b.id ? 'Testing...' : 'Test'}
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleRemove(b.id)}
-                aria-label={`Remove ${b.label}`}
-                className="min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] rounded-lg hover:bg-hover text-danger inline-flex items-center justify-center active:scale-[0.97]"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

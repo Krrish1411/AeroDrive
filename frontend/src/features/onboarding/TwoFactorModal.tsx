@@ -107,7 +107,9 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
           <div className="relative">
+            <label htmlFor="twofa-password" className="sr-only">Telegram 2FA Password</label>
             <input
+              id="twofa-password"
               type={showPw ? 'text' : 'password'}
               autoFocus
               enterKeyHint="done"
@@ -127,7 +129,7 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
             </button>
           </div>
 
-          {error && <p className="text-xs text-[var(--status-danger)] text-center">{error}</p>}
+          {error && <p role="alert" className="text-xs text-[var(--status-danger)] text-center">{error}</p>}
 
           <button
             type="submit"

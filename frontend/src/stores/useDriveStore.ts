@@ -158,11 +158,12 @@ export const useDriveStore = create<DriveState>((set, get) => ({
       const seen = new Set<string>();
       for (let offset = 0; offset < keepLimit; offset += PAGE_SIZE) {
         const chunkLimit = Math.min(PAGE_SIZE, keepLimit - offset);
+        const trimmedQuery = searchQuery.trim().slice(0, 256);
         const qs = new URLSearchParams({
           drive,
-          parent_id: searchQuery.trim() || category !== 'all' ? '' : parentId,
+          parent_id: trimmedQuery || category !== 'all' ? '' : parentId,
           category,
-          q: searchQuery.trim(),
+          q: trimmedQuery,
           limit: String(chunkLimit),
           offset: String(offset),
         });
@@ -198,11 +199,12 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     const seq = latestFetchSeq;
     set({ loadingMore: true });
     try {
+      const trimmedQuery = searchQuery.trim().slice(0, 256);
       const qs = new URLSearchParams({
         drive,
-        parent_id: searchQuery.trim() || category !== 'all' ? '' : parentId,
+        parent_id: trimmedQuery || category !== 'all' ? '' : parentId,
         category,
-        q: searchQuery.trim(),
+        q: trimmedQuery,
         limit: String(PAGE_SIZE),
         offset: String(items.length),
       });

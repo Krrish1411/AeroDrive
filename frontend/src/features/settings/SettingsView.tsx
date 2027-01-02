@@ -159,7 +159,7 @@ export default function SettingsView() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto overflow-x-hidden w-full p-4 md:p-6 pb-24 md:pb-8 space-y-5 max-w-5xl mx-auto">
+    <div className="flex-1 overflow-y-auto overflow-x-hidden w-full p-4 md:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-8 space-y-5 max-w-5xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
         <h1 className="text-lg font-semibold min-w-0">Settings &amp; Safety Controls</h1>
         <div className="flex flex-wrap items-center gap-2">

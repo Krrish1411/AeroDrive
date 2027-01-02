@@ -21,7 +21,11 @@ export function SyncDiagnosticsPopover({
   const fetchNodes = useDriveStore((s) => s.fetchNodes);
 
   return (
-    <div className="fixed left-3 right-3 top-[calc(3.75rem+env(safe-area-inset-top,0px))] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64 rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl p-3 space-y-2.5 z-40 origin-top sm:origin-top-right aero-enter">
+    <div
+      role="dialog"
+      aria-label="Sync diagnostics"
+      className="fixed left-3 right-3 top-[calc(3.75rem+env(safe-area-inset-top,0px))] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64 rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl p-3 space-y-2.5 z-40 origin-top sm:origin-top-right aero-enter"
+    >
       <div className="flex items-center justify-between text-xs font-semibold text-ink">
         <span>Sync Diagnostics</span>
         <span className="text-[10px] font-mono text-ink-muted">{syncState}</span>

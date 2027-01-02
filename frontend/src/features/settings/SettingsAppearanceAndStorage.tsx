@@ -14,7 +14,7 @@ interface SettingsAppearanceAndStorageProps {
 
 const THEME_CARDS: { value: ThemeMode; label: string; bg: string; bar: string; line: string }[] = [
   { value: 'light', label: 'Light', bg: 'bg-slate-100', bar: 'bg-white border-slate-200', line: 'bg-slate-300' },
-  { value: 'dark', label: 'Dark Obsidian', bg: 'bg-[#0b1220]', bar: 'bg-[#111a2e] border-white/10', line: 'bg-white/20' },
+  { value: 'dark', label: 'Dark Obsidian', bg: 'bg-[#0b0f17]', bar: 'bg-[#131926] border-white/10', line: 'bg-white/20' },
   { value: 'high-contrast', label: 'High Contrast', bg: 'bg-black', bar: 'bg-[#0a0a0a] border-white/40', line: 'bg-white/50' },
 ];
 
@@ -77,6 +77,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
               <button
                 key={t.value}
                 type="button"
+                aria-pressed={active}
                 onClick={() => update('theme', t.value)}
                 className={`rounded-xl p-2 border text-left space-y-2 transition-colors aero-press ${
                   active ? 'border-drive ring-2 ring-drive/40 bg-[var(--accent-drive-soft)]' : 'border-[var(--border-subtle)] bg-elevated hover:border-[var(--border-strong)]'
@@ -103,6 +104,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
                   key={p.id}
                   type="button"
                   aria-label={p.label}
+                  aria-pressed={active}
                   title={p.label}
                   onClick={() => update('accent_color', p.id)}
                   style={{ backgroundColor: p.swatch }}
@@ -125,6 +127,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
             />
             <input
               type="text"
+              aria-label="Custom accent hex color"
               value={hexDraft}
               maxLength={7}
               onChange={(e) => setHexDraft(e.target.value)}
@@ -154,6 +157,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
           <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated border border-[var(--border-subtle)]">
             <button
               type="button"
+              aria-pressed={(cfg.default_view ?? viewMode) === 'grid'}
               onClick={() => { update('default_view', 'grid'); setViewMode('grid'); }}
               className={`min-h-[44px] md:min-h-[32px] rounded-lg text-xs font-medium aero-press ${
                 (cfg.default_view ?? viewMode) === 'grid' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'
@@ -163,6 +167,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
             </button>
             <button
               type="button"
+              aria-pressed={(cfg.default_view ?? viewMode) === 'list'}
               onClick={() => { update('default_view', 'list'); setViewMode('list'); }}
               className={`min-h-[44px] md:min-h-[32px] rounded-lg text-xs font-medium aero-press ${
                 (cfg.default_view ?? viewMode) === 'list' ? 'bg-[var(--accent-drive-soft)] text-drive' : 'text-ink-2'

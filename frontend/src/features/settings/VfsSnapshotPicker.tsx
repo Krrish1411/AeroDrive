@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatUserError } from '../../lib/formatUserError';
 import { History, RefreshCw } from 'lucide-react';
 import { apiRequest, formatBytes } from '../../lib/api';
@@ -36,20 +36,24 @@ export function VfsSnapshotPicker() {
   const offline = useUiStore((s) => s.offline);
   const showToast = useUiStore((s) => s.showToast);
   const vaultUnlocked = useVaultStore((s) => s.unlocked);
+  const loadSeqRef = useRef(0);
 
   const loadSnapshots = useCallback(async (drive: 'normal' | 'vault') => {
     if (offline) return;
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
       const res = await apiRequest<{ snapshots?: RemoteSnapshotDTO[] }>(
         `/api/v1/vfs/snapshots?drive=${drive}`
       );
+      if (seq !== loadSeqRef.current) return;
       setSnapshots(res.snapshots ?? []);
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       setSnapshots([]);
       showToast(formatUserError(err, 'Unable to load cloud snapshots.'));
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [offline, showToast]);
 

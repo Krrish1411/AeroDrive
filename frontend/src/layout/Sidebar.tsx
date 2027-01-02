@@ -122,7 +122,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
       </div>
 
       {/* Scrollable Navigation Groups */}
-      <nav className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-4 w-full">
+      <nav aria-label="Main navigation" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-4 w-full">
         <div className="space-y-1">
           {!sidebarCollapsed && (
             <p className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-muted">
@@ -133,6 +133,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
             type="button"
             title="Normal Drive"
             aria-label="Normal Drive"
+            aria-current={isNormalActive ? 'page' : undefined}
             onClick={() => switchDrive('normal')}
             className={`${itemBase} min-h-[38px] text-xs font-medium flex items-center gap-2.5 relative transition-colors duration-150 ${
               isNormalActive
@@ -147,6 +148,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
             type="button"
             title="Encrypted Vault"
             aria-label="Encrypted Vault"
+            aria-current={isVaultActive ? 'page' : undefined}
             onClick={() => switchDrive('vault')}
             className={`${itemBase} min-h-[38px] text-xs font-medium flex items-center relative transition-colors duration-150 ${
               sidebarCollapsed ? '' : 'justify-between'
@@ -189,6 +191,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
                 type="button"
                 title={label}
                 aria-label={label}
+                aria-current={active ? 'page' : undefined}
                 onClick={() => selectCategory(id)}
                 className={`${itemBase} min-h-[34px] text-xs flex items-center gap-2.5 relative transition-colors duration-150 ${
                   active
@@ -213,6 +216,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
             type="button"
             title="Transfers"
             aria-label="Transfers"
+            aria-pressed={transfersPanelOpen}
             onClick={() => {
               setTransfersPanelOpen(!transfersPanelOpen);
               setTransferWidgetOpen(false);
@@ -230,6 +234,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
             type="button"
             title="Trash & Cleanup"
             aria-label="Trash & Cleanup"
+            aria-current={activeView === 'trash' ? 'page' : undefined}
             onClick={() => setActiveView('trash')}
             className={`${itemBase} min-h-[34px] text-xs flex items-center gap-2.5 relative transition-colors duration-150 ${
               activeView === 'trash'
@@ -271,6 +276,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
           type="button"
           title="Settings"
           aria-label="Settings"
+          aria-current={activeView === 'settings' ? 'page' : undefined}
           onClick={() => setActiveView('settings')}
           className={`${itemBase} min-h-[36px] text-xs font-medium flex items-center gap-2.5 relative transition-colors duration-150 ${activeView === 'settings' ? 'bg-[var(--accent-drive-soft)] text-drive border border-[var(--accent-drive-border)]' : 'text-ink-2 border border-transparent hover:bg-hover hover:text-ink'}`}
         >

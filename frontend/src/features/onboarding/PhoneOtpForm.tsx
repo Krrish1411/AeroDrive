@@ -112,7 +112,7 @@ export function PhoneOtpForm({
           <button
             type="button"
             onClick={onChangePhone}
-            className="min-h-[36px] text-xs text-ink-2 hover:text-ink"
+            className="min-h-[44px] md:min-h-[36px] text-xs text-ink-2 hover:text-ink"
           >
             ← Change phone number
           </button>
@@ -120,7 +120,7 @@ export function PhoneOtpForm({
             type="button"
             disabled={busy || resendCooldown > 0}
             onClick={() => { setResendCooldown(30); onResendCode(); }}
-            className="min-h-[36px] text-xs text-drive hover:underline disabled:opacity-50"
+            className="min-h-[44px] md:min-h-[36px] text-xs text-drive hover:underline disabled:opacity-50"
           >
             {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Send code again'}
           </button>

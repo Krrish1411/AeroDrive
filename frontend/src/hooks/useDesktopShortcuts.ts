@@ -69,8 +69,8 @@ export function useDesktopShortcuts({ onUpload, onNewFolder }: DesktopShortcutHa
 
       if ((ui.activeView === 'drive' || ui.activeView === 'vault') && e.key === 'Delete' && drive.selectedIds.length > 0) { window.dispatchEvent(new CustomEvent('aerodrive:shortcut-trash')); return; }
       if ((ui.activeView === 'drive' || ui.activeView === 'vault') && e.key === 'F2' && drive.selectedIds.length === 1) { window.dispatchEvent(new CustomEvent('aerodrive:shortcut-rename')); return; }
-      if (matchesCombo(e, bindings.normal_drive)) { drive.setDrive('normal'); ui.setActiveView('drive'); void drive.fetchNodes(); return; }
-      if (matchesCombo(e, bindings.vault_drive)) { drive.setDrive('vault'); ui.setActiveView('vault'); void drive.fetchNodes(); return; }
+      if (matchesCombo(e, bindings.normal_drive)) { drive.setDrive('normal'); drive.setCategory('all'); ui.setActiveView('drive'); void drive.fetchNodes(); return; }
+      if (matchesCombo(e, bindings.vault_drive)) { drive.setDrive('vault'); drive.setCategory('all'); ui.setActiveView('vault'); void drive.fetchNodes(); return; }
       if ((ui.activeView === 'drive' || ui.activeView === 'vault') && matchesCombo(e, bindings.grid_view)) { drive.setViewMode('grid'); return; }
       if ((ui.activeView === 'drive' || ui.activeView === 'vault') && matchesCombo(e, bindings.list_view)) { drive.setViewMode('list'); return; }
       if ((ui.activeView === 'drive' || ui.activeView === 'vault') && matchesCombo(e, bindings.refresh)) { void drive.fetchNodes(); }

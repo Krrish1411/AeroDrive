@@ -34,24 +34,24 @@ export function CloudMismatchBanner() {
 
   return (
     <div className="mx-3 md:mx-5 mt-2 rounded-xl bg-warn/10 border border-warn/30 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-      <div className="flex items-center gap-2 text-warn min-w-0">
-        <AlertTriangle className="w-4 h-4 shrink-0" />
-        <span className="truncate">
+      <div className="flex items-start gap-2 text-warn min-w-0">
+        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+        <span className="leading-snug break-words">
           No cloud index backup found in Telegram — local cache may be outdated.
         </span>
       </div>
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
         <button
           type="button"
           onClick={() => void handleClear()}
-          className="min-h-[30px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-ink hover:bg-hover font-medium"
+          className="min-h-[44px] md:min-h-[30px] px-2.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-ink hover:bg-hover font-medium"
         >
           Clear Local Cache
         </button>
         <button
           type="button"
           onClick={() => void handlePush()}
-          className="min-h-[30px] px-2.5 rounded-lg bg-drive text-canvas font-semibold"
+          className="min-h-[44px] md:min-h-[30px] px-2.5 rounded-lg bg-drive text-canvas font-semibold"
         >
           Push Local to Cloud
         </button>

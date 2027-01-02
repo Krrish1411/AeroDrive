@@ -40,19 +40,33 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (cmdOpen) { e.preventDefault(); setCmdOpen(false); return; }
         if (document.querySelector('[role="dialog"], [role="menu"]')) return;
         e.preventDefault();
         setCmdOpen((v) => !v);
       } else if (e.key === 'Escape') {
         if (cmdOpen) { setCmdOpen(false); return; }
         if (syncOpen) { setSyncOpen(false); return; }
-        if (mobileSearchOpen) { setMobileSearchOpen(false); }
+        if (mobileSearchOpen) {
+          if (searchTimerRef.current !== null) {
+            window.clearTimeout(searchTimerRef.current);
+            searchTimerRef.current = null;
+          }
+          setMobileSearchOpen(false);
+        }
       }
     };
     const onCloseOverlays = (e: Event) => {
       if (cmdOpen) { e.preventDefault(); setCmdOpen(false); return; }
       if (syncOpen) { e.preventDefault(); setSyncOpen(false); return; }
-      if (mobileSearchOpen) { e.preventDefault(); setMobileSearchOpen(false); }
+      if (mobileSearchOpen) {
+        e.preventDefault();
+        if (searchTimerRef.current !== null) {
+          window.clearTimeout(searchTimerRef.current);
+          searchTimerRef.current = null;
+        }
+        setMobileSearchOpen(false);
+      }
     };
     const onPointerDown = (e: PointerEvent) => {
       if (syncRef.current && !syncRef.current.contains(e.target as Node)) setSyncOpen(false);
@@ -67,9 +81,15 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
       window.removeEventListener('aerodrive:close-local-overlays', onCloseOverlays);
       document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('popstate', onPopState);
-      if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
     };
   }, [cmdOpen, syncOpen, mobileSearchOpen]);
+
+  useEffect(() => () => {
+    if (searchTimerRef.current !== null) {
+      window.clearTimeout(searchTimerRef.current);
+      searchTimerRef.current = null;
+    }
+  }, []);
 
   return (
     <header className="sticky top-0 z-20 flex flex-nowrap items-center gap-2 sm:gap-2.5 px-3 md:px-5 pt-[calc(0.625rem+env(safe-area-inset-top,0px))] pb-2.5 bg-surface/90 border-b border-[var(--border-subtle)] overflow-x-clip">
@@ -98,6 +118,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
           ref={searchRef}
           type="text"
           aria-label="Search files"
+          maxLength={256}
           value={searchQuery}
           onChange={(e) => {
             setSearchQuery(e.target.value);
@@ -114,6 +135,10 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
           <button
             type="button"
             onClick={() => {
+              if (searchTimerRef.current !== null) {
+                window.clearTimeout(searchTimerRef.current);
+                searchTimerRef.current = null;
+              }
               setMobileSearchOpen(false);
               if (searchQuery) { setSearchQuery(''); void fetchNodes(); }
             }}
@@ -126,7 +151,15 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
         {!mobileSearchOpen && searchQuery.length > 0 && (
           <button
             type="button"
-            onClick={() => { setSearchQuery(''); void fetchNodes(); searchRef.current?.focus(); }}
+            onClick={() => {
+              if (searchTimerRef.current !== null) {
+                window.clearTimeout(searchTimerRef.current);
+                searchTimerRef.current = null;
+              }
+              setSearchQuery('');
+              void fetchNodes();
+              searchRef.current?.focus();
+            }}
             aria-label="Clear search"
             className="hidden sm:inline-flex items-center justify-center w-6 h-6 rounded-md text-ink-muted hover:text-ink hover:bg-surface absolute right-14 top-1/2 -translate-y-1/2"
           >
@@ -156,6 +189,8 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
         <div ref={syncRef} className="relative shrink-0">
           <button
             type="button"
+            aria-expanded={syncOpen}
+            aria-haspopup="dialog"
             onClick={() => setSyncOpen((v) => !v)}
             className={`inline-flex items-center gap-1.5 px-2.5 min-h-[44px] md:min-h-[34px] rounded-full text-[11px] font-medium aero-press ${
               syncError

@@ -34,6 +34,7 @@ export function FolderColorPicker({ value, onChange, compact }: FolderColorPicke
               key={c.id || 'default'}
               type="button"
               aria-label={c.label}
+              aria-pressed={active}
               title={c.label}
               onClick={() => onChange(c.id)}
               className="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 inline-flex items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ink"
@@ -57,6 +58,7 @@ export function FolderColorPicker({ value, onChange, compact }: FolderColorPicke
         />
         <input
           type="text"
+          aria-label="Custom folder hex color"
           value={hexDraft}
           onChange={(e) => setHexDraft(e.target.value)}
           onKeyDown={(e) => {
