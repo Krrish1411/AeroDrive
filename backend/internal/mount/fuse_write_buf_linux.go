@@ -18,6 +18,53 @@ func (h *fuseWriteHandle) maxWriteBytes() int64 {
 	return maxBytes
 }
 
+func (h *fuseWriteHandle) currentSizeLocked() int64 {
+	if h.tmpFile != nil {
+		if st, err := h.tmpFile.Stat(); err == nil {
+			return st.Size()
+		}
+	}
+	return int64(len(h.ramBuf))
+}
+
+func (h *fuseWriteHandle) spillRAMToTempLocked() syscall.Errno {
+	tf, err := os.CreateTemp("", "aerodrive-fuse-*")
+	if err != nil {
+		return syscall.EIO
+	}
+	_ = os.Chmod(tf.Name(), 0o600)
+	if len(h.ramBuf) > 0 {
+		n, wErr := tf.Write(h.ramBuf)
+		if wErr != nil || n != len(h.ramBuf) {
+			name := tf.Name()
+			_ = tf.Close()
+			_ = os.Remove(name)
+			if wErr != nil && errorsIsNoSpace(wErr) {
+				return syscall.ENOSPC
+			}
+			return syscall.EIO
+		}
+		clear(h.ramBuf)
+		h.ramBuf = nil
+	}
+	h.tmpFile = tf
+	h.tmpPath = tf.Name()
+	return 0
+}
+
+func errorsIsNoSpace(err error) bool {
+	return err != nil && (err == syscall.ENOSPC || os.IsPermission(err) == false && syscall.ENOSPC.Error() != "" && err.Error() != "" && containsNoSpace(err.Error()))
+}
+
+func containsNoSpace(s string) bool {
+	for i := 0; i+13 <= len(s); i++ {
+		if s[i:i+13] == "no space left" {
+			return true
+		}
+	}
+	return false
+}
+
 func (h *fuseWriteHandle) writeBytesLocked(data []byte, off int64) (uint32, syscall.Errno) {
 	end := off + int64(len(data))
 	if end > h.maxWriteBytes() {
@@ -39,18 +86,9 @@ func (h *fuseWriteHandle) writeBytesLocked(data []byte, off int64) (uint32, sysc
 		return 0, syscall.EFBIG
 	}
 	if h.tmpFile == nil {
-		tf, err := os.CreateTemp("", "aerodrive-fuse-*")
-		if err != nil {
-			return 0, syscall.EIO
+		if errno := h.spillRAMToTempLocked(); errno != 0 {
+			return 0, errno
 		}
-		_ = os.Chmod(tf.Name(), 0o600)
-		if len(h.ramBuf) > 0 {
-			_, _ = tf.Write(h.ramBuf)
-			clear(h.ramBuf)
-			h.ramBuf = nil
-		}
-		h.tmpFile = tf
-		h.tmpPath = tf.Name()
 	}
 	if _, err := h.tmpFile.WriteAt(data, off); err != nil {
 		return 0, syscall.EIO
@@ -60,7 +98,7 @@ func (h *fuseWriteHandle) writeBytesLocked(data []byte, off int64) (uint32, sysc
 	return uint32(len(data)), 0
 }
 
-func (h *fuseWriteHandle) truncateTo(sz int64) syscall.Errno {
+func (h *fuseWriteHandle) truncateTo(ctx context.Context, sz int64) syscall.Errno {
 	if sz < 0 {
 		return syscall.EINVAL
 	}
@@ -76,7 +114,7 @@ func (h *fuseWriteHandle) truncateTo(sz int64) syscall.Errno {
 	if sz == 0 {
 		h.needsHydrate = false
 	} else if h.needsHydrate {
-		if errno := h.hydrateLocked(context.Background()); errno != 0 {
+		if errno := h.hydrateLocked(ctx); errno != 0 {
 			return errno
 		}
 	}
@@ -99,22 +137,12 @@ func (h *fuseWriteHandle) truncateTo(sz int64) syscall.Errno {
 		if h.drive == "vault" {
 			return syscall.EFBIG
 		}
-		tf, err := os.CreateTemp("", "aerodrive-fuse-*")
-		if err != nil {
+		if errno := h.spillRAMToTempLocked(); errno != 0 {
+			return errno
+		}
+		if err := h.tmpFile.Truncate(sz); err != nil {
 			return syscall.EIO
 		}
-		_ = os.Chmod(tf.Name(), 0o600)
-		if len(h.ramBuf) > 0 {
-			_, _ = tf.Write(h.ramBuf)
-			clear(h.ramBuf)
-			h.ramBuf = nil
-		}
-		if err := tf.Truncate(sz); err != nil {
-			_ = tf.Close()
-			_ = os.Remove(tf.Name())
-			return syscall.EIO
-		}
-		h.tmpFile, h.tmpPath = tf, tf.Name()
 	}
 	h.dirty, h.flushed = true, false
 	return 0

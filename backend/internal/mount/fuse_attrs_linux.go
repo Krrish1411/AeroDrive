@@ -157,7 +157,7 @@ func (f *fuseFileNode) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.S
 	var sz, mt uint64
 	if newSz, ok := in.GetSize(); ok {
 		if wfh, okW := fh.(*fuseWriteHandle); okW && wfh != nil {
-			if errno := wfh.truncateTo(int64(newSz)); errno != 0 {
+			if errno := wfh.truncateTo(ctx, int64(newSz)); errno != 0 {
 				return errno
 			}
 		} else {
@@ -169,7 +169,7 @@ func (f *fuseFileNode) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.S
 			if !okW || wfh == nil {
 				return syscall.EIO
 			}
-			if errno := wfh.truncateTo(int64(newSz)); errno != 0 {
+			if errno := wfh.truncateTo(ctx, int64(newSz)); errno != 0 {
 				_ = wfh.Release(ctx)
 				return errno
 			}
@@ -189,14 +189,21 @@ func (f *fuseFileNode) Setattr(ctx context.Context, fh fs.FileHandle, in *fuse.S
 		f.mu.RUnlock()
 	}
 	if mtime, ok := in.GetMTime(); ok {
+		if f.mgr == nil || (f.drive == "vault" && !f.mgr.isVaultUnlocked()) {
+			return syscall.EACCES
+		}
+		db := f.mgr.driveDB(f.drive)
+		if db == nil {
+			return syscall.EACCES
+		}
+		if _, err := db.ExecContext(ctx, `UPDATE nodes SET updated_at = ? WHERE id = ?`, mtime.Unix(), f.nodeID); err != nil {
+			return syscall.EIO
+		}
 		mt = uint64(mtime.Unix())
 		f.mu.Lock()
 		f.mtime = mt
 		f.mu.Unlock()
-		if db := f.mgr.driveDB(f.drive); db != nil {
-			_, _ = db.ExecContext(ctx, `UPDATE nodes SET updated_at = ? WHERE id = ?`, mtime.Unix(), f.nodeID)
-			f.mgr.notifyChanged(ctx, f.drive)
-		}
+		f.mgr.notifyChanged(ctx, f.drive)
 	}
 	applyFileAttrWithTime(&out.Attr, sz, mt)
 	return 0

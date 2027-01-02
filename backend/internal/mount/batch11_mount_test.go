@@ -38,11 +38,11 @@ VALUES
 	subDir := &fuseDirNode{mgr: mgr, drive: "normal", nodeID: "dir-b"}
 
 	// M2-M11: moving dirA into its own descendant dirB must return EINVAL.
-	if errno := rootDir.renameLocked(ctx, "dirA", subDir, "dirA"); errno != syscall.EINVAL {
+	if errno := rootDir.renameLocked(ctx, "dirA", subDir, "dirA", 0); errno != syscall.EINVAL {
 		t.Fatalf("M2-M11: expected EINVAL moving folder into descendant, got %v", errno)
 	}
 	// M-H05: rename-replace preserves zip_entry type and zip_offset/zip_comp_size.
-	if errno := rootDir.renameLocked(ctx, "a.txt", rootDir, "b.txt"); errno != 0 {
+	if errno := rootDir.renameLocked(ctx, "a.txt", rootDir, "b.txt", 0); errno != 0 {
 		t.Fatalf("M-H05: renameLocked failed with %v", errno)
 	}
 	var nt string
@@ -62,7 +62,7 @@ func TestFuseWriteHandleTruncateCapAndWaitCommit(t *testing.T) {
 
 	// M2-H08: truncate beyond CapMB must return EFBIG.
 	limitBytes := int64(adapter.CapMB()) * 1024 * 1024
-	if errno := h.truncateTo(limitBytes + 1); errno != syscall.EFBIG {
+	if errno := h.truncateTo(context.Background(), limitBytes + 1); errno != syscall.EFBIG {
 		t.Fatalf("M2-H08: expected EFBIG for truncate > CapMB (%d), got %v", limitBytes, errno)
 	}
 

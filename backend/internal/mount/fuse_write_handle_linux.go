@@ -42,6 +42,7 @@ type fuseWriteHandle struct {
 	commitCond   *sync.Cond
 	invalidated  bool
 	needsHydrate bool
+	appendMode   bool
 	existingSize int64
 }
 
@@ -121,6 +122,9 @@ func (h *fuseWriteHandle) Write(ctx context.Context, data []byte, off int64) (ui
 	h.waitCommitLocked()
 	if h.invalidated || (h.drive == "vault" && !h.mgr.isVaultUnlocked()) { return 0, syscall.EACCES }
 	if errno := h.hydrateLocked(ctx); errno != 0 { return 0, errno }
+	if h.appendMode {
+		off = h.currentSizeLocked()
+	}
 	return h.writeBytesLocked(data, off)
 }
 
@@ -207,7 +211,9 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 			return 0
 		}
 		if h.tmpFile != nil {
-			_, _ = h.tmpFile.Seek(0, io.SeekStart)
+			if _, err := h.tmpFile.Seek(0, io.SeekStart); err != nil {
+				return syscall.EIO
+			}
 			src = h.tmpFile
 		} else {
 			src = bytes.NewReader(h.ramBuf)
@@ -269,7 +275,11 @@ func (h *fuseWriteHandle) commitLocked(ctx context.Context) syscall.Errno {
 	}
 	isPdf := mimeType == "application/pdf" || strings.HasSuffix(strings.ToLower(h.name), ".pdf")
 	if hooks.EnqueueThumb != nil && (cat == "photo" || strings.HasPrefix(mimeType, "image/") || isPdf) {
-		go hooks.EnqueueThumb(h.drive, h.nodeID)
+		h.mgr.bgWG.Add(1)
+		go func(dr, nid string) {
+			defer h.mgr.bgWG.Done()
+			hooks.EnqueueThumb(dr, nid)
+		}(h.drive, h.nodeID)
 	}
 	h.flushed = true
 	h.mgr.notifyChanged(ctx, h.drive)

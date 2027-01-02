@@ -21,7 +21,9 @@ import (
 
 // Manager controls the Linux Pure-Go FUSE mount via hanwen/go-fuse/v2 (CGO_ENABLED=0).
 type Manager struct {
-	mu          sync.Mutex
+	mu              sync.Mutex
+	vaultMu         sync.RWMutex
+	mounting        bool
 	server          *fuse.Server
 	mountPoint      string
 	createdMountDir bool
@@ -75,26 +77,20 @@ func NewManager(
 // Status reports current mount availability and state on Linux.
 func (m *Manager) Status() Status {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	mounted := m.server != nil
+	mp := m.mountPoint
+	m.mu.Unlock()
 	_, devErr := os.Stat("/dev/fuse")
 	_, fm3Err := exec.LookPath("fusermount3")
 	_, fmErr := exec.LookPath("fusermount")
 	reason := ""
 	available := true
 	if devErr != nil {
-		available = false
-		reason = "dev_fuse_unavailable"
+		available, reason = false, "dev_fuse_unavailable"
 	} else if fm3Err != nil && fmErr != nil {
-		available = false
-		reason = "fusermount_missing"
+		available, reason = false, "fusermount_missing"
 	}
-	return Status{
-		Available:  available,
-		Mounted:    m.server != nil,
-		MountPoint: m.mountPoint,
-		Driver:     "go-fuse-pure",
-		Reason:     reason,
-	}
+	return Status{Available: available, Mounted: mounted, MountPoint: mp, Driver: "go-fuse-pure", Reason: reason}
 }
 
 func forceLazyUnmount(mp string) error {
@@ -113,16 +109,19 @@ func (m *Manager) Mount(mountPoint string) error {
 	mountPoint = mp
 	if err := m.checkMountSyncOverlap(mountPoint); err != nil { return err }
 	m.mu.Lock()
-	if m.server != nil { m.mu.Unlock(); return nil }
+	if m.server != nil || m.mounting { m.mu.Unlock(); return nil }
+	m.mounting = true
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.mounting = false
+		m.mu.Unlock()
+	}()
 	needPreUnmount := isPathMountedInProcMounts(mountPoint)
 	if !needPreUnmount {
 		if _, statErr := os.Stat(mountPoint); statErr != nil && !os.IsNotExist(statErr) { needPreUnmount = true }
 	}
-	m.mu.Unlock()
 	if needPreUnmount { _ = forceLazyUnmount(mountPoint) }
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.server != nil { return nil }
 	createdDir := false
 	if _, statErr := os.Stat(mountPoint); os.IsNotExist(statErr) { createdDir = true }
 	if err := os.MkdirAll(mountPoint, 0o700); err != nil {
@@ -139,6 +138,7 @@ func (m *Manager) Mount(mountPoint string) error {
 	if err != nil {
 		return fmt.Errorf("mount.linux: fuse mount: %w", err)
 	}
+	m.mu.Lock()
 	if m.cache != nil {
 		m.cache.Restart()
 	}
@@ -146,6 +146,7 @@ func (m *Manager) Mount(mountPoint string) error {
 	m.server = srv
 	m.mountPoint = mountPoint
 	m.createdMountDir = createdDir
+	m.mu.Unlock()
 	return nil
 }
 
@@ -161,10 +162,10 @@ func (m *Manager) Unmount() error {
 	case <-bgDone:
 	case <-time.After(700 * time.Millisecond):
 	}
-	if cache != nil {
-		cache.Close()
-	}
 	if srv == nil {
+		if cache != nil {
+			cache.Close()
+		}
 		m.mu.Lock()
 		m.server, m.mountPoint, m.createdMountDir = nil, "", false
 		m.mu.Unlock()
@@ -184,6 +185,9 @@ func (m *Manager) Unmount() error {
 	}
 	stillMounted := mp != "" && isAeroDriveMountInProcMounts(mp)
 	if !stillMounted {
+		if cache != nil {
+			cache.Close()
+		}
 		m.mu.Lock()
 		m.server, m.mountPoint, m.createdMountDir = nil, "", false
 		m.mu.Unlock()

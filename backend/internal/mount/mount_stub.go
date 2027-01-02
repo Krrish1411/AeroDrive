@@ -1,4 +1,4 @@
-//go:build android || (linux && !amd64 && !arm64)
+//go:build android || (!windows && !(linux && (amd64 || arm64)))
 
 package mount
 

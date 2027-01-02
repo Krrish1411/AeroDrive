@@ -40,10 +40,17 @@ func (r *fuseRootNode) Readdir(_ context.Context) (fs.DirStream, syscall.Errno) 
 	entries := r.mgr.adapter.RootEntries(r.mgr.isVaultUnlocked())
 	list := make([]fuse.DirEntry, 0, len(entries))
 	for _, name := range entries {
+		ino := stableIno("root", name)
+		switch name {
+		case NormalMountDir:
+			ino = stableIno("normal", vfs.NormalRootID)
+		case VaultMountDir:
+			ino = stableIno("vault", vfs.VaultRootID)
+		}
 		list = append(list, fuse.DirEntry{
 			Name: name,
 			Mode: syscall.S_IFDIR,
-			Ino:  stableIno("root", name),
+			Ino:  ino,
 		})
 	}
 	return fs.NewListDirStream(list), 0

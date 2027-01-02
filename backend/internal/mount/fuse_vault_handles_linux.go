@@ -59,11 +59,13 @@ func (m *Manager) OnVaultLock() {
 	if m == nil {
 		return
 	}
+	m.vaultMu.Lock()
 	m.localEpoch.Add(1)
-	m.wipeAllVaultHandles()
 	if m.cache != nil {
 		m.cache.InvalidatePrefix("vault:")
 	}
+	m.vaultMu.Unlock()
+	m.wipeAllVaultHandles()
 }
 
 func (m *Manager) wipeAllVaultHandles() {

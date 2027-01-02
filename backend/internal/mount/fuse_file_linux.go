@@ -78,12 +78,13 @@ func (f *fuseFileNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, u
 			}
 		}
 		wfh := &fuseWriteHandle{
-			mgr:      f.mgr,
-			drive:    f.drive,
-			parentID: parentID,
-			nodeID:   f.nodeID,
-			name:     name,
-			fileNode: f,
+			mgr:        f.mgr,
+			drive:      f.drive,
+			parentID:   parentID,
+			nodeID:     f.nodeID,
+			name:       name,
+			fileNode:   f,
+			appendMode: flags&syscall.O_APPEND != 0,
 		}
 		registerVaultHandle(wfh)
 		if flags&syscall.O_TRUNC == 0 && existingSize > 0 {
@@ -106,6 +107,9 @@ func (f *fuseFileNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, u
 }
 
 func (f *fuseFileNode) Read(ctx context.Context, _ fs.FileHandle, dest []byte, off int64) (fuse.ReadResult, syscall.Errno) {
+	if off < 0 {
+		return nil, syscall.EINVAL
+	}
 	f.mu.RLock()
 	sz := f.size
 	f.mu.RUnlock()
@@ -156,12 +160,19 @@ func (f *fuseFileNode) Read(ctx context.Context, _ fs.FileHandle, dest []byte, o
 		log.Printf("aerodrive.fuse: read %s/%s failed: %v", f.drive, f.nodeID, err)
 		return nil, syscall.EIO
 	}
-	if f.drive == "vault" && (!f.mgr.isVaultUnlocked() || f.mgr.vaultEpoch() != startEpoch) {
-		clear(data)
-		return nil, syscall.EACCES
-	}
-	if f.mgr.cache != nil {
-		f.mgr.cache.Put(cacheKey, data, f.drive == "vault")
+	if f.drive == "vault" {
+		f.mgr.vaultMu.RLock()
+		if !f.mgr.isVaultUnlocked() || f.mgr.vaultEpoch() != startEpoch {
+			f.mgr.vaultMu.RUnlock()
+			clear(data)
+			return nil, syscall.EACCES
+		}
+		if f.mgr.cache != nil {
+			f.mgr.cache.Put(cacheKey, data, true)
+		}
+		f.mgr.vaultMu.RUnlock()
+	} else if f.mgr.cache != nil {
+		f.mgr.cache.Put(cacheKey, data, false)
 	}
 	return fuse.ReadResultData(data), 0
 }
