@@ -25,33 +25,57 @@ import com.getcapacitor.annotation.PermissionCallback
 )
 class EngineBridgePlugin : Plugin() {
 
-    private var fgsTimeoutReceiverRegistered = false
-    private val fgsTimeoutReceiver = object : BroadcastReceiver() {
+    companion object {
+        internal fun isAllowedExternalMediaPort(uriPort: Int, enginePort: Int?): Boolean =
+            enginePort != null && enginePort > 0 && uriPort == enginePort
+
+        internal fun normalizeExternalMediaMime(rawMime: String?): String {
+            val trimmed = rawMime?.trim()?.lowercase() ?: ""
+            return if (trimmed.startsWith("video/") || trimmed.startsWith("audio/")) trimmed else "video/*"
+        }
+    }
+
+    private var fgsReceiverRegistered = false
+    private val fgsReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
-            if (intent?.action != AeroDriveService.ACTION_FGS_TIMEOUT) return
-            val reason = AeroDriveServiceNotifications.fgsTimeoutReason(
-                intent.getStringExtra(AeroDriveService.EXTRA_TIMEOUT_REASON)
-            )
-            notifyListeners("fgsTimeout", JSObject().apply { put("reason", reason) })
+            when (intent?.action) {
+                AeroDriveService.ACTION_FGS_TIMEOUT -> {
+                    val reason = AeroDriveServiceNotifications.fgsTimeoutReason(
+                        intent.getStringExtra(AeroDriveService.EXTRA_TIMEOUT_REASON)
+                    )
+                    notifyListeners("fgsTimeout", JSObject().apply { put("reason", reason) })
+                }
+                AeroDriveService.ACTION_FGS_STATE_CHANGED -> {
+                    val active = intent.getBooleanExtra(AeroDriveService.EXTRA_ACTIVE, false)
+                    val reason = intent.getStringExtra(AeroDriveService.EXTRA_FGS_REASON)
+                    notifyListeners("fgsStateChanged", JSObject().apply {
+                        put("active", active)
+                        if (!reason.isNullOrBlank()) put("reason", reason)
+                    })
+                }
+            }
         }
     }
 
     override fun load() {
         super.load()
-        if (!fgsTimeoutReceiverRegistered) {
-            val filter = IntentFilter(AeroDriveService.ACTION_FGS_TIMEOUT)
-            ContextCompat.registerReceiver(context, fgsTimeoutReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-            fgsTimeoutReceiverRegistered = true
+        if (!fgsReceiverRegistered) {
+            val filter = IntentFilter().apply {
+                addAction(AeroDriveService.ACTION_FGS_TIMEOUT)
+                addAction(AeroDriveService.ACTION_FGS_STATE_CHANGED)
+            }
+            ContextCompat.registerReceiver(context, fgsReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            fgsReceiverRegistered = true
         }
     }
 
     override fun handleOnDestroy() {
-        if (fgsTimeoutReceiverRegistered) {
+        if (fgsReceiverRegistered) {
             try {
-                context.unregisterReceiver(fgsTimeoutReceiver)
+                context.unregisterReceiver(fgsReceiver)
             } catch (_: IllegalArgumentException) {
             }
-            fgsTimeoutReceiverRegistered = false
+            fgsReceiverRegistered = false
         }
         super.handleOnDestroy()
     }
@@ -111,10 +135,14 @@ class EngineBridgePlugin : Plugin() {
         if (active) {
             try {
                 ContextCompat.startForegroundService(context, intent)
-                call.resolve(JSObject().apply { put("active", true) })
+                call.resolve(JSObject().apply {
+                    put("active", AeroDriveService.isForegroundActive())
+                    put("requested", true)
+                })
             } catch (e: Exception) {
                 call.resolve(JSObject().apply {
                     put("active", false)
+                    put("requested", false)
                     put("reason", e.message ?: "fgs_start_blocked")
                 })
             }
@@ -122,6 +150,11 @@ class EngineBridgePlugin : Plugin() {
         }
         safeStartService(intent)
         call.resolve(JSObject().apply { put("active", false) })
+    }
+
+    @PluginMethod
+    fun isForegroundActive(call: PluginCall) {
+        call.resolve(JSObject().apply { put("active", AeroDriveService.isForegroundActive()) })
     }
 
     @PluginMethod
@@ -209,12 +242,16 @@ class EngineBridgePlugin : Plugin() {
         val raw = call.getString("url")?.trim() ?: ""
         val uri = try { Uri.parse(raw) } catch (_: Exception) { null }
         val path = uri?.path ?: ""
+        val expectedPort = AeroDriveService.currentEndpoint()?.port
         if (uri == null || uri.scheme != "http" || uri.host != "127.0.0.1" || !path.startsWith("/api/v1/stream/")) {
             call.reject("non_loopback_url_rejected")
             return
         }
-        val rawMime = call.getString("mime")?.trim() ?: ""
-        val mime = if (rawMime.isNotEmpty()) rawMime else "video/*"
+        if (!isAllowedExternalMediaPort(uri.port, expectedPort)) {
+            call.reject("loopback_port_mismatch")
+            return
+        }
+        val mime = normalizeExternalMediaMime(call.getString("mime"))
         try {
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, mime)

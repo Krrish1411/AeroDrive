@@ -31,8 +31,10 @@ class AeroDriveService : Service() {
         const val ACTION_STOP = "com.krrish1411.aerodrive.ACTION_STOP"
         const val ACTION_SET_ACTIVE = "com.krrish1411.aerodrive.ACTION_SET_ACTIVE"
         const val ACTION_FGS_TIMEOUT = "com.krrish1411.aerodrive.FGS_TIMEOUT"
+        const val ACTION_FGS_STATE_CHANGED = "com.krrish1411.aerodrive.FGS_STATE_CHANGED"
         const val ACTION_ENGINE_EXITED = "com.krrish1411.aerodrive.ENGINE_EXITED"
         const val EXTRA_ACTIVE = "extra_active"
+        const val EXTRA_FGS_REASON = "fgs_reason"
         const val EXTRA_TIMEOUT_REASON = "reason"
         const val EXTRA_EXIT_CODE = "exit_code"
         private const val WAKELOCK_RENEW_INTERVAL_MS = 60L * 60L * 1000L // 1h < 2h timeout
@@ -72,6 +74,7 @@ class AeroDriveService : Service() {
         if (!foregroundActiveRef.compareAndSet(true, false)) return@Runnable
         powerLocks.release()
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+        emitForegroundState(false, "idle")
     }
 
     override fun onCreate() {
@@ -256,22 +259,33 @@ class AeroDriveService : Service() {
                         startForeground(NOTIF_ID, notification)
                     }
                     foregroundActiveRef.set(true)
+                    emitForegroundState(true, null)
                     powerLocks.acquire()
                     mainHandler.removeCallbacks(renewWakeLockRunnable)
                     mainHandler.postDelayed(renewWakeLockRunnable, WAKELOCK_RENEW_INTERVAL_MS)
                 } catch (e: Exception) {
-                    lastErrorRef.set("fgs_start_blocked: ${e.message}")
+                    val reason = e.message ?: "fgs_start_blocked"
+                    lastErrorRef.set("fgs_start_blocked: $reason")
                     foregroundActiveRef.set(false)
+                    emitForegroundState(false, reason)
                     powerLocks.release()
                     mainHandler.removeCallbacks(renewWakeLockRunnable)
                     stopSelf()
                 }
             } else {
+                emitForegroundState(true, null)
                 powerLocks.acquire()
             }
         } else {
             mainHandler.removeCallbacks(demoteRunnable)
             mainHandler.postDelayed(demoteRunnable, IDLE_DEMOTE_DELAY_MS)
         }
+    }
+
+    private fun emitForegroundState(active: Boolean, reason: String?) {
+        sendBroadcast(Intent(ACTION_FGS_STATE_CHANGED).setPackage(packageName).apply {
+            putExtra(EXTRA_ACTIVE, active)
+            if (!reason.isNullOrBlank()) putExtra(EXTRA_FGS_REASON, reason)
+        })
     }
 }
