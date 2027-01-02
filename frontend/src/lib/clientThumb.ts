@@ -110,10 +110,10 @@ export async function extractImageThumbWebP(file: File): Promise<Blob | null> {
   const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(file.name);
   if (!isImage) return null;
   try {
-    const bmp =
-      file.size > 8 * 1024 * 1024
-        ? await createImageBitmap(file, { resizeWidth: 640, resizeQuality: 'medium', imageOrientation: 'from-image' })
-        : await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const shouldDownscale = isAndroidNative() || file.size > 2 * 1024 * 1024;
+    const bmp = shouldDownscale
+      ? await createImageBitmap(file, { resizeWidth: 640, resizeQuality: 'medium', imageOrientation: 'from-image' })
+      : await createImageBitmap(file, { imageOrientation: 'from-image' });
     const canvas = document.createElement('canvas');
     try {
       const minEdge = Math.min(bmp.width, bmp.height);
@@ -153,8 +153,10 @@ export async function extractPdfThumbWebP(file: File): Promise<Blob | null> {
   const canvas = document.createElement('canvas');
   let doc: { destroy: () => Promise<void> } | null = null;
   let loadingTask: { destroy: () => Promise<void> } | null = null;
+  let renderTask: { cancel: () => void } | null = null;
   let pdfBytes: Uint8Array | null = null;
   let timer: number | undefined;
+  let timedOut = false;
   try {
     const task = (async () => {
       const pdfjs = await import('pdfjs-dist');
@@ -177,7 +179,10 @@ export async function extractPdfThumbWebP(file: File): Promise<Blob | null> {
       if (!ctx) return null;
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      await page.render({ canvasContext: ctx, viewport: vp, canvas }).promise;
+      const rt = page.render({ canvasContext: ctx, viewport: vp, canvas });
+      renderTask = rt;
+      await rt.promise;
+      if (timedOut) return null;
       const webp = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob((b) => resolve(b), 'image/webp', 0.84)
       );
@@ -187,13 +192,19 @@ export async function extractPdfThumbWebP(file: File): Promise<Blob | null> {
       );
     })();
     const timeout = new Promise<null>((resolve) => {
-      timer = window.setTimeout(() => resolve(null), 6500);
+      timer = window.setTimeout(() => {
+        timedOut = true;
+        try { (renderTask as { cancel: () => void } | null)?.cancel(); } catch { /* ignore */ }
+        resolve(null);
+      }, 6500);
     });
     return await Promise.race([task, timeout]);
   } catch {
     return null;
   } finally {
     if (timer !== undefined) window.clearTimeout(timer);
+    try { (renderTask as { cancel: () => void } | null)?.cancel(); } catch { /* ignore */ }
+    renderTask = null;
     canvas.width = 0;
     canvas.height = 0;
     if (pdfBytes) {

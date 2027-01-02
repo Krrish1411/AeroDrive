@@ -115,6 +115,7 @@ export function connectWebSocket(): void {
 
 export function disconnectWebSocket(): void {
   closedManually = true;
+  lastSeenVfsMsgId = 0;
   if (reconnectTimer !== null) {
     window.clearTimeout(reconnectTimer);
     reconnectTimer = null;
@@ -234,6 +235,7 @@ function dispatchFrame(frame: WSFrame): void {
       break;
     }
     case 'storage.channel_missing': {
+      lastSeenVfsMsgId = 0;
       useDriveStore.getState().clearSelection();
       useTransferStore.getState().clearAll();
       useUiStore.getState().setTransferWidgetOpen(false);

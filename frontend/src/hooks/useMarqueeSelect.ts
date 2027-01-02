@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
 
 export interface MarqueeRect {
   left: number;
@@ -19,6 +19,18 @@ export function useMarqueeSelect(
   const [rect, setRect] = useState<MarqueeRect | null>(null);
   const justDraggedRef = useRef(false);
   const clearJustDraggedTimerRef = useRef<number | null>(null);
+  const activeCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      activeCleanupRef.current?.();
+      activeCleanupRef.current = null;
+      if (clearJustDraggedTimerRef.current !== null) {
+        window.clearTimeout(clearJustDraggedTimerRef.current);
+        clearJustDraggedTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const consumeJustDragged = useCallback(() => {
     const val = justDraggedRef.current;
@@ -78,11 +90,18 @@ export function useMarqueeSelect(
       onSelectIds(Array.from(hit));
     };
 
-    const onUp = () => {
+    const cleanupDrag = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      if (activeCleanupRef.current === cleanupDrag) activeCleanupRef.current = null;
       if (moved) {
         document.body.style.userSelect = prevUserSelect;
+      }
+    };
+
+    const onUp = () => {
+      cleanupDrag();
+      if (moved) {
         justDraggedRef.current = true;
         if (clearJustDraggedTimerRef.current !== null) window.clearTimeout(clearJustDraggedTimerRef.current);
         clearJustDraggedTimerRef.current = window.setTimeout(() => {
@@ -93,6 +112,8 @@ export function useMarqueeSelect(
       setRect(null);
     };
 
+    activeCleanupRef.current?.();
+    activeCleanupRef.current = cleanupDrag;
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
   };

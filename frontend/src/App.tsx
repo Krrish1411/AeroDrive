@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { UploadCloud } from 'lucide-react';
 import { AeroToaster } from './components/ui/AeroToaster';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { TooltipProvider } from './components/ui/tooltip';
 import { formatNativeTransferError } from './lib/nativeErrorMap';
 import { formatUserError } from './lib/formatUserError';
@@ -220,7 +221,7 @@ export default function App() {
   const canDrop = !playerNode && (activeView === 'drive' || (activeView === 'vault' && vaultUnlocked));
   const fileDropActive = useNativeFileDrop({ drive, parentId, canDrop: authState === 'authenticated' && canDrop, showToast, refreshAfter: () => { void fetchNodes(); }, onDropFolder: openLocalDirUploadModal, onDropFolders: openLocalDirsUploadModal });
   if (authState === 'checking') return <div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">Connecting to AeroDrive...</div>;
-  if (authState === 'unauthenticated') return <Suspense fallback={<div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">Loading login...</div>}><LoginScreen onAuthenticated={handleAuthenticated} /></Suspense>;
+  if (authState === 'unauthenticated') return <ErrorBoundary scope="login"><Suspense fallback={<div className="min-h-screen bg-canvas flex items-center justify-center text-xs text-ink-2">Loading login...</div>}><LoginScreen onAuthenticated={handleAuthenticated} /></Suspense></ErrorBoundary>;
   const showVaultGate = activeView === 'vault' && !vaultUnlocked;
 
   return (
@@ -252,9 +253,11 @@ export default function App() {
         {activeView === 'vault' && <VaultTopBanner />}
 
         <div key={activeView} className="flex-1 flex flex-col min-h-0 aero-view-enter">
-          <Suspense fallback={<div className="flex-1 flex items-center justify-center text-xs text-ink-muted">Loading view...</div>}>
-            {activeView === 'settings' ? <SettingsView /> : activeView === 'trash' ? <TrashAndRepackView /> : activeView === 'transfers' ? <TransferDrawer compact /> : showVaultGate ? <VaultUnlockGate /> : <VirtualFileGrid onUploadFiles={triggerUploadPicker} onNewFolder={() => setNewFolderOpen(true)} />}
-          </Suspense>
+          <ErrorBoundary scope={activeView}>
+            <Suspense fallback={<div className="flex-1 flex items-center justify-center text-xs text-ink-muted">Loading view...</div>}>
+              {activeView === 'settings' ? <SettingsView /> : activeView === 'trash' ? <TrashAndRepackView /> : activeView === 'transfers' ? <TransferDrawer compact /> : showVaultGate ? <VaultUnlockGate /> : <VirtualFileGrid onUploadFiles={triggerUploadPicker} onNewFolder={() => setNewFolderOpen(true)} />}
+            </Suspense>
+          </ErrorBoundary>
         </div>
       </main>
       {(transfersPanelOpen || !isAndroidNative()) && (transfersPanelOpen ? <TransferDrawer panel /> : <TransferDrawer />)}

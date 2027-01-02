@@ -139,7 +139,10 @@ export function useAuthedMediaUrl(
       }
     };
     const onVis = () => {
-      if (ephemeral && document.visibilityState === 'hidden') revokeNow();
+      if (ephemeral && document.visibilityState === 'hidden') {
+        ctrl.abort();
+        revokeNow();
+      }
     };
     if (ephemeral) document.addEventListener('visibilitychange', onVis);
 
@@ -152,7 +155,7 @@ export function useAuthedMediaUrl(
           .then(async (res) => {
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const blob = await res.blob();
-            if (ctrl.signal.aborted) return;
+            if (ctrl.signal.aborted || (ephemeral && document.visibilityState === 'hidden')) return;
             const objUrl = URL.createObjectURL(blob);
             if (ephemeral) createdObjUrl = objUrl;
             else putCache(cacheKey, objUrl);

@@ -6,6 +6,7 @@ import '@fontsource/jetbrains-mono/latin-600.css';
 import './styles/tokens.css';
 import './styles/motion.css';
 import { isAndroidNative, isLinuxDesktop } from './lib/platform';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import App from './App';
 
 if (isLinuxDesktop()) {
@@ -17,6 +18,8 @@ if (isAndroidNative()) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary scope="root">
+      <App />
+    </ErrorBoundary>
   </StrictMode>
 );

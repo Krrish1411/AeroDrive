@@ -86,15 +86,48 @@ function darkenHex(hex: string, pct: number): string {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
+function relativeLuminance(hex: string): number {
+  const [r, g, b] = hexToRgb(hex).map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(hexA: string, hexB: string): number {
+  const l1 = relativeLuminance(hexA);
+  const l2 = relativeLuminance(hexB);
+  const hi = Math.max(l1, l2);
+  const lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+function lightenHex(hex: string, pct: number): string {
+  const [r, g, b] = hexToRgb(hex);
+  const f = Math.min(1, Math.max(0, pct / 100));
+  const toHex = (v: number) => Math.round(v + (255 - v) * f).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function clampAccentContrast(hex: string, theme: ThemeMode): string {
+  const bg = theme === 'light' ? '#f8fafc' : theme === 'high-contrast' ? '#000000' : '#0b1220';
+  let candidate = hex;
+  for (let i = 0; i < 12; i++) {
+    if (contrastRatio(candidate, bg) >= 4.5) return candidate;
+    candidate = theme === 'light' ? darkenHex(candidate, 14) : lightenHex(candidate, 16);
+  }
+  return candidate;
+}
+
 export function resolveAccentPalette(accent: string, theme: ThemeMode): AccentTokens {
   const preset = ACCENT_PALETTES.find((p) => p.id === accent);
   if (preset) return preset[theme] ?? preset.dark;
   if (HEX_RE.test(accent)) {
     const clean = accent.toLowerCase();
-    const drive = theme === 'light' ? darkenHex(clean, 28) : clean;
+    const drive = clampAccentContrast(theme === 'light' ? darkenHex(clean, 28) : clean, theme);
     return {
       drive,
-      hover: darkenHex(drive, 12),
+      hover: theme === 'light' ? darkenHex(drive, 12) : lightenHex(drive, 14),
       soft: hexToRgba(clean, theme === 'light' ? 0.12 : 0.15),
       border: hexToRgba(clean, 0.36),
     };

@@ -43,7 +43,7 @@ export function useDesktopShortcuts({ onUpload, onNewFolder }: DesktopShortcutHa
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
           target.isContentEditable);
-      const overlayOpen = Boolean(document.querySelector('[role="dialog"][aria-modal="true"], [role="menu"]'));
+      const overlayOpen = Boolean(document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]'));
       const ui = useUiStore.getState();
       const drive = useDriveStore.getState();
       const bindings = { ...DEFAULT_BINDINGS, ...ui.customShortcuts };
@@ -61,7 +61,7 @@ export function useDesktopShortcuts({ onUpload, onNewFolder }: DesktopShortcutHa
       if ((e.metaKey || e.ctrlKey) && !inField && !overlayOpen && (ui.activeView === 'drive' || ui.activeView === 'vault')) {
         const key = e.key.toLowerCase();
         if (key === 'a') { e.preventDefault(); drive.selectAllLoaded(); return; }
-        if (key === 'c' && drive.selectedIds.length > 0) { e.preventDefault(); window.dispatchEvent(new CustomEvent('aerodrive:shortcut-copy')); return; }
+        if (key === 'c' && drive.selectedIds.length > 0 && !window.getSelection()?.toString()) { e.preventDefault(); window.dispatchEvent(new CustomEvent('aerodrive:shortcut-copy')); return; }
         if (key === 'x' && drive.selectedIds.length > 0) { e.preventDefault(); window.dispatchEvent(new CustomEvent('aerodrive:shortcut-cut')); return; }
         if (key === 'v') { e.preventDefault(); window.dispatchEvent(new CustomEvent('aerodrive:shortcut-paste')); return; }
       }
@@ -71,9 +71,9 @@ export function useDesktopShortcuts({ onUpload, onNewFolder }: DesktopShortcutHa
       if ((ui.activeView === 'drive' || ui.activeView === 'vault') && e.key === 'F2' && drive.selectedIds.length === 1) { window.dispatchEvent(new CustomEvent('aerodrive:shortcut-rename')); return; }
       if (matchesCombo(e, bindings.normal_drive)) { drive.setDrive('normal'); ui.setActiveView('drive'); void drive.fetchNodes(); return; }
       if (matchesCombo(e, bindings.vault_drive)) { drive.setDrive('vault'); ui.setActiveView('vault'); void drive.fetchNodes(); return; }
-      if (matchesCombo(e, bindings.grid_view)) { drive.setViewMode('grid'); return; }
-      if (matchesCombo(e, bindings.list_view)) { drive.setViewMode('list'); return; }
-      if (matchesCombo(e, bindings.refresh)) { void drive.fetchNodes(); }
+      if ((ui.activeView === 'drive' || ui.activeView === 'vault') && matchesCombo(e, bindings.grid_view)) { drive.setViewMode('grid'); return; }
+      if ((ui.activeView === 'drive' || ui.activeView === 'vault') && matchesCombo(e, bindings.list_view)) { drive.setViewMode('list'); return; }
+      if ((ui.activeView === 'drive' || ui.activeView === 'vault') && matchesCombo(e, bindings.refresh)) { void drive.fetchNodes(); }
     };
 
     window.addEventListener('keydown', onKeyDown);

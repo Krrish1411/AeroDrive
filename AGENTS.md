@@ -5,19 +5,19 @@
 ---
 
 ## 1. MANDATORY PRE-TASK READ ORDER (BEFORE ANY TASK)
-Before answering, planning, or editing a single line of code, ALWAYS follow the Global Antigravity Rules (`GEMINI.md` / `user_global`), this `AGENTS.md`, and read these files in exact order:
-1. `@memory/PROJECT_MAP.md` — architecture, folder tree, and module boundaries.
-2. `@memory/DO_NOT_BREAK.md` — non-negotiable security, RAM, DB isolation, and Telegram safety invariants.
-3. `@memory/STATE.md` — active phase, roadmap, and immediate next tasks.
-4. `@memory/FAILED_ATTEMPTS.md` (when debugging or fixing bugs) — never retry an approach that already failed unless the root condition changed.
+Before answering, planning, or editing a single line of code, ALWAYS follow the Global Antigravity Rules (`GEMINI.md` / `user_global`), this `AGENTS.md`, and read these local/gitignored context files **if present** in exact order (skip gracefully and inspect `README.md` / `docs/` / source files directly if missing):
+1. `@memory/PROJECT_MAP.md` (optional if untracked) — architecture, folder tree, and module boundaries.
+2. `@memory/DO_NOT_BREAK.md` (optional if untracked) — non-negotiable security, RAM, DB isolation, and Telegram safety invariants.
+3. `@memory/STATE.md` (optional if untracked) — active phase, roadmap, and immediate next tasks.
+4. `@memory/FAILED_ATTEMPTS.md` (optional, when debugging or fixing bugs) — never retry an approach that already failed unless the root condition changed.
 
-Conditional reads (load ONLY what the task requires to minimize token burn):
-- Editing UI ↔ Backend API, WebSocket events, or either SQLite DB? Read `@memory/CONTRACTS.md` (do NOT read unrelated Go/TS files).
-- Executing a delegated task as **Helium**? Read `@memory/CURRENT_TASK.md` and ONLY the exact files listed inside it.
-- Deep architectural planning / diff review as **Neon**? Read ONLY the relevant numbered sections of `@BLUEPRINT.md`.
+Conditional reads (optional if untracked — load ONLY what the task requires to minimize token burn):
+- Editing UI ↔ Backend API, WebSocket events, or either SQLite DB? Read `@memory/CONTRACTS.md` (if present).
+- Executing a delegated task as **Helium**? Read `@memory/CURRENT_TASK.md` (if present) and ONLY the exact files listed inside it.
+- Deep architectural planning / diff review as **Neon**? Read ONLY the relevant numbered sections of `@BLUEPRINT.md` (if present).
 
 ## 1A. GRAPH-FIRST, LOW-TOKEN WORKFLOW (GRAPHIFY)
-Before grepping or reading multiple raw source files, ALWAYS check the knowledge graph first to minimize token burn:
+If `@graphify-out/GRAPH_REPORT.md` exists, check the knowledge graph first to minimize token burn (otherwise proceed directly with scoped grep/reads):
 1. Skim `@graphify-out/GRAPH_REPORT.md` for subsystem boundaries and high-connectivity hubs ("god nodes").
 2. Run targeted CLI queries against `graphify-out/graph.json`:
    - `graphify query "<question>"` — scoped subgraph instead of full-file reads.

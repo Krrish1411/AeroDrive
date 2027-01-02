@@ -5,11 +5,34 @@ import type { DriveType, NodeDTO } from '../lib/types';
 
 const MAX_PDF_FALLBACK_BYTES = 15 * 1024 * 1024;
 const MAX_LRU_ENTRIES = 40;
+const FAILED_TTL_MS = 60_000;
+const MAX_FAILED_KEYS = 200;
 
 const lruCache = new Map<string, string>();
-const failedKeys = new Set<string>();
+const failedKeys = new Map<string, number>();
 const queue: Array<() => Promise<void>> = [];
 let activeCount = 0;
+
+function markFailed(key: string): void {
+  const now = Date.now();
+  if (failedKeys.has(key)) failedKeys.delete(key);
+  failedKeys.set(key, now + FAILED_TTL_MS);
+  while (failedKeys.size > MAX_FAILED_KEYS) {
+    const oldest = failedKeys.keys().next().value;
+    if (!oldest) break;
+    failedKeys.delete(oldest);
+  }
+}
+
+function isFailed(key: string): boolean {
+  const exp = failedKeys.get(key);
+  if (exp === undefined) return false;
+  if (Date.now() >= exp) {
+    failedKeys.delete(key);
+    return false;
+  }
+  return true;
+}
 
 function putLru(key: string, url: string): void {
   if (lruCache.has(key)) lruCache.delete(key);
@@ -30,12 +53,13 @@ export function clearVaultPdfThumbFallbacks(): void {
       lruCache.delete(k);
     }
   }
-  for (const k of Array.from(failedKeys)) {
+  for (const k of Array.from(failedKeys.keys())) {
     if (k.startsWith('vault:')) failedKeys.delete(k);
   }
 }
 if (typeof window !== 'undefined') {
   window.addEventListener('aerodrive:vault-locked', clearVaultPdfThumbFallbacks);
+  window.addEventListener('online', () => { failedKeys.clear(); });
 }
 
 function enqueue(job: () => Promise<void>): void {
@@ -114,7 +138,7 @@ export function usePdfThumbFallback(enabled: boolean, drive: DriveType, node: No
     if (!canRun) { setSrc(null); return; }
     const hit = lruCache.get(fullKey);
     if (hit) { setSrc(hit); return; }
-    if (failedKeys.has(fullKey)) return;
+    if (isFailed(fullKey)) return;
     const ac = new AbortController();
     enqueue(async () => {
       if (ac.signal.aborted || lruCache.has(fullKey)) return;
@@ -122,9 +146,9 @@ export function usePdfThumbFallback(enabled: boolean, drive: DriveType, node: No
         const url = await renderPdfPage1(drive, node.id, ac.signal);
         if (url && !ac.signal.aborted) { putLru(fullKey, url); setSrc(url); }
         else if (url) URL.revokeObjectURL(url);
-        else failedKeys.add(fullKey);
+        else markFailed(fullKey);
       } catch {
-        if (!ac.signal.aborted) failedKeys.add(fullKey);
+        if (!ac.signal.aborted) markFailed(fullKey);
       }
     });
     return () => { ac.abort(); };
