@@ -149,6 +149,7 @@ func NewServer(deps Deps) (*Server, error) {
 	mux.HandleFunc("POST /api/v1/pcsync/repack", s.handlePCSyncRepack)
 
 	mux.HandleFunc("GET /api/v1/nodes", s.handleListNodes)
+	mux.HandleFunc("GET /api/v1/nodes/{id}", s.handleGetNode)
 	mux.HandleFunc("POST /api/v1/nodes/folder", s.handleCreateFolder)
 	mux.HandleFunc("PATCH /api/v1/nodes/{id}", s.handlePatchNode)
 	mux.HandleFunc("POST /api/v1/nodes/trash", s.handleTrashNodes)

@@ -34,7 +34,6 @@ interface FileCardProps {
 }
 
 let lastThumbCacheVersion = 0;
-
 export const FileCard = memo(function FileCard({
   node,
   drive,
@@ -157,10 +156,7 @@ export const FileCard = memo(function FileCard({
   const onTouchE = useCallback(() => { clearPressTimer(); onCardTouchEnd?.(); }, [clearPressTimer, onCardTouchEnd]);
   const onTouchC = useCallback(() => { clearPressTimer(); onCardTouchCancel?.(); }, [clearPressTimer, onCardTouchCancel]);
 
-  if (thumbCacheVersion !== lastThumbCacheVersion) {
-    loadedThumbUrls.clear();
-    lastThumbCacheVersion = thumbCacheVersion;
-  }
+  void lastThumbCacheVersion;
   const isZipFolder = node.node_type === 'zip_folder';
   const isImage = node.category === 'photo' || node.mime_type.startsWith('image/');
   const isVideo = node.category === 'video' || node.mime_type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(node.name);
@@ -190,7 +186,7 @@ export const FileCard = memo(function FileCard({
   return (
     <div
       role="group"
-      aria-label={node.name}
+      aria-label={selected ? `${node.name}, selected` : node.name}
       tabIndex={0}
       draggable={!isTouchDevice}
       data-file-card="true"
@@ -203,7 +199,7 @@ export const FileCard = memo(function FileCard({
       onDrop={handleDrop}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
-      onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(node); } }}
+      onKeyDown={(e) => { if (e.target !== e.currentTarget || e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') { e.preventDefault(); onOpen(node); } else if (e.key === ' ') { e.preventDefault(); if (onToggleSelect) onToggleSelect(node.id, e.shiftKey, e.ctrlKey || e.metaKey); else onOpen(node); } }}
       onTouchStart={onTouchS}
       onTouchMove={onTouchM}
       onTouchEnd={onTouchE}
@@ -249,7 +245,7 @@ export const FileCard = memo(function FileCard({
         </div>
         <button
           type="button"
-          aria-label="Actions"
+          aria-label={`Actions for ${node.name}`}
           onClick={(e) => {
             e.stopPropagation();
             const r = e.currentTarget.getBoundingClientRect();

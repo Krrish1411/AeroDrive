@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Archive, FileText, FileUp, Film, FolderUp, HardDrive, Image as ImageIcon, Layers, Lock, LockOpen, MoreHorizontal, Music, Settings, Trash2, Upload } from 'lucide-react';
 import { dropNodesToRoot, dropNodesToTrash, hasNodeDragType } from './sidebarDragDrop';
 import { Badge } from '../components/ui/badge';
@@ -42,6 +42,13 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
   const transfersPanelOpen = useUiStore((s) => s.transfersPanelOpen);
   const setTransfersPanelOpen = useUiStore((s) => s.setTransfersPanelOpen);
   const [dragTarget, setDragTarget] = useState<'normal' | 'vault' | 'trash' | null>(null);
+  useEffect(() => {
+    const clear = () => setDragTarget(null);
+    window.addEventListener('dragend', clear);
+    window.addEventListener('drop', clear);
+    window.addEventListener('blur', clear);
+    return () => { window.removeEventListener('dragend', clear); window.removeEventListener('drop', clear); window.removeEventListener('blur', clear); };
+  }, []);
 
   const switchDrive = (target: 'normal' | 'vault') => {
     setDrive(target);
@@ -63,9 +70,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
   const isVaultActive = activeView === 'vault' || drive === 'vault';
   const actualBytes = stats?.actual_bytes ?? Math.max(0, (stats?.total_bytes ?? 0) - (stats?.dedup_saved_bytes ?? 0));
   const totalFiles = stats?.total_files ?? 0;
-  const usedLabel = actualBytes >= 1024 ** 3
-    ? { val: actualBytes / 1024 ** 3, suffix: ' GB', digits: 2 }
-    : { val: actualBytes / 1024 ** 2, suffix: ' MB', digits: 1 };
+  const usedLabel = `${formatBytes(actualBytes)} used`;
   const statusColor = offline ? 'bg-warn' : syncState === 'error' ? 'bg-danger' : 'bg-vault';
   const statusLabel = offline ? 'Offline' : syncState === 'pulling' ? 'Syncing' : syncState === 'error' ? 'Sync error' : 'Synced';
 
@@ -265,7 +270,7 @@ export function Sidebar({ onTriggerUpload, onTriggerFolderUpload }: SidebarProps
                 className="text-ink font-semibold"
                 title={(stats?.dedup_saved_bytes ?? 0) > 0 ? `Saved ${formatBytes(stats!.dedup_saved_bytes)} via dedup` : undefined}
               >
-                <AnimatedCounter value={usedLabel.val} format={{ maximumFractionDigits: usedLabel.digits }} suffix={`${usedLabel.suffix} used`} />
+                {usedLabel}
               </span>
               <span className="text-ink-muted"><AnimatedCounter value={totalFiles} />{'\u00A0'}files</span>
             </div>

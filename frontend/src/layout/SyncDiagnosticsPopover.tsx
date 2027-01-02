@@ -1,5 +1,6 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { apiRequest } from '../lib/api';
 import { useDriveStore } from '../stores/useDriveStore';
@@ -25,17 +26,34 @@ export function SyncDiagnosticsPopover({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(popoverRef, true);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return createPortal(
     <div
       ref={popoverRef}
       data-sync-diagnostics
       role="dialog"
+      aria-modal="true"
       aria-label="Sync diagnostics"
       className="fixed left-3 right-3 top-[calc(3.75rem+env(safe-area-inset-top,0px))] sm:left-auto sm:right-5 sm:top-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:w-64 rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl p-3 space-y-2.5 z-50 origin-top sm:origin-top-right aero-enter"
     >
-      <div className="flex items-center justify-between text-xs font-semibold text-ink">
+      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-ink">
         <span>Sync Diagnostics</span>
-        <span className="text-[10px] font-mono text-ink-muted">{syncState}</span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-[10px] font-mono text-ink-muted">{syncState}</span>
+          <button type="button" onClick={onClose} aria-label="Close sync diagnostics" className="min-h-[32px] min-w-[32px] -mr-1 rounded-lg hover:bg-hover inline-flex items-center justify-center text-ink-2">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
       <div className="text-[11px] font-mono text-ink-2 space-y-1">
         <div>Last sync: {lastSyncAt ? new Date(lastSyncAt * 1000).toLocaleTimeString() : '—'}</div>

@@ -63,7 +63,7 @@ export function useDesktopShortcuts({ onUpload, onNewFolder }: DesktopShortcutHa
         const key = e.key.toLowerCase();
         if (key === 'a') { e.preventDefault(); drive.selectAllLoaded(); return; }
         if (key === 'c' && drive.selectedIds.length > 0 && !window.getSelection()?.toString()) { e.preventDefault(); window.dispatchEvent(new CustomEvent('aerodrive:shortcut-copy')); return; }
-        if (key === 'x' && drive.selectedIds.length > 0) { e.preventDefault(); window.dispatchEvent(new CustomEvent('aerodrive:shortcut-cut')); return; }
+        if (key === 'x' && drive.selectedIds.length > 0 && !window.getSelection()?.toString()) { e.preventDefault(); window.dispatchEvent(new CustomEvent('aerodrive:shortcut-cut')); return; }
         if (key === 'v') {
           if (drive.clipboard && drive.clipboard.ids.length > 0) e.preventDefault();
           window.dispatchEvent(new CustomEvent('aerodrive:shortcut-paste'));

@@ -189,6 +189,20 @@ export function dispatchWSFrame(frame: WSFrame): void {
       useUiStore.getState().showToast('Cloud VFS sync paused by Safety Guard — unexpected file drop detected.');
       break;
     }
+    case 'mount.edit_blocked': {
+      const msg = typeof p.message === 'string' && p.message.trim()
+        ? p.message
+        : 'File is too large for in-place editing on mounted drive. Copy locally to edit.';
+      useUiStore.getState().showToast(msg, { type: 'error' });
+      break;
+    }
+    case 'mount.edit_warning': {
+      const msg = typeof p.message === 'string' && p.message.trim()
+        ? p.message
+        : 'Re-uploading edited file (uses full file bandwidth). You can disable this notice in Settings.';
+      useUiStore.getState().showToast(msg);
+      break;
+    }
     case 'auth.qr_token': {
       if (typeof p.qr_uri === 'string') {
         useUiStore.getState().setQrUri(p.qr_uri);

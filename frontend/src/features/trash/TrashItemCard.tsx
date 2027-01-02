@@ -5,6 +5,7 @@ import { folderIconColorClass, folderIconStyle } from '../../lib/folderColors';
 import { useAuthedMediaUrl } from '../../hooks/useAuthedMediaUrl';
 import { useUiStore } from '../../stores/useUiStore';
 import { HoldToConfirmButton } from '../../components/HoldToConfirmButton';
+import { isTouchDevice } from '../drive/fileCardHelpers';
 import type { DriveType, NodeDTO } from '../../lib/types';
 
 interface TrashItemCardProps {
@@ -62,7 +63,6 @@ export const TrashItemCard = memo(function TrashItemCard({
   const { src: thumbSrc, failed: fetchFailed } = useAuthedMediaUrl(thumbUrl, `${node.updated_at || node.id}:${thumbCacheVersion}`);
   const showThumb = wantsThumb && Boolean(thumbSrc) && !fetchFailed;
 
-  const isTouchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
   const handleOpen = () => {
     if (isDir) onOpenFolder(node);
     else onPreviewFile(node);
@@ -125,6 +125,7 @@ export const TrashItemCard = memo(function TrashItemCard({
           </button>
           <HoldToConfirmButton
             label="Hold to Delete"
+            ariaLabel={`Delete ${node.name} permanently`}
             holdMs={1200}
             className="min-h-[44px] md:min-h-[32px] px-2.5 text-[11px]"
             onConfirmed={() => onDeletePermanent(node.id, node.name)}
@@ -180,6 +181,7 @@ export const TrashItemCard = memo(function TrashItemCard({
           </button>
           <HoldToConfirmButton
             label="Hold to Delete"
+            ariaLabel={`Delete ${node.name} permanently`}
             holdingLabel="Keep holding..."
             confirmingLabel="Deleting..."
             holdMs={1200}

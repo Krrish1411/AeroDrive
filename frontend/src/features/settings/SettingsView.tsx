@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QrCode, RotateCcw, Save } from 'lucide-react';
 import { useSlidingPill } from '../../hooks/useSlidingPill';
 import { apiRequest } from '../../lib/api';
@@ -65,7 +65,10 @@ export default function SettingsView() {
     loadConfig();
   }, [loadConfig]);
 
-  const isDirty = Boolean(cfg && savedSnapshot && JSON.stringify(cfg) !== savedSnapshot);
+  const isDirty = useMemo(
+    () => Boolean(cfg && savedSnapshot && JSON.stringify(cfg) !== savedSnapshot),
+    [cfg, savedSnapshot]
+  );
 
   const revertToSaved = useCallback(() => {
     if (!savedSnapshot) return;

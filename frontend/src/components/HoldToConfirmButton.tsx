@@ -6,6 +6,7 @@ import { ResponsiveSheet } from './ui/ResponsiveSheet';
 
 interface HoldToConfirmButtonProps {
   label: string;
+  ariaLabel?: string;
   holdingLabel?: string;
   confirmingLabel?: string;
   onConfirmed: () => void | Promise<void>;
@@ -15,6 +16,7 @@ interface HoldToConfirmButtonProps {
 
 export function HoldToConfirmButton({
   label,
+  ariaLabel,
   holdingLabel = 'Keep holding...',
   confirmingLabel = 'Deleting...',
   onConfirmed,
@@ -87,7 +89,7 @@ export function HoldToConfirmButton({
     <>
       <button
         type="button"
-        aria-label={label}
+        aria-label={ariaLabel ?? label}
         aria-describedby={hintId}
         disabled={confirming}
         onPointerDown={startHold}

@@ -34,7 +34,7 @@ describe('Batch 23 frontend drive explorer — action menus, modals & batch oper
   it('M3-M31: NewFolderModal resets draft state on reopen and marks error as role="alert"', () => {
     const code = src('features/drive/NewFolderModal.tsx');
     expect(code).toMatch(/if \(!open\) return;\s*setName\(''\);\s*setColor\(''\);\s*setError\(''\);/);
-    expect(code).toContain('<p role="alert" className="text-xs text-[var(--status-danger)]">');
+    expect(code).toContain('<p id="new-folder-error" role="alert" className="text-xs text-[var(--status-danger)]">');
   });
 
   it('M3-M33: RenameModal syncs name and clears error when node changes', () => {

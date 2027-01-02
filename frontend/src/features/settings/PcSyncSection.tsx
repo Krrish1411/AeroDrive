@@ -22,11 +22,17 @@ export function PcSyncSection() {
   const [syncMode, setSyncMode] = useState<'individual' | 'initial_bundle'>('individual');
   const [repackingId, setRepackingId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const addLockRef = useRef(false);
   const scanLockRef = useRef(false);
   const removeLockRef = useRef(false);
   const repackLockRef = useRef(false);
   const showToast = useUiStore((s) => s.showToast);
+  const currentDrive = useDriveStore((s) => s.drive);
+  const breadcrumbs = useDriveStore((s) => s.breadcrumbs);
+  const targetFolderLabel = currentDrive === 'normal' && breadcrumbs.length > 0
+    ? breadcrumbs[breadcrumbs.length - 1].name
+    : 'Normal Drive (Root)';
 
   const loadFolders = useCallback(async () => {
     try {
@@ -186,6 +192,9 @@ export function PcSyncSection() {
             <RefreshCw className={`w-3.5 h-3.5 text-drive ${scanning ? 'animate-spin' : ''}`} />
             Scan Now
           </button>
+          <span className="text-[11px] text-ink-muted truncate max-w-[160px]" title={targetFolderLabel}>
+            Target: {targetFolderLabel}
+          </span>
           <button
             type="button"
             disabled={adding}
@@ -234,15 +243,36 @@ export function PcSyncSection() {
                 >
                   {repackingId === f.id ? 'Packing...' : 'Re-pack'}
                 </button>
-                <button
-                  type="button"
-                  disabled={removingId === f.id}
-                  onClick={() => void handleRemove(f.id)}
-                  aria-label={`Remove watched folder ${f.local_path}`}
-                  className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-lg hover:bg-hover text-danger inline-flex items-center justify-center shrink-0 active:scale-[0.97] disabled:opacity-50"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {confirmRemoveId === f.id ? (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={removingId === f.id}
+                      onClick={() => { setConfirmRemoveId(null); void handleRemove(f.id); }}
+                      className="min-h-[44px] sm:min-h-[32px] px-2 rounded-lg bg-danger-bg text-white text-[11px] font-semibold disabled:opacity-50"
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      disabled={removingId === f.id}
+                      onClick={() => setConfirmRemoveId(null)}
+                      className="min-h-[44px] sm:min-h-[32px] px-2 rounded-lg bg-surface border border-[var(--border-subtle)] text-[11px] text-ink-2"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={removingId === f.id}
+                    onClick={() => setConfirmRemoveId(f.id)}
+                    aria-label={`Remove watched folder ${f.local_path}`}
+                    className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-lg hover:bg-hover text-danger inline-flex items-center justify-center shrink-0 active:scale-[0.97] disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
           ))}

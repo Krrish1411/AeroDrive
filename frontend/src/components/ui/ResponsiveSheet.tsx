@@ -39,11 +39,30 @@ export function ResponsiveSheet({
   isDirty = false,
 }: ResponsiveSheetProps) {
   const isMobile = useIsMobile();
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+  useEffect(() => {
+    if (!open || !isDirty) setConfirmDiscard(false);
+  }, [open, isDirty]);
 
   const handleOpenChange = (next: boolean) => {
-    if (!next && isDirty) return;
+    if (!next && isDirty) {
+      setConfirmDiscard(true);
+      return;
+    }
+    setConfirmDiscard(false);
     onOpenChange(next);
   };
+
+  const discardBar = confirmDiscard ? (
+    <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/40 bg-elevated px-3 py-2 text-xs">
+      <span className="text-ink">Discard unsaved changes?</span>
+      <div className="flex items-center gap-1.5">
+        <button type="button" onClick={() => setConfirmDiscard(false)} className="min-h-[36px] px-2.5 rounded-lg bg-surface border border-[var(--border-subtle)] text-ink-2">Keep editing</button>
+        <button type="button" onClick={() => { setConfirmDiscard(false); onOpenChange(false); }} className="min-h-[36px] px-2.5 rounded-lg bg-danger-bg text-white font-semibold">Discard</button>
+      </div>
+    </div>
+  ) : null;
 
   useEffect(() => {
     if (!open) return;
@@ -71,7 +90,7 @@ export function ResponsiveSheet({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-4">{children}</div>
+            <div className="flex-1 overflow-y-auto p-4">{discardBar}{children}</div>
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.Root>
@@ -84,7 +103,7 @@ export function ResponsiveSheet({
         <DialogHeader className="min-w-0 pb-2 border-b border-[var(--border-subtle)]">
           <DialogTitle className="text-base font-semibold text-ink truncate">{title}</DialogTitle>
         </DialogHeader>
-        <div className="min-w-0 pt-2">{children}</div>
+        <div className="min-w-0 pt-2">{discardBar}{children}</div>
       </DialogContent>
     </Dialog>
   );

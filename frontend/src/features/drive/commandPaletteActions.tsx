@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { FolderPlus, Grid3X3, HardDrive, Lock, Palette, Search, Settings, Trash2 } from 'lucide-react';
+import { FolderPlus, Grid3X3, HardDrive, Lock, Palette, RefreshCw, Settings, Trash2 } from 'lucide-react';
 import type { DriveType, ThemeMode } from '../../lib/types';
 
 export interface QuickActionItem {
@@ -26,7 +26,7 @@ export function buildQuickActions(opts: {
 }): QuickActionItem[] {
   const list: QuickActionItem[] = [
     { value: 'new-folder', label: 'New Folder', icon: <FolderPlus className="w-4 h-4 text-drive shrink-0" />, onSelect: opts.onNewFolder },
-    { value: 'refresh-drive', label: 'Refresh Drive', icon: <Search className="w-4 h-4 text-drive shrink-0" />, onSelect: () => { void opts.fetchNodes(); } },
+    { value: 'refresh-drive', label: 'Refresh Drive', icon: <RefreshCw className="w-4 h-4 text-drive shrink-0" />, onSelect: () => { void opts.fetchNodes(); } },
   ];
   if (opts.vaultUnlocked) {
     list.push({ value: 'lock-vault', label: 'Lock Vault', icon: <Lock className="w-4 h-4 text-vault shrink-0" />, onSelect: opts.lockVault });

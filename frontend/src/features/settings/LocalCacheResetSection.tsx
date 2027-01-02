@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { formatUserError } from '../../lib/formatUserError';
 import { Database, RotateCcw } from 'lucide-react';
 import { ApiError, apiRequest } from '../../lib/api';
@@ -9,9 +9,12 @@ export function LocalCacheResetSection() {
   const [confirming, setConfirming] = useState(false);
   const [syncFlushBlocked, setSyncFlushBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
+  const resettingRef = useRef(false);
   const showToast = useUiStore((s) => s.showToast);
 
   const handleResetCache = async (forceDiscard = false) => {
+    if (resettingRef.current) return;
+    resettingRef.current = true;
     setBusy(true);
     try {
       await apiRequest<{ reset?: boolean }>('/api/v1/storage/reset-cache', {
@@ -32,6 +35,7 @@ export function LocalCacheResetSection() {
       }
       showToast(formatUserError(err, 'Failed to reset local drive cache.'));
     } finally {
+      resettingRef.current = false;
       setBusy(false);
     }
   };

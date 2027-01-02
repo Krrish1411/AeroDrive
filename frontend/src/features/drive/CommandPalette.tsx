@@ -43,6 +43,8 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
   useEffect(() => () => { breadcrumbAbortRef.current?.abort(); }, []);
   useEffect(() => {
     if (!open) {
+      searchSeqRef.current++;
+      breadcrumbAbortRef.current?.abort();
       setQuery('');
       setResults([]);
       setSearchError(null);
@@ -85,7 +87,8 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
           } else {
             setSearchError(null);
           }
-          setResults(okLists.flat());
+          const flat = okLists.flat();
+          setResults(vaultUnlocked ? flat : flat.filter((entry) => entry.drive !== 'vault'));
         })
         .catch((err: unknown) => {
           if (!controller.signal.aborted && reqId === searchSeqRef.current) {
@@ -162,12 +165,17 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
               No matching files or commands.
             </Command.Empty>
 
-            {results.length > 0 && (
-              <Command.Group
-                heading={results.length >= 12 && query.trim() ? 'Files & Folders · Showing top 12' : 'Files & Folders'}
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-ink-muted"
-              >
-                {results.map((entry) => (
+            {(() => {
+              const visibleResults = vaultUnlocked ? results : results.filter((entry) => entry.drive !== 'vault');
+              if (visibleResults.length === 0) return null;
+              return (
+                <Command.Group
+                  heading={visibleResults.length >= 12 && query.trim()
+                    ? (vaultUnlocked ? 'Files & Folders · Showing top 12 per drive' : 'Files & Folders · Showing top 12')
+                    : 'Files & Folders'}
+                  className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-ink-muted"
+                >
+                  {visibleResults.map((entry) => (
                   <Command.Item
                     key={`${entry.drive}-${entry.node.id}`}
                     value={`node-${entry.drive}-${entry.node.id}`}
@@ -223,7 +231,8 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
                   </Command.Item>
                 ))}
               </Command.Group>
-            )}
+              );
+            })()}
 
             {quickActions.length > 0 && (
               <Command.Group

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatUserError } from '../../lib/formatUserError';
+import { hasTrailingDot, validateNodeName } from './nameValidation';
 import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
 import { AlertTriangle } from 'lucide-react';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
@@ -32,15 +33,15 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
   const extChanged = Boolean(isFile && origExt && name.trim() && newExt !== origExt);
 
   useEffect(() => {
-    const id = window.setTimeout(() => {
+    const raf = window.requestAnimationFrame(() => {
       const el = inputRef.current;
       if (!el) return;
       el.focus();
       const dotIdx = isFile ? node.name.lastIndexOf('.') : -1;
       if (dotIdx > 0) el.setSelectionRange(0, dotIdx);
       else el.select();
-    }, 30);
-    return () => window.clearTimeout(id);
+    });
+    return () => window.cancelAnimationFrame(raf);
   }, [isFile, node.name]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -51,9 +52,9 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
       onClose();
       return;
     }
-    const byteLen = new TextEncoder().encode(trimmed).length;
-    if (/[<>:"/\\|?*\x00-\x1f]/.test(trimmed) || trimmed === '.' || trimmed === '..' || byteLen > 220) { // eslint-disable-line no-control-regex
-      setError('Invalid name — avoid \\ / : * ? " < > | and keep under 220 UTF-8 bytes.');
+    const nameErr = validateNodeName(trimmed);
+    if (nameErr) {
+      setError(nameErr);
       return;
     }
     savingRef.current = true;
@@ -89,6 +90,9 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
           ref={inputRef}
           type="text"
           aria-label="New name"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? 'rename-modal-error' : undefined}
+          maxLength={256}
           placeholder="Enter new name"
           value={name}
           onChange={(e) => { setName(e.target.value); if (error) setError(null); }}
@@ -97,7 +101,10 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
           className="w-full min-h-[44px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
         />
 
-        {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+        {hasTrailingDot(name) && !error && (
+          <p className="text-[11px] text-warn">Trailing dots may be stripped on Windows systems.</p>
+        )}
+        {error && <p id="rename-modal-error" role="alert" className="text-xs text-danger">{error}</p>}
 
         {extChanged && (
           <div className="rounded-xl bg-warn/15 border border-warn/35 px-3 py-2 flex items-start gap-2 text-[11px] text-warn">

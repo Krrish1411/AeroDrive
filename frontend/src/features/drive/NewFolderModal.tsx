@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatUserError } from '../../lib/formatUserError';
+import { hasTrailingDot, validateNodeName } from './nameValidation';
 import { scrollIntoViewRespectingMotion } from '../../lib/scrollIntoViewRespectingMotion';
 import { Button } from '../../components/ui/button';
 import { FolderColorPicker } from '../../components/ui/FolderColorPicker';
@@ -25,8 +26,8 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
     setName('');
     setColor('');
     setError('');
-    const id = window.setTimeout(() => inputRef.current?.focus(), 60);
-    return () => window.clearTimeout(id);
+    const raf = window.requestAnimationFrame(() => inputRef.current?.focus());
+    return () => window.cancelAnimationFrame(raf);
   }, [open]);
 
   const handleSubmit = async (e: FormEvent) => {
@@ -37,9 +38,9 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
       setError('Please enter a folder name.');
       return;
     }
-    const byteLen = new TextEncoder().encode(trimmed).length;
-    if (/[<>:"/\\|?*\x00-\x1f]/.test(trimmed) || trimmed === '.' || trimmed === '..' || byteLen > 220) { // eslint-disable-line no-control-regex
-      setError('Invalid name — avoid \\ / : * ? " < > | and keep under 220 UTF-8 bytes.');
+    const nameErr = validateNodeName(trimmed);
+    if (nameErr) {
+      setError(nameErr);
       return;
     }
     submittingRef.current = true;
@@ -70,6 +71,10 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
         <Input
           ref={inputRef}
           type="text"
+          aria-label="Folder name"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? 'new-folder-error' : undefined}
+          maxLength={256}
           enterKeyHint="done"
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -78,8 +83,11 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
           placeholder="Folder name"
           className="min-h-[44px] h-auto rounded-[8px] border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 text-sm text-[var(--text-primary)]"
         />
+        {hasTrailingDot(name) && !error && (
+          <p className="text-[11px] text-warn">Trailing dots may be stripped on Windows systems.</p>
+        )}
         <FolderColorPicker value={color} onChange={setColor} />
-        {error && <p role="alert" className="text-xs text-[var(--status-danger)]">{error}</p>}
+        {error && <p id="new-folder-error" role="alert" className="text-xs text-[var(--status-danger)]">{error}</p>}
         <div className="flex items-center justify-end gap-2 pt-1">
           <Button
             type="button"

@@ -37,6 +37,7 @@ export function VfsSnapshotPicker() {
   const showToast = useUiStore((s) => s.showToast);
   const vaultUnlocked = useVaultStore((s) => s.unlocked);
   const loadSeqRef = useRef(0);
+  const restoringRef = useRef(false);
 
   const loadSnapshots = useCallback(async (drive: 'normal' | 'vault') => {
     if (offline) return;
@@ -63,6 +64,8 @@ export function VfsSnapshotPicker() {
   }, [tab, loadSnapshots]);
 
   const handleRestore = async (snap: RemoteSnapshotDTO) => {
+    if (restoringRef.current) return;
+    restoringRef.current = true;
     setRestoringId(snap.msg_id);
     try {
       await apiRequest('/api/v1/vfs/snapshots/restore', {
@@ -81,6 +84,7 @@ export function VfsSnapshotPicker() {
     } catch (err) {
       showToast(formatUserError(err, 'Snapshot restore failed.'));
     } finally {
+      restoringRef.current = false;
       setRestoringId(null);
     }
   };

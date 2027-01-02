@@ -110,7 +110,7 @@ describe('Batch 22 frontend drive explorer — core grid, cards & navigation', (
     expect(card).toContain('activeDraggedIds.delete(node.id)');
     expect(card).toContain('bg-elevated border-2 border-[var(--border-strong)]');
     expect(cardHelpers).toContain('import.meta.hot?.dispose');
-    expect(row).toContain('aria-selected={selected}');
+    expect(row).toContain('aria-label={selected ? `${node.name}, selected` : node.name}');
     expect(row).toContain('bg-elevated border-2 border-[var(--border-strong)]');
     expect(row).toContain("} else if (e.key === ' ') {");
     expect(shortcuts).toContain('menuState || renameTarget || moveTargets) return;');

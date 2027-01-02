@@ -16,6 +16,8 @@ const FILTER_OPTIONS: { id: FileCategory; label: string; shortLabel: string; Ico
 export function CategoryFilterDropdown() {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const category = useDriveStore((s) => s.category);
   const setCategory = useDriveStore((s) => s.setCategory);
   const fetchNodes = useDriveStore((s) => s.fetchNodes);
@@ -25,25 +27,44 @@ export function CategoryFilterDropdown() {
 
   useEffect(() => {
     if (!open) return;
+    const raf = window.requestAnimationFrame(() => {
+      const items = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
+      if (!items?.length) return;
+      const selectedIdx = FILTER_OPTIONS.findIndex((o) => o.id === category);
+      items[selectedIdx >= 0 ? selectedIdx : 0]?.focus();
+    });
     const onPointer = (e: MouseEvent) => {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+        return;
+      }
+      const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+      if (!items.length) return;
+      const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); items[(idx + 1) % items.length]?.focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); items[(idx - 1 + items.length) % items.length]?.focus(); }
+      else if (e.key === 'Home') { e.preventDefault(); items[0]?.focus(); }
+      else if (e.key === 'End') { e.preventDefault(); items[items.length - 1]?.focus(); }
     };
     const onCloseOverlays = (e: Event) => {
       e.preventDefault();
       setOpen(false);
+      triggerRef.current?.focus();
     };
     document.addEventListener('mousedown', onPointer);
     window.addEventListener('keydown', onKey);
     window.addEventListener('aerodrive:close-local-overlays', onCloseOverlays);
     return () => {
+      window.cancelAnimationFrame(raf);
       document.removeEventListener('mousedown', onPointer);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('aerodrive:close-local-overlays', onCloseOverlays);
     };
-  }, [open]);
+  }, [open, category]);
 
   const handleSelect = (next: FileCategory) => {
     setOpen(false);
@@ -55,6 +76,7 @@ export function CategoryFilterDropdown() {
   return (
     <div ref={rootRef} className="relative md:hidden shrink-0">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
@@ -72,6 +94,7 @@ export function CategoryFilterDropdown() {
 
       {open && (
         <div
+          ref={menuRef}
           role="menu"
           className="absolute right-0 top-[calc(100%+6px)] z-50 w-44 rounded-xl border border-[var(--border-subtle)] bg-surface shadow-xl p-1 origin-top-right aero-dropdown"
         >

@@ -97,12 +97,20 @@ export const useDriveStore = create<DriveState>((set, get) => ({
   clearVaultNodes: () => {
     latestFetchSeq++;
     latestStatsSeq++;
-    set((s) => ({
-      items: s.drive === 'vault' ? [] : s.items,
-      totalCount: s.drive === 'vault' ? 0 : s.totalCount,
-      hasMore: s.drive === 'vault' ? false : s.hasMore,
-      selectedIds: s.drive === 'vault' ? [] : s.selectedIds,
-      stats: s.drive === 'vault' ? null : s.stats,
+    set((s) => (s.drive === 'vault' ? {
+      parentId: 'vault_root',
+      breadcrumbs: [rootFor('vault')],
+      searchQuery: '',
+      category: 'all',
+      items: [],
+      totalCount: 0,
+      hasMore: false,
+      selectedIds: [],
+      stats: null,
+      loading: false,
+      loadingMore: false,
+      clipboard: s.clipboard?.drive === 'vault' ? null : s.clipboard,
+    } : {
       loading: false,
       loadingMore: false,
       clipboard: s.clipboard?.drive === 'vault' ? null : s.clipboard,
@@ -126,6 +134,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
       loadingMore: false,
       error: null,
       selectedIds: [],
+      ...(prevDrive !== drive ? { items: [], totalCount: 0, stats: null } : {}),
       clipboard: prevDrive === 'vault' && drive !== 'vault' && s.clipboard?.drive === 'vault' ? null : s.clipboard,
     }));
   },

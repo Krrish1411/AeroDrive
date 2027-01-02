@@ -104,7 +104,7 @@ export function SettingsEngineAndSecurity({ cfg, update }: SettingsEngineAndSecu
             max={256}
             step={16}
             unit="MB"
-            hint={`Hash-matched Normal Drive thumbnails (Vault stays RAM-only). Used: ${(cacheUsedBytes / (1024 * 1024)).toFixed(1)} MB / ${cfg.local_cache_cap_mb ?? 64} MB`}
+            hint={`Hash-matched Normal Drive thumbnails (Vault stays RAM-only). Used: ${formatBytes(cacheUsedBytes)} / ${cfg.local_cache_cap_mb ?? 64} MB`}
             onChange={(v) => update('local_cache_cap_mb', v)}
           />
           <div className="flex flex-wrap items-center justify-between gap-2">

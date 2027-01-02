@@ -77,8 +77,7 @@ export const FileCardListRow = memo(function FileCardListRow({
   return (
     <div
       role="group"
-      aria-label={node.name}
-      aria-selected={selected}
+      aria-label={selected ? `${node.name}, selected` : node.name}
       tabIndex={0}
       draggable={!isTouchDevice}
       data-file-card="true"
@@ -148,7 +147,7 @@ export const FileCardListRow = memo(function FileCardListRow({
       )}
       <button
         type="button"
-        aria-label="Actions"
+        aria-label={`Actions for ${node.name}`}
         onClick={(e) => {
           e.stopPropagation();
           const rect = e.currentTarget.getBoundingClientRect();

@@ -5,6 +5,9 @@ import { folderIconColorClass, folderIconStyle } from '../../lib/folderColors';
 import type { NodeDTO } from '../../lib/types';
 
 export const loadedThumbUrls = new Set<string>();
+export function clearLoadedThumbUrls(): void {
+  loadedThumbUrls.clear();
+}
 export function markThumbLoaded(url: string): void {
   if (loadedThumbUrls.has(url)) return;
   if (loadedThumbUrls.size >= 300) {

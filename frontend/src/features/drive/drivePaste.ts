@@ -21,6 +21,7 @@ interface PasteOpts {
 }
 
 let pasteInFlight = false;
+let moveInFlight = false;
 
 /**
  * Pastes cut/copied items using live Zustand drive/parentId state (avoids stale closures).
@@ -143,6 +144,7 @@ export async function moveDroppedNodes(
   refresh: () => Promise<void>,
   showToast: (msg: string) => void
 ): Promise<void> {
+  if (moveInFlight) return;
   const currentItems = useDriveStore.getState().items;
   const parentById = new Map(currentItems.map((n) => [n.id, n.parent_id]));
   const isLoadedDescendant = (ancestorId: string, candidateId: string): boolean => {
@@ -157,35 +159,40 @@ export async function moveDroppedNodes(
   };
   const filtered = Array.from(new Set(ids)).filter((id) => id !== target.id && !isLoadedDescendant(id, target.id));
   if (!filtered.length) return;
-  const movedIds: string[] = [];
-  let firstErr: unknown = null;
-  let failedCount = 0;
-  for (const id of filtered) {
-    try {
-      await apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ drive, parent_id: target.id }),
-      });
-      movedIds.push(id);
-    } catch (err) {
-      failedCount++;
-      if (firstErr === null) firstErr = err;
-    }
-  }
-  const movedCount = movedIds.length;
-  if (movedCount > 0) {
-    const { clipboard, setClipboard } = useDriveStore.getState();
-    if (clipboard && clipboard.mode === 'cut' && clipboard.drive === drive) {
-      const movedSet = new Set(movedIds);
-      const remaining = clipboard.ids.filter((cid) => !movedSet.has(cid));
-      if (remaining.length !== clipboard.ids.length) {
-        setClipboard(remaining.length > 0 ? { ...clipboard, ids: remaining } : null);
+  moveInFlight = true;
+  try {
+    const movedIds: string[] = [];
+    let firstErr: unknown = null;
+    let failedCount = 0;
+    for (const id of filtered) {
+      try {
+        await apiRequest(`/api/v1/nodes/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ drive, parent_id: target.id }),
+        });
+        movedIds.push(id);
+      } catch (err) {
+        failedCount++;
+        if (firstErr === null) firstErr = err;
       }
     }
-    clearSelection();
-    await refresh();
+    const movedCount = movedIds.length;
+    if (movedCount > 0) {
+      const { clipboard, setClipboard } = useDriveStore.getState();
+      if (clipboard && clipboard.mode === 'cut' && clipboard.drive === drive) {
+        const movedSet = new Set(movedIds);
+        const remaining = clipboard.ids.filter((cid) => !movedSet.has(cid));
+        if (remaining.length !== clipboard.ids.length) {
+          setClipboard(remaining.length > 0 ? { ...clipboard, ids: remaining } : null);
+        }
+      }
+      clearSelection();
+      await refresh();
+    }
+    if (failedCount === 0) showToast(`Moved ${movedCount} item${movedCount === 1 ? '' : 's'} to "${target.name}"`);
+    else if (movedCount > 0) showToast(`Moved ${movedCount} of ${filtered.length} items to "${target.name}" (${failedCount} failed)`);
+    else showToast(formatUserError(firstErr, 'Move failed'));
+  } finally {
+    moveInFlight = false;
   }
-  if (failedCount === 0) showToast(`Moved ${movedCount} item${movedCount === 1 ? '' : 's'} to "${target.name}"`);
-  else if (movedCount > 0) showToast(`Moved ${movedCount} of ${filtered.length} items to "${target.name}" (${failedCount} failed)`);
-  else showToast(formatUserError(firstErr, 'Move failed'));
 }

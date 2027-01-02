@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { toast as sonnerToast } from 'sonner';
 import { applyAccentPalette } from '../lib/accentPalettes';
+import { clearLoadedThumbUrls } from '../features/drive/fileCardHelpers';
 import type { AccentColor, ConflictDTO, DriveType, NodeDTO, ThemeMode, UpdateCheckDTO } from '../lib/types';
 
 export interface ToastOptions {
@@ -138,7 +139,10 @@ export const useUiStore = create<UiState>((set) => ({
   setTransferWidgetOpen: (transferWidgetOpen) => set({ transferWidgetOpen }),
   setTransferWidgetMinimized: (transferWidgetMinimized) => set({ transferWidgetMinimized }),
   setCloudMismatch: (cloudMismatch) => set({ cloudMismatch }),
-  bumpThumbCacheVersion: () => set((s) => ({ thumbCacheVersion: s.thumbCacheVersion + 1 })),
+  bumpThumbCacheVersion: () => {
+    clearLoadedThumbUrls();
+    set((s) => ({ thumbCacheVersion: s.thumbCacheVersion + 1 }));
+  },
   setTheme: (theme) => {
     document.documentElement.setAttribute('data-theme', theme);
     const meta = document.querySelector('meta[name="theme-color"]');

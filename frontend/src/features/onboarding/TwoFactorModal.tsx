@@ -19,6 +19,7 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const submittingRef = useRef(false);
   useFocusTrap(dialogRef, open);
 
   useEffect(() => {
@@ -45,10 +46,12 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     if (!password.trim()) {
       setError('Enter your Telegram 2FA cloud password.');
       return;
     }
+    submittingRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -60,6 +63,7 @@ export function TwoFactorModal({ open, hint, onSuccess, onClose }: TwoFactorModa
     } catch (err) {
       setError(formatUserError(err, 'Incorrect 2FA password.'));
     } finally {
+      submittingRef.current = false;
       setBusy(false);
     }
   };

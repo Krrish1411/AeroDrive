@@ -18,6 +18,7 @@ interface TopCommandBarProps {
 export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   const searchRef = useRef<HTMLInputElement | null>(null);
   const searchTimerRef = useRef<number | null>(null);
+  const focusRafRef = useRef<number | null>(null);
   const searchQuery = useDriveStore((s) => s.searchQuery);
   const setSearchQuery = useDriveStore((s) => s.setSearchQuery);
   const viewMode = useDriveStore((s) => s.viewMode);
@@ -91,10 +92,8 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
   }, [closeMobileSearch]);
 
   useEffect(() => () => {
-    if (searchTimerRef.current !== null) {
-      window.clearTimeout(searchTimerRef.current);
-      searchTimerRef.current = null;
-    }
+    if (searchTimerRef.current !== null) { window.clearTimeout(searchTimerRef.current); searchTimerRef.current = null; }
+    if (focusRafRef.current !== null) { window.cancelAnimationFrame(focusRafRef.current); focusRafRef.current = null; }
   }, []);
 
   return (
@@ -111,7 +110,11 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
       {!mobileSearchOpen && (
         <button
           type="button"
-          onClick={() => { setMobileSearchOpen(true); window.setTimeout(() => searchRef.current?.focus(), 0); }}
+          onClick={() => {
+            setMobileSearchOpen(true);
+            if (focusRafRef.current !== null) window.cancelAnimationFrame(focusRafRef.current);
+            focusRafRef.current = window.requestAnimationFrame(() => { focusRafRef.current = null; searchRef.current?.focus(); });
+          }}
           aria-label="Search files"
           className="sm:hidden min-h-[44px] min-w-[44px] rounded-xl bg-elevated border border-[var(--border-subtle)] inline-flex items-center justify-center text-ink-2 shrink-0"
         >
@@ -206,8 +209,10 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
               'Syncing...'
             ) : syncState === 'dirty' ? (
               <>Pending<span className="hidden sm:inline"> sync</span></>
+            ) : syncState === 'idle' ? (
+              'Ready'
             ) : (
-              syncState
+              'Checking...'
             )}
             <RefreshCw className={`w-3 h-3 ${syncState === 'syncing' || syncState === 'pulling' ? 'animate-spin' : ''}`} />
           </button>

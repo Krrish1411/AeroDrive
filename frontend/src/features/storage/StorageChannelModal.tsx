@@ -61,16 +61,26 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
     }
   };
 
-  useEffect(() => { if (open) void load(); }, [open]);
+  useEffect(() => {
+    setConfirmChannel(null);
+    setRebuildPrompt(null);
+    setError(null);
+    if (open) void load();
+  }, [open]);
   const { rendered, exiting } = useAnimatedPresence(open);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && busyId === null) onClose(); };
-    const onBack = (e: Event) => { e.preventDefault(); if (busyId === null) onClose(); };
+    const handleDismiss = () => {
+      if (busyId !== null) return;
+      if (confirmChannel) { setConfirmChannel(null); return; }
+      onClose();
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') handleDismiss(); };
+    const onBack = (e: Event) => { e.preventDefault(); handleDismiss(); };
     window.addEventListener('keydown', onKey);
     window.addEventListener('aerodrive:close-local-overlays', onBack);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
-  }, [open, onClose, busyId]);
+  }, [open, onClose, busyId, confirmChannel]);
 
   if (!rendered) return null;
   const selectChannel = async (ch: StorageChannelSummary) => {
@@ -126,7 +136,7 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
               <p className="text-xs text-ink-2">Link an existing channel or create a private 6-topic forum drive.</p>
             </div>
           </div>
-          <button type="button" disabled={busyId !== null} onClick={onClose} className="p-1.5 rounded-lg text-ink-2 hover:text-ink hover:bg-elevated" aria-label="Close"><X className="w-4 h-4" /></button>
+          <button type="button" disabled={busyId !== null} onClick={onClose} className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-lg text-ink-2 hover:text-ink hover:bg-elevated" aria-label="Close"><X className="w-4 h-4" /></button>
         </div>
 
         {!loading && channels.some((c) => c.is_aerodrive) && (
@@ -153,15 +163,9 @@ export function StorageChannelModal({ open, onClose, onConnected }: StorageChann
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-              Your Telegram Channels
-            </span>
-            <button
-              type="button"
-              disabled={loading || busyId !== null}
-              onClick={() => void load()}
-              className="inline-flex items-center gap-1 text-[11px] text-drive hover:underline disabled:opacity-50"
-            >
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Your Telegram Channels</span>
+            <button type="button" disabled={loading || busyId !== null} onClick={() => void load()}
+              className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-2 sm:px-0 inline-flex items-center justify-center gap-1 text-[11px] text-drive hover:underline disabled:opacity-50">
               <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
               Refresh
             </button>

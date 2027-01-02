@@ -9,6 +9,7 @@ import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { HoldToConfirmButton } from '../../components/HoldToConfirmButton';
 import type { NodeDTO, RepackCandidateDTO } from '../../lib/types';
 import { TrashItemCard } from './TrashItemCard';
+import { TrashRepackPanel } from './TrashRepackPanel';
 import { VaultTrashSection } from './VaultTrashSection';
 import { buildTrashTree, emptyAllTrashedNodes, fetchAllNodesPaginated } from './trashHelpers';
 
@@ -71,16 +72,29 @@ export default function TrashAndRepackView() {
     [trashed, currentFolderId]
   );
 
+  const loadDataRef = useRef(loadData);
+  const repackConfirmRef = useRef(repackConfirm);
+  const currentFolderIdRef = useRef(currentFolderId);
+  const breadcrumbsRef = useRef(breadcrumbs);
+  loadDataRef.current = loadData;
+  repackConfirmRef.current = repackConfirm;
+  currentFolderIdRef.current = currentFolderId;
+  breadcrumbsRef.current = breadcrumbs;
+
   useEffect(() => {
-    const onRefresh = () => { void loadData(); };
+    const onRefresh = () => { void loadDataRef.current(); };
     const onBack = (e: Event) => {
-      if (repackConfirm) { e.preventDefault(); setRepackConfirm(null); return; }
-      if (currentFolderId) { e.preventDefault(); const prev = breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2].id : null; setCurrentFolderId(prev); }
+      if (repackConfirmRef.current) { e.preventDefault(); setRepackConfirm(null); return; }
+      if (currentFolderIdRef.current) {
+        e.preventDefault();
+        const bcs = breadcrumbsRef.current;
+        setCurrentFolderId(bcs.length > 1 ? bcs[bcs.length - 2].id : null);
+      }
     };
     window.addEventListener('aerodrive:drive-refresh', onRefresh);
     window.addEventListener('aerodrive:close-local-overlays', onBack);
     return () => { window.removeEventListener('aerodrive:drive-refresh', onRefresh); window.removeEventListener('aerodrive:close-local-overlays', onBack); };
-  }, [loadData, repackConfirm, currentFolderId, breadcrumbs]);
+  }, []);
 
   const deleteSingle = useCallback(async (id: string, name: string) => {
     if (deletingLockRef.current.has(id)) return;
@@ -107,7 +121,7 @@ export default function TrashAndRepackView() {
   }, [loadData, showToast]);
 
   const handleOpenFolder = useCallback((folder: NodeDTO) => setCurrentFolderId(folder.id), []);
-  const handlePreviewFile = useCallback((file: NodeDTO) => useUiStore.getState().openPlayer(file), []);
+  const handlePreviewFile = useCallback((file: NodeDTO) => useUiStore.getState().openPlayer(file, 'normal'), []);
 
   const handleRepack = async (blobId: string, folderName: string, purgeTrashed = false) => {
     if (repackLockRef.current.has(blobId)) return;
@@ -149,11 +163,19 @@ export default function TrashAndRepackView() {
   return (
     <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] md:pb-8 space-y-4 max-w-6xl w-full">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label="Trash and cleanup tabs" className="inline-flex rounded-xl bg-surface border border-[var(--border-subtle)] p-1">
-          <button type="button" role="tab" aria-selected={tab === 'trash'} onClick={() => setTab('trash')} className={`min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${tab === 'trash' ? 'bg-elevated text-ink' : 'text-ink-2'}`}>
+        <div role="tablist" aria-label="Trash and cleanup tabs" className="inline-flex rounded-xl bg-surface border border-[var(--border-subtle)] p-1"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              e.preventDefault();
+              const next = tab === 'trash' ? 'repack' : 'trash';
+              setTab(next);
+              document.getElementById(`trash-tab-${next}`)?.focus();
+            }
+          }}>
+          <button id="trash-tab-trash" type="button" role="tab" aria-selected={tab === 'trash'} aria-controls="trash-panel-trash" tabIndex={tab === 'trash' ? 0 : -1} onClick={() => setTab('trash')} className={`min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${tab === 'trash' ? 'bg-elevated text-ink' : 'text-ink-2'}`}>
             <Trash2 className="w-3.5 h-3.5" /> Normal Trash ({topLevelTrashed.length})
           </button>
-          <button type="button" role="tab" aria-selected={tab === 'repack'} onClick={() => setTab('repack')} className={`min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${tab === 'repack' ? 'bg-elevated text-drive' : 'text-ink-2'}`}>
+          <button id="trash-tab-repack" type="button" role="tab" aria-selected={tab === 'repack'} aria-controls="trash-panel-repack" tabIndex={tab === 'repack' ? 0 : -1} onClick={() => setTab('repack')} className={`min-h-[44px] md:min-h-[36px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 ${tab === 'repack' ? 'bg-elevated text-drive' : 'text-ink-2'}`}>
             <PackageCheck className="w-3.5 h-3.5" /> Clean Up Space ({candidates.length})
           </button>
         </div>
@@ -174,7 +196,7 @@ export default function TrashAndRepackView() {
       </div>
 
       {tab === 'trash' ? (
-        <div className="space-y-3">
+        <div id="trash-panel-trash" role="tabpanel" aria-labelledby="trash-tab-trash" className="space-y-3">
           {currentFolderId && (
             <div className="flex items-center gap-1.5 text-xs overflow-x-auto no-scrollbar pb-1">
               <button
@@ -239,45 +261,15 @@ export default function TrashAndRepackView() {
           <VaultTrashSection viewMode={viewMode} />
         </div>
       ) : (
-        <div className="space-y-2">
-          <p className="text-[11px] text-ink-2">
-            Optimize Folder Storage downloads active files, removes deleted bloat, and uploads a clean archive (uses internet bandwidth).
-          </p>
-          {repackError ? (
-            <div className="py-10 text-center space-y-2"><p role="alert" className="text-xs text-danger">{repackError}</p><button type="button" onClick={() => void loadData()} className="min-h-[44px] md:min-h-[36px] px-3.5 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink">Retry</button></div>
-          ) : loading && candidates.length === 0 ? (
-            <div aria-busy="true" className="space-y-2"><span className="sr-only">Loading...</span>{Array.from({ length: 3 }, (_, i) => (<div key={i} className="h-14 rounded-xl aero-skeleton" />))}</div>
-          ) : candidates.length === 0 ? (
-            <p className="text-xs text-ink-muted py-12 text-center">
-              All ZIP / Vault volumes are compact and healthy.
-            </p>
-          ) : (
-            candidates.map((c, idx) => (
-              <div
-                key={c.blob_id}
-                className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-surface border border-[var(--border-subtle)]"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-ink truncate">
-                    {c.folder_name || `Archive Bundle #${idx + 1}`}
-                  </p>
-                  <p className="text-[11px] font-mono text-warn tabular-nums">
-                    {formatBytes(c.dead_bytes)} wasted / {formatBytes(c.size_bytes)} ({c.dead_pct.toFixed(1)}%)
-                    {typeof c.active_files === 'number' && c.active_files > 0 ? ` • ${c.active_files} active` : ''}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={repackingIds.has(c.blob_id)}
-                  onClick={() => void handleRepack(c.blob_id, c.folder_name || `Archive Bundle #${idx + 1}`)}
-                  className="min-h-[44px] md:min-h-[34px] px-3 rounded-lg bg-drive text-canvas text-xs font-semibold shrink-0 disabled:opacity-50 aero-press"
-                >
-                  {repackingIds.has(c.blob_id) ? 'Cleaning...' : 'Clean Up Now'}
-                </button>
-              </div>
-            ))
-          )}
-        </div>
+        <TrashRepackPanel
+          activeDrive={activeDrive}
+          loading={loading}
+          repackError={repackError}
+          candidates={candidates}
+          repackingIds={repackingIds}
+          onRetry={() => void loadData()}
+          onRepack={(blobId, folderName) => void handleRepack(blobId, folderName)}
+        />
       )}
       <ResponsiveSheet open={repackConfirm !== null} onOpenChange={(v) => { if (!v) setRepackConfirm(null); }} title="Repack & Remove Trashed Files">
         <div className="space-y-4 text-xs">
