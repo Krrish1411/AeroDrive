@@ -161,7 +161,7 @@ export function PcSyncSection() {
             type="button"
             disabled={scanning}
             onClick={() => void handleScan()}
-            className="min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5 hover:bg-hover active:scale-[0.97] disabled:opacity-50"
+            className="min-h-[44px] sm:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5 hover:bg-hover active:scale-[0.97] disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-drive ${scanning ? 'animate-spin' : ''}`} />
             Scan Now
@@ -170,7 +170,7 @@ export function PcSyncSection() {
             type="button"
             disabled={adding}
             onClick={() => void handleAdd()}
-            className="min-h-[36px] px-3 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5 active:scale-[0.97] disabled:opacity-50"
+            className="min-h-[44px] sm:min-h-[36px] px-3 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5 active:scale-[0.97] disabled:opacity-50"
           >
             <FolderPlus className="w-3.5 h-3.5" />
             Add Folder
@@ -210,7 +210,7 @@ export function PcSyncSection() {
                   type="button"
                   disabled={repackingId === f.id}
                   onClick={() => void handleRepack(f.id)}
-                  className="min-h-[32px] px-2 rounded-lg bg-surface border border-[var(--border-subtle)] hover:bg-hover text-[11px] font-medium text-ink-2 disabled:opacity-50"
+                  className="min-h-[44px] sm:min-h-[36px] px-2 rounded-lg bg-surface border border-[var(--border-subtle)] hover:bg-hover text-[11px] font-medium text-ink-2 disabled:opacity-50"
                 >
                   {repackingId === f.id ? 'Packing...' : 'Re-pack'}
                 </button>
@@ -218,7 +218,7 @@ export function PcSyncSection() {
                   type="button"
                   onClick={() => void handleRemove(f.id)}
                   aria-label={`Remove watched folder ${f.local_path}`}
-                  className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-hover text-danger inline-flex items-center justify-center shrink-0 active:scale-[0.97]"
+                  className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-lg hover:bg-hover text-danger inline-flex items-center justify-center shrink-0 active:scale-[0.97]"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

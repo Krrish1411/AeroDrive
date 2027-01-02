@@ -130,9 +130,12 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-ink-2 font-medium">
+            <label
+              htmlFor={useMnemonic ? 'vault-change-mnemonic' : 'vault-change-current'}
+              className="text-ink-2 font-medium"
+            >
               {useMnemonic ? '24-Word Recovery Phrase' : 'Current Vault Password'}
-            </span>
+            </label>
             <button
               type="button"
               onClick={() => {
@@ -147,36 +150,47 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
 
           {useMnemonic ? (
             <textarea
+              id="vault-change-mnemonic"
               rows={3}
               maxLength={2048}
               value={mnemonic}
               onChange={(e) => setMnemonic(e.target.value)}
+              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
               placeholder="Enter your 24 recovery words separated by spaces"
               required
-              className="w-full p-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:outline-none focus:border-vault"
+              className="w-full p-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
             />
           ) : (
             <input
+              id="vault-change-current"
               type="password"
               maxLength={512}
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
+              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
               placeholder="Current Vault password"
               required
-              className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
             />
           )}
 
-          <input
-            type="password"
-            maxLength={512}
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="New password (min 10 chars, Aa1!)"
-            minLength={10}
-            required
-            className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
-          />
+          <div className="space-y-1">
+            <label htmlFor="vault-change-new" className="block text-xs text-ink-2 font-medium">
+              New Vault Password
+            </label>
+            <input
+              id="vault-change-new"
+              type="password"
+              maxLength={512}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+              placeholder="New password (min 10 chars, Aa1!)"
+              minLength={10}
+              required
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
+            />
+          </div>
           {newPassword.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {rules.map((r) => (
@@ -194,18 +208,25 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
               ))}
             </div>
           )}
-          <input
-            type="password"
-            maxLength={512}
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="Confirm new password"
-            minLength={10}
-            required
-            className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
-          />
+          <div className="space-y-1">
+            <label htmlFor="vault-change-confirm" className="block text-xs text-ink-2 font-medium">
+              Confirm New Password
+            </label>
+            <input
+              id="vault-change-confirm"
+              type="password"
+              maxLength={512}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+              placeholder="Confirm new password"
+              minLength={10}
+              required
+              className="w-full min-h-[44px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
+            />
+          </div>
 
-          {error && <p className="text-xs text-[var(--status-danger)]">{error}</p>}
+          {error && <p role="alert" className="text-xs text-[var(--status-danger)]">{error}</p>}
 
           <div className="flex items-center justify-end gap-2 pt-1">
             <button

@@ -83,7 +83,7 @@ export const TransferRow = memo(function TransferRow({ job, onAction }: Transfer
         />
       </div>
 
-      <div className="flex items-center justify-between text-[10px] font-mono tabular-nums">
+      <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
         {job.status === 'deduped' ? (
           <span className="inline-flex items-center gap-1 text-vault">
             <CheckCircle2 className="w-3 h-3" /> Completed • Deduped (0s)
@@ -104,7 +104,7 @@ export const TransferRow = memo(function TransferRow({ job, onAction }: Transfer
         )}
       </div>
       {job.status === 'failed' && job.error_msg && (
-        <p className="text-[10px] font-mono text-danger break-words">
+        <p className="text-[11px] font-mono text-danger break-words">
           {/flood_wait/i.test(job.error_msg) ? `Rate limited by Telegram — ${job.error_msg}` : /context cancel/i.test(job.error_msg) ? 'Cancelled' : /\bEOF\b/i.test(job.error_msg) ? `Connection interrupted — ${job.error_msg}` : job.error_msg}
         </p>
       )}

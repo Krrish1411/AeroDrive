@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { apiRequest, ApiError } from '../lib/api';
 import { formatUserError } from '../lib/formatUserError';
+import { useDriveStore } from './useDriveStore';
 import { useTransferStore } from './useTransferStore';
 import { useUiStore } from './useUiStore';
 import { clearVaultPdfThumbFallbacks } from '../hooks/usePdfThumbFallback';
@@ -39,10 +40,13 @@ function clearVaultClientCaches() {
   clearVaultPdfThumbFallbacks();
   clearVaultAuthedMediaCache();
   clearStreamTicketCache();
+  useDriveStore.getState().clearVaultNodes();
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('aerodrive:vault-locked'));
   }
 }
+
+let activeLockPromise: Promise<void> | null = null;
 
 export const useVaultStore = create<VaultState>((set, get) => ({
   initialized: false,
@@ -82,30 +86,36 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   markFilePickerOpened: () => set({ isFilePickerOpen: true }),
   markFilePickerClosed: () => set({ isFilePickerOpen: false }),
 
-  lockNow: async (forceCancel = false) => {
-    try {
-      await apiRequest('/api/v1/vault/lock', {
-        method: 'POST',
-        body: JSON.stringify({ force_cancel: Boolean(forceCancel) }),
-      });
-      if (forceCancel) {
-        const ts = useTransferStore.getState();
-        for (const j of ts.jobs) {
-          if (j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused')) {
-            ts.updateJobStatus(j.id, 'cancelled');
+  lockNow: (forceCancel = false) => {
+    if (activeLockPromise) return activeLockPromise;
+    activeLockPromise = (async () => {
+      try {
+        await apiRequest('/api/v1/vault/lock', {
+          method: 'POST',
+          body: JSON.stringify({ force_cancel: Boolean(forceCancel) }),
+        });
+        if (forceCancel) {
+          const ts = useTransferStore.getState();
+          for (const j of ts.jobs) {
+            if (j.drive === 'vault' && (j.status === 'running' || j.status === 'queued' || j.status === 'paused')) {
+              ts.updateJobStatus(j.id, 'cancelled');
+            }
           }
         }
+        clearVaultClientCaches();
+        set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 409 && err.code === 'VAULT_TRANSFER_ACTIVE') {
+          set({ pendingLockAfterTransfers: true });
+          return;
+        }
+        // Never fake-lock the UI when backend lock fails; stay in sync with RAM key state.
+        useUiStore.getState().showToast(formatUserError(err, 'Could not lock Vault — please retry.'));
+      } finally {
+        activeLockPromise = null;
       }
-      clearVaultClientCaches();
-      set({ unlocked: false, remainingSec: 0, pendingLockAfterTransfers: false });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409 && err.code === 'VAULT_TRANSFER_ACTIVE') {
-        set({ pendingLockAfterTransfers: true });
-        return;
-      }
-      // Never fake-lock the UI when backend lock fails; stay in sync with RAM key state.
-      useUiStore.getState().showToast(formatUserError(err, 'Could not lock Vault — please retry.'));
-    }
+    })();
+    return activeLockPromise;
   },
 }));
 

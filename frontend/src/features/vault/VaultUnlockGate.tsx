@@ -133,7 +133,7 @@ export function VaultUnlockGate() {
   };
 
   return (
-    <div className="flex-1 flex flex-col items-center overflow-y-auto p-4 pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))]">
+    <div className="flex-1 flex flex-col items-center overflow-y-auto p-4 pb-[calc(5rem+max(env(safe-area-inset-bottom,0px),var(--aero-kb-inset,0px)))] md:pb-4">
       <div
         className={`aero-glass rounded-2xl w-full max-w-md my-auto p-6 space-y-5 border-[var(--accent-vault-border)] ${
           shake ? 'aero-shake' : 'aero-enter'
@@ -145,7 +145,7 @@ export function VaultUnlockGate() {
           </div>
           <h2 className="text-lg font-semibold text-ink inline-flex items-center justify-center gap-2">
             Encrypted Vault Locked
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold uppercase tracking-wider bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)]">
+            <span className="px-1.5 py-0.5 rounded text-[11px] font-mono font-semibold uppercase tracking-wider bg-[var(--accent-vault-soft)] text-vault border border-[var(--accent-vault-border)]">
               Beta
             </span>
           </h2>
@@ -154,9 +154,11 @@ export function VaultUnlockGate() {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated border border-[var(--border-subtle)]">
+        <div role="tablist" aria-label="Unlock method" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-elevated border border-[var(--border-subtle)]">
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'password'}
             onClick={() => setMode('password')}
             className={`min-h-[44px] md:min-h-[38px] rounded-lg text-xs font-medium ${
               mode === 'password' ? 'bg-[var(--accent-vault-soft)] text-vault' : 'text-ink-2'
@@ -166,6 +168,8 @@ export function VaultUnlockGate() {
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'mnemonic'}
             onClick={() => setMode('mnemonic')}
             className={`min-h-[44px] md:min-h-[38px] rounded-lg text-xs font-medium ${
               mode === 'mnemonic' ? 'bg-[var(--accent-vault-soft)] text-vault' : 'text-ink-2'
@@ -192,6 +196,7 @@ export function VaultUnlockGate() {
             <>
               <input
                 type="password"
+                aria-label="Vault master password"
                 maxLength={512}
                 autoFocus={isDesktopPlatform()}
                 enterKeyHint="done"
@@ -199,7 +204,7 @@ export function VaultUnlockGate() {
                 onChange={(e) => setPassword(e.target.value)}
                 onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                 placeholder="Enter Vault Master Password"
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
               />
               {bioAvailable && !bioEnrolled && (
                 <label className="flex items-center gap-2 text-xs text-ink-2 cursor-pointer select-none min-h-[44px]">
@@ -216,16 +221,17 @@ export function VaultUnlockGate() {
           ) : (
             <textarea
               rows={3}
+              aria-label="24-word recovery phrase"
               maxLength={2048}
               value={mnemonic}
               onChange={(e) => setMnemonic(e.target.value)}
               onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
               placeholder="Enter your 24 recovery words separated by spaces"
-              className="w-full p-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:outline-none focus:border-vault"
+              className="w-full p-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-mono focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
             />
           )}
 
-          {error && <p className="text-xs text-danger text-center">{error}</p>}
+          {error && <p role="alert" className="text-xs text-danger text-center">{error}</p>}
 
           <button
             type="submit"

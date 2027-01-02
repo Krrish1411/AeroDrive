@@ -106,7 +106,7 @@ export function MountStatusSection() {
             type="button"
             disabled={!status.available || busy}
             onClick={() => void toggleMount()}
-            className="min-h-[36px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 text-xs font-medium text-[var(--text-primary)] disabled:opacity-50"
+            className="min-h-[44px] sm:min-h-[36px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 text-xs font-medium text-[var(--text-primary)] disabled:opacity-50"
           >
             {busy ? 'Working...' : status.mounted ? 'Unmount' : 'Enable Mount'}
           </button>

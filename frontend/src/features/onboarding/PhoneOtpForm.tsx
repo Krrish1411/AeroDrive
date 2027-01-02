@@ -68,6 +68,7 @@ export function PhoneOtpForm({
           </div>
           <input
             type="tel"
+            aria-label="Phone number"
             inputMode="tel"
             autoComplete="tel-national"
             enterKeyHint="go"
@@ -86,6 +87,7 @@ export function PhoneOtpForm({
       {phoneStep === 'otp' && (
         <input
           type="text"
+          aria-label="Telegram verification code"
           inputMode="numeric"
           autoComplete="one-time-code"
           enterKeyHint="done"

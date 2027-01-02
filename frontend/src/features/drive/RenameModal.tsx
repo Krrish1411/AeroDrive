@@ -21,6 +21,7 @@ function getExt(name: string): string {
 export function RenameModal({ node, drive, onClose, onRenamed, onError }: RenameModalProps) {
   const [name, setName] = useState(node.name);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const isFile = node.node_type !== 'folder' && node.node_type !== 'zip_folder';
@@ -42,7 +43,7 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
+    if (savingRef.current || saving) return;
     const trimmed = name.trim();
     if (!trimmed || trimmed === node.name) {
       onClose();
@@ -53,6 +54,7 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
       setError('Invalid name — avoid \\ / : * ? " < > | and keep under 220 UTF-8 bytes.');
       return;
     }
+    savingRef.current = true;
     setError(null);
     setSaving(true);
     try {
@@ -65,6 +67,7 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
     } catch (err) {
       onError(formatUserError(err, 'Rename failed'));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -85,7 +88,7 @@ export function RenameModal({ node, drive, onClose, onRenamed, onError }: Rename
           onChange={(e) => { setName(e.target.value); if (error) setError(null); }}
           enterKeyHint="done"
           onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-          className="w-full min-h-[44px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:outline-none focus:border-drive"
+          className="w-full min-h-[44px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm text-ink focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
         />
 
         {error && <p className="text-xs text-danger">{error}</p>}

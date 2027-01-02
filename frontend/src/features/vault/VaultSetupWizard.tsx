@@ -1,13 +1,13 @@
 import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useRef, useMemo, useState, useEffect } from 'react';
-import { Check, Copy, ShieldCheck, X } from 'lucide-react';
+import { Check, ShieldCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
 import { acquireSecureScreen, releaseSecureScreen } from '../../lib/secureScreen';
 import { useVaultStore } from '../../stores/useVaultStore';
 import { useDriveStore } from '../../stores/useDriveStore';
-import { useUiStore } from '../../stores/useUiStore';
+import { VaultSetupMnemonicStep } from './VaultSetupMnemonicStep';
 
 interface VaultSetupWizardProps {
   onClose: () => void;
@@ -111,6 +111,11 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
         method: 'POST',
         body: JSON.stringify({ setup_nonce: setupNonce }),
       });
+      setPassword('');
+      setConfirmPassword('');
+      setWords([]);
+      setQuizInput({});
+      setSetupNonce('');
       markUnlocked(autoLockSec);
       void Promise.all([useDriveStore.getState().fetchNodes(), useDriveStore.getState().fetchStats()]);
       onClose();
@@ -164,25 +169,38 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
         <div className="p-5 space-y-4">
           {step === 'password' && (
             <>
-              <input
-                type="password"
-                enterKeyHint="done"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-                placeholder="Create strong Vault Master Password"
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
-              />
-              <input
-                type="password"
-                enterKeyHint="done"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Confirm Vault Master Password"
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:outline-none focus:border-vault"
-              />
+              <div className="space-y-1">
+                <label htmlFor="vault-setup-password" className="block text-xs text-ink-2 font-medium">
+                  Vault Master Password
+                </label>
+                <input
+                  id="vault-setup-password"
+                  type="password"
+                  enterKeyHint="done"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+                  placeholder="Create strong Vault Master Password"
+                  className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="vault-setup-confirm" className="block text-xs text-ink-2 font-medium">
+                  Confirm Master Password
+                </label>
+                <input
+                  id="vault-setup-confirm"
+                  type="password"
+                  enterKeyHint="done"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+                  placeholder="Confirm Vault Master Password"
+                  className="w-full min-h-[48px] px-3.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
+                />
+              </div>
               {confirmPassword.length > 0 && !passwordsMatch && (
-                <p className="text-xs text-danger">Passwords do not match.</p>
+                <p role="alert" className="text-xs text-danger">Passwords do not match.</p>
               )}
               <div className="h-1.5 rounded-full bg-elevated overflow-hidden">
                 <div
@@ -212,49 +230,13 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
           )}
 
           {step === 'mnemonic' && (
-            <>
-              <p className="text-xs text-ink-2">
-                Write down these 24 words offline. AeroDrive cannot recover your Vault without them.
-              </p>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {words.map((w, i) => (
-                  <div
-                    key={`${i}-${w}`}
-                    className="px-2.5 py-2 rounded-lg bg-elevated border border-[var(--border-subtle)] text-xs font-mono tabular-nums"
-                  >
-                    <span className="text-ink-muted mr-1.5">{String(i + 1).padStart(2, '0')}</span>
-                    <span className="text-ink">{w}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(words.join(' ')).then(() => {
-                      setCopiedWords(true);
-                      window.setTimeout(() => setCopiedWords(false), 2000);
-                      if (clipClearTimerRef.current !== null) window.clearTimeout(clipClearTimerRef.current);
-                      clipClearTimerRef.current = window.setTimeout(() => {
-                        clipClearTimerRef.current = null;
-                        void navigator.clipboard?.writeText('').catch(() => undefined);
-                      }, 60_000);
-                    }).catch(() => useUiStore.getState().showToast('Copy failed'));
-                  }}
-                  className="min-h-[34px] px-3 rounded-lg bg-elevated hover:bg-hover border border-[var(--border-subtle)] text-xs font-medium text-ink inline-flex items-center gap-1.5"
-                >
-                  {copiedWords ? <Check className="w-3.5 h-3.5 text-vault" /> : <Copy className="w-3.5 h-3.5 text-vault" />}
-                  {copiedWords ? 'Copied' : 'Copy 24 Words'}
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => setStep('verify')}
-                className="w-full min-h-[48px] rounded-xl bg-vault text-canvas font-semibold text-sm"
-              >
-                I Saved All 24 Words — Verify
-              </button>
-            </>
+            <VaultSetupMnemonicStep
+              words={words}
+              copiedWords={copiedWords}
+              setCopiedWords={setCopiedWords}
+              clipClearTimerRef={clipClearTimerRef}
+              onContinue={() => setStep('verify')}
+            />
           )}
 
           {step === 'verify' && (
@@ -263,12 +245,16 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
               <div className="space-y-2.5">
                 {quizIndices.map((idx) => (
                   <div key={idx}>
-                    <label className="block text-xs text-ink-2 mb-1">Word #{idx + 1}</label>
+                    <label htmlFor={`vault-verify-word-${idx}`} className="block text-xs text-ink-2 mb-1">
+                      Word #{idx + 1}
+                    </label>
                     <input
+                      id={`vault-verify-word-${idx}`}
                       type="text"
                       value={quizInput[idx] ?? ''}
                       onChange={(e) => setQuizInput((p) => ({ ...p, [idx]: e.target.value }))}
-                      className="w-full min-h-[44px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:outline-none focus:border-vault"
+                      onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+                      className="w-full min-h-[44px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-sm font-mono focus:border-vault focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vault/50"
                     />
                   </div>
                 ))}
@@ -284,7 +270,7 @@ export default function VaultSetupWizard({ onClose }: VaultSetupWizardProps) {
             </>
           )}
 
-          {error && <p className="text-xs text-danger text-center">{error}</p>}
+          {error && <p role="alert" className="text-xs text-danger text-center">{error}</p>}
         </div>
       </div>
     </div>

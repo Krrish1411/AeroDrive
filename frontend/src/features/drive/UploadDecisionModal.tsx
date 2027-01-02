@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Archive, FileUp, Info } from 'lucide-react';
 import { ResponsiveSheet } from '../../components/ui/ResponsiveSheet';
 import { formatBytes } from '../../lib/api';
@@ -43,6 +43,7 @@ export function UploadDecisionModal({
     defaultZip ? 'zip_folder' : 'individual'
   );
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const modalTitle =
     dirsList.length > 1
       ? `Upload ${dirsList.length} folders`
@@ -125,7 +126,8 @@ export function UploadDecisionModal({
             type="button"
             disabled={submitting}
             onClick={() => {
-              if (submitting) return;
+              if (submittingRef.current || submitting) return;
+              submittingRef.current = true;
               setSubmitting(true);
               onConfirm(autoZip ? 'zip_folder' : mode);
             }}

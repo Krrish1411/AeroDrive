@@ -44,6 +44,7 @@ interface DriveState {
   setSelectedIds: (next: string[] | ((prev: string[]) => string[])) => void;
   selectAllLoaded: () => void;
   clearSelection: () => void;
+  clearVaultNodes: () => void;
   setClipboard: (next: DriveClipboard | null) => void;
   setDrive: (drive: DriveType) => void;
   setCategory: (category: FileCategory) => void;
@@ -93,6 +94,15 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     }
   },
   clearSelection: () => set({ selectedIds: [] }),
+  clearVaultNodes: () =>
+    set((s) => ({
+      items: s.drive === 'vault' ? [] : s.items,
+      totalCount: s.drive === 'vault' ? 0 : s.totalCount,
+      hasMore: s.drive === 'vault' ? false : s.hasMore,
+      selectedIds: s.drive === 'vault' ? [] : s.selectedIds,
+      stats: s.drive === 'vault' ? null : s.stats,
+      clipboard: s.clipboard?.drive === 'vault' ? null : s.clipboard,
+    })),
   setClipboard: (clipboard) => set({ clipboard }),
 
   setDrive: (drive) => {

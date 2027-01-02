@@ -59,7 +59,7 @@ export function MobileTransferBanner() {
       )}
       <div className="min-w-0 flex-1">
         <p className="text-xs font-medium text-ink truncate">{label}</p>
-        <p className="text-[10px] font-mono text-ink-2">
+        <p className="text-[11px] font-mono text-ink-2">
           {isFailed ? 'Failed' : isDone ? 'Completed' : <AnimatedCounter value={pct} suffix="%" />}
         </p>
       </div>

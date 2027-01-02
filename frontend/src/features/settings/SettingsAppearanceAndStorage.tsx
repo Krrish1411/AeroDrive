@@ -121,7 +121,7 @@ export function SettingsAppearanceAndStorage({ cfg, update }: SettingsAppearance
               aria-label="Custom accent color"
               value={validHexDraft ? hexDraft.trim() : '#38bdf8'}
               onChange={(e) => setHexDraft(e.target.value)}
-              className="w-7 h-7 rounded-lg cursor-pointer border border-[var(--border-subtle)] bg-transparent p-0 shrink-0"
+              className="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:w-7 md:h-7 rounded-lg cursor-pointer border border-[var(--border-subtle)] bg-transparent p-0 shrink-0"
             />
             <input
               type="text"

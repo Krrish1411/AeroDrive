@@ -60,7 +60,7 @@ export function UpdateAndNoticeSection() {
             type="button"
             disabled={checking}
             onClick={() => void checkUpdates()}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[8px] border border-[var(--border-subtle)] bg-elevated px-3 text-xs font-medium text-[var(--text-primary)] disabled:opacity-50"
+            className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-[8px] border border-[var(--border-subtle)] bg-elevated px-3 text-xs font-medium text-[var(--text-primary)] disabled:opacity-50"
           >
             <RefreshCw size={12} className={checking ? 'animate-spin' : ''} />
             {checking ? 'Checking...' : 'Check for Updates'}
@@ -68,7 +68,7 @@ export function UpdateAndNoticeSection() {
           <button
             type="button"
             onClick={() => setNoticeOpen(true)}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[8px] border border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-elevated"
+            className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-[8px] border border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-elevated"
           >
             <Info size={12} />
             App Notice &amp; Info

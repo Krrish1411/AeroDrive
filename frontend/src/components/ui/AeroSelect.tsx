@@ -81,7 +81,7 @@ export function AeroSelect<T extends string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={toggleOpen}
-        className="w-full min-h-[44px] md:min-h-[40px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink flex items-center justify-between gap-2 aero-press focus:outline-none focus:border-drive"
+        className="w-full min-h-[44px] md:min-h-[40px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink flex items-center justify-between gap-2 aero-press focus:border-drive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive/50"
       >
         <span className="truncate font-medium">{selected?.label}</span>
         <ChevronDown

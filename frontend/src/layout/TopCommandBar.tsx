@@ -97,6 +97,7 @@ export function TopCommandBar({ onCreateFolder }: TopCommandBarProps) {
         <input
           ref={searchRef}
           type="text"
+          aria-label="Search files"
           value={searchQuery}
           onChange={(e) => {
             setSearchQuery(e.target.value);

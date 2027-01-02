@@ -127,10 +127,11 @@ export function CommandPalette({ open, onClose, onNewFolder }: CommandPalettePro
         className={`w-full max-w-lg max-h-full flex flex-col rounded-2xl bg-surface border border-[var(--border-strong)] shadow-2xl overflow-hidden ${exiting ? 'aero-exit pointer-events-none' : 'aero-modal-pop'}`}
       >
         <Command shouldFilter={false} className="w-full">
-          <div className="flex items-center gap-2 px-3.5 border-b border-[var(--border-subtle)]">
+          <div className="flex items-center gap-2 px-3.5 border-b border-[var(--border-subtle)] focus-within:ring-2 focus-within:ring-inset focus-within:ring-drive/50">
             <Search className="w-4 h-4 text-ink-muted shrink-0" />
             <Command.Input
               autoFocus
+              aria-label="Search files or run a command"
               value={query}
               onValueChange={setQuery}
               placeholder="Search files or run a command..."

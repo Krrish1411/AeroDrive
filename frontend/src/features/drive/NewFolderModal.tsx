@@ -16,6 +16,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
   const [color, setColor] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -26,7 +27,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submittingRef.current || submitting) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setError('Please enter a folder name.');
@@ -36,6 +37,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
       setError('Folder name cannot contain slashes or be "." / "..".');
       return;
     }
+    submittingRef.current = true;
     setError('');
     setSubmitting(true);
     try {
@@ -46,6 +48,7 @@ export function NewFolderModal({ open, onClose, onSubmit }: NewFolderModalProps)
     } catch (err) {
       setError(formatUserError(err, 'Unable to create folder.'));
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };

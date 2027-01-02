@@ -128,14 +128,14 @@ export function VfsSnapshotPicker() {
             >
               <div className="min-w-0 space-y-0.5">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold ${TIER_STYLES[snap.tier]}`}>
+                  <span className={`px-1.5 py-0.5 rounded border text-[11px] font-semibold ${TIER_STYLES[snap.tier]}`}>
                     {TIER_LABELS[snap.tier]}
                   </span>
                   <span className="text-[11px] font-medium text-ink tabular-nums">
                     {new Date(snap.created_at * 1000).toLocaleString()}
                   </span>
                 </div>
-                <p className="text-[10px] font-mono text-ink-muted truncate">
+                <p className="text-[11px] font-mono text-ink-muted truncate">
                   {snap.file_name} • {formatBytes(snap.size_bytes)}
                 </p>
               </div>
@@ -161,7 +161,7 @@ export function VfsSnapshotPicker() {
               ) : (
                 <div className="flex items-center gap-2 shrink-0">
                   {snap.drive === 'vault' && vaultUnlocked && (
-                    <span className="text-[10px] text-ink-muted">Lock Vault to restore</span>
+                    <span className="text-[11px] text-ink-muted">Lock Vault to restore</span>
                   )}
                   <button
                     type="button"

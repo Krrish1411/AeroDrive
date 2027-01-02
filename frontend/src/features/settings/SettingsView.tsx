@@ -166,7 +166,7 @@ export default function SettingsView() {
           <button
             type="button"
             onClick={() => setQrConfigOpen(true)}
-            className="min-h-[38px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
+            className="min-h-[44px] sm:min-h-[36px] px-3 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 aero-press"
           >
             <QrCode className="w-3.5 h-3.5 text-drive" /> Transfer QR
           </button>
@@ -178,7 +178,7 @@ export default function SettingsView() {
               <button
                 type="button"
                 onClick={revertToSaved}
-                className="min-h-[36px] px-2.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink-2 hover:text-ink inline-flex items-center gap-1 active:scale-[0.97]"
+                className="min-h-[44px] sm:min-h-[36px] px-2.5 rounded-xl bg-elevated border border-[var(--border-subtle)] text-xs text-ink-2 hover:text-ink inline-flex items-center gap-1 active:scale-[0.97]"
               >
                 <RotateCcw className="w-3 h-3" /> Reset
               </button>
@@ -188,7 +188,7 @@ export default function SettingsView() {
             type="button"
             disabled={!cfg || saving || !isDirty}
             onClick={() => void handleSave()}
-            className="min-h-[38px] px-3.5 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 aero-press"
+            className="min-h-[44px] sm:min-h-[36px] px-3.5 rounded-xl bg-drive text-canvas text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-40 aero-press"
           >
             <Save className="w-3.5 h-3.5" /> {saving ? 'Saving...' : isDirty ? 'Save Changes' : 'Saved'}
           </button>
@@ -233,7 +233,7 @@ export default function SettingsView() {
           <button
             type="button"
             onClick={loadConfig}
-            className="min-h-[38px] px-3.5 rounded-xl bg-surface border border-danger/30 text-ink font-semibold hover:bg-hover"
+            className="min-h-[44px] sm:min-h-[36px] px-3.5 rounded-xl bg-surface border border-danger/30 text-ink font-semibold hover:bg-hover"
           >
             Retry
           </button>

@@ -196,15 +196,15 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
           </div>
           {compact && (
             floodWaitSec > 0 ? (
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-warn/15 text-warn tabular-nums">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-warn/15 text-warn tabular-nums">
                 Rate limited — resuming in {floodWaitSec}s
               </span>
             ) : activeBotCount > 0 ? (
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent-vault-soft)] text-vault">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent-vault-soft)] text-vault">
                 Bot Pool: {activeBotCount} Active
               </span>
             ) : (
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-elevated text-ink-2">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-elevated text-ink-2">
                 Single User
               </span>
             )
@@ -213,15 +213,15 @@ export function TransferDrawer({ compact, panel }: TransferDrawerProps) {
         {panel && (
           <div className="mt-1.5 flex items-center justify-between gap-2">
             {floodWaitSec > 0 ? (
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-warn/15 text-warn tabular-nums">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-warn/15 text-warn tabular-nums">
                 Rate limited — resuming in {floodWaitSec}s
               </span>
             ) : activeBotCount > 0 ? (
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent-vault-soft)] text-vault">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[var(--accent-vault-soft)] text-vault">
                 Bot Pool: {activeBotCount} Active
               </span>
             ) : (
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-elevated text-ink-2">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-elevated text-ink-2">
                 Single User
               </span>
             )}
