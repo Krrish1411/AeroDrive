@@ -31,8 +31,11 @@ class AeroDriveService : Service() {
         const val ACTION_STOP = "com.krrish1411.aerodrive.ACTION_STOP"
         const val ACTION_SET_ACTIVE = "com.krrish1411.aerodrive.ACTION_SET_ACTIVE"
         const val ACTION_FGS_TIMEOUT = "com.krrish1411.aerodrive.FGS_TIMEOUT"
+        const val ACTION_ENGINE_EXITED = "com.krrish1411.aerodrive.ENGINE_EXITED"
         const val EXTRA_ACTIVE = "extra_active"
         const val EXTRA_TIMEOUT_REASON = "reason"
+        const val EXTRA_EXIT_CODE = "exit_code"
+        private const val WAKELOCK_RENEW_INTERVAL_MS = 60L * 60L * 1000L // 1h < 2h timeout
 
         private val endpointRef = AtomicReference<EngineEndpoint?>(null)
         private val lastErrorRef = AtomicReference<String?>(null)
@@ -56,7 +59,16 @@ class AeroDriveService : Service() {
     @Volatile private var pendingStopThread: Thread? = null
     private val powerLocks by lazy { AeroDrivePowerLocks(this) }
 
+    private val renewWakeLockRunnable = object : Runnable {
+        override fun run() {
+            if (!foregroundActiveRef.get()) return
+            powerLocks.renewIfHeld()
+            mainHandler.postDelayed(this, WAKELOCK_RENEW_INTERVAL_MS)
+        }
+    }
+
     private val demoteRunnable = Runnable {
+        mainHandler.removeCallbacks(renewWakeLockRunnable)
         if (!foregroundActiveRef.compareAndSet(true, false)) return@Runnable
         powerLocks.release()
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
@@ -109,6 +121,7 @@ class AeroDriveService : Service() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(demoteRunnable)
+        mainHandler.removeCallbacks(renewWakeLockRunnable)
         powerLocks.release()
         stopEngine(block = true)
         executor.shutdownNow()
@@ -122,6 +135,7 @@ class AeroDriveService : Service() {
                 starting.set(false)
                 return@execute
             }
+            var startedProc: Process? = null
             try {
                 lastErrorRef.set(null)
                 val binary = File(applicationInfo.nativeLibraryDir, "libaerodrive.so")
@@ -145,13 +159,24 @@ class AeroDriveService : Service() {
                 }
                 val proc = synchronized(engineLifecycleLock) {
                     if (isEngineAlive()) return@execute
-                    pb.start().also { processRef.set(it) }
+                    pb.start().also { processRef.set(it); startedProc = it }
                 }
                 Thread({
-                    try { proc.waitFor() } catch (_: InterruptedException) {}
+                    val exitCode = try { proc.waitFor() } catch (_: InterruptedException) { -1 }
                     if (processRef.get() === proc) {
                         processRef.set(null)
                         endpointRef.set(null)
+                        lastErrorRef.set("engine_exited_code_$exitCode")
+                        mainHandler.removeCallbacks(renewWakeLockRunnable)
+                        powerLocks.release()
+                        if (foregroundActiveRef.compareAndSet(true, false)) {
+                            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+                        }
+                        sendBroadcast(
+                            Intent(ACTION_ENGINE_EXITED)
+                                .setPackage(packageName)
+                                .putExtra(EXTRA_EXIT_CODE, exitCode)
+                        )
                     }
                 }, "aerodrive-proc-watch").apply { isDaemon = true; start() }
                 BufferedReader(InputStreamReader(proc.inputStream)).use { reader ->
@@ -183,9 +208,15 @@ class AeroDriveService : Service() {
                 }
                 if (endpointRef.get() == null) {
                     lastErrorRef.set("Engine exited before reporting endpoint")
+                    startedProc?.destroyForcibly()
+                    if (processRef.get() === startedProc) processRef.set(null)
                 }
             } catch (e: Exception) {
                 lastErrorRef.set("Engine start failed: ${e.message}")
+                if (endpointRef.get() == null) {
+                    startedProc?.destroyForcibly()
+                    if (processRef.get() === startedProc) processRef.set(null)
+                }
             } finally {
                 starting.set(false)
             }
@@ -216,7 +247,6 @@ class AeroDriveService : Service() {
     private fun updateForegroundState(active: Boolean) {
         if (active) {
             mainHandler.removeCallbacks(demoteRunnable)
-            powerLocks.acquire()
             if (!foregroundActiveRef.get()) {
                 val notification = AeroDriveServiceNotifications.buildTransferNotification(this)
                 try {
@@ -226,10 +256,18 @@ class AeroDriveService : Service() {
                         startForeground(NOTIF_ID, notification)
                     }
                     foregroundActiveRef.set(true)
+                    powerLocks.acquire()
+                    mainHandler.removeCallbacks(renewWakeLockRunnable)
+                    mainHandler.postDelayed(renewWakeLockRunnable, WAKELOCK_RENEW_INTERVAL_MS)
                 } catch (e: Exception) {
                     lastErrorRef.set("fgs_start_blocked: ${e.message}")
                     foregroundActiveRef.set(false)
+                    powerLocks.release()
+                    mainHandler.removeCallbacks(renewWakeLockRunnable)
+                    stopSelf()
                 }
+            } else {
+                powerLocks.acquire()
             }
         } else {
             mainHandler.removeCallbacks(demoteRunnable)

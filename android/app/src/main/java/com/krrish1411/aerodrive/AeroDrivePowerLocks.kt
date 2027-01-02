@@ -41,6 +41,14 @@ class AeroDrivePowerLocks(private val context: Context) {
         }
     }
 
+    fun renewIfHeld() = synchronized(lock) {
+        try {
+            wakeLock?.let { if (it.isHeld) it.acquire(WAKE_LOCK_TIMEOUT_MS) }
+        } catch (_: Exception) {
+            // Best-effort wake lock renewal.
+        }
+    }
+
     fun release() = synchronized(lock) {
         try { wakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
         try { wifiLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}

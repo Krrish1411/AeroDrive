@@ -129,8 +129,9 @@ class VaultBiometricPlugin : Plugin() {
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     deleteKeyStoreAlias(pendingAlias)
                     secretBytes.fill(0)
+                    if (!pendingCall.compareAndSet(call, null)) return
                     activePrompt = null
-                    pendingCall.getAndSet(null)?.reject(errString.toString(), errorCode.toString())
+                    call.reject(errString.toString(), errorCode.toString())
                 }
             })
             activePrompt = prompt
@@ -192,8 +193,9 @@ class VaultBiometricPlugin : Plugin() {
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    if (!pendingCall.compareAndSet(call, null)) return
                     activePrompt = null
-                    pendingCall.getAndSet(null)?.reject(errString.toString(), errorCode.toString())
+                    call.reject(errString.toString(), errorCode.toString())
                 }
             })
             activePrompt = prompt
@@ -265,10 +267,30 @@ class VaultBiometricPlugin : Plugin() {
         }
     }
 
+    private fun purgeOrphanedAliases(keepAlias: String?) {
+        try {
+            val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val aliases = ks.aliases()
+            val toDelete = mutableListOf<String>()
+            while (aliases.hasMoreElements()) {
+                val a = aliases.nextElement()
+                if (a.startsWith("${KEYSTORE_ALIAS}_") && a != keepAlias) {
+                    toDelete.add(a)
+                }
+            }
+            for (a in toDelete) {
+                try { ks.deleteEntry(a) } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {
+            // KeyStore unavailable.
+        }
+    }
+
     private fun clearStoredSecret() {
         val alias = activeAlias()
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
         deleteKeyStoreAlias(alias)
         if (alias != KEYSTORE_ALIAS) deleteKeyStoreAlias(KEYSTORE_ALIAS)
+        purgeOrphanedAliases(null)
     }
 }

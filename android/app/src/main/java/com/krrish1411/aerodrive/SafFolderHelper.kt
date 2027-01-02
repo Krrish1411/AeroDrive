@@ -135,7 +135,7 @@ object SafFolderHelper {
         onProgress: UploadProgressFn?
     ) {
         val folderCache = mutableMapOf<String, String>()
-        val topId = ensureFolder(endpointUrl, token, drive, rootParentId, scan.rootName)
+        val topId = SafMetaHelper.ensureFolder(endpointUrl, token, drive, rootParentId, scan.rootName, onConn)
             ?: throw IOException("create_folder_failed:${scan.rootName}")
         folderCache[""] = topId
 
@@ -147,7 +147,7 @@ object SafFolderHelper {
             var acc = ""
             for (seg in segs) {
                 acc = if (acc.isEmpty()) seg else "$acc/$seg"
-                curParent = folderCache[acc] ?: (ensureFolder(endpointUrl, token, drive, curParent, seg)
+                curParent = folderCache[acc] ?: (SafMetaHelper.ensureFolder(endpointUrl, token, drive, curParent, seg, onConn)
                     ?: throw IOException("create_folder_failed:$seg")).also { folderCache[acc] = it }
             }
         }
@@ -164,12 +164,16 @@ object SafFolderHelper {
                 append("?drive=").append(Uri.encode(drive))
                 if (curParent.isNotEmpty()) append("&parent_id=").append(Uri.encode(curParent))
                 append("&mode=individual&name=").append(Uri.encode(fileName))
-                append("&size_bytes=").append(entry.sizeBytes)
+                if (entry.sizeBytes >= 0L) append("&size_bytes=").append(entry.sizeBytes) else append("&size_bytes=-1")
                 append("&job_id=").append(Uri.encode(jobId))
                 append("&client_job_id=").append(Uri.encode(jobId))
             }
             val status = SafUploadRetryHelper.retryTransientHttpUpload(isCancelled = isCancelled) {
-                streamSingleMultipart(context, "$endpointUrl/api/v1/transfers/upload$qs", token, entry.uri, fileName, drive, curParent, STREAM_CHUNK, isCancelled = isCancelled, onConn = onConn) { fileDone, _ ->
+                streamSingleMultipart(
+                    context, "$endpointUrl/api/v1/transfers/upload$qs", token, entry.uri, fileName, drive, curParent,
+                    STREAM_CHUNK, totalBytes = entry.sizeBytes.coerceAtLeast(0L), mimeType = entry.mimeType,
+                    isCancelled = isCancelled, onConn = onConn
+                ) { fileDone, _ ->
                     val now = System.currentTimeMillis()
                     if (onProgress != null && now - lastEmit >= PROGRESS_INTERVAL_MS) {
                         lastEmit = now
@@ -179,28 +183,9 @@ object SafFolderHelper {
                 }
             }
             if (status !in 200..299) throw IllegalStateException("file_upload_http_$status")
-            totalSent += entry.sizeBytes
+            if (entry.sizeBytes > 0L) totalSent += entry.sizeBytes
         }
         onProgress?.invoke(scan.totalBytes, scan.totalBytes, scan.entries.size, scan.entries.size, scan.rootName)
-    }
-
-    private fun ensureFolder(endpointUrl: String, token: String, drive: String, parentId: String, name: String): String? {
-        val conn = (URL("$endpointUrl/api/v1/nodes/folder").openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; doOutput = true
-            setRequestProperty("Authorization", "Bearer $token")
-            setRequestProperty("Content-Type", "application/json")
-            connectTimeout = 10_000; readTimeout = 20_000
-        }
-        return try {
-            val body = JSONObject().put("drive", drive).put("parent_id", parentId).put("name", name).toString()
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            if (conn.responseCode in 200..299) {
-                val obj = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                (obj.optJSONObject("node")?.optString("id") ?: obj.optString("id")).ifEmpty { null }
-            } else null
-        } finally {
-            conn.disconnect()
-        }
     }
 
     fun streamSingleMultipart(
@@ -213,6 +198,7 @@ object SafFolderHelper {
         parentId: String,
         chunkSize: Int,
         totalBytes: Long = 0L,
+        mimeType: String = "application/octet-stream",
         isCancelled: () -> Boolean = { false },
         onConn: (HttpURLConnection?) -> Unit = {},
         onProgress: ((bytesDone: Long, bytesTotal: Long) -> Unit)? = null,
@@ -234,7 +220,7 @@ object SafFolderHelper {
                 if (parentId.isNotEmpty()) writeFormField(out, boundary, "parent_id", parentId)
                 out.writeBytes("--$boundary\r\n")
                 out.write("Content-Disposition: form-data; name=\"file\"; filename=\"${sanitizeName(fileName)}\"\r\n".toByteArray(Charsets.UTF_8))
-                out.writeBytes("Content-Type: application/octet-stream\r\n\r\n")
+                out.writeBytes("Content-Type: ${SafUploadRetryHelper.sanitizeMimeType(mimeType)}\r\n\r\n")
                 val buf = ByteArray(chunkSize)
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     while (true) {
@@ -264,12 +250,8 @@ object SafFolderHelper {
         }
     }
 
-    fun writeFormField(out: DataOutputStream, boundary: String, name: String, value: String) {
-        out.writeBytes("--$boundary\r\n")
-        out.writeBytes("Content-Disposition: form-data; name=\"$name\"\r\n\r\n")
-        out.write(value.toByteArray(Charsets.UTF_8))
-        out.writeBytes("\r\n")
-    }
+    fun writeFormField(out: DataOutputStream, boundary: String, name: String, value: String) =
+        SafMetaHelper.writeFormField(out, boundary, name, value)
 
     fun sanitizeName(raw: String): String {
         val cleaned = raw.replace("\u0000", "").replace("/", "_").replace("\\", "_")
@@ -277,18 +259,5 @@ object SafFolderHelper {
         return if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") "file" else cleaned
     }
 
-    fun queryMeta(context: Context, uri: Uri): Pair<String, Long> {
-        var name = "upload.bin"
-        var size = 0L
-        val cols = arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE)
-        context.contentResolver.query(uri, cols, null, null, null)?.use { c ->
-            if (c.moveToFirst()) {
-                val nIdx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                val sIdx = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
-                if (nIdx >= 0 && !c.isNull(nIdx)) name = c.getString(nIdx)
-                if (sIdx >= 0 && !c.isNull(sIdx)) size = c.getLong(sIdx)
-            }
-        }
-        return name to size
-    }
+    fun queryMeta(context: Context, uri: Uri): Pair<String, Long> = SafMetaHelper.queryMeta(context, uri)
 }

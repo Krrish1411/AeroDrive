@@ -45,9 +45,14 @@ object SafDownloadHelper {
             try { resolver.delete(itemUri, null, null) } catch (_: Exception) {}
             throw IOException("Incomplete ZIP archive")
         }
-        onBeforeFinalize()
         val doneValues = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-        resolver.update(itemUri, doneValues, null, null)
+        try {
+            resolver.update(itemUri, doneValues, null, null)
+            onBeforeFinalize()
+        } catch (e: Exception) {
+            try { resolver.delete(itemUri, null, null) } catch (_: Exception) {}
+            throw e
+        }
         return total
     }
 
@@ -187,6 +192,7 @@ object SafDownloadHelper {
             } catch (e: IOException) {
                 if (isCancelled()) throw e
                 val msg = e.message ?: ""
+                if (!rangeSupported && retries > 0) throw e
                 if (msg.startsWith("download_failed_http_4") || msg == "download_stream_not_resumable" || retries >= MAX_RETRIES) {
                     throw e
                 }
@@ -269,10 +275,7 @@ object SafDownloadHelper {
             }
             return safeName
         }
-        @Suppress("DEPRECATION")
-        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "AeroDrive")
-        if (!dir.exists()) dir.mkdirs()
-        val outFile = File(dir, safeName)
+        val outFile = resolveLegacyDownloadFile(context, safeName)
         try {
             FileOutputStream(outFile).use { it.write(bytes) }
             SafZipValidator.scanLegacyDownload(context, outFile)
@@ -280,6 +283,6 @@ object SafDownloadHelper {
             outFile.delete()
             throw e
         }
-        return safeName
+        return outFile.name
     }
 }

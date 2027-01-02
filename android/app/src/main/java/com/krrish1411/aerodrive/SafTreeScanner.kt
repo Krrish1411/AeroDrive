@@ -35,17 +35,20 @@ internal object SafTreeScanner {
             resolver.query(childrenUri, cols, null, null, null)?.use { c ->
                 while (c.moveToNext()) {
                     val childId = c.getString(0) ?: continue
-                    val name = c.getString(1) ?: continue
+                    val rawName = c.getString(1) ?: continue
+                    val name = SafFolderHelper.sanitizeName(rawName)
                     val mime = c.getString(2) ?: "application/octet-stream"
-                    val size = if (c.isNull(3)) 0L else c.getLong(3)
-                    if (name == ".DS_Store" || name == "Thumbs.db") continue
+                    val cursorSize = if (c.isNull(3)) null else c.getLong(3)
+                    if (rawName == ".DS_Store" || rawName == "Thumbs.db") continue
                     val rel = if (prefix.isEmpty()) name else "$prefix/$name"
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                         dirs.add(rel)
                         walk(childId, rel, depth + 1)
                     } else {
-                        entries.add(FolderFileEntry(DocumentsContract.buildDocumentUriUsingTree(treeUri, childId), rel, size, mime))
-                        totalBytes += size
+                        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
+                        val size = SafMetaHelper.resolveUnknownSize(context, docUri, cursorSize)
+                        entries.add(FolderFileEntry(docUri, rel, size, mime))
+                        if (size > 0L) totalBytes += size
                     }
                 }
             }

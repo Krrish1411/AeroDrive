@@ -96,6 +96,7 @@ func (s *Server) handleDownloadBatchZip(w http.ResponseWriter, r *http.Request) 
 
 	asciiName := strings.NewReplacer("\r", "", "\n", "", `"`, "").Replace(safeName)
 	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Accept-Ranges", "none")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+asciiName+`"; filename*=UTF-8''`+url.PathEscape(asciiName))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if drive == "vault" {

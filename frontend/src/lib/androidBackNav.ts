@@ -42,10 +42,14 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
   const engineBridge = (Capacitor as unknown as { Plugins?: { EngineBridge?: { exitApp?: () => void } } }).Plugins?.EngineBridge;
 
   let lastBackAt = 0;
+  let lastDispatchAt = 0;
   let removed = false;
   let handle: { remove: () => Promise<void> } | null = null;
 
   const handleBack = () => {
+    const dispatchNow = Date.now();
+    if (dispatchNow - lastDispatchAt < 250) return;
+    lastDispatchAt = dispatchNow;
     // Tier 1: Local overlays, modals, and active viewer
     if (opts.closeLocalModals?.()) return;
     if (!window.dispatchEvent(new CustomEvent('aerodrive:close-local-overlays', { cancelable: true }))) return;
@@ -119,7 +123,7 @@ export function bindAndroidBackNavigation(opts: BackNavOptions = {}): () => void
   };
 
   window.addEventListener('aerodriveBackButton', handleBack);
-  if (appPlugin?.addListener) {
+  if (Capacitor.getPlatform() !== 'android' && appPlugin?.addListener) {
     void appPlugin
       .addListener('backButton', handleBack)
       .then((h) => {

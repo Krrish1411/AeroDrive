@@ -50,8 +50,11 @@ export function ResponsiveSheet({
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-[3px]" />
           <Drawer.Content
-            style={{ bottom: 'var(--aero-kb-inset, 0px)' }}
-            className="fixed inset-x-0 z-[60] flex max-h-[96%] flex-col rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,calc(env(safe-area-inset-bottom,0px)-var(--aero-kb-inset,0px)))]"
+            style={{
+              bottom: 'var(--aero-kb-inset, 0px)',
+              maxHeight: 'calc(100dvh - var(--aero-kb-inset, 0px) - env(safe-area-inset-top, 0px))',
+            }}
+            className="fixed inset-x-0 z-[60] flex flex-col rounded-t-2xl bg-surface border-t border-[var(--border-subtle)] outline-none pb-[max(16px,calc(env(safe-area-inset-bottom,0px)-var(--aero-kb-inset,0px)))]"
           >
             <div className="mx-auto my-2.5 h-1.5 w-10 shrink-0 rounded-full bg-ink-muted/35" />
             <div className="flex items-center justify-between gap-2 px-5 pb-3 border-b border-[var(--border-subtle)]">

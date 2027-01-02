@@ -162,7 +162,15 @@ class EngineBridgePlugin : Plugin() {
 
     @PluginMethod
     fun exitApp(call: PluginCall) {
-        activity?.runOnUiThread { activity?.finish() }
+        if (AeroDriveService.isForegroundActive() || SafTransferRegistry.hasActiveTransfers()) {
+            activity?.runOnUiThread { activity?.moveTaskToBack(true) }
+        } else {
+            val stopIntent = Intent(context, AeroDriveService::class.java).apply {
+                action = AeroDriveService.ACTION_STOP
+            }
+            safeStartService(stopIntent)
+            activity?.runOnUiThread { activity?.finish() }
+        }
         call.resolve()
     }
 
@@ -206,15 +214,7 @@ class EngineBridgePlugin : Plugin() {
             return
         }
         val rawMime = call.getString("mime")?.trim() ?: ""
-        val lowerPath = path.lowercase()
-        val mime = when {
-            lowerPath.endsWith(".mkv") -> "video/x-matroska"
-            lowerPath.endsWith(".avi") -> "video/x-msvideo"
-            lowerPath.endsWith(".webm") -> "video/webm"
-            lowerPath.endsWith(".flac") -> "audio/flac"
-            rawMime.isNotEmpty() -> rawMime
-            else -> "video/*"
-        }
+        val mime = if (rawMime.isNotEmpty()) rawMime else "video/*"
         try {
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, mime)

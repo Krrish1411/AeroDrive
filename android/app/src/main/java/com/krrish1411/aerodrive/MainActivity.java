@@ -5,6 +5,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewTreeObserver;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.ViewCompat;
@@ -41,7 +42,18 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null) {
             getBridge().addWebViewListener(new WebViewListener() {
                 @Override
-                public void onPageLoaded(WebView webView) { webViewReady = true; }
+                public void onPageLoaded(WebView webView) {
+                    webViewReady = true;
+                    lastImeCssPx = -1;
+                    View cv = findViewById(android.R.id.content);
+                    if (cv != null) ViewCompat.requestApplyInsets(cv);
+                }
+
+                @Override
+                public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
+                    webViewReady = false;
+                    return false;
+                }
             });
             if (getBridge().getWebView() != null) {
                 getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);
@@ -64,7 +76,10 @@ public class MainActivity extends BridgeActivity {
                     contentView.getWindowVisibleDisplayFrame(visible);
                     int rootH = contentView.getRootView().getHeight();
                     int keypad = rootH - visible.bottom;
-                    pushImeInset(keypad > rootH * 0.15 ? keypad : 0);
+                    WindowInsetsCompat rootInsets = ViewCompat.getRootWindowInsets(contentView);
+                    int navBottom = rootInsets != null ? rootInsets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom : 0;
+                    int netKeypad = keypad > navBottom ? (keypad - navBottom) : 0;
+                    pushImeInset(netKeypad > rootH * 0.15 ? netKeypad : 0);
                 };
                 contentView.getViewTreeObserver().addOnGlobalLayoutListener(legacyImeListener);
             }
