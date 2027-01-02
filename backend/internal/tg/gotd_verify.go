@@ -55,7 +55,9 @@ func verifyChannelWithFallback(ctx context.Context, api *tg.Client, activeID, ac
 	if accessHash != 0 {
 		ch, cErr := resolveChannelDirectFn(ctx, api, activeID, accessHash)
 		if cErr == nil {
-			if ch != nil && ch.AccessHash != 0 {
+			if ch != nil && ch.Left {
+				channelHashCache.Delete(channelHashCacheKey("user", activeID))
+			} else if ch != nil && ch.AccessHash != 0 {
 				channelHashCache.Store(channelHashCacheKey("user", activeID), ch.AccessHash)
 			}
 			return ch, nil
@@ -67,8 +69,12 @@ func verifyChannelWithFallback(ctx context.Context, api *tg.Client, activeID, ac
 		// before declaring the channel deleted.
 	}
 	ch, cErr := findChannelByIDFn(ctx, api, activeID)
-	if cErr == nil && ch != nil && ch.AccessHash != 0 {
-		channelHashCache.Store(channelHashCacheKey("user", activeID), ch.AccessHash)
+	if cErr == nil && ch != nil {
+		if ch.Left {
+			channelHashCache.Delete(channelHashCacheKey("user", activeID))
+		} else if ch.AccessHash != 0 {
+			channelHashCache.Store(channelHashCacheKey("user", activeID), ch.AccessHash)
+		}
 	}
 	return ch, cErr
 }
@@ -99,7 +105,7 @@ func (m *ChannelManager) VerifyActiveChannel(ctx context.Context) (exists bool, 
 		}
 		return nil
 	})
-	if runErr == nil && m.meta != nil && refreshedHash != 0 && refreshedHash != accessHash {
+	if runErr == nil && !left && m.meta != nil && refreshedHash != 0 && refreshedHash != accessHash {
 		_ = m.meta.SetMeta(ctx, "storage_channel_access_hash", strconv.FormatInt(refreshedHash, 10))
 	}
 	if runErr != nil {

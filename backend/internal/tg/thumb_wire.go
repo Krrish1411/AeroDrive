@@ -241,10 +241,10 @@ WHERE thumb_blob_id = ?`, newBlobID, now, prevBlobID); err != nil {
 	}
 	committed = true
 
-	if err := t.packMgr.CommitUploadedWithGen(drive, newBlobID, newMsgID, packData, entries, frozen, expectedGen); err != nil {
-		log.Printf("aerodrive: thumbs commit stale pack (%s): %v", drive, err)
-	}
-	if prevMsgID > 0 {
+	genErr := t.packMgr.CommitUploadedWithGen(drive, newBlobID, newMsgID, packData, entries, frozen, expectedGen)
+	if genErr != nil {
+		log.Printf("aerodrive: thumbs commit stale pack (%s): %v", drive, genErr)
+	} else if prevMsgID > 0 {
 		if delErr := t.blobStore.DeleteMessages(upCtx, chID, []int{int(prevMsgID)}); delErr != nil {
 			t.recordDeleteFailure(chID, []int{int(prevMsgID)})
 		}

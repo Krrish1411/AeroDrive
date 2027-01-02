@@ -4,82 +4,36 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"runtime"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
-	"github.com/gotd/td/tgerr"
-	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 )
 
-// ErrSessionExpired indicates Telegram rejected or revoked the stored MTProto auth key.
-var ErrSessionExpired = errors.New("SESSION_EXPIRED")
-
-// IsSessionRevokedErr reports whether err is a permanent Telegram 401/revoked session error.
-func IsSessionRevokedErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	if tgerr.Is(err, "AUTH_KEY_UNREGISTERED") ||
-		tgerr.Is(err, "AUTH_KEY_DUPLICATED") ||
-		tgerr.Is(err, "SESSION_REVOKED") ||
-		tgerr.Is(err, "AUTH_KEY_INVALID") ||
-		tgerr.Is(err, "USER_DEACTIVATED") ||
-		tgerr.Is(err, "USER_DEACTIVATED_BAN") {
-		return true
-	}
-	msg := err.Error()
-	return strings.Contains(msg, "AUTH_KEY_UNREGISTERED") ||
-		strings.Contains(msg, "AUTH_KEY_DUPLICATED") ||
-		strings.Contains(msg, "SESSION_REVOKED") ||
-		strings.Contains(msg, "AUTH_KEY_INVALID")
-}
-
-func isBrokenConnErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	if errors.Is(err, io.EOF) {
-		return true
-	}
-	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "connection closed") || strings.Contains(msg, "use of closed network connection")
-}
-
-// AeroDriveDeviceConfig returns a stable MTProto DeviceConfig so Telegram recognizes
-// the same device across app restarts, updates, and QR DC migrations.
-func AeroDriveDeviceConfig() telegram.DeviceConfig {
-	return telegram.DeviceConfig{
-		DeviceModel:    "AeroDrive " + runtime.GOOS,
-		SystemVersion:  runtime.GOOS + "/" + runtime.GOARCH,
-		AppVersion:     config.AppVersion,
-		SystemLangCode: "en",
-		LangCode:       "en",
-	}
+type connReadyResult struct {
+	ch  chan struct{}
+	err error
 }
 
 // UserClient maintains a single persistent, auto-reconnecting MTProto user session
 // that multiplexes concurrent RPC calls safely without colliding on secrets.enc.
 type UserClient struct {
-	store      *secrets.Store
-	storeMu    *sync.Mutex
+	store                 *secrets.Store
+	storeMu               *sync.Mutex
 	onExpired             func()
 	verifyMu              sync.Mutex
 	lastVerifiedHealthyAt time.Time
 	revoking              atomic.Bool
-	mu         sync.Mutex
-	client     *telegram.Client
-	readyCh    chan struct{}
-	stopFn     context.CancelFunc
-	running    bool
-	lastErr    error
-	vfsHandler func(channelID, msgID int64, fileName string)
+	mu                    sync.Mutex
+	client                *telegram.Client
+	ready                 *connReadyResult
+	stopFn                context.CancelFunc
+	running               bool
+	lastErr               error
+	vfsHandler            func(channelID, msgID int64, fileName string)
 }
 
 // NewUserClient creates a persistent MTProto user client wrapper.
@@ -118,17 +72,20 @@ func (u *UserClient) Start(parentCtx context.Context) {
 
 func (u *UserClient) ensureConnected(ctx context.Context) (*telegram.Client, error) {
 	u.mu.Lock()
-	if u.running && u.client != nil && u.readyCh != nil {
-		ch := u.readyCh
+	if u.running && u.client != nil && u.ready != nil {
+		rr := u.ready
 		c := u.client
 		u.mu.Unlock()
 		select {
-		case <-ch:
+		case <-rr.ch:
 			u.mu.Lock()
-			err := u.lastErr
+			err := rr.err
+			if err == nil {
+				err = u.lastErr
+			}
 			live := u.client
 			u.mu.Unlock()
-			if live == nil {
+			if live == nil || rr.err != nil {
 				if err != nil {
 					return nil, err
 				}
@@ -152,17 +109,20 @@ func (u *UserClient) ensureConnected(ctx context.Context) (*telegram.Client, err
 	}
 
 	u.mu.Lock()
-	if u.running && u.client != nil && u.readyCh != nil {
-		ch := u.readyCh
+	if u.running && u.client != nil && u.ready != nil {
+		rr := u.ready
 		c := u.client
 		u.mu.Unlock()
 		select {
-		case <-ch:
+		case <-rr.ch:
 			u.mu.Lock()
 			live := u.client
-			lastErr := u.lastErr
+			lastErr := rr.err
+			if lastErr == nil {
+				lastErr = u.lastErr
+			}
 			u.mu.Unlock()
-			if live == nil {
+			if live == nil || rr.err != nil {
 				if lastErr != nil {
 					return nil, lastErr
 				}
@@ -182,24 +142,28 @@ func (u *UserClient) ensureConnected(ctx context.Context) (*telegram.Client, err
 		UpdateHandler:  dispatcher,
 	})
 	connCtx, cancel := context.WithCancel(context.Background())
-	readyCh := make(chan struct{})
+	rr := &connReadyResult{ch: make(chan struct{})}
 	u.client = client
 	u.stopFn = cancel
-	u.readyCh = readyCh
+	u.ready = rr
 	u.running = true
 	u.lastErr = nil
 	u.mu.Unlock()
 
 	go func() {
 		var readyOnce sync.Once
-		closeReady := func() { readyOnce.Do(func() { close(readyCh) }) }
+		closeReady := func() { readyOnce.Do(func() { close(rr.ch) }) }
 		runErr := client.Run(connCtx, func(runCtx context.Context) error {
 			closeReady()
 			<-runCtx.Done()
 			return nil
 		})
 		revoked := IsSessionRevokedErr(runErr)
+		evictDCInvokersForClient(client)
 		u.mu.Lock()
+		if runErr != nil && !errors.Is(runErr, context.Canceled) {
+			rr.err = runErr
+		}
 		if u.client == client {
 			u.running = false
 			u.client = nil
@@ -220,12 +184,15 @@ func (u *UserClient) ensureConnected(ctx context.Context) (*telegram.Client, err
 	}()
 
 	select {
-	case <-readyCh:
+	case <-rr.ch:
 		u.mu.Lock()
 		live := u.client
-		lastErr := u.lastErr
+		lastErr := rr.err
+		if lastErr == nil {
+			lastErr = u.lastErr
+		}
 		u.mu.Unlock()
-		if live == nil {
+		if live == nil || rr.err != nil {
 			if IsSessionRevokedErr(lastErr) {
 				return nil, fmt.Errorf("%w: %v", ErrSessionExpired, lastErr)
 			}
@@ -269,11 +236,16 @@ func (u *UserClient) resetIfSame(target *telegram.Client) {
 		return
 	}
 	cancel := u.stopFn
+	cl := u.client
 	u.stopFn = nil
 	u.client = nil
+	u.ready = nil
 	u.running = false
 	u.lastErr = nil
 	u.mu.Unlock()
+	if cl != nil {
+		evictDCInvokersForClient(cl)
+	}
 	if cancel != nil {
 		cancel()
 	}
@@ -283,11 +255,16 @@ func (u *UserClient) resetIfSame(target *telegram.Client) {
 func (u *UserClient) Reset() {
 	u.mu.Lock()
 	cancel := u.stopFn
+	cl := u.client
 	u.stopFn = nil
 	u.client = nil
+	u.ready = nil
 	u.running = false
 	u.lastErr = nil
 	u.mu.Unlock()
+	if cl != nil {
+		evictDCInvokersForClient(cl)
+	}
 	if cancel != nil {
 		cancel()
 	}

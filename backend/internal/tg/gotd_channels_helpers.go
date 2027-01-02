@@ -161,6 +161,17 @@ func resolveChannelDirect(ctx context.Context, api *tg.Client, channelID, access
 	return nil, fmt.Errorf("CHANNEL_MISSING: channel %d absent from getChannels response", channelID)
 }
 
+func dialogMessageOffset(mc tg.MessageClass) (date, id int, peerID tg.PeerClass, ok bool) {
+	switch m := mc.(type) {
+	case *tg.Message:
+		return m.Date, m.ID, m.PeerID, true
+	case *tg.MessageService:
+		return m.Date, m.ID, m.PeerID, true
+	default:
+		return 0, 0, nil, false
+	}
+}
+
 func findChannelByID(ctx context.Context, api *tg.Client, channelID int64) (*tg.Channel, error) {
 	var offsetDate, offsetID int
 	var offsetPeer tg.InputPeerClass = &tg.InputPeerEmpty{}
@@ -193,10 +204,10 @@ func findChannelByID(ctx context.Context, api *tg.Client, channelID int64) (*tg.
 		if len(ds) < 100 || len(msgs) == 0 {
 			return nil, fmt.Errorf("CHANNEL_MISSING: channel %d absent from dialogs", channelID)
 		}
-		if lastMsg, ok := msgs[len(msgs)-1].(*tg.Message); ok {
-			offsetDate = lastMsg.Date
-			offsetID = lastMsg.ID
-			offsetPeer = resolveDialogOffsetPeer(lastMsg.PeerID, chats, users)
+		if d, id, peerID, ok := dialogMessageOffset(msgs[len(msgs)-1]); ok {
+			offsetDate = d
+			offsetID = id
+			offsetPeer = resolveDialogOffsetPeer(peerID, chats, users)
 		} else {
 			return nil, fmt.Errorf("%w: channel %d", ErrDialogScanTruncated, channelID)
 		}

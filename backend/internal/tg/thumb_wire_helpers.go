@@ -101,7 +101,21 @@ ORDER BY thumb_offset ASC`, blobID)
 		return
 	}
 	rawPayload, _, _ := thumbs.StripPackFooter(packBytes)
-	_ = t.packMgr.Hydrate(drive, blobID, msgID, rawPayload, entries)
+	payloadLen := int64(len(rawPayload))
+	if payloadLen <= 0 {
+		return
+	}
+	validEntries := make([]thumbs.ActivePackEntry, 0, len(entries))
+	for _, e := range entries {
+		if e.NodeID == "" || e.Offset < 0 || e.Size <= 0 || e.Offset > payloadLen || e.Size > payloadLen-e.Offset {
+			return
+		}
+		validEntries = append(validEntries, e)
+	}
+	if len(validEntries) == 0 {
+		return
+	}
+	_ = t.packMgr.Hydrate(drive, blobID, msgID, rawPayload, validEntries)
 }
 
 func (t *ThumbSyncer) cleanupOrphanThumbPacks(ctx context.Context, db *sql.DB, kind string, fallbackChID int64) {

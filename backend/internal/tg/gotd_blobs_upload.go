@@ -150,8 +150,10 @@ func (b *GotdBlobStore) runWithClient(ctx context.Context, fn func(context.Conte
 				break
 			}
 			tried[w.ID] = true
-			bErr := w.Client.Run(WithWorkerScope(ctx, w.ID), fn)
-			rel()
+			bErr := func() error {
+				defer rel()
+				return w.Client.Run(WithWorkerScope(ctx, w.ID), fn)
+			}()
 			if bErr == nil {
 				return nil
 			}
@@ -206,8 +208,10 @@ func (b *GotdBlobStore) runWithUploadReader(ctx context.Context, r io.Reader, fn
 				break
 			}
 			tried[w.ID] = true
-			bErr := w.Client.Run(WithWorkerScope(ctx, w.ID), fn)
-			rel()
+			bErr := func() error {
+				defer rel()
+				return w.Client.Run(WithWorkerScope(ctx, w.ID), fn)
+			}()
 			if bErr == nil {
 				return nil
 			}

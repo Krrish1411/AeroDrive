@@ -49,6 +49,8 @@ func (b *GotdBlobStore) FetchBlobRange(ctx context.Context, blobID string, offse
 			if fErr != nil && strings.Contains(fErr.Error(), "FILE_REFERENCE_EXPIRED") {
 				invalidateCachedDocument(runCtx, chatID, int(msgID))
 				if freshDoc, rErr := resolveMessageDocumentWithMeta(runCtx, client.API(), b.metaDB, chatID, int(msgID)); rErr == nil {
+					loc.ID = freshDoc.ID
+					loc.AccessHash = freshDoc.AccessHash
 					loc.FileReference = freshDoc.FileReference
 					res, fErr = uploadGetFileWithMigrate(runCtx, client, loc, cur, int(gotdChunkAlign))
 				}

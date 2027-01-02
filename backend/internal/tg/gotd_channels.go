@@ -161,10 +161,10 @@ func (m *ChannelManager) ListChannels(ctx context.Context) (StorageChannelsRespo
 			if len(dlgList) < 100 || len(msgs) == 0 {
 				break
 			}
-			if lastMsg, ok := msgs[len(msgs)-1].(*tg.Message); ok {
-				offsetDate = lastMsg.Date
-				offsetID = lastMsg.ID
-				offsetPeer = resolveDialogOffsetPeer(lastMsg.PeerID, chats, users)
+			if d, id, peerID, ok := dialogMessageOffset(msgs[len(msgs)-1]); ok {
+				offsetDate = d
+				offsetID = id
+				offsetPeer = resolveDialogOffsetPeer(peerID, chats, users)
 			} else {
 				break
 			}
@@ -236,6 +236,9 @@ func (m *ChannelManager) SelectAndProvisionChannel(ctx context.Context, channelI
 		}
 		if cErr != nil {
 			return cErr
+		}
+		if ch.Left {
+			return fmt.Errorf("CHANNEL_MISSING: user left channel %d", channelID)
 		}
 		title = ch.Title
 		inputCh := &tg.InputChannel{ChannelID: ch.ID, AccessHash: ch.AccessHash}

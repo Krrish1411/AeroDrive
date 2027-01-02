@@ -2,6 +2,7 @@ package tg
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -124,6 +125,20 @@ func evictDCInvoker(client *telegram.Client, targetDC int) {
 	}
 }
 
+func evictDCInvokersForClient(client *telegram.Client) {
+	if client == nil {
+		return
+	}
+	dcInvokerCache.Range(func(k, v any) bool {
+		if key, ok := k.(dcInvokerKey); ok && key.client == client {
+			if dcInvokerCache.CompareAndDelete(k, v) {
+				v.(*cachedDCInvoker).markEvictedAndCloseIfIdle()
+			}
+		}
+		return true
+	})
+}
+
 func uploadGetFileWithMigrate(
 	ctx context.Context,
 	client *telegram.Client,
@@ -146,32 +161,37 @@ func uploadGetFileWithMigrate(
 	if err == nil {
 		return res, nil
 	}
-	if !tgerr.Is(err, "FILE_MIGRATE") && !strings.Contains(err.Error(), "FILE_MIGRATE") {
-		return nil, err
-	}
-	targetDC := parseFileMigrateDC(err.Error())
-	if targetDC <= 0 {
-		return nil, err
-	}
-	inv, release, dcErr := acquireDCInvoker(ctx, client, targetDC)
-	if dcErr != nil {
-		return nil, err
-	}
-	defer release()
-	dcClient := tg.NewClient(inv)
-	var migRes tg.UploadFileClass
-	migErr := withFloodWaitRetry(ctx, func() error {
-		var e error
-		migRes, e = dcClient.UploadGetFile(ctx, req)
-		return e
-	})
-	if migErr != nil {
+	visited := make(map[int]bool)
+	for hop := 0; hop < 2; hop++ {
+		if !tgerr.Is(err, "FILE_MIGRATE") && !strings.Contains(err.Error(), "FILE_MIGRATE") {
+			return nil, err
+		}
+		targetDC := parseFileMigrateDC(err.Error())
+		if targetDC <= 0 || visited[targetDC] {
+			return nil, err
+		}
+		visited[targetDC] = true
+		inv, release, dcErr := acquireDCInvoker(ctx, client, targetDC)
+		if dcErr != nil {
+			return nil, fmt.Errorf("%w (dial dc %d: %v)", err, targetDC, dcErr)
+		}
+		dcClient := tg.NewClient(inv)
+		var migRes tg.UploadFileClass
+		migErr := withFloodWaitRetry(ctx, func() error {
+			var e error
+			migRes, e = dcClient.UploadGetFile(ctx, req)
+			return e
+		})
+		release()
+		if migErr == nil {
+			return migRes, nil
+		}
 		if isBrokenConnErr(migErr) {
 			evictDCInvoker(client, targetDC)
 		}
-		return nil, migErr
+		err = migErr
 	}
-	return migRes, nil
+	return nil, err
 }
 
 func parseFileMigrateDC(msg string) int {

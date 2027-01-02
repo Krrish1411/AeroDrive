@@ -23,9 +23,14 @@ func (t *ThumbSyncer) uploadAndCommitVaultPack(
 	if err != nil {
 		return vaultActivePack{}, err
 	}
-	encBytes, err := io.ReadAll(encReader)
+	maxEncBytes := int64(thumbs.ActivePackMaxBytes) + 1024*1024
+	encBytes, err := io.ReadAll(io.LimitReader(encReader, maxEncBytes+1))
 	if err != nil {
 		return vaultActivePack{}, err
+	}
+	if int64(len(encBytes)) > maxEncBytes {
+		clear(encBytes)
+		return vaultActivePack{}, fmt.Errorf("tg.thumbs.vault: encrypted pack exceeds %d bytes", maxEncBytes)
 	}
 	defer clear(encBytes)
 

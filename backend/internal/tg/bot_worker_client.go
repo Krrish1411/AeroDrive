@@ -24,6 +24,8 @@ type BotMTProtoClient struct {
 	storage   session.Storage
 	retryBase time.Duration
 	connectFn func(ctx context.Context, cl *telegram.Client, token string) error
+	onAuthOK  func()
+	onAuthErr func(error)
 
 	mu          sync.Mutex
 	client      *telegram.Client
@@ -45,6 +47,17 @@ func NewBotMTProtoClient(apiID int, apiHash, token string, storage ...session.St
 		st = storage[0]
 	}
 	return &BotMTProtoClient{apiID: apiID, apiHash: apiHash, token: token, storage: st, retryBase: defaultBotRetryBase}
+}
+
+// SetHealthCallbacks attaches optional callbacks notified when bot auth succeeds or fails.
+func (c *BotMTProtoClient) SetHealthCallbacks(onOK func(), onErr func(error)) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.onAuthOK = onOK
+	c.onAuthErr = onErr
+	c.mu.Unlock()
 }
 
 func (c *BotMTProtoClient) recordConnectFailureLocked(err error) {
@@ -157,11 +170,16 @@ func (c *BotMTProtoClient) ensureConnected(ctx context.Context) (*telegram.Clien
 			runErr = connectFn(connCtx, client, c.token)
 			if runErr == nil {
 				c.mu.Lock()
+				var okCB func()
 				if c.client == client {
 					c.failStreak = 0
 					c.nextRetryAt = time.Time{}
+					okCB = c.onAuthOK
 				}
 				c.mu.Unlock()
+				if okCB != nil {
+					okCB()
+				}
 				closeReady()
 				<-connCtx.Done()
 			}
@@ -171,16 +189,23 @@ func (c *BotMTProtoClient) ensureConnected(ctx context.Context) (*telegram.Clien
 					return fmt.Errorf("tg.botClient: auth bot: %w", err)
 				}
 				c.mu.Lock()
+				var okCB func()
 				if c.client == client {
 					c.failStreak = 0
 					c.nextRetryAt = time.Time{}
+					okCB = c.onAuthOK
 				}
 				c.mu.Unlock()
+				if okCB != nil {
+					okCB()
+				}
 				closeReady()
 				<-runCtx.Done()
 				return nil
 			})
 		}
+		evictDCInvokersForClient(client)
+		var errCB func(error)
 		c.mu.Lock()
 		if c.client == client {
 			c.running = false
@@ -188,9 +213,13 @@ func (c *BotMTProtoClient) ensureConnected(ctx context.Context) (*telegram.Clien
 			c.stopFn = nil
 			if runErr != nil && !errors.Is(runErr, context.Canceled) {
 				c.recordConnectFailureLocked(runErr)
+				errCB = c.onAuthErr
 			}
 		}
 		c.mu.Unlock()
+		if errCB != nil {
+			errCB(runErr)
+		}
 		closeReady()
 	}()
 
@@ -217,10 +246,14 @@ func (c *BotMTProtoClient) Close() {
 	c.mu.Lock()
 	c.closed = true
 	cancel := c.stopFn
+	cl := c.client
 	c.stopFn = nil
 	c.client = nil
 	c.running = false
 	c.mu.Unlock()
+	if cl != nil {
+		evictDCInvokersForClient(cl)
+	}
 	if cancel != nil {
 		cancel()
 	}

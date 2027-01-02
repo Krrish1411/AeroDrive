@@ -55,6 +55,9 @@ func NewPackBuilder(onFlush func(pack BuiltPack) error) *PackBuilder {
 
 // Add appends a thumbnail and automatically flushes if count >= 80 or bytes >= 1 MB.
 func (b *PackBuilder) Add(nodeID string, data []byte, masterKey []byte) (flushed bool, err error) {
+	if len(data) > MaxPackBytes {
+		return false, fmt.Errorf("thumbs.packBuilder: item exceeds MaxPackBytes (%d > %d)", len(data), MaxPackBytes)
+	}
 	copied := make([]byte, len(data))
 	copy(copied, data)
 
@@ -154,10 +157,15 @@ func BuildPack(items []ThumbItem, masterKey []byte) (BuiltPack, error) {
 			clear(rawBytes)
 			return BuiltPack{}, fmt.Errorf("thumbs.buildPack: advc encrypt: %w", err)
 		}
-		encBytes, err := io.ReadAll(encR)
+		maxEnc := int64(MaxPackBytes) + 1024*1024
+		encBytes, err := io.ReadAll(io.LimitReader(encR, maxEnc+1))
 		clear(rawBytes)
 		if err != nil {
 			return BuiltPack{}, fmt.Errorf("thumbs.buildPack: read encrypted: %w", err)
+		}
+		if int64(len(encBytes)) > maxEnc {
+			clear(encBytes)
+			return BuiltPack{}, fmt.Errorf("thumbs.buildPack: encrypted pack exceeds %d bytes", maxEnc)
 		}
 		return BuiltPack{
 			Entries:   entries,

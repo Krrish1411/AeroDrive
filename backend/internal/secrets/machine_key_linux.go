@@ -36,12 +36,18 @@ func loadOrCreateHeadlessKey(dataDir string) ([]byte, error) {
 	_ = os.Chmod(dataDir, 0o700)
 	keyPath := filepath.Join(dataDir, linuxHeadlessKeyName)
 	if raw, err := os.ReadFile(keyPath); err == nil {
-		if len(raw) == aesKeySize {
-			linuxHeadlessKeyWarnOnce.Do(func() {
-				log.Printf("aerodrive: warning: desktop keyring unavailable; using file-backed headless key (%s, 0600)", keyPath)
-			})
-			return raw, nil
+		if len(raw) != aesKeySize {
+			return nil, fmt.Errorf("secrets.headlessKey: corrupted key file %s (got %d bytes, want %d)", keyPath, len(raw), aesKeySize)
 		}
+		linuxHeadlessKeyWarnOnce.Do(func() {
+			log.Printf("aerodrive: warning: desktop keyring unavailable; using file-backed headless key (%s, 0600)", keyPath)
+		})
+		return raw, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("secrets.headlessKey: read: %w", err)
+	}
+	if _, sErr := os.Stat(filepath.Join(dataDir, secretsFileName)); sErr == nil {
+		return nil, fmt.Errorf("secrets.headlessKey: refusing to create new key while %s already exists", secretsFileName)
 	}
 	key := make([]byte, aesKeySize)
 	if _, err := io.ReadFull(rand.Reader, key); err != nil {

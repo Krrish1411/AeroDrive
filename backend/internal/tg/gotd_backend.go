@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"sync"
 
 	"github.com/gotd/td/telegram"
@@ -66,18 +67,22 @@ func (b *GotdAuthBackend) creds() (int, string, error) {
 	return 0, "", ErrInvalidAPICredentials
 }
 
-func (b *GotdAuthBackend) clearUnverifiedSession() {
+func (b *GotdAuthBackend) clearUnverifiedSession() error {
 	if b.store == nil {
-		return
+		return nil
 	}
 	b.storeMu.Lock()
 	defer b.storeMu.Unlock()
 	p, err := b.store.Unseal()
 	if err != nil || p.AuthVerified {
-		return
+		return nil
 	}
 	p.UserSessionBlob = nil
-	_ = b.store.Seal(p)
+	if err := b.store.Seal(p); err != nil {
+		log.Printf("tg.gotd.clearUnverifiedSession: seal failed: %v", err)
+		return fmt.Errorf("tg.gotd.clearUnverifiedSession: %w", err)
+	}
+	return nil
 }
 
 // SendCode invokes MTProto auth.sendCode for the given phone number.
@@ -92,11 +97,15 @@ func (b *GotdAuthBackend) SendCode(ctx context.Context, apiID int, apiHash, phon
 
 	// Clear any unverified stale session left over from a prior 406/aborted login
 	// before starting a fresh SendCode/SignIn handshake.
-	b.clearUnverifiedSession()
+	if err := b.clearUnverifiedSession(); err != nil {
+		return "", err
+	}
 
 	hash, err := b.sendCodeOnce(ctx, apiID, apiHash, phone)
 	if err != nil && isAuthRestartError(err) {
-		b.clearUnverifiedSession()
+		if cErr := b.clearUnverifiedSession(); cErr != nil {
+			return "", cErr
+		}
 		hash, err = b.sendCodeOnce(ctx, apiID, apiHash, phone)
 	}
 	if err != nil {
@@ -156,7 +165,7 @@ func (b *GotdAuthBackend) SignIn(ctx context.Context, phone, phoneCodeHash, code
 			return AuthUser{}, hint, ErrPasswordNeeded
 		}
 		if isAuthRestartError(runErr) {
-			b.clearUnverifiedSession()
+			_ = b.clearUnverifiedSession()
 		}
 		return AuthUser{}, "", friendlyMTProtoAuthError("signIn", runErr)
 	}
@@ -187,7 +196,7 @@ func (b *GotdAuthBackend) CheckPassword(ctx context.Context, password string) (A
 	})
 	if runErr != nil {
 		if isAuthRestartError(runErr) {
-			b.clearUnverifiedSession()
+			_ = b.clearUnverifiedSession()
 		}
 		return AuthUser{}, friendlyMTProtoAuthError("checkPassword", runErr)
 	}
@@ -201,7 +210,9 @@ func (b *GotdAuthBackend) ExportQRToken(ctx context.Context, apiID int, apiHash 
 	}
 	token, expiresAt, runErr := b.exportQRTokenOnce(ctx, apiID, apiHash)
 	if runErr != nil && isAuthRestartError(runErr) {
-		b.clearUnverifiedSession()
+		if cErr := b.clearUnverifiedSession(); cErr != nil {
+			return nil, 0, cErr
+		}
 		token, expiresAt, runErr = b.exportQRTokenOnce(ctx, apiID, apiHash)
 	}
 	if runErr != nil {

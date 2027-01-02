@@ -78,6 +78,9 @@ func makeFuseThumbHook(
 		}
 
 		var buf bytes.Buffer
+		if drive == "vault" {
+			defer func() { clear(buf.Bytes()) }()
+		}
 		for off := int64(0); off < node.SizeBytes; {
 			cl := min(int64(engine.ChunkSize), node.SizeBytes-off)
 			chunk, rErr := engine.ReadNodeRange(tCtx, node, blobStore, masterKey, off, cl)
@@ -122,15 +125,25 @@ func makeFuseThumbHook(
 			if (vaultEpochFn != nil && vaultEpochFn() != startEpoch) || vaultHolder == nil || !vaultHolder.IsUnlocked() || vaultDB == nil || !vaultDB.IsUnlocked() {
 				return
 			}
+			if thumbCache != nil {
+				thumbCache.Put(drive, nodeID, append([]byte(nil), thumb...))
+			}
+			if (vaultEpochFn != nil && vaultEpochFn() != startEpoch) || !vaultHolder.IsUnlocked() || !vaultDB.IsUnlocked() {
+				if thumbCache != nil {
+					thumbCache.WipeVaultCache()
+				}
+				return
+			}
+			// Keep thumb_size = 0 for unsynced Vault thumbs generated via FUSE hook so rebuild/sync never assumes a remote blob exists.
+			_, _ = db.ExecContext(tCtx, `UPDATE nodes SET thumb_blob_id = NULL, thumb_offset = 0, thumb_size = 0, updated_at = ? WHERE id = ?`, time.Now().Unix(), nodeID)
+			broadcast()
+			return
 		}
 		if thumbCache != nil {
 			thumbCache.Put(drive, nodeID, append([]byte(nil), thumb...))
 		}
-		if drive == "vault" && ((vaultEpochFn != nil && vaultEpochFn() != startEpoch) || !vaultHolder.IsUnlocked() || !vaultDB.IsUnlocked()) {
-			return
-		}
 		_, _ = db.ExecContext(tCtx, `UPDATE nodes SET thumb_blob_id = NULL, thumb_offset = 0, thumb_size = ?, updated_at = ? WHERE id = ?`, len(thumb), time.Now().Unix(), nodeID)
-		if drive != "vault" && thumbSyncer != nil {
+		if thumbSyncer != nil {
 			thumbSyncer.SyncThumbnail(tCtx, drive, nodeID, thumb)
 		}
 		broadcast()

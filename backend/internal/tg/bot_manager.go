@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -12,54 +13,11 @@ import (
 	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 )
 
-// MaxBotWorkers caps the number of local worker bots in the hybrid pool.
-const MaxBotWorkers = 10
-
-// ErrMaxBotsReached is returned when adding another bot exceeds MaxBotWorkers.
-var (
-	ErrMaxBotsReached = errors.New("ERR_MAX_BOTS_REACHED")
-	ErrDuplicateBot   = errors.New("ERR_DUPLICATE_BOT")
-)
-
-// BotAdminRights mirrors the exact minimal Telegram admin permissions for upload bots.
-type BotAdminRights struct {
-	PostMessages   bool `json:"post_messages"`
-	EditMessages   bool `json:"edit_messages"`
-	DeleteMessages bool `json:"delete_messages"`
-	ManageTopics   bool `json:"manage_topics"`
-	BanUsers       bool `json:"ban_users"`
-}
-
-// MinimalBotAdminRights returns the locked minimal admin rights set.
-func MinimalBotAdminRights() BotAdminRights {
-	return BotAdminRights{
-		PostMessages:   true,
-		EditMessages:   true,
-		DeleteMessages: true,
-		ManageTopics:   false,
-		BanUsers:       false,
-	}
-}
-
-// BotInfo is the secret-free public DTO returned by GET /api/v1/bots.
-type BotInfo struct {
-	ID       string `json:"id"`
-	Label    string `json:"label"`
-	Username string `json:"username"`
-	Enabled  bool   `json:"enabled"`
-	Degraded bool   `json:"degraded"`
-}
-
-// BotProvisioner abstracts Telegram bot validation and group admin promotion RPCs.
-type BotProvisioner interface {
-	ValidateBotToken(ctx context.Context, rawToken string) (botUserID int64, username string, err error)
-	PromoteBotAdmin(ctx context.Context, botUserID int64, rights BotAdminRights) error
-}
-
 // BotManager validates, promotes, persists locally, and pools up to 10 worker bots.
 type BotManager struct {
 	store       *secrets.Store
 	storeMu     *sync.Mutex
+	addMu       sync.Mutex
 	pool        *WorkerPool
 	provisioner BotProvisioner
 	mu          sync.RWMutex
@@ -105,6 +63,11 @@ func (m *BotManager) HydratePool() error {
 		connected := false
 		if payload.APIID > 0 && strings.TrimSpace(payload.APIHash) != "" {
 			botClient = NewBotMTProtoClient(payload.APIID, payload.APIHash, strings.TrimSpace(b.Token), NewEncryptedSessionStorage(m.store, m.storeMu, b.ID))
+			botID := b.ID
+			botClient.SetHealthCallbacks(
+				func() { m.pool.MarkDegraded(botID, false) },
+				func(error) { m.pool.MarkDegraded(botID, true) },
+			)
 			connected = true
 		}
 		m.pool.Register(&Worker{ID: b.ID, Label: b.Label, IsBot: true, Enabled: true, Connected: connected, Client: botClient})
@@ -145,6 +108,8 @@ func (m *BotManager) ListBots() ([]BotInfo, error) {
 
 // AddBot validates rawToken, promotes minimal admin rights, encrypts locally, and registers in WorkerPool.
 func (m *BotManager) AddBot(ctx context.Context, label, rawToken string) (BotInfo, error) {
+	m.addMu.Lock()
+	defer m.addMu.Unlock()
 	token := strings.TrimSpace(rawToken)
 	if token == "" {
 		return BotInfo{}, fmt.Errorf("tg.bots.add: empty bot token")
@@ -196,6 +161,11 @@ func (m *BotManager) AddBot(ctx context.Context, label, rawToken string) (BotInf
 		connected := false
 		if apiID > 0 && apiHash != "" {
 			botClient = NewBotMTProtoClient(apiID, apiHash, token, NewEncryptedSessionStorage(m.store, m.storeMu, id))
+			botID := id
+			botClient.SetHealthCallbacks(
+				func() { m.pool.MarkDegraded(botID, false) },
+				func(error) { m.pool.MarkDegraded(botID, true) },
+			)
 			connected = true
 		}
 		m.pool.Register(&Worker{ID: id, Label: lbl, IsBot: true, Enabled: true, Connected: connected, Client: botClient})
@@ -241,7 +211,9 @@ func (m *BotManager) RemoveBot(ctx context.Context, id string) error {
 	m.storeMu.Unlock()
 
 	if m.pool != nil {
-		_ = m.pool.RemoveWorker(ctx, id)
+		if rmErr := m.pool.RemoveWorker(ctx, id); rmErr != nil {
+			log.Printf("tg.bots.remove: drain worker %s error: %v", id, rmErr)
+		}
 	}
 	m.forgetProvisionerUsername(removedToken)
 	PurgeRefCachesForWorker(id)

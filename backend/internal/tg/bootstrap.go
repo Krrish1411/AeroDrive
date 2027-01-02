@@ -34,7 +34,8 @@ var (
 )
 
 // StorageTopology holds permanent Telegram IDs for the AeroDrive supergroup and its 6 topics.
-// access_hash is deliberately excluded and resolved lazily per worker in RAM.
+// access_hash is excluded from this DTO; user-session storage_channel_access_hash is cached
+// separately and cleared on logout/channel switch.
 type StorageTopology struct {
 	ChannelID          int64 `json:"storage_channel_id"`
 	NormalTopicID      int   `json:"topic_normal_id"`

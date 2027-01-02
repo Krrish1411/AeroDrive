@@ -2,6 +2,7 @@ package tg
 
 import (
 	"context"
+	"errors"
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
@@ -21,13 +22,13 @@ func (b *GotdBlobStore) CheckLatestRemoteVFSMsgIDs(ctx context.Context) (latestN
 	if err != nil {
 		return 0, 0, err
 	}
-	scanTopic := func(runCtx context.Context, client *telegram.Client, peer *tg.InputPeerChannel, topicID int64, wantDrive string) int64 {
+	scanTopic := func(runCtx context.Context, client *telegram.Client, peer *tg.InputPeerChannel, topicID int64, wantDrive string) (int64, error) {
 		if topicID <= 0 {
-			return 0
+			return 0, nil
 		}
 		msgs, rErr := fetchTopicDocumentsPaginated(runCtx, client.API(), peer, topicID, 2)
 		if rErr != nil {
-			return 0
+			return 0, rErr
 		}
 		var newest int64
 		for _, mc := range msgs {
@@ -45,16 +46,17 @@ func (b *GotdBlobStore) CheckLatestRemoteVFSMsgIDs(ctx context.Context) (latestN
 				}
 			}
 		}
-		return newest
+		return newest, nil
 	}
 	runFn := func(runCtx context.Context, client *telegram.Client) error {
 		peer, pErr := resolveChannelInputPeerWithMeta(runCtx, client.API(), b.metaDB, chID)
 		if pErr != nil {
 			return pErr
 		}
-		latestNormal = scanTopic(runCtx, client, peer, normalTopicID, "normal")
-		latestVault = scanTopic(runCtx, client, peer, vaultTopicID, "vault")
-		return nil
+		var nErr, vErr error
+		latestNormal, nErr = scanTopic(runCtx, client, peer, normalTopicID, "normal")
+		latestVault, vErr = scanTopic(runCtx, client, peer, vaultTopicID, "vault")
+		return errors.Join(nErr, vErr)
 	}
 	if b.userClient != nil {
 		return latestNormal, latestVault, b.userClient.Run(ctx, runFn)

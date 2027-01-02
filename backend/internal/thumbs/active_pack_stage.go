@@ -71,14 +71,18 @@ func (m *ActivePackManager) StageAppendBatch(drive string, items []ActivePackIte
 		if len(item.Thumb) == 0 || item.NodeID == "" || latestIdx[item.NodeID] != i {
 			continue
 		}
+		_, exists := existingIdx[item.NodeID]
+		if added > 0 && ((!exists && len(entries) >= ActivePackMaxItems) || buf.Len()+len(item.Thumb) > ActivePackMaxBytes) {
+			break
+		}
 		entry := ActivePackEntry{
 			NodeID: item.NodeID,
 			Offset: int64(buf.Len()),
 			Size:   int64(len(item.Thumb)),
 		}
 		buf.Write(item.Thumb)
-		if idx, exists := existingIdx[item.NodeID]; exists {
-			entries[idx] = entry
+		if exists {
+			entries[existingIdx[item.NodeID]] = entry
 		} else {
 			existingIdx[item.NodeID] = len(entries)
 			entries = append(entries, entry)

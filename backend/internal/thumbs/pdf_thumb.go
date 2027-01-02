@@ -38,7 +38,12 @@ func ExtractPdfThumbPdftoppm(ctx context.Context, inputPath string) ([]byte, err
 		}
 		return nil, nil
 	}
-	raw, err := os.ReadFile(prefix + ".png")
+	pngPath := prefix + ".png"
+	fi, sErr := os.Stat(pngPath)
+	if sErr != nil || fi.Size() <= 0 || fi.Size() > maxThumbSubprocessOutput {
+		return nil, nil
+	}
+	raw, err := os.ReadFile(pngPath)
 	if err != nil || len(raw) == 0 {
 		return nil, nil
 	}
