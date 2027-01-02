@@ -85,14 +85,22 @@ func ParseADVCHeader(raw []byte) (ADVCHeader, error) {
 }
 
 // EncryptedSize returns the exact ADVC v2 ciphertext file size for plainSize bytes.
+// Saturates at math.MaxInt64 on overflow instead of wrapping negative.
 func EncryptedSize(plainSize int64) int64 {
 	if plainSize <= 0 {
 		return ADVCHeaderSize
 	}
 	fullBlocks := plainSize / ADVCPlainBlockSize
 	rem := plainSize % ADVCPlainBlockSize
+	const maxFullBlocks = (math.MaxInt64 - ADVCHeaderSize - ADVCTagSize) / ADVCCipherBlockSz
+	if fullBlocks > maxFullBlocks {
+		return math.MaxInt64
+	}
 	total := int64(ADVCHeaderSize) + fullBlocks*ADVCCipherBlockSz
 	if rem > 0 {
+		if rem > math.MaxInt64-ADVCTagSize-total {
+			return math.MaxInt64
+		}
 		total += rem + ADVCTagSize
 	} else {
 		total += ADVCTagSize
@@ -222,6 +230,9 @@ func makeBlockNonce(prefix [ADVCNoncePrefixSz]byte, blockIdx uint32) []byte {
 	return nonce[:]
 }
 
+// Note (M3-M06): ADVC0002/ADVC0003 authenticate magic, blockIdx, hdr.Flags, and isFinal.
+// Binding immutable node identity into HKDF info / block AAD is deferred to a future ADVC0004 format version
+// to preserve backward compatibility with existing encrypted Vault blobs.
 func makeBlockAADForHeader(hdr ADVCHeader, blockIdx uint64, isFinal bool) []byte {
 	if hdr.Version == 2 {
 		var aad [16]byte

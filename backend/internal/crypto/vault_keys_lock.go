@@ -17,6 +17,15 @@ func (h *VaultKeyHolder) IsUnlocked() bool {
 	return len(h.mk) == VaultKeySize
 }
 
+func skipBeforeLock(reason string) bool {
+	switch reason {
+	case "setup_error", "logout", "session_expired", "manual_flushed", "force_discard":
+		return true
+	default:
+		return false
+	}
+}
+
 // Lock runs any pre-lock hook while the Master Key is still valid, zeroes the Master Key bytes
 // in RAM, stops the timer, and fires onLock.
 func (h *VaultKeyHolder) Lock(reason string) {
@@ -30,16 +39,22 @@ func (h *VaultKeyHolder) Lock(reason string) {
 		h.timer.Stop()
 		h.timer = nil
 	}
+	gen := h.gen
 	wasUnlocked := len(h.mk) > 0
 	beforeCb := h.onBeforeLock
 	h.mu.Unlock()
 
-	// Run pre-lock flush while Master Key is still valid (skip on error/logout/session_expired).
-	if wasUnlocked && beforeCb != nil && reason != "setup_error" && reason != "logout" && reason != "session_expired" {
+	// Run pre-lock flush while Master Key is still valid (skip when already flushed or discarding).
+	if wasUnlocked && beforeCb != nil && !skipBeforeLock(reason) {
 		beforeCb(reason)
 	}
 
 	h.mu.Lock()
+	// Abort if a concurrent Unlock() installed a fresh key while onBeforeLock was running.
+	if h.gen != gen {
+		h.mu.Unlock()
+		return
+	}
 	if h.timer != nil {
 		h.timer.Stop()
 		h.timer = nil

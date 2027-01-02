@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/krrish1411/aerodrive/backend/internal/config"
 	"github.com/krrish1411/aerodrive/backend/internal/crypto"
 )
 
@@ -34,7 +35,7 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "WEAK_PASSWORD", "New password must be at least 10 characters.")
 		return
 	}
-	if body.CurrentPassword == "" && body.Mnemonic == "" {
+	if strings.TrimSpace(body.CurrentPassword) == "" && strings.TrimSpace(body.Mnemonic) == "" {
 		writeError(w, http.StatusBadRequest, "MISSING_CREDENTIALS", "Provide current_password or 24-word mnemonic.")
 		return
 	}
@@ -50,7 +51,10 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	raw, err := os.ReadFile(s.vaultHeaderPath())
+	s.vaultHeaderMu.Lock()
+	defer s.vaultHeaderMu.Unlock()
+
+	raw, err := config.ReadFileWithBackupFallback(s.vaultHeaderPath())
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			writeError(w, http.StatusNotFound, "VAULT_NOT_INITIALIZED", "Vault has not been initialized yet.")
@@ -63,8 +67,12 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 
 	var hdr crypto.VaultHeader
 	if err := json.Unmarshal(raw, &hdr); err != nil {
-		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_CORRUPT", "Vault header is corrupted.")
-		return
+		if bakRaw, bakErr := os.ReadFile(s.vaultHeaderPath() + ".bak"); bakErr == nil && json.Unmarshal(bakRaw, &hdr) == nil {
+			log.Printf("aerodrive: recovered vault_header.json from .bak during password change")
+		} else {
+			writeError(w, http.StatusInternalServerError, "VAULT_HEADER_CORRUPT", "Vault header is corrupted.")
+			return
+		}
 	}
 
 	setVaultLockoutDataDir(s.paths.DataDir)
@@ -111,21 +119,26 @@ func (s *Server) handleVaultChangePassword(w http.ResponseWriter, r *http.Reques
 		syncCancel()
 		if syncErr != nil {
 			log.Printf("aerodrive: vault password sync failed: %v", syncErr)
-			rbErr := writeVaultHeaderAtomic(s.vaultHeaderPath(), prevHdr)
-			if rbErr != nil {
-				log.Printf("aerodrive: vault header rollback failed: %v", rbErr)
-				writeError(w, http.StatusInternalServerError, "VAULT_PASSWORD_ROLLBACK_FAILED", "Password sync failed and local rollback could not complete. Keep the new password safe and retry sync.")
-				return
-			}
-			if s.normalDB != nil && s.normalDB.DB() != nil {
-				_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_vault_header', '0')`)
-			}
 			if strings.Contains(syncErr.Error(), "ERR_VAULT_REMOTE_CONFLICT") {
+				rbErr := writeVaultHeaderAtomic(s.vaultHeaderPath(), prevHdr)
+				if rbErr != nil {
+					log.Printf("aerodrive: vault header rollback failed: %v", rbErr)
+					writeError(w, http.StatusInternalServerError, "VAULT_PASSWORD_ROLLBACK_FAILED", "Password sync failed and local rollback could not complete. Keep the new password safe and retry sync.")
+					return
+				}
+				if s.normalDB != nil && s.normalDB.DB() != nil {
+					_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_vault_header', '0')`)
+				}
 				writeError(w, http.StatusConflict, "VAULT_PASSWORD_SYNC_CONFLICT", "Another device updated the Vault password. Local state was rolled back.")
 				return
 			}
-			writeError(w, http.StatusBadGateway, "VAULT_PASSWORD_SYNC_FAILED", "Could not sync new Vault password to Telegram. Local password was rolled back.")
+			// Ambiguous timeout/transport failure: keep dirty_vault_header='1' and local updated header
+			// to avoid cloud-vs-local password divergence if Telegram already accepted the upload.
+			writeError(w, http.StatusBadGateway, "VAULT_PASSWORD_SYNC_PENDING", "Could not confirm Vault password sync with Telegram. Keep your new password safe and retry sync once reconnected.")
 			return
+		}
+		if s.normalDB != nil && s.normalDB.DB() != nil {
+			_, _ = s.normalDB.DB().ExecContext(r.Context(), `INSERT OR REPLACE INTO meta (key, value) VALUES ('dirty_vault_header', '0')`)
 		}
 	}
 	s.BumpVaultEpoch()

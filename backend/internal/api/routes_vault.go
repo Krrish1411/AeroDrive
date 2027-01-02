@@ -120,21 +120,16 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 		nonce := hex.EncodeToString(nonceBuf[:])
 		st := &stagedVaultSetup{hdr: hdr, mk: mk, nonce: nonce, expiresAt: time.Now().Add(10 * time.Minute)}
 		s.stagedVaultMu.Lock()
-		if s.stagedVault != nil {
-			clear(s.stagedVault.mk)
-			s.stagedVault.nonce = ""
-		}
+		s.clearStagedVaultLocked()
 		s.stagedVault = st
-		s.stagedVaultMu.Unlock()
-		time.AfterFunc(10*time.Minute, func() {
+		st.timer = time.AfterFunc(10*time.Minute, func() {
 			s.stagedVaultMu.Lock()
 			if s.stagedVault == st {
-				clear(s.stagedVault.mk)
-				s.stagedVault.nonce = ""
-				s.stagedVault = nil
+				s.clearStagedVaultLocked()
 			}
 			s.stagedVaultMu.Unlock()
 		})
+		s.stagedVaultMu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{"mnemonic_24": mnemonic, "staged": true, "setup_nonce": nonce})
 		return
 	}
@@ -204,7 +199,7 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "VAULT_RATE_LIMITED", "Too many failed attempts. Please wait and retry.")
 		return
 	}
-	if body.Mnemonic24 != "" {
+	if strings.TrimSpace(body.Mnemonic24) != "" {
 		mk, err = crypto.UnlockWithMnemonic(hdr, body.Mnemonic24)
 	} else {
 		mk, err = crypto.UnlockWithPassword(hdr, body.Password)
@@ -252,7 +247,7 @@ func (s *Server) persistVaultIfUnlocked(ctx context.Context) error {
 	if s.vaultHolder == nil || !s.vaultDB.IsUnlocked() {
 		return nil
 	}
-	mk, err := s.vaultHolder.CopyKey()
+	mk, err := s.vaultHolder.CopyKeyNoTouch()
 	if err != nil {
 		log.Printf("aerodrive: vault persist failed (copy key): %v", err)
 		return err

@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -17,6 +19,20 @@ type stagedVaultSetup struct {
 	mk        []byte
 	nonce     string
 	expiresAt time.Time
+	timer     *time.Timer
+}
+
+func (s *Server) clearStagedVaultLocked() {
+	if s.stagedVault == nil {
+		return
+	}
+	if s.stagedVault.timer != nil {
+		s.stagedVault.timer.Stop()
+		s.stagedVault.timer = nil
+	}
+	clear(s.stagedVault.mk)
+	s.stagedVault.nonce = ""
+	s.stagedVault = nil
 }
 
 func (s *Server) touchVaultActivity(drive string) {
@@ -41,7 +57,10 @@ func (s *Server) handleVaultSetupCommit(w http.ResponseWriter, r *http.Request) 
 		SetupNonce string `json:"setup_nonce"`
 	}
 	if r.Body != nil {
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid setup commit payload.")
+			return
+		}
 	}
 
 	s.vaultSetupMu.Lock()
@@ -50,10 +69,7 @@ func (s *Server) handleVaultSetupCommit(w http.ResponseWriter, r *http.Request) 
 	s.stagedVaultMu.Lock()
 	st := s.stagedVault
 	if st == nil || time.Now().After(st.expiresAt) {
-		if st != nil {
-			clear(st.mk)
-			s.stagedVault = nil
-		}
+		s.clearStagedVaultLocked()
 		s.stagedVaultMu.Unlock()
 		writeError(w, http.StatusBadRequest, "VAULT_SETUP_EXPIRED", "Vault setup session expired. Please start again.")
 		return
@@ -63,40 +79,55 @@ func (s *Server) handleVaultSetupCommit(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusConflict, "VAULT_SETUP_NONCE_MISMATCH", "Setup session changed. Please restart Vault setup.")
 		return
 	}
-	s.stagedVault = nil
+	hdr := st.hdr
+	mkCopy := make([]byte, len(st.mk))
+	copy(mkCopy, st.mk)
 	s.stagedVaultMu.Unlock()
-	defer clear(st.mk)
+	defer clear(mkCopy)
+
+	consumeStaged := func() {
+		s.stagedVaultMu.Lock()
+		if s.stagedVault == st {
+			s.clearStagedVaultLocked()
+		}
+		s.stagedVaultMu.Unlock()
+	}
 
 	hdrPath := s.vaultHeaderPath()
 	if _, err := os.Stat(hdrPath); err == nil {
+		consumeStaged()
 		writeError(w, http.StatusConflict, "VAULT_ALREADY_INITIALIZED", "Vault is already initialized.")
 		return
 	}
 	if _, err := os.Stat(s.paths.VaultDBPath()); err == nil {
+		consumeStaged()
 		writeError(w, http.StatusConflict, "VAULT_ALREADY_INITIALIZED", "An encrypted Vault index already exists for this group.")
 		return
 	}
 	if code, msg := s.checkRemoteVaultExists(r.Context()); code != 0 {
+		if code == http.StatusConflict {
+			consumeStaged()
+		}
 		writeError(w, code, msg, "Vault already exists on Telegram or could not verify cloud state.")
 		return
 	}
 	s.vaultStateMu.Lock()
-	code, errCode, msg := s.commitNewVault(r.Context(), st.hdr, st.mk)
+	code, errCode, msg := s.commitNewVault(r.Context(), hdr, mkCopy)
 	s.vaultStateMu.Unlock()
 	if code != 0 {
+		if code == http.StatusConflict {
+			consumeStaged()
+		}
 		writeError(w, code, errCode, msg)
 		return
 	}
+	consumeStaged()
 	writeJSON(w, http.StatusCreated, map[string]any{"initialized": true})
 }
 
 func (s *Server) handleVaultSetupCancel(w http.ResponseWriter, _ *http.Request) {
 	s.stagedVaultMu.Lock()
-	if s.stagedVault != nil {
-		clear(s.stagedVault.mk)
-		s.stagedVault.nonce = ""
-		s.stagedVault = nil
-	}
+	s.clearStagedVaultLocked()
 	s.stagedVaultMu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"cancelled": true})
 }
@@ -107,11 +138,7 @@ func (s *Server) WipeVaultRuntimeState(reason string) {
 		s.cancelDriveTransfers("vault")
 	}
 	s.stagedVaultMu.Lock()
-	if s.stagedVault != nil {
-		clear(s.stagedVault.mk)
-		s.stagedVault.nonce = ""
-		s.stagedVault = nil
-	}
+	s.clearStagedVaultLocked()
 	s.stagedVaultMu.Unlock()
 	if s.vaultDB != nil {
 		_ = s.vaultDB.Lock()
@@ -172,10 +199,15 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 		ForceDiscard bool `json:"force_discard"`
 	}
 	if r.Body != nil {
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid vault lock payload.")
+			return
+		}
 	}
-	s.vaultStateMu.Lock()
-	defer s.vaultStateMu.Unlock()
+	// Serialize concurrent lock calls without holding vaultStateMu during slow drain/flush/persist (M2-H43).
+	s.vaultLockMu.Lock()
+	defer s.vaultLockMu.Unlock()
+
 	if active := s.activeDriveTransferCount("vault"); active > 0 {
 		if !body.ForceCancel {
 			writeJSON(w, http.StatusConflict, map[string]any{
@@ -193,26 +225,34 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 			time.Sleep(25 * time.Millisecond)
 		}
 	}
-	if s.vaultThumbFlush != nil {
-		fCtx, fCancel := context.WithTimeout(r.Context(), 5*time.Second)
-		if fErr := s.vaultThumbFlush(fCtx); fErr != nil {
-			log.Printf("aerodrive: vault thumb flush before lock failed: %v", fErr)
+	if !body.ForceDiscard {
+		if s.vaultThumbFlush != nil {
+			fCtx, fCancel := context.WithTimeout(r.Context(), 5*time.Second)
+			if fErr := s.vaultThumbFlush(fCtx); fErr != nil {
+				log.Printf("aerodrive: vault thumb flush before lock failed: %v", fErr)
+			}
+			fCancel()
 		}
-		fCancel()
+		persistCtx, persistCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		persistErr := s.persistVaultIfUnlocked(persistCtx)
+		persistCancel()
+		if persistErr != nil {
+			writeError(w, http.StatusInternalServerError, "VAULT_PERSIST_FAILED", "Failed to save encrypted Vault index before locking.")
+			return
+		}
 	}
-	persistCtx, persistCancel := context.WithTimeout(context.Background(), 15*time.Second)
-	persistErr := s.persistVaultIfUnlocked(persistCtx)
-	persistCancel()
-	if persistErr != nil && !body.ForceDiscard {
-		writeError(w, http.StatusInternalServerError, "VAULT_PERSIST_FAILED", "Failed to save encrypted Vault index before locking.")
-		return
+	lockReason := "manual_flushed"
+	if body.ForceDiscard {
+		lockReason = "force_discard"
 	}
+	s.vaultStateMu.Lock()
 	if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
-		s.vaultHolder.Lock("manual")
+		s.vaultHolder.Lock(lockReason)
 	}
 	if s.vaultDB != nil && s.vaultDB.IsUnlocked() {
-		s.WipeVaultRuntimeState("manual")
+		s.WipeVaultRuntimeState(lockReason)
 	}
+	s.vaultStateMu.Unlock()
 	if s.normalDB != nil && s.normalDB.DB() != nil && s.cloudSync != nil {
 		var dirty string
 		qCtx, qCancel := context.WithTimeout(r.Context(), 2*time.Second)

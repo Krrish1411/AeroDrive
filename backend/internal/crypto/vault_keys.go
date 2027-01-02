@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 	"time"
 )
@@ -130,7 +131,7 @@ func ChangePassword(hdr VaultHeader, currentPassword, mnemonic, newPassword stri
 		mk  []byte
 		err error
 	)
-	if currentPassword != "" {
+	if strings.TrimSpace(currentPassword) != "" {
 		mk, err = UnlockWithPassword(hdr, currentPassword)
 	} else {
 		mk, err = UnlockWithMnemonic(hdr, mnemonic)
@@ -188,13 +189,22 @@ func unwrapKey(blob, kek []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return aead.Open(nil, blob[:wrapNonceSize], blob[wrapNonceSize:], wrapAAD)
+	mk, err := aead.Open(nil, blob[:wrapNonceSize], blob[wrapNonceSize:], wrapAAD)
+	if err != nil {
+		return nil, err
+	}
+	if len(mk) != VaultKeySize {
+		clear(mk)
+		return nil, ErrVaultTampered
+	}
+	return mk, nil
 }
 
 // VaultKeyHolder keeps the 256-bit Master Key strictly in RAM with an inactivity auto-lock timer.
 type VaultKeyHolder struct {
 	mu           sync.RWMutex
 	lockOpMu     sync.Mutex
+	gen          uint64
 	mk           []byte
 	autoLock     time.Duration
 	timer        *time.Timer
@@ -217,6 +227,7 @@ func (h *VaultKeyHolder) Unlock(masterKey []byte) error {
 	if h.mk != nil {
 		clear(h.mk)
 	}
+	h.gen++
 	h.mk = make([]byte, VaultKeySize)
 	copy(h.mk, masterKey)
 	h.resetTimerLocked()
@@ -253,6 +264,18 @@ func (h *VaultKeyHolder) CopyKey() ([]byte, error) {
 		return nil, ErrVaultLocked
 	}
 	h.resetTimerLocked()
+	out := make([]byte, VaultKeySize)
+	copy(out, h.mk)
+	return out, nil
+}
+
+// CopyKeyNoTouch returns a copy of the active Master Key without resetting the auto-lock timer.
+func (h *VaultKeyHolder) CopyKeyNoTouch() ([]byte, error) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if len(h.mk) != VaultKeySize {
+		return nil, ErrVaultLocked
+	}
 	out := make([]byte, VaultKeySize)
 	copy(out, h.mk)
 	return out, nil

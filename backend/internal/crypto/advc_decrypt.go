@@ -16,8 +16,8 @@ func DecryptRange(
 	masterKey []byte,
 	plainOffset, plainLen int64,
 ) ([]byte, error) {
-	if plainLen == 0 {
-		return []byte{}, nil
+	if len(masterKey) != VaultKeySize {
+		return nil, fmt.Errorf("crypto.advc.decryptRange: invalid master key length")
 	}
 	hdrRaw, err := fetchCipher(ctx, 0, ADVCHeaderSize)
 	if err != nil {
@@ -26,6 +26,9 @@ func DecryptRange(
 	hdr, err := ParseADVCHeader(hdrRaw)
 	if err != nil {
 		return nil, err
+	}
+	if plainLen == 0 {
+		return []byte{}, nil
 	}
 	return DecryptRangeWithHeader(ctx, fetchCipher, masterKey, hdr, plainOffset, plainLen)
 }
@@ -52,6 +55,21 @@ func DecryptRangeWithHeader(
 		return []byte{}, nil
 	}
 
+	startBlock := uint64(plainOffset / ADVCPlainBlockSize)
+	endBlock := uint64((plainOffset + plainLen - 1) / ADVCPlainBlockSize)
+	if startBlock > math.MaxUint32 || endBlock > math.MaxUint32 {
+		return nil, fmt.Errorf("crypto.advc.decryptRange: block index overflow")
+	}
+	if int64(startBlock) > (math.MaxInt64-ADVCHeaderSize)/ADVCCipherBlockSz {
+		return nil, fmt.Errorf("crypto.advc.decryptRange: cipherStart overflow")
+	}
+	blockCount := int64(endBlock - startBlock + 1)
+	cipherStart := int64(ADVCHeaderSize) + int64(startBlock)*ADVCCipherBlockSz
+	if blockCount > (math.MaxInt64-cipherStart)/ADVCCipherBlockSz {
+		return nil, fmt.Errorf("crypto.advc.decryptRange: cipherLen overflow")
+	}
+	cipherLen := blockCount * ADVCCipherBlockSz
+
 	fileKey, err := deriveFileKey(masterKey, hdr.FileSalt[:])
 	if err != nil {
 		return nil, err
@@ -66,12 +84,6 @@ func DecryptRangeWithHeader(
 	if err != nil {
 		return nil, fmt.Errorf("crypto.advc.decryptRange: gcm: %w", err)
 	}
-
-	startBlock := uint64(plainOffset / ADVCPlainBlockSize)
-	endBlock := uint64((plainOffset + plainLen - 1) / ADVCPlainBlockSize)
-	blockCount := int64(endBlock - startBlock + 1)
-	cipherStart := int64(ADVCHeaderSize) + int64(startBlock)*ADVCCipherBlockSz
-	cipherLen := blockCount * ADVCCipherBlockSz
 
 	cipherBytes, err := fetchCipher(ctx, cipherStart, cipherLen)
 	if err != nil {

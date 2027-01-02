@@ -82,10 +82,12 @@ type vaultDeps struct {
 	vaultThumbWipe  func()
 	vaultThumbFlush func(ctx context.Context) error
 	vaultEpoch      atomic.Uint64
-	vaultSetupMu    sync.Mutex
-	vaultStateMu    sync.Mutex
-	stagedVaultMu   sync.Mutex
-	stagedVault     *stagedVaultSetup
+	vaultSetupMu  sync.Mutex
+	vaultStateMu  sync.Mutex
+	vaultHeaderMu sync.Mutex
+	vaultLockMu   sync.Mutex
+	stagedVaultMu sync.Mutex
+	stagedVault   *stagedVaultSetup
 }
 
 type syncDeps struct {

@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/krrish1411/aerodrive/backend/internal/secrets"
 	"github.com/krrish1411/aerodrive/backend/internal/tg"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
@@ -43,6 +42,7 @@ func (s *Server) handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid credentials payload.")
 		return
 	}
+	body.APIHash = strings.TrimSpace(body.APIHash)
 	if body.APIID <= 0 || len(body.APIHash) != 32 {
 		writeError(w, http.StatusBadRequest, "ERR_INVALID_API_CREDENTIALS", "API ID must be a positive number and API Hash must be exactly 32 hex characters.")
 		return
@@ -133,9 +133,11 @@ func (s *Server) handleAuthPhone(w http.ResponseWriter, r *http.Request) {
 	phoneAuthMu.Unlock()
 	snap, err := s.authMgr.StartPhoneAuth(r.Context(), body.Phone)
 	if err != nil {
-		phoneAuthMu.Lock()
-		delete(phoneAuthLastReq, key)
-		phoneAuthMu.Unlock()
+		if isLocalAuthValidationError(err) && key != "" {
+			phoneAuthMu.Lock()
+			delete(phoneAuthLastReq, key)
+			phoneAuthMu.Unlock()
+		}
 		writeAuthError(w, err)
 		return
 	}
@@ -218,6 +220,11 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "SYNC_FLUSH_FAILED", "Unsynced changes could not be flushed to Telegram before logout: "+err.Error())
 		return
 	}
+	if err := s.authMgr.Logout(r.Context()); err != nil {
+		log.Printf("aerodrive: logout failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "LOGOUT_FAILED", "Failed to log out from Telegram.")
+		return
+	}
 	s.cancelAllActiveTransfers(800 * time.Millisecond)
 	if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
 		s.vaultHolder.Lock("logout")
@@ -254,11 +261,6 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 		_ = os.Remove(filepath.Join(s.paths.DataDir, "vault_lockout.json.bak"))
 		resetVaultRateLimit()
 	}
-	if err := s.authMgr.Logout(r.Context()); err != nil {
-		log.Printf("aerodrive: logout failed: %v", err)
-		writeError(w, http.StatusInternalServerError, "LOGOUT_FAILED", "Failed to log out from Telegram.")
-		return
-	}
 	if s.resetTGClient != nil {
 		s.resetTGClient()
 	}
@@ -269,16 +271,4 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 		_, _ = s.normalDB.DB().ExecContext(r.Context(), `DELETE FROM meta WHERE key LIKE 'storage_channel_%' OR key LIKE 'topic_%' OR key LIKE 'last_pulled_%' OR key = 'has_ever_synced_non_empty'`)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"logged_out": true})
-}
-
-func writeAuthError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, tg.ErrInvalidAPICredentials), errors.Is(err, secrets.ErrNotFound):
-		writeError(w, http.StatusBadRequest, "ERR_INVALID_API_CREDENTIALS", "Please configure your Telegram API ID and API Hash first.")
-	case errors.Is(err, tg.ErrAuthStateInvalid):
-		writeError(w, http.StatusConflict, "ERR_AUTH_STATE_INVALID", err.Error())
-	default:
-		log.Printf("aerodrive: auth error: %v", err)
-		writeError(w, http.StatusBadGateway, "AUTH_ERROR", "Telegram authentication failed. Check your connection and retry.")
-	}
 }

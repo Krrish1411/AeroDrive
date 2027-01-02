@@ -35,7 +35,7 @@ func TestVaultChangePasswordRollbackOnSyncFailure(t *testing.T) {
 	clear(mk)
 
 	cs := syncer.NewCloudSync("dev-1", func(_ string) error {
-		return errors.New("telegram unreachable")
+		return errors.New("ERR_VAULT_REMOTE_CONFLICT")
 	}, nil)
 	srv := &Server{
 		paths:     config.Paths{DataDir: dir},
@@ -54,8 +54,8 @@ func TestVaultChangePasswordRollbackOnSyncFailure(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/vault/change-password", bytes.NewReader(body))
 	rec := httptest.NewRecorder()
 	srv.handleVaultChangePassword(rec, req)
-	if rec.Code != http.StatusBadGateway {
-		t.Fatalf("expected 502 on failed sync, got %d (%s)", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 on remote conflict, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
 	raw, err := os.ReadFile(srv.vaultHeaderPath())
