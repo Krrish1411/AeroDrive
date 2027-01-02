@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path"
@@ -12,6 +14,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/krrish1411/aerodrive/backend/internal/vfs"
 )
+
+const maxZipEntries = 50000
+
+var errZipTooManyEntries = errors.New("ZIP archive exceeds maximum entry limit")
 
 func readZipStatAndOffsets(tmpZip *os.File) ([]zipEntryMeta, int64, error) {
 	zipStat, err := tmpZip.Stat()
@@ -25,6 +31,9 @@ func readZipStatAndOffsets(tmpZip *os.File) ([]zipEntryMeta, int64, error) {
 	zr, err := zip.NewReader(tmpZip, zipFileSize)
 	if err != nil {
 		return nil, 0, err
+	}
+	if len(zr.File) > maxZipEntries {
+		return nil, 0, fmt.Errorf("%w (%d > %d)", errZipTooManyEntries, len(zr.File), maxZipEntries)
 	}
 	entries := make([]zipEntryMeta, 0, len(zr.File))
 	for _, zf := range zr.File {

@@ -27,9 +27,10 @@ type uploadCommitParams struct {
 	chatID    int64
 	topicID   int64
 	msgID     int64
-	hashHex   string
-	sizeBytes int64
-	thumbWebP []byte
+	hashHex         string
+	sizeBytes       int64
+	thumbWebP       []byte
+	startVaultEpoch uint64
 }
 
 func (s *Server) commitUploadedNode(w http.ResponseWriter, r *http.Request, p uploadCommitParams) {
@@ -92,6 +93,7 @@ func (s *Server) commitUploadedNode(w http.ResponseWriter, r *http.Request, p up
 SELECT id FROM blobs
 WHERE kind = 'individual' AND blake3_hash = ?
   AND channel_id != 0 AND message_id > 0 AND size_bytes > 0 AND ref_count > 0
+  AND EXISTS (SELECT 1 FROM nodes n WHERE n.blob_id = blobs.id AND n.is_trashed = 0)
 LIMIT 1`, hashHex).Scan(&existingID); qErr == nil && existingID != "" {
 				if _, uErr := tx.ExecContext(commitCtx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, existingID); uErr != nil {
 					writeError(w, http.StatusInternalServerError, "BLOB_REF_UPDATE_FAILED", uErr.Error())
@@ -149,18 +151,36 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 		writeError(w, 499, "UPLOAD_CANCELLED", "Upload cancelled.")
 		return
 	}
+	if drive == "vault" && (s.vaultHolder == nil || !s.vaultHolder.IsUnlocked() || s.VaultEpoch() != p.startVaultEpoch) {
+		clear(thumbWebP)
+		writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault was locked during upload.")
+		return
+	}
 	if err := tx.Commit(); err != nil {
 		writeError(w, http.StatusInternalServerError, "DB_COMMIT_FAILED", err.Error())
 		return
 	}
 	committed = true
 	if len(thumbWebP) > 0 {
-		if s.thumbCache != nil {
-			s.thumbCache.Put(drive, nodeID, thumbWebP)
+		vaultLive := drive != "vault" || (s.vaultHolder != nil && s.vaultHolder.IsUnlocked() && s.VaultEpoch() == p.startVaultEpoch)
+		if vaultLive {
+			if s.thumbCache != nil {
+				s.thumbCache.Put(drive, nodeID, append([]byte(nil), thumbWebP...))
+			}
+			if s.thumbSync != nil {
+				cp := append([]byte(nil), thumbWebP...)
+				ep := p.startVaultEpoch
+				go func() {
+					if drive == "vault" && (s.vaultHolder == nil || !s.vaultHolder.IsUnlocked() || s.VaultEpoch() != ep) {
+						clear(cp)
+						return
+					}
+					s.thumbSync(s.baseCtx, drive, nodeID, cp)
+				}()
+			}
 		}
-		if s.thumbSync != nil {
-			cp := append([]byte(nil), thumbWebP...)
-			go s.thumbSync(s.baseCtx, drive, nodeID, cp)
+		if drive == "vault" {
+			clear(thumbWebP)
 		}
 	}
 	if drive == "vault" {

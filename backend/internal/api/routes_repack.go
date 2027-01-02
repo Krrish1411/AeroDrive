@@ -57,6 +57,12 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 	if drive == "" {
 		drive = "normal"
 	}
+	releaseRepack, acquired := s.tryAcquireRepackLock(drive, blobID)
+	if !acquired {
+		writeError(w, http.StatusConflict, "REPACK_IN_PROGRESS", "A repack is already running for this volume.")
+		return
+	}
+	defer releaseRepack()
 
 	var masterKey []byte
 	var startEpoch uint64
@@ -110,7 +116,10 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if drive == "vault" {
-		s.persistVaultIfUnlocked(r.Context())
+		if pErr := s.persistVaultIfUnlocked(r.Context()); pErr != nil {
+			writeError(w, http.StatusInternalServerError, "VAULT_PERSIST_FAILED", "Vault metadata could not be persisted; old volume was kept safe.")
+			return
+		}
 	}
 	if res.OldTelegramRef.MessageID > 0 {
 		s.deleteTelegramBlobs(r.Context(), []vfs.TelegramBlobRef{res.OldTelegramRef})
@@ -134,6 +143,12 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_REPACK_TARGET", "Cannot repack drive root.")
 		return
 	}
+	releaseRepack, acquired := s.tryAcquireRepackLock(drive, nodeID)
+	if !acquired {
+		writeError(w, http.StatusConflict, "REPACK_IN_PROGRESS", "A repack is already running for this folder.")
+		return
+	}
+	defer releaseRepack()
 	db, ok := s.resolveDriveDB(w, drive)
 	if !ok {
 		return
@@ -193,7 +208,10 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if drive == "vault" {
-			s.persistVaultIfUnlocked(r.Context())
+			if pErr := s.persistVaultIfUnlocked(r.Context()); pErr != nil {
+				writeError(w, http.StatusInternalServerError, "VAULT_PERSIST_FAILED", "Vault metadata could not be persisted; old volume was kept safe.")
+				return
+			}
 		}
 		if len(res.OldTelegramRefs) > 0 {
 			s.deleteTelegramBlobs(r.Context(), res.OldTelegramRefs)

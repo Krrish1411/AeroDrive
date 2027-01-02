@@ -2,40 +2,12 @@ package api
 
 import (
 	"archive/zip"
-	"bytes"
 	"fmt"
 	"io"
 	"os"
 
 	"github.com/google/uuid"
 )
-
-type cappedRAMZipBuf struct {
-	data []byte
-	max  int64
-}
-
-func (b *cappedRAMZipBuf) Write(p []byte) (int, error) {
-	needed := int64(len(b.data)) + int64(len(p))
-	if needed > b.max {
-		return 0, fmt.Errorf("vault ZIP bundle exceeds RAM budget (%d MB); upload individual files instead", b.max>>20)
-	}
-	if needed > int64(cap(b.data)) {
-		nextCap := int64(cap(b.data)) * 2
-		if nextCap < needed {
-			nextCap = needed
-		}
-		if nextCap > b.max {
-			nextCap = b.max
-		}
-		grown := make([]byte, len(b.data), nextCap)
-		copy(grown, b.data)
-		clear(b.data)
-		b.data = grown
-	}
-	b.data = append(b.data, p...)
-	return len(p), nil
-}
 
 type zipSpoolTarget struct {
 	writer   io.Writer
@@ -45,9 +17,9 @@ type zipSpoolTarget struct {
 	readerFn func() (io.ReaderAt, int64, io.ReadSeeker, error)
 }
 
-// newZipSpoolTarget returns a 0600 temp file for Normal Drive, or a bounded
-// RAM-only buffer (zeroed on cleanup) for Encrypted Vault so plaintext ZIPs never touch disk.
-func newZipSpoolTarget(drive, pattern string, ramCapMB int) (*zipSpoolTarget, error) {
+// newZipSpoolTarget returns a 0600 disk-backed temp file inside dataDir/spools for
+// Normal Drive, or a bounded chunked RAM-only buffer (zeroed on cleanup) for Encrypted Vault.
+func newZipSpoolTarget(drive, pattern string, ramCapMB int, dataDir ...string) (*zipSpoolTarget, error) {
 	if drive == "vault" {
 		capMB := ramCapMB
 		if capMB < 32 {
@@ -58,19 +30,23 @@ func newZipSpoolTarget(drive, pattern string, ramCapMB int) (*zipSpoolTarget, er
 		}
 		rb := &cappedRAMZipBuf{max: int64(capMB) << 20}
 		return &zipSpoolTarget{
-			writer: rb,
-			ramBuf: rb,
-			closeFn: func() {
-				clear(rb.data)
-				rb.data = nil
-			},
+			writer:  rb,
+			ramBuf:  rb,
+			closeFn: rb.clearAll,
 			readerFn: func() (io.ReaderAt, int64, io.ReadSeeker, error) {
-				r := bytes.NewReader(rb.data)
-				return r, int64(len(rb.data)), r, nil
+				r := &chunkedRAMReader{buf: rb}
+				return r, rb.length, r, nil
 			},
 		}, nil
 	}
-	tf, err := os.CreateTemp("", pattern)
+	spoolBase := ""
+	if len(dataDir) > 0 && dataDir[0] != "" {
+		spoolBase = zipSpoolDir(dataDir[0])
+		if err := os.MkdirAll(spoolBase, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	tf, err := os.CreateTemp(spoolBase, pattern)
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +102,9 @@ func readSpoolZipEntries(spool *zipSpoolTarget, skipName string, prior ...[]zipE
 	zr, err := zip.NewReader(rAt, zipFileSize)
 	if err != nil {
 		return nil, zipFileSize, nil, err
+	}
+	if len(zr.File) > maxZipEntries {
+		return nil, zipFileSize, nil, fmt.Errorf("archive exceeds max %d entries", maxZipEntries)
 	}
 	idByName := make(map[string][]string)
 	if len(prior) > 0 {

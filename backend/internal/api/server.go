@@ -121,6 +121,8 @@ type Server struct {
 	ramPurger       *ramPurger
 	transfersMu     sync.Mutex
 	activeTransfers map[string]activeTransfer
+	repackMu        sync.Mutex
+	repackInFlight  map[string]struct{}
 }
 func NewServer(deps Deps) (*Server, error) {
 	if deps.Token == "" {
@@ -162,6 +164,7 @@ func NewServer(deps Deps) (*Server, error) {
 		hub: NewWSHub(), pauseGate: newTransferPauseGate(),
 		ramPurger: newRAMPurger(purgeIdlePackCache), baseCtx: baseCtx, baseCancel: baseCancel,
 	}
+	cleanupOrphanZipSpools(deps.Paths.DataDir)
 	s.hub.SetOnConnect(func(c *wsClient) {
 		online, offlineMode := s.CurrentNetworkStatus()
 		s.hub.SendToClient(c, "network.status", map[string]any{"online": online, "offline_mode": offlineMode})
@@ -262,25 +265,18 @@ func (s *Server) SetNetworkOffline(offline bool) { if s.pauseGate != nil { s.pau
 
 // IsOffline reports whether either manual OfflineMode or network disconnection is active.
 func (s *Server) IsOffline() bool {
-	if s.pauseGate != nil && s.pauseGate.IsNetworkOffline() {
-		return true
-	}
+	if s.pauseGate != nil && s.pauseGate.IsNetworkOffline() { return true }
 	s.cfgMu.RLock()
 	manual := s.cfg.OfflineMode
 	s.cfgMu.RUnlock()
 	return manual
 }
-
 // Hub returns the server's WebSocket event hub.
 func (s *Server) Hub() *WSHub { return s.hub }
-
 // NormalDB returns the Normal Drive SQLite handle.
 func (s *Server) NormalDB() *vfs.NormalDB { return s.normalDB }
-
 func (s *Server) localStateDB() *sql.DB {
-	if s == nil || s.localDB == nil {
-		return nil
-	}
+	if s == nil || s.localDB == nil { return nil }
 	return s.localDB.DB()
 }
 

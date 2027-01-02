@@ -19,20 +19,46 @@ type partSpan struct {
 }
 
 var (
-	multiPartMu    sync.Mutex
-	multiPartCache = make(map[string][]partSpan)
+	multiPartMu       sync.Mutex
+	multiPartCache    = make(map[string][]partSpan)
+	multiPartLRUOrder []string
 )
 
 // ClearMultiPartCache evicts all cached multi-part logical span maps (called on Vault lock & cache reset).
 func ClearMultiPartCache() {
 	multiPartMu.Lock()
 	clear(multiPartCache)
+	multiPartLRUOrder = nil
 	multiPartMu.Unlock()
+}
+
+// InvalidateMultiPartCache evicts a single part group's cached span map.
+func InvalidateMultiPartCache(partGroupID string) {
+	multiPartMu.Lock()
+	delete(multiPartCache, partGroupID)
+	for i, k := range multiPartLRUOrder {
+		if k == partGroupID {
+			multiPartLRUOrder = append(multiPartLRUOrder[:i], multiPartLRUOrder[i+1:]...)
+			break
+		}
+	}
+	multiPartMu.Unlock()
+}
+
+func touchMultiPartLRULocked(key string) {
+	for i, k := range multiPartLRUOrder {
+		if k == key {
+			multiPartLRUOrder = append(multiPartLRUOrder[:i], multiPartLRUOrder[i+1:]...)
+			break
+		}
+	}
+	multiPartLRUOrder = append(multiPartLRUOrder, key)
 }
 
 func loadPartSpans(ctx context.Context, db *sql.DB, partGroupID string) ([]partSpan, error) {
 	multiPartMu.Lock()
 	if cached, ok := multiPartCache[partGroupID]; ok {
+		touchMultiPartLRULocked(partGroupID)
 		multiPartMu.Unlock()
 		return cached, nil
 	}
@@ -61,13 +87,13 @@ func loadPartSpans(ctx context.Context, db *sql.DB, partGroupID string) ([]partS
 	}
 
 	multiPartMu.Lock()
-	if len(multiPartCache) >= maxMultiPartCacheEntries {
-		for k := range multiPartCache {
-			delete(multiPartCache, k)
-			break
-		}
+	for len(multiPartCache) >= maxMultiPartCacheEntries && len(multiPartLRUOrder) > 0 {
+		evict := multiPartLRUOrder[0]
+		multiPartLRUOrder = multiPartLRUOrder[1:]
+		delete(multiPartCache, evict)
 	}
 	multiPartCache[partGroupID] = spans
+	touchMultiPartLRULocked(partGroupID)
 	multiPartMu.Unlock()
 	return spans, nil
 }
@@ -91,7 +117,7 @@ func ReadNodeRangeDB(
 	if start >= node.SizeBytes || length == 0 {
 		return []byte{}, nil
 	}
-	if start+length > node.SizeBytes {
+	if length > node.SizeBytes-start {
 		length = node.SizeBytes - start
 	}
 

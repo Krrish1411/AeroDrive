@@ -48,11 +48,13 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var vaultMK []byte
+	var startVaultEpoch uint64
 	if drive == "vault" {
 		if s.vaultKeyFn == nil {
 			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
 			return
 		}
+		startVaultEpoch = s.VaultEpoch()
 		mk, err := s.vaultKeyFn()
 		if err != nil {
 			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
@@ -292,6 +294,6 @@ func (s *Server) handleStreamUpload(w http.ResponseWriter, r *http.Request) {
 		drive: drive, db: db, parentID: parentID, fileName: fileName,
 		mimeType: mimeType, cat: cat, jobID: jobID, nodeID: preNodeID, blobID: blobID,
 		chatID: chatID, topicID: topicID, msgID: msgID, hashHex: hashHex,
-		sizeBytes: sizeBytes, thumbWebP: thumbWebP,
+		sizeBytes: sizeBytes, thumbWebP: thumbWebP, startVaultEpoch: startVaultEpoch,
 	})
 }

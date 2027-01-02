@@ -156,7 +156,13 @@ func (s *Server) handleUploadLocalPaths(w http.ResponseWriter, r *http.Request) 
 		}
 		if fi.IsDir() {
 			_ = filepath.WalkDir(p, func(wp string, d os.DirEntry, wErr error) error {
-				if wErr == nil && !d.IsDir() {
+				if wErr != nil || pcsync.ShouldIgnorePath(wp) {
+					if wErr == nil && d.IsDir() {
+						return filepath.SkipDir
+					}
+					return nil
+				}
+				if !d.IsDir() {
 					files = append(files, wp)
 				}
 				return nil

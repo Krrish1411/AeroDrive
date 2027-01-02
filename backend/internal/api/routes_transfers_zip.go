@@ -95,7 +95,7 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 	s.cfgMu.RLock()
 	ramCap := s.cfg.RAMCapMB
 	s.cfgMu.RUnlock()
-	spool, tmpErr := newZipSpoolTarget(drive, "aerodrive-zip-*.zip", ramCap)
+	spool, tmpErr := newZipSpoolTarget(drive, "aerodrive-zip-*.zip", ramCap, s.paths.DataDir)
 	if tmpErr != nil {
 		writeError(w, http.StatusInternalServerError, "ZIP_TEMP_FAILED", tmpErr.Error())
 		return
@@ -264,6 +264,10 @@ func (s *Server) handleZipBundleUpload(w http.ResponseWriter, r *http.Request) {
 		if cancelled {
 			s.emitZipStatus(jobID, bundleName, drive, "cancelled")
 			writeError(w, 499, "UPLOAD_CANCELLED", "Upload cancelled.")
+			return
+		}
+		if blobID == "" || chatID == 0 || msgID <= 0 {
+			writeError(w, http.StatusBadGateway, "TELEGRAM_UPLOAD_INCOMPLETE", "Telegram did not confirm uploaded ZIP message.")
 			return
 		}
 	}

@@ -39,8 +39,14 @@ func (s *Server) handleInspectLocalDir(w http.ResponseWriter, r *http.Request) {
 	}
 	var count int
 	var totalBytes int64
-	_ = filepath.WalkDir(dirPath, func(_ string, d fs.DirEntry, wErr error) error {
-		if wErr != nil || d.IsDir() {
+	_ = filepath.WalkDir(dirPath, func(p string, d fs.DirEntry, wErr error) error {
+		if wErr != nil || pcsync.ShouldIgnorePath(p) {
+			if wErr == nil && d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
 			return nil
 		}
 		if fi, sErr := d.Info(); sErr == nil && !fi.IsDir() {
@@ -57,6 +63,10 @@ func (s *Server) handleInspectLocalDir(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUploadLocalDir(w http.ResponseWriter, r *http.Request) {
+	if s.IsOffline() {
+		writeError(w, http.StatusServiceUnavailable, "OFFLINE_READ_ONLY", "Offline mode is enabled. Changes are disabled while offline.")
+		return
+	}
 	var req uploadLocalDirReq
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "INVALID_JSON", "Invalid JSON body")

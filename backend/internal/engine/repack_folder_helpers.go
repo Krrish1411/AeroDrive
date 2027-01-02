@@ -61,6 +61,23 @@ ORDER BY n.node_type ASC, n.zip_offset ASC, n.name ASC`, rootFolderID)
 	return out, rows.Err()
 }
 
+func hasActiveMultiPartDescendant(ctx context.Context, db *sql.DB, rootFolderID string) (bool, error) {
+	var cnt int
+	err := db.QueryRowContext(ctx, `
+WITH RECURSIVE tree(id) AS (
+  SELECT ?
+  UNION ALL
+  SELECT n.id FROM nodes n JOIN tree t ON n.parent_id = t.id WHERE n.is_trashed = 0
+)
+SELECT COUNT(1) FROM nodes n
+JOIN tree t ON n.parent_id = t.id
+WHERE n.is_trashed = 0 AND n.node_type = 'file' AND COALESCE(n.part_group_id, '') != ''`, rootFolderID).Scan(&cnt)
+	if err != nil {
+		return false, fmt.Errorf("engine.repackFolder: check multipart descendants: %w", err)
+	}
+	return cnt > 0, nil
+}
+
 type progressReader struct {
 	r      io.Reader
 	done   int64

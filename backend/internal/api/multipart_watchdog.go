@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -14,6 +15,7 @@ func startPartStallWatchdog(
 ) (context.Context, func()) {
 	partCtx, partCancel := context.WithCancel(parent)
 	done := make(chan struct{})
+	var once sync.Once
 	go func() {
 		t := time.NewTicker(15 * time.Second)
 		defer t.Stop()
@@ -36,7 +38,7 @@ func startPartStallWatchdog(
 		}
 	}()
 	return partCtx, func() {
-		close(done)
+		once.Do(func() { close(done) })
 		partCancel()
 	}
 }

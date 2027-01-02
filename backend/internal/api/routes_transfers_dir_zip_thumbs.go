@@ -68,6 +68,9 @@ func (s *Server) generateAndStoreZipThumbs(drive string, entries []zipEntryMeta,
 				s.thumbSync(s.baseCtx, drive, nodeID, cp)
 			}(startEpoch)
 		}
+		if drive == "vault" {
+			clear(thumbBytes)
+		}
 		count++
 	}
 }

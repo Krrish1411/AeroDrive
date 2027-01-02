@@ -16,8 +16,9 @@ import (
 const maxVaultHeaderCacheEntries = 64
 
 var (
-	vaultHeaderMu    sync.Mutex
-	vaultHeaderCache = make(map[string]crypto.ADVCHeader)
+	vaultHeaderMu       sync.Mutex
+	vaultHeaderCache    = make(map[string]crypto.ADVCHeader)
+	vaultHeaderLRUOrder []string
 )
 
 // ClearVaultHeaderCache zeroes and evicts all cached ADVC headers in volatile RAM.
@@ -28,26 +29,40 @@ func ClearVaultHeaderCache() {
 		clear(h.NoncePrefix[:])
 		delete(vaultHeaderCache, k)
 	}
+	vaultHeaderLRUOrder = nil
 	vaultHeaderMu.Unlock()
+}
+
+func touchVaultHeaderLRULocked(key string) {
+	for i, k := range vaultHeaderLRUOrder {
+		if k == key {
+			vaultHeaderLRUOrder = append(vaultHeaderLRUOrder[:i], vaultHeaderLRUOrder[i+1:]...)
+			break
+		}
+	}
+	vaultHeaderLRUOrder = append(vaultHeaderLRUOrder, key)
 }
 
 func cacheADVCHeader(blobID string, hdr crypto.ADVCHeader) {
 	vaultHeaderMu.Lock()
-	if len(vaultHeaderCache) >= maxVaultHeaderCacheEntries {
-		for k, old := range vaultHeaderCache {
+	for len(vaultHeaderCache) >= maxVaultHeaderCacheEntries && len(vaultHeaderLRUOrder) > 0 {
+		evict := vaultHeaderLRUOrder[0]
+		vaultHeaderLRUOrder = vaultHeaderLRUOrder[1:]
+		if old, ok := vaultHeaderCache[evict]; ok {
 			clear(old.FileSalt[:])
 			clear(old.NoncePrefix[:])
-			delete(vaultHeaderCache, k)
-			break
+			delete(vaultHeaderCache, evict)
 		}
 	}
 	vaultHeaderCache[blobID] = hdr
+	touchVaultHeaderLRULocked(blobID)
 	vaultHeaderMu.Unlock()
 }
 
 func getOrFetchADVCHeader(ctx context.Context, blobID string, fetcher BlobRangeFetcher) (crypto.ADVCHeader, error) {
 	vaultHeaderMu.Lock()
 	if h, ok := vaultHeaderCache[blobID]; ok {
+		touchVaultHeaderLRULocked(blobID)
 		vaultHeaderMu.Unlock()
 		return h, nil
 	}
@@ -150,7 +165,7 @@ func ReadNodeRange(
 	if start >= node.SizeBytes || length == 0 {
 		return []byte{}, nil
 	}
-	if start+length > node.SizeBytes {
+	if length > node.SizeBytes-start {
 		length = node.SizeBytes - start
 	}
 

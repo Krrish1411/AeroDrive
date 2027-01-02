@@ -197,8 +197,11 @@ func (s *Server) PurgeExpiredTrashAll(ctx context.Context) {
 	if s.vaultDB != nil && s.vaultDB.IsUnlocked() {
 		if vdb, err := s.vaultDB.DB(); err == nil && vdb != nil {
 			if res, err := vfs.PurgeExpiredTrash(ctx, vdb, retention, threshold); err == nil && res.DeletedNodes > 0 {
-				s.persistVaultIfUnlocked(ctx)
-				s.deleteTelegramBlobs(ctx, res.TelegramBlobsToDelete)
+				if pErr := s.persistVaultIfUnlocked(ctx); pErr != nil {
+					log.Printf("aerodrive: purge expired vault trash persist failed, skipping blob delete: %v", pErr)
+				} else {
+					s.deleteTelegramBlobs(ctx, res.TelegramBlobsToDelete)
+				}
 				if s.thumbPrune != nil && len(res.DeletedNodeIDs) > 0 {
 					idsCopy := append([]string(nil), res.DeletedNodeIDs...)
 					go s.thumbPrune(s.baseCtx, "vault", idsCopy)

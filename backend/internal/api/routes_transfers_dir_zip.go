@@ -98,7 +98,7 @@ func (s *Server) runLocalDirZipUpload(
 			return
 		}
 	}
-	spool, err := newZipSpoolTarget(drive, "aerodrive-dirzip-*.zip", ramCap)
+	spool, err := newZipSpoolTarget(drive, "aerodrive-dirzip-*.zip", ramCap, s.paths.DataDir)
 	if err != nil {
 		fail(0, "create temp zip: "+err.Error())
 		return
@@ -192,6 +192,10 @@ func (s *Server) runLocalDirZipUpload(
 		fail(zipFileSize, "zip read offsets: "+err.Error())
 		return
 	}
+	if zipFileSize > splitPartBytes {
+		fail(zipFileSize, "folder exceeds 1.88 GiB ZIP limit; upload individual files instead")
+		return
+	}
 
 	blobKind := "zip_volume"
 	isEnc := 0
@@ -220,12 +224,20 @@ func (s *Server) runLocalDirZipUpload(
 		NodeID: zipNodeID, ParentID: parentID, Name: bundleName, NodeType: "zip_folder", MimeType: "application/zip", Size: totalRawSize,
 	})
 	blobID, chatID, topicID, msgID, upErr := s.commitVol(upCtx, blobKind, uploadSrc)
-	if upErr != nil || s.abortIfCancelledWithOrphanCleanup(ctx, chatID, msgID) {
-		if ctx.Err() != nil {
+	cancelled := s.abortIfCancelledWithOrphanCleanup(ctx, chatID, msgID)
+	if upErr != nil || cancelled {
+		if chatID != 0 && msgID > 0 && !cancelled {
+			s.deleteTelegramBlobs(context.Background(), []vfs.TelegramBlobRef{{ChannelID: chatID, MessageID: msgID}})
+		}
+		if ctx.Err() != nil || cancelled {
 			broadcast("cancelled", "cancelled", 0, zipFileSize, 0, "cancelled")
 			return
 		}
 		fail(zipFileSize, "telegram upload: "+upErr.Error())
+		return
+	}
+	if blobID == "" || chatID == 0 || msgID <= 0 {
+		fail(zipFileSize, "TELEGRAM_UPLOAD_INCOMPLETE: Telegram did not confirm uploaded ZIP message")
 		return
 	}
 

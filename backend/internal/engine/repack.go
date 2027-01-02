@@ -31,7 +31,8 @@ type VolumeCommitFunc func(ctx context.Context, kind string, r io.Reader) (newBl
 func ListRepackCandidates(ctx context.Context, db *sql.DB, thresholdPct int) ([]vfs.RepackCandidate, error) {
 	rows, err := db.QueryContext(ctx, `
 SELECT b.id, b.size_bytes, b.dead_bytes,
-       COALESCE((SELECT n.name FROM nodes n WHERE n.blob_id = b.id AND n.node_type = 'zip_folder' LIMIT 1), ''),
+       COALESCE((SELECT n.name FROM nodes n WHERE n.blob_id = b.id AND n.node_type = 'zip_folder' LIMIT 1),
+                (SELECT p.name FROM nodes e JOIN nodes p ON p.id = e.parent_id WHERE e.blob_id = b.id AND e.node_type = 'zip_entry' AND e.is_trashed = 0 LIMIT 1), ''),
        (SELECT COUNT(1) FROM nodes n WHERE n.blob_id = b.id AND n.node_type = 'zip_entry' AND n.is_trashed = 0)
 FROM blobs b
 WHERE b.kind IN ('zip_volume','vault_volume')

@@ -93,10 +93,12 @@ LIMIT 1`, blake3Hash).Scan(&blobID, &sizeBytes)
 
 	var srcThumbBlob sql.NullString
 	var srcThumbOff, srcThumbSize int64
-	_ = tx.QueryRowContext(ctx, `
+	if tErr := tx.QueryRowContext(ctx, `
 SELECT id, thumb_blob_id, thumb_offset, thumb_size FROM nodes
 WHERE blob_id = ? AND (thumb_blob_id IS NOT NULL OR thumb_size > 0) LIMIT 1`,
-		blobID).Scan(&sourceNodeID, &srcThumbBlob, &srcThumbOff, &srcThumbSize)
+		blobID).Scan(&sourceNodeID, &srcThumbBlob, &srcThumbOff, &srcThumbSize); tErr != nil && !errors.Is(tErr, sql.ErrNoRows) {
+		return "", "", false, fmt.Errorf("engine.dedup: lookup thumb: %w", tErr)
+	}
 
 	if _, err := tx.ExecContext(ctx, `UPDATE blobs SET ref_count = ref_count + 1 WHERE id = ?`, blobID); err != nil {
 		return "", "", false, fmt.Errorf("engine.dedup: inc ref_count: %w", err)

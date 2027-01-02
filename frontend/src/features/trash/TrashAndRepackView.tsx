@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, LayoutGrid, List, PackageCheck, Trash2 } from 'lucide-react';
 import { ApiError, apiRequest, formatBytes } from '../../lib/api';
 import { formatUserError } from '../../lib/formatUserError';
@@ -20,6 +20,7 @@ export default function TrashAndRepackView() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<RepackCandidateDTO[]>([]);
   const [repackingId, setRepackingId] = useState<string | null>(null);
+  const repackLockRef = useRef<Set<string>>(new Set());
   const [repackConfirm, setRepackConfirm] = useState<{ blobId: string; folderName: string } | null>(null);
   const [trashError, setTrashError] = useState<string | null>(null);
   const [repackError, setRepackError] = useState<string | null>(null);
@@ -91,6 +92,8 @@ export default function TrashAndRepackView() {
   };
 
   const handleRepack = async (blobId: string, folderName: string, purgeTrashed = false) => {
+    if (repackLockRef.current.has(blobId)) return;
+    repackLockRef.current.add(blobId);
     setRepackingId(blobId);
     try {
       const qs = purgeTrashed ? `drive=${activeDrive}&purge_trashed=true` : `drive=${activeDrive}`;
@@ -102,7 +105,7 @@ export default function TrashAndRepackView() {
         setRepackConfirm({ blobId, folderName }); return;
       }
       showToast(formatUserError(err, 'Repack failed'));
-    } finally { setRepackingId(null); }
+    } finally { repackLockRef.current.delete(blobId); setRepackingId(null); }
   };
 
   const visibleItems = currentFolderId ? (childrenByParent.get(currentFolderId) ?? []) : topLevelTrashed;

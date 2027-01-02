@@ -55,7 +55,7 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 	if s.commitVol == nil {
 		return "", errors.New("storage channel not configured")
 	}
-	partsTotal := 2
+	partsTotal := 0
 	if req.totalSize > 0 {
 		partsTotal = int((req.totalSize + splitPartBytes - 1) / splitPartBytes)
 		if partsTotal < 2 {
@@ -203,7 +203,7 @@ func (s *Server) uploadMultiPartStream(ctx context.Context, req multiPartUploadR
 		partPlain := counter.n
 		cumDone += partPlain
 		partHash := ""
-		if partH != nil {
+		if partH != nil && partIdx == 0 && req.totalSize > 0 && partPlain == req.totalSize {
 			partHash = hex.EncodeToString(partH.Sum(nil))
 		}
 		uploaded = append(uploaded, uploadedPartInfo{

@@ -238,30 +238,20 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 				if tf, tErr := os.Open(fp); tErr == nil {
 					if thumb, gErr := thumbs.GenerateThumbnailRAM(tf); gErr == nil && len(thumb) > 0 {
 						if s.thumbCache != nil && (drive != "vault" || (s.vaultHolder != nil && s.vaultHolder.IsUnlocked() && s.vaultEpoch.Load() == vEpoch)) {
-							s.thumbCache.Put(drive, nodeID, thumb)
+							s.thumbCache.Put(drive, nodeID, append([]byte(nil), thumb...))
 						}
 						if drive != "vault" && s.thumbSync != nil {
 							go s.thumbSync(s.baseCtx, drive, nodeID, thumb)
+						} else if drive == "vault" {
+							clear(thumb)
 						}
 					}
 					_ = tf.Close()
 				}
 			} else if drive != "vault" && (cat == "video" || strings.HasPrefix(mime, "video/")) && fi.Size() <= 100*1024*1024 {
-				go func(localPath, d, nid string) {
-					if thumb, gErr := thumbs.ExtractVideoThumbFFmpeg(s.baseCtx, localPath); gErr == nil && len(thumb) > 0 {
-						if s.thumbCache != nil { s.thumbCache.Put(d, nid, thumb) }
-						s.markAsyncThumbReady(d, nid, len(thumb))
-						if s.thumbSync != nil { s.thumbSync(s.baseCtx, d, nid, thumb) }
-					}
-				}(fp, drive, nodeID)
+				s.spawnAsyncMediaThumb(drive, nodeID, fp, true)
 			} else if drive != "vault" && (mime == "application/pdf" || strings.HasSuffix(strings.ToLower(name), ".pdf")) && fi.Size() <= 25*1024*1024 {
-				go func(localPath, d, nid string) {
-					if thumb, gErr := thumbs.ExtractPdfThumbPdftoppm(s.baseCtx, localPath); gErr == nil && len(thumb) > 0 {
-						if s.thumbCache != nil { s.thumbCache.Put(d, nid, thumb) }
-						s.markAsyncThumbReady(d, nid, len(thumb))
-						if s.thumbSync != nil { s.thumbSync(s.baseCtx, d, nid, thumb) }
-					}
-				}(fp, drive, nodeID)
+				s.spawnAsyncMediaThumb(drive, nodeID, fp, false)
 			}
 			s.hub.Broadcast("transfer.progress", map[string]any{
 				"job_id": jobID, "name": name, "drive": drive,
@@ -269,32 +259,4 @@ VALUES (?, ?, ?, 'file', ?, ?, ?, ?, 0, ?, ?)`,
 				"parts_done": 1, "parts_total": 1, "phase": "completed", "status": "completed",
 			})
 	return true, false
-}
-
-func (s *Server) markAsyncThumbReady(drive, nodeID string, thumbLen int) {
-	if thumbLen <= 0 {
-		return
-	}
-	var db *sql.DB
-	if drive == "vault" {
-		if s.vaultDB != nil {
-			db, _ = s.vaultDB.DB()
-		}
-	} else if s.normalDB != nil {
-		db = s.normalDB.DB()
-	}
-	if db != nil {
-		_, _ = db.ExecContext(
-			s.baseCtx,
-			`UPDATE nodes SET thumb_size = ?, updated_at = ? WHERE id = ? AND thumb_size = 0`,
-			thumbLen, time.Now().Unix(), nodeID,
-		)
-	}
-	if s.hub != nil {
-		s.hub.Broadcast("drive.refresh", map[string]any{
-			"drive":   drive,
-			"node_id": nodeID,
-			"reason":  "thumb_ready",
-		})
-	}
 }
