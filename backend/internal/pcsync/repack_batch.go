@@ -178,10 +178,18 @@ VALUES (?, 'zip_volume', ?, ?, ?, ?, NULL, ?, 0, 0, ?)`,
 	}
 	oldCounts := make(map[string]int)
 	for _, m := range metas {
-		if _, err := tx.ExecContext(ctx, `
-UPDATE nodes SET node_type = 'zip_entry', blob_id = ?, zip_offset = ?, zip_comp_size = ?, zip_comp_method = ?, updated_at = ?
-WHERE id = ?`, committed.BlobID, m.offset, m.size, int(m.method), now, m.nodeID); err != nil {
+		res, err := tx.ExecContext(ctx, `
+UPDATE nodes SET node_type = 'zip_entry', blob_id = ?, zip_offset = ?, zip_comp_size = ?, zip_comp_method = ?, updated_at = MAX(COALESCE(updated_at, 0) + 1, ?)
+WHERE id = ? AND is_trashed = 0 AND blob_id = ?`, committed.BlobID, m.offset, m.size, int(m.method), now, m.nodeID, m.oldBlobID)
+		if err != nil {
 			return 0, fmt.Errorf("pcsync.repack: update node %s: %w", m.nodeID, err)
+		}
+		affected, aErr := res.RowsAffected()
+		if aErr != nil {
+			return 0, fmt.Errorf("pcsync.repack: rows affected %s: %w", m.nodeID, aErr)
+		}
+		if affected != 1 {
+			return 0, fmt.Errorf("pcsync.repack: node %s modified or trashed during repack", m.nodeID)
 		}
 		oldCounts[m.oldBlobID]++
 	}

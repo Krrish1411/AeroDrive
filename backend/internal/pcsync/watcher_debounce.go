@@ -2,16 +2,19 @@ package pcsync
 
 import (
 	"context"
+	"errors"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
 func (fw *FolderWatcher) scheduleSettle(folder SyncFolder, filePath string) {
 	info, err := os.Lstat(filePath)
-	if err != nil || info.Mode()&os.ModeSymlink != 0 {
+	if err != nil || !info.Mode().IsRegular() {
 		return
 	}
 	prevSize := info.Size()
@@ -37,9 +40,17 @@ func (fw *FolderWatcher) scheduleSettle(folder SyncFolder, filePath string) {
 		}
 		delete(fw.timers, filePath)
 		fn := fw.onReady
+		fw.cbWg.Add(1)
+		fw.inFlightCallbacks++
 		fw.mu.Unlock()
+		defer func() {
+			fw.mu.Lock()
+			fw.inFlightCallbacks--
+			fw.mu.Unlock()
+			fw.cbWg.Done()
+		}()
 		cur, err := os.Lstat(filePath)
-		if err != nil || cur.IsDir() || cur.Mode()&os.ModeSymlink != 0 {
+		if err != nil || !cur.Mode().IsRegular() {
 			return
 		}
 		if cur.Size() != prevSize || !cur.ModTime().Equal(prevMod) {
@@ -47,16 +58,6 @@ func (fw *FolderWatcher) scheduleSettle(folder SyncFolder, filePath string) {
 			return
 		}
 		if fn != nil {
-			fw.cbWg.Add(1)
-			defer fw.cbWg.Done()
-			fw.mu.Lock()
-			fw.inFlightCallbacks++
-			fw.mu.Unlock()
-			defer func() {
-				fw.mu.Lock()
-				fw.inFlightCallbacks--
-				fw.mu.Unlock()
-			}()
 			fn(folder, filePath)
 		}
 	})
@@ -108,13 +109,19 @@ func (fw *FolderWatcher) scheduleRemove(folder SyncFolder, removedPath string) {
 		}
 		delete(fw.removeTimers, removedPath)
 		fn := fw.onRemove
+		fw.cbWg.Add(1)
+		fw.inFlightCallbacks++
 		fw.mu.Unlock()
+		defer func() {
+			fw.mu.Lock()
+			fw.inFlightCallbacks--
+			fw.mu.Unlock()
+			fw.cbWg.Done()
+		}()
 		if fn == nil {
 			return
 		}
-		if _, err := os.Stat(removedPath); os.IsNotExist(err) {
-			fw.cbWg.Add(1)
-			defer fw.cbWg.Done()
+		if _, err := os.Lstat(removedPath); os.IsNotExist(err) {
 			fn(folder, removedPath)
 		}
 	})
@@ -122,22 +129,58 @@ func (fw *FolderWatcher) scheduleRemove(folder SyncFolder, removedPath string) {
 }
 
 func (fw *FolderWatcher) watchTree(root string) error {
-	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || !d.IsDir() {
+	rootInfo, rootErr := os.Lstat(root)
+	if rootErr != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
+		if rootErr != nil {
+			log.Printf("pcsync: watchTree root stat error at %s: %v", root, rootErr)
+		}
+		return rootErr
+	}
+	rootDev, hasRootDev := fileDeviceID(rootInfo)
+	var firstErr error
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			log.Printf("pcsync: watchTree walk error at %s: %v", p, err)
 			return nil
 		}
-		rel, rErr := filepath.Rel(root, p)
-		if rErr == nil && rel != "." && ShouldIgnorePath(rel) {
-			return filepath.SkipDir
+		if d.Type()&fs.ModeSymlink != 0 {
+			return nil
 		}
-		return fw.watcher.Add(p)
+		if !d.IsDir() {
+			return nil
+		}
+		if p != root {
+			rel, rErr := filepath.Rel(root, p)
+			if rErr == nil && rel != "." && ShouldIgnorePath(rel) {
+				return filepath.SkipDir
+			}
+			if hasRootDev {
+				if info, iErr := d.Info(); iErr == nil {
+					if dev, ok := fileDeviceID(info); ok && dev != rootDev {
+						return filepath.SkipDir
+					}
+				}
+			}
+		}
+		if addErr := fw.watcher.Add(p); addErr != nil {
+			if errors.Is(addErr, syscall.ENOSPC) {
+				log.Printf("pcsync: inotify watch limit reached (ENOSPC) at %s: %v", p, addErr)
+			} else {
+				log.Printf("pcsync: watchTree add error at %s: %v", p, addErr)
+			}
+			if firstErr == nil {
+				firstErr = addErr
+			}
+		}
+		return nil
 	})
+	return firstErr
 }
 
 func (fw *FolderWatcher) matchFolder(filePath string) (SyncFolder, bool) {
+	realPath, _ := filepath.EvalSymlinks(filePath)
 	fw.mu.Lock()
 	defer fw.mu.Unlock()
-	realPath, _ := filepath.EvalSymlinks(filePath)
 	for _, f := range fw.folders {
 		if strings.HasPrefix(filePath, f.LocalPath+string(filepath.Separator)) || filePath == f.LocalPath {
 			return f, true

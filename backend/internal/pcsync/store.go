@@ -75,8 +75,8 @@ func (fw *FolderWatcher) AddFolder(ctx context.Context, localPath, remoteFolderI
 		return SyncFolder{}, fmt.Errorf("pcsync.addFolder: eval symlinks: %w", rErr)
 	}
 	fw.mu.Lock()
-	defer fw.mu.Unlock()
 	mpFn := fw.mountPointProvider
+	fw.mu.Unlock()
 	if mpFn != nil {
 		if mp := strings.TrimSpace(mpFn()); mp != "" {
 			mpReal, mErr := filepath.EvalSymlinks(mp)
@@ -124,8 +124,15 @@ VALUES (?, ?, ?, ?, 1, 0)`, f.ID, f.LocalPath, f.RemoteFolderID, f.Drive); err !
 		return SyncFolder{}, fmt.Errorf("pcsync.addFolder: insert: %w", err)
 	}
 
-	fw.folders = append(fw.folders, f)
-	_ = fw.watchTree(realPath)
+	fw.mu.Lock()
+	closed := fw.closed
+	if !closed {
+		fw.folders = append(fw.folders, f)
+	}
+	fw.mu.Unlock()
+	if !closed {
+		_ = fw.watchTree(realPath)
+	}
 	return f, nil
 }
 

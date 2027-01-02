@@ -156,6 +156,9 @@ func (fw *FolderWatcher) ScanNow(ctx context.Context) (int, error) {
 				}
 				return nil
 			}
+			if !d.Type().IsRegular() {
+				return nil
+			}
 			fw.scheduleSettle(f, p)
 			queued++
 			return nil
@@ -176,7 +179,9 @@ func (fw *FolderWatcher) LoadAndWatch(ctx context.Context) error {
 	fw.mu.Unlock()
 	for _, f := range folders {
 		if f.Enabled {
-			_ = fw.watchTree(f.LocalPath)
+			if wErr := fw.watchTree(f.LocalPath); wErr != nil {
+				log.Printf("pcsync: LoadAndWatch warning for %s: %v", f.LocalPath, wErr)
+			}
 		}
 	}
 	return nil
@@ -220,16 +225,14 @@ func (fw *FolderWatcher) Start() {
 				if ev.Op&(fsnotify.Create|fsnotify.Write) == 0 {
 					continue
 				}
-				if li, lErr := os.Lstat(ev.Name); lErr == nil && li.Mode()&os.ModeSymlink != 0 {
+				info, err := os.Lstat(ev.Name)
+				if err != nil {
 					continue
 				}
-				info, err := os.Stat(ev.Name)
-				if err != nil {
-					if errors.Is(err, os.ErrNotExist) {
-						continue
+				if info.IsDir() {
+					if wErr := fw.watchTree(ev.Name); wErr != nil {
+						log.Printf("pcsync: watchTree warning for %s: %v", ev.Name, wErr)
 					}
-				} else if info.IsDir() {
-					_ = fw.watchTree(ev.Name)
 					if f, ok := fw.matchFolder(ev.Name); ok && ev.Name != f.LocalPath {
 						fw.mu.Lock()
 						fn := fw.onDirReady
@@ -238,6 +241,9 @@ func (fw *FolderWatcher) Start() {
 							fn(f, ev.Name)
 						}
 					}
+					continue
+				}
+				if !info.Mode().IsRegular() {
 					continue
 				}
 				if f, ok := fw.matchFolder(ev.Name); ok {
