@@ -194,6 +194,7 @@ func unwrapKey(blob, kek []byte) ([]byte, error) {
 // VaultKeyHolder keeps the 256-bit Master Key strictly in RAM with an inactivity auto-lock timer.
 type VaultKeyHolder struct {
 	mu           sync.RWMutex
+	lockOpMu     sync.Mutex
 	mk           []byte
 	autoLock     time.Duration
 	timer        *time.Timer

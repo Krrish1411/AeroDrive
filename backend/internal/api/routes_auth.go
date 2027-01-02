@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -63,7 +64,8 @@ func (s *Server) handleAuthCredentials(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "ERR_INVALID_API_CREDENTIALS", "Invalid api_id or api_hash.")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "CREDENTIALS_SAVE_FAILED", err.Error())
+		log.Printf("aerodrive: credentials save failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "CREDENTIALS_SAVE_FAILED", "Failed to save encrypted Telegram credentials.")
 		return
 	}
 	nextSnap := s.authMgr.Status()
@@ -243,9 +245,11 @@ func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	if s.paths.DataDir != "" {
 		_ = os.Remove(filepath.Join(s.paths.DataDir, "vault_lockout.json"))
 		_ = os.Remove(filepath.Join(s.paths.DataDir, "vault_lockout.json.bak"))
+		resetVaultRateLimit()
 	}
 	if err := s.authMgr.Logout(r.Context()); err != nil {
-		writeError(w, http.StatusInternalServerError, "LOGOUT_FAILED", err.Error())
+		log.Printf("aerodrive: logout failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "LOGOUT_FAILED", "Failed to log out from Telegram.")
 		return
 	}
 	if s.resetTGClient != nil {
@@ -267,6 +271,7 @@ func writeAuthError(w http.ResponseWriter, err error) {
 	case errors.Is(err, tg.ErrAuthStateInvalid):
 		writeError(w, http.StatusConflict, "ERR_AUTH_STATE_INVALID", err.Error())
 	default:
-		writeError(w, http.StatusBadGateway, "AUTH_ERROR", err.Error())
+		log.Printf("aerodrive: auth error: %v", err)
+		writeError(w, http.StatusBadGateway, "AUTH_ERROR", "Telegram authentication failed. Check your connection and retry.")
 	}
 }

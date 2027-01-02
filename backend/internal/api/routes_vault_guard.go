@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -21,89 +22,100 @@ type vaultLockoutState struct {
 	LockoutUntil int64 `json:"lockout_until"`
 }
 
-var (
-	vaultKdfMu        sync.Mutex
-	vaultFailMu       sync.Mutex
-	vaultFailCount    int
-	vaultLockoutUntil time.Time
-	vaultLockoutPath  string
-)
+type vaultLockoutGuard struct {
+	kdfMu        sync.Mutex
+	mu           sync.Mutex
+	failCount    int
+	lockoutUntil time.Time
+	path         string
+}
 
-func setVaultLockoutDataDir(dataDir string) {
+var defaultVaultGuard = &vaultLockoutGuard{}
+
+func (g *vaultLockoutGuard) setDataDir(dataDir string) {
 	if dataDir == "" {
 		return
 	}
-	vaultFailMu.Lock()
-	defer vaultFailMu.Unlock()
 	p := filepath.Join(dataDir, vaultLockoutFileName)
-	if vaultLockoutPath == p {
+	g.mu.Lock()
+	if g.path == p {
+		g.mu.Unlock()
 		return
 	}
-	vaultLockoutPath = p
-	vaultFailCount = 0
-	vaultLockoutUntil = time.Time{}
+	g.path = p
+	g.failCount = 0
+	g.lockoutUntil = time.Time{}
+	g.mu.Unlock()
+
 	raw, err := os.ReadFile(p)
 	if err != nil {
 		return
 	}
 	var st vaultLockoutState
 	if json.Unmarshal(raw, &st) == nil {
-		vaultFailCount = st.FailCount
-		if st.LockoutUntil > 0 {
-			remaining := time.Until(time.Unix(st.LockoutUntil, 0))
-			maxDur := maxVaultLockoutSec * time.Second
-			if remaining > maxDur {
-				remaining = maxDur
-			}
-			if remaining > 0 {
-				vaultLockoutUntil = time.Now().Add(remaining)
+		g.mu.Lock()
+		if g.path == p {
+			g.failCount = st.FailCount
+			if st.LockoutUntil > 0 {
+				remaining := time.Until(time.Unix(st.LockoutUntil, 0))
+				maxDur := maxVaultLockoutSec * time.Second
+				if remaining > maxDur {
+					remaining = maxDur
+				}
+				if remaining > 0 {
+					g.lockoutUntil = time.Now().Add(remaining)
+				}
 			}
 		}
+		g.mu.Unlock()
 	}
 }
 
-func persistVaultLockoutLocked() {
-	if vaultLockoutPath == "" {
+func (g *vaultLockoutGuard) writeSnapshot(path string, st vaultLockoutState) {
+	if path == "" {
 		return
+	}
+	raw, err := json.Marshal(st)
+	if err != nil {
+		log.Printf("aerodrive: vault lockout marshal failed: %v", err)
+		return
+	}
+	if err := config.AtomicWriteFile(path, raw, 0o600); err != nil {
+		log.Printf("aerodrive: vault lockout write failed (%s): %v", path, err)
+	}
+}
+
+func (g *vaultLockoutGuard) reset() {
+	g.mu.Lock()
+	g.failCount = 0
+	g.lockoutUntil = time.Time{}
+	p := g.path
+	g.mu.Unlock()
+	g.writeSnapshot(p, vaultLockoutState{})
+}
+
+func (g *vaultLockoutGuard) recordFailure() {
+	g.mu.Lock()
+	g.failCount++
+	if g.failCount > 3 {
+		shift := g.failCount - 3
+		delaySec := math.Min(float64(maxVaultLockoutSec), float64(int(1)<<min(shift, 9)))
+		g.lockoutUntil = time.Now().Add(time.Duration(delaySec) * time.Second)
 	}
 	var untilUnix int64
-	if !vaultLockoutUntil.IsZero() {
-		untilUnix = vaultLockoutUntil.Unix()
+	if !g.lockoutUntil.IsZero() {
+		untilUnix = g.lockoutUntil.Unix()
 	}
-	raw, err := json.Marshal(vaultLockoutState{
-		FailCount:    vaultFailCount,
-		LockoutUntil: untilUnix,
-	})
-	if err != nil {
-		return
-	}
-	_ = config.AtomicWriteFile(vaultLockoutPath, raw, 0o600)
+	snap := vaultLockoutState{FailCount: g.failCount, LockoutUntil: untilUnix}
+	p := g.path
+	g.mu.Unlock()
+	g.writeSnapshot(p, snap)
 }
 
-func resetVaultRateLimit() {
-	vaultFailMu.Lock()
-	vaultFailCount = 0
-	vaultLockoutUntil = time.Time{}
-	persistVaultLockoutLocked()
-	vaultFailMu.Unlock()
-}
-
-func recordVaultFailure() {
-	vaultFailMu.Lock()
-	vaultFailCount++
-	if vaultFailCount > 3 {
-		shift := vaultFailCount - 3
-		delaySec := math.Min(float64(maxVaultLockoutSec), float64(int(1)<<min(shift, 9)))
-		vaultLockoutUntil = time.Now().Add(time.Duration(delaySec) * time.Second)
-	}
-	persistVaultLockoutLocked()
-	vaultFailMu.Unlock()
-}
-
-func checkVaultRateLimit() (retryAfterSec int, blocked bool) {
-	vaultFailMu.Lock()
-	rem := time.Until(vaultLockoutUntil)
-	vaultFailMu.Unlock()
+func (g *vaultLockoutGuard) check() (retryAfterSec int, blocked bool) {
+	g.mu.Lock()
+	rem := time.Until(g.lockoutUntil)
+	g.mu.Unlock()
 	if rem > 0 {
 		secs := int(math.Ceil(rem.Seconds()))
 		if secs < 1 {
@@ -113,6 +125,11 @@ func checkVaultRateLimit() (retryAfterSec int, blocked bool) {
 	}
 	return 0, false
 }
+
+func setVaultLockoutDataDir(dataDir string) { defaultVaultGuard.setDataDir(dataDir) }
+func resetVaultRateLimit()                 { defaultVaultGuard.reset() }
+func recordVaultFailure()                  { defaultVaultGuard.recordFailure() }
+func checkVaultRateLimit() (int, bool)     { return defaultVaultGuard.check() }
 
 func atomicWriteFileDurable(target string, data []byte, perm os.FileMode) error {
 	return config.AtomicWriteFile(target, data, perm)

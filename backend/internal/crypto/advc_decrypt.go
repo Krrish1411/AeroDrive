@@ -45,6 +45,9 @@ func DecryptRangeWithHeader(
 	if plainOffset < 0 || plainLen < 0 {
 		return nil, fmt.Errorf("crypto.advc.decryptRange: negative offset/length")
 	}
+	if plainLen > math.MaxInt64-plainOffset {
+		return nil, fmt.Errorf("crypto.advc.decryptRange: offset+length overflow")
+	}
 	if plainLen == 0 {
 		return []byte{}, nil
 	}
@@ -93,7 +96,8 @@ func DecryptRangeWithHeader(
 			return nil, fmt.Errorf("crypto.advc.decryptRange: block index overflow")
 		}
 		nonce := makeBlockNonce(hdr.NoncePrefix, uint32(b))
-		aad := makeBlockAAD(b)
+		isFinal := len(ct) < ADVCCipherBlockSz
+		aad := makeBlockAADForHeader(hdr, b, isFinal)
 
 		plainBlock, err := aead.Open(nil, nonce, ct, aad)
 		if err != nil {

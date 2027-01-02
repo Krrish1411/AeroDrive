@@ -64,6 +64,7 @@ func (fakeQRAuthBackend) ExportQRToken(context.Context, int, string) ([]byte, in
 }
 
 func TestQRStartSurvivesRequestContextAndCancelsOnShutdown(t *testing.T) {
+	t.Setenv("AERODRIVE_ALLOW_HEADLESS_KEY", "1")
 	ctx := context.Background()
 	dir := t.TempDir()
 	paths, _ := config.ResolvePaths(dir)

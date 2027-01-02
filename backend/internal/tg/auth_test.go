@@ -49,6 +49,7 @@ func (f *fakeAuthBackend) ExportQRToken(_ context.Context, _ int, _ string) ([]b
 }
 
 func TestEncryptedSessionStorageUserAndBotIsolation(t *testing.T) {
+	t.Setenv("AERODRIVE_ALLOW_HEADLESS_KEY", "1")
 	ctx := context.Background()
 	store := secrets.NewStore(t.TempDir())
 	var mu sync.Mutex
@@ -78,6 +79,7 @@ func TestEncryptedSessionStorageUserAndBotIsolation(t *testing.T) {
 }
 
 func TestAuthFlowPhoneOTP2FAAndLogout(t *testing.T) {
+	t.Setenv("AERODRIVE_ALLOW_HEADLESS_KEY", "1")
 	ctx := context.Background()
 	store := secrets.NewStore(t.TempDir())
 	var mu sync.Mutex
@@ -114,6 +116,7 @@ func TestAuthFlowPhoneOTP2FAAndLogout(t *testing.T) {
 }
 
 func TestQRLoginStartAndCancel(t *testing.T) {
+	t.Setenv("AERODRIVE_ALLOW_HEADLESS_KEY", "1")
 	ctx := context.Background()
 	store := secrets.NewStore(t.TempDir())
 	var mu sync.Mutex
@@ -142,6 +145,7 @@ func TestQRLoginStartAndCancel(t *testing.T) {
 }
 
 func TestAuthFlowWrapped2FAError(t *testing.T) {
+	t.Setenv("AERODRIVE_ALLOW_HEADLESS_KEY", "1")
 	ctx := context.Background()
 	store := secrets.NewStore(t.TempDir())
 	var mu sync.Mutex
@@ -177,6 +181,7 @@ func TestIs2FANeededDetectsGotdErrPasswordAuthNeeded(t *testing.T) {
 }
 
 func TestQRLogin2FARequiredTransitionsToAwaiting2FA(t *testing.T) {
+	t.Setenv("AERODRIVE_ALLOW_HEADLESS_KEY", "1")
 	ctx := context.Background()
 	store := secrets.NewStore(t.TempDir())
 	var mu sync.Mutex
@@ -199,6 +204,7 @@ func TestQRLogin2FARequiredTransitionsToAwaiting2FA(t *testing.T) {
 }
 
 func TestUnverifiedSessionBlobNotLoggedIn(t *testing.T) {
+	t.Setenv("AERODRIVE_ALLOW_HEADLESS_KEY", "1")
 	store := secrets.NewStore(t.TempDir())
 	if err := store.Seal(secrets.SecretsPayload{
 		APIID:           123456,

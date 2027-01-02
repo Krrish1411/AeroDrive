@@ -24,11 +24,15 @@ const (
 	advcHKDFInfo       = "aerodrive-advc-v2"
 )
 
-// ADVC0002 wire-format invariant: AAD binds advcMagic + blockIdx; FileSalt is bound via HKDF key derivation and NoncePrefix via AES-GCM nonce. Binding Header.Flags and isFinal into AAD is deferred to dual-reader ADVC0003.
-var advcMagic = []byte("ADVC0002")
+// ADVC0002 (legacy) binds advcMagic + blockIdx; ADVC0003 additionally binds Header.Flags and isFinal.
+var (
+	advcMagicV2 = []byte("ADVC0002")
+	advcMagic   = []byte("ADVC0003")
+)
 
 // ADVCHeader is the parsed 64-byte header at the start of every .vault file.
 type ADVCHeader struct {
+	Version         uint8
 	PlainBlockSize  uint32
 	CipherBlockSize uint32
 	FileSalt        [ADVCSaltSize]byte
@@ -36,10 +40,14 @@ type ADVCHeader struct {
 	Flags           uint64
 }
 
-// EncodeADVCHeader serializes h into exactly 64 bytes.
+// EncodeADVCHeader serializes h into exactly 64 bytes (defaults to ADVC0003).
 func EncodeADVCHeader(h ADVCHeader) [ADVCHeaderSize]byte {
 	var out [ADVCHeaderSize]byte
-	copy(out[0:8], advcMagic)
+	magic := advcMagic
+	if h.Version == 2 {
+		magic = advcMagicV2
+	}
+	copy(out[0:8], magic)
 	binary.BigEndian.PutUint32(out[8:12], h.PlainBlockSize)
 	binary.BigEndian.PutUint32(out[12:16], h.CipherBlockSize)
 	copy(out[16:48], h.FileSalt[:])
@@ -48,12 +56,22 @@ func EncodeADVCHeader(h ADVCHeader) [ADVCHeaderSize]byte {
 	return out
 }
 
-// ParseADVCHeader validates and parses the 64-byte ADVC v2 header.
+// ParseADVCHeader validates and parses the 64-byte ADVC v2/v3 header.
 func ParseADVCHeader(raw []byte) (ADVCHeader, error) {
-	if len(raw) < ADVCHeaderSize || !bytes.Equal(raw[0:8], advcMagic) {
+	if len(raw) < ADVCHeaderSize {
+		return ADVCHeader{}, fmt.Errorf("crypto.advc.parseHeader: %w", ErrVaultTampered)
+	}
+	var ver uint8
+	switch {
+	case bytes.Equal(raw[0:8], advcMagic):
+		ver = 3
+	case bytes.Equal(raw[0:8], advcMagicV2):
+		ver = 2
+	default:
 		return ADVCHeader{}, fmt.Errorf("crypto.advc.parseHeader: %w", ErrVaultTampered)
 	}
 	h := ADVCHeader{
+		Version:         ver,
 		PlainBlockSize:  binary.BigEndian.Uint32(raw[8:12]),
 		CipherBlockSize: binary.BigEndian.Uint32(raw[12:16]),
 		Flags:           binary.BigEndian.Uint64(raw[56:64]),
@@ -88,6 +106,7 @@ type advcEncryptReader struct {
 	header     []byte
 	pending    []byte
 	plainBuf   []byte
+	flags      uint64
 	eof        bool
 }
 
@@ -97,6 +116,7 @@ func NewADVCEncryptReader(plainReader io.Reader, masterKey []byte) (io.Reader, e
 		return nil, fmt.Errorf("crypto.advc.newEncryptReader: invalid master key length %d", len(masterKey))
 	}
 	var hdr ADVCHeader
+	hdr.Version = 3
 	hdr.PlainBlockSize = ADVCPlainBlockSize
 	hdr.CipherBlockSize = ADVCCipherBlockSz
 	if _, err := io.ReadFull(rand.Reader, hdr.FileSalt[:]); err != nil {
@@ -162,7 +182,7 @@ func (r *advcEncryptReader) Read(p []byte) (int, error) {
 		return 0, fmt.Errorf("crypto.advc: block index overflow")
 	}
 	nonce := makeBlockNonce(r.noncePref, uint32(r.blockIndex))
-	aad := makeBlockAAD(r.blockIndex)
+	aad := makeBlockAADForHeader(ADVCHeader{Version: 3, Flags: r.flags}, r.blockIndex, r.eof)
 	r.pending = r.aead.Seal(nil, nonce, r.plainBuf[:nRead], aad)
 	clear(r.plainBuf[:nRead])
 	r.blockIndex++
@@ -188,9 +208,19 @@ func makeBlockNonce(prefix [ADVCNoncePrefixSz]byte, blockIdx uint32) []byte {
 	return nonce[:]
 }
 
-func makeBlockAAD(blockIdx uint64) []byte {
-	var aad [16]byte
+func makeBlockAADForHeader(hdr ADVCHeader, blockIdx uint64, isFinal bool) []byte {
+	if hdr.Version == 2 {
+		var aad [16]byte
+		copy(aad[0:8], advcMagicV2)
+		binary.BigEndian.PutUint64(aad[8:16], blockIdx)
+		return aad[:]
+	}
+	var aad [25]byte
 	copy(aad[0:8], advcMagic)
 	binary.BigEndian.PutUint64(aad[8:16], blockIdx)
+	binary.BigEndian.PutUint64(aad[16:24], hdr.Flags)
+	if isFinal {
+		aad[24] = 1
+	}
 	return aad[:]
 }

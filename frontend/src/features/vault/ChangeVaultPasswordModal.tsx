@@ -30,6 +30,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const handleClose = () => {
     setCurrentPassword(''); setMnemonic(''); setNewPassword(''); setConfirmPassword(''); setError(null);
@@ -62,6 +63,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || busy) return;
     setError(null);
     if (!allRulesOk) {
       setError('Password must be 10+ chars with uppercase, lowercase, number, and symbol.');
@@ -71,6 +73,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
       setError('New passwords do not match.');
       return;
     }
+    submittingRef.current = true;
     setBusy(true);
     try {
       await apiRequest<{ changed: boolean }>('/api/v1/vault/change-password', {
@@ -91,6 +94,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
     } catch (err) {
       setError(formatUserError(err, 'Failed to change vault password'));
     } finally {
+      submittingRef.current = false;
       setBusy(false);
     }
   };
@@ -144,6 +148,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
           {useMnemonic ? (
             <textarea
               rows={3}
+              maxLength={2048}
               value={mnemonic}
               onChange={(e) => setMnemonic(e.target.value)}
               placeholder="Enter your 24 recovery words separated by spaces"
@@ -153,6 +158,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
           ) : (
             <input
               type="password"
+              maxLength={512}
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               placeholder="Current Vault password"
@@ -163,6 +169,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
 
           <input
             type="password"
+            maxLength={512}
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             placeholder="New password (min 10 chars, Aa1!)"
@@ -189,6 +196,7 @@ export function ChangeVaultPasswordModal({ open, onClose }: ChangeVaultPasswordM
           )}
           <input
             type="password"
+            maxLength={512}
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Confirm new password"

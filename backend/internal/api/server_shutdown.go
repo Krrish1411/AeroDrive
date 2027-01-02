@@ -49,9 +49,17 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.vaultHolder.Lock("shutdown")
 	}
 
-	// Step 3: Cancel background context and stop watchers/sync/mount cleanly.
+	// Step 3: Cancel background context, wait for tracked goroutines, and stop watchers/sync/mount cleanly.
 	if s.baseCancel != nil {
 		s.baseCancel()
+	}
+	bgDone := make(chan struct{})
+	go func() { s.bgWG.Wait(); close(bgDone) }()
+	bgFinished := false
+	select {
+	case <-bgDone:
+		bgFinished = true
+	case <-ctx.Done():
 	}
 
 	var wg sync.WaitGroup
@@ -86,9 +94,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		}
 	}
 
-	// Step 3: Close localDB only after all subsystem goroutines have exited cleanly.
+	// Step 4: Close localDB only after all subsystem & background goroutines have exited cleanly.
 	if s.ownsLocalDB && s.localDB != nil {
-		if allDone {
+		if allDone && bgFinished {
 			_ = s.localDB.Close()
 		} else {
 			log.Printf("api.server.shutdown: skipping localDB.Close because shutdown timed out")

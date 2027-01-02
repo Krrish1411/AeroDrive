@@ -24,6 +24,7 @@ export function VaultUnlockGate() {
   const [bioEnrolled, setBioEnrolled] = useState(false);
   const [enableBio, setEnableBio] = useState(false);
   const bioPromptedRef = useRef(false);
+  const submittingRef = useRef(false);
 
   const initialized = useVaultStore((s) => s.initialized);
   const markInitialized = useVaultStore((s) => s.markInitialized);
@@ -59,6 +60,7 @@ export function VaultUnlockGate() {
         setError(formatUserError(err, 'Biometric unlock failed'));
       }
     } finally {
+      submittingRef.current = false;
       setBusy(false);
     }
   }, [autoLockSec, markUnlocked]);
@@ -93,12 +95,13 @@ export function VaultUnlockGate() {
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (submittingRef.current || busy) return;
     const trimmed = mode === 'password' ? password : mnemonic.trim();
     if (!trimmed) {
       setError(mode === 'password' ? 'Enter your Vault password.' : 'Enter your 24-word recovery phrase.');
       return;
     }
+    submittingRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -124,6 +127,7 @@ export function VaultUnlockGate() {
       setError(formatUserError(err, 'Invalid password or recovery phrase'));
       triggerShake();
     } finally {
+      submittingRef.current = false;
       setBusy(false);
     }
   };
@@ -188,6 +192,7 @@ export function VaultUnlockGate() {
             <>
               <input
                 type="password"
+                maxLength={512}
                 autoFocus={isDesktopPlatform()}
                 enterKeyHint="done"
                 value={password}
@@ -211,6 +216,7 @@ export function VaultUnlockGate() {
           ) : (
             <textarea
               rows={3}
+              maxLength={2048}
               value={mnemonic}
               onChange={(e) => setMnemonic(e.target.value)}
               onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}

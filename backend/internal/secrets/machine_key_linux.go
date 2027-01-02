@@ -103,7 +103,11 @@ func trySecretServiceKey(dataDir string) ([]byte, bool, error) {
 	cmd := exec.CommandContext(ctx2, "secret-tool", "store", "--label=AeroDrive Local Secrets Key", "application", "aerodrive", "purpose", "secrets-key")
 	cmd.Stdin = bytes.NewBufferString(hex.EncodeToString(key))
 	if err := cmd.Run(); err != nil {
-		return nil, false, nil
+		if os.Getenv("AERODRIVE_ALLOW_HEADLESS_KEY") == "1" {
+			k, hErr := loadOrCreateHeadlessKey(dataDir)
+			return k, hErr == nil, hErr
+		}
+		return nil, false, fmt.Errorf("secrets: secret-tool store failed while DBUS_SESSION_BUS_ADDRESS is set (unlock keyring or set AERODRIVE_ALLOW_HEADLESS_KEY=1): %w", err)
 	}
 	return key, true, nil
 }

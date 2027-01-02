@@ -59,12 +59,14 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var masterKey []byte
+	var startEpoch uint64
 	var err error
 	if drive == "vault" {
 		if s.vaultKeyFn == nil {
 			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
 			return
 		}
+		startEpoch = s.VaultEpoch()
 		masterKey, err = s.vaultKeyFn()
 		if err != nil {
 			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
@@ -85,8 +87,13 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 	s.touchVaultActivity(drive)
 	defer s.ramPurger.PurgeNow(false)
 
+	repackJobID := "repack-" + blobID
+	repackCtx, repackCancel := context.WithCancel(r.Context())
+	s.registerDriveTransferCancel(repackJobID, drive, repackCancel)
+	defer func() { repackCancel(); s.unregisterTransferCancel(repackJobID) }()
+
 	purgeTrashed := r.URL.Query().Get("purge_trashed") == "true"
-	res, err := engine.RepackVolume(r.Context(), db, blobID, s.blobFetcher, masterKey, s.commitVol, engine.RepackOptions{
+	res, err := engine.RepackVolume(repackCtx, db, blobID, s.blobFetcher, masterKey, s.commitVol, engine.RepackOptions{
 		PurgeTrashed: purgeTrashed,
 		Rollback:     func(c context.Context, refs []vfs.TelegramBlobRef) { s.deleteTelegramBlobs(c, refs) },
 	})
@@ -96,6 +103,10 @@ func (s *Server) handleRepackVolume(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "REPACK_FAILED", err.Error())
+		return
+	}
+	if drive == "vault" && s.VaultEpoch() != startEpoch {
+		writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault was locked during repack.")
 		return
 	}
 	if drive == "vault" {
@@ -142,11 +153,13 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 	}
 	if nodeType == "zip_folder" {
 		var masterKey []byte
+		var startEpoch uint64
 		if drive == "vault" {
 			if s.vaultKeyFn == nil {
 				writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault is locked.")
 				return
 			}
+			startEpoch = s.VaultEpoch()
 			var kErr error
 			masterKey, kErr = s.vaultKeyFn()
 			if kErr != nil {
@@ -155,8 +168,13 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 			}
 			defer clear(masterKey)
 		}
+		repackJobID := "repack-" + nodeID
+		repackCtx, repackCancel := context.WithCancel(r.Context())
+		s.registerDriveTransferCancel(repackJobID, drive, repackCancel)
+		defer func() { repackCancel(); s.unregisterTransferCancel(repackJobID) }()
+
 		purgeTrashed := r.URL.Query().Get("purge_trashed") == "true"
-		res, err := engine.RepackFolderTree(r.Context(), db, nodeID, drive, s.blobFetcher, masterKey, s.commitVol, func(ev string, payload any) {
+		res, err := engine.RepackFolderTree(repackCtx, db, nodeID, drive, s.blobFetcher, masterKey, s.commitVol, func(ev string, payload any) {
 			s.hub.Broadcast(ev, payload)
 		}, engine.RepackOptions{
 			PurgeTrashed: purgeTrashed,
@@ -168,6 +186,10 @@ func (s *Server) handleRepackFolder(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			writeError(w, http.StatusInternalServerError, "REPACK_FAILED", err.Error())
+			return
+		}
+		if drive == "vault" && s.VaultEpoch() != startEpoch {
+			writeError(w, http.StatusLocked, "ERR_VAULT_LOCKED", "Vault was locked during repack.")
 			return
 		}
 		if drive == "vault" {

@@ -59,7 +59,10 @@ func (s *Server) handleVaultStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) checkRemoteVaultExists(ctx context.Context) (int, string) {
 	if !s.IsOffline() && s.syncPullFn != nil {
-		if _, pErr := s.syncPullFn(ctx); pErr != nil {
+		pCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+		_, pErr := s.syncPullFn(pCtx)
+		cancel()
+		if pErr != nil {
 			return http.StatusServiceUnavailable, "VAULT_SYNC_CHECK_FAILED"
 		}
 	}
@@ -77,12 +80,7 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "VAULT_NOT_CONFIGURED", "Vault key holder is not configured.")
 		return
 	}
-	s.vaultSetupMu.Lock()
-	defer s.vaultSetupMu.Unlock()
-	if _, err := os.Stat(s.vaultHeaderPath()); err == nil {
-		writeError(w, http.StatusConflict, "VAULT_ALREADY_INITIALIZED", "Vault is already initialized.")
-		return
-	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	if code, errCode := s.checkRemoteVaultExists(r.Context()); code != 0 {
 		msg := "A Vault already exists in this Telegram group. Unlock it with your password or 24 recovery words."
 		if errCode == "VAULT_SYNC_CHECK_FAILED" {
@@ -91,7 +89,12 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, code, errCode, msg)
 		return
 	}
-
+	s.vaultSetupMu.Lock()
+	defer s.vaultSetupMu.Unlock()
+	if _, err := os.Stat(s.vaultHeaderPath()); err == nil {
+		writeError(w, http.StatusConflict, "VAULT_ALREADY_INITIALIZED", "Vault is already initialized.")
+		return
+	}
 	var body struct {
 		Password  string `json:"password"`
 		StageOnly bool   `json:"stage_only"`
@@ -107,7 +110,8 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "ERR_VAULT_WEAK_PASSWORD", err.Error())
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "VAULT_SETUP_FAILED", err.Error())
+		log.Printf("aerodrive: vault setup failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "VAULT_SETUP_FAILED", "Failed to create Vault header.")
 		return
 	}
 	if body.StageOnly {
@@ -135,32 +139,13 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer clear(mk)
-
-	hdrPath := s.vaultHeaderPath()
-	if err := writeVaultHeaderAtomic(hdrPath, hdr); err != nil {
-		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_WRITE_FAILED", err.Error())
+	s.vaultStateMu.Lock()
+	code, errCode, msg := s.commitNewVault(r.Context(), hdr, mk)
+	s.vaultStateMu.Unlock()
+	if code != 0 {
+		writeError(w, code, errCode, msg)
 		return
 	}
-	if err := s.vaultHolder.Unlock(mk); err != nil {
-		_ = os.Remove(hdrPath)
-		writeError(w, http.StatusInternalServerError, "VAULT_UNLOCK_FAILED", err.Error())
-		return
-	}
-	if err := s.vaultDB.Unlock(r.Context(), mk); err != nil {
-		s.vaultHolder.Lock("setup_error")
-		_ = os.Remove(hdrPath)
-		writeError(w, http.StatusInternalServerError, "VAULT_DB_UNLOCK_FAILED", err.Error())
-		return
-	}
-	if err := s.vaultDB.Persist(r.Context(), mk); err != nil {
-		_ = s.vaultDB.Lock()
-		s.vaultHolder.Lock("setup_error")
-		_ = os.Remove(hdrPath)
-		writeError(w, http.StatusInternalServerError, "VAULT_DB_PERSIST_FAILED", err.Error())
-		return
-	}
-	s.BumpVaultEpoch()
-	s.markDriveDirty("vault")
 	writeJSON(w, http.StatusCreated, map[string]any{"mnemonic_24": mnemonic})
 }
 
@@ -169,6 +154,7 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "VAULT_NOT_CONFIGURED", "Vault key holder is not configured.")
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	var body struct {
 		Password   string `json:"password"`
 		Mnemonic24 string `json:"mnemonic_24"`
@@ -194,7 +180,8 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "VAULT_NOT_INITIALIZED", "Vault has not been initialized yet.")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_READ_FAILED", err.Error())
+		log.Printf("aerodrive: vault header read failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_READ_FAILED", "Failed to read Vault header.")
 		return
 	}
 
@@ -210,9 +197,9 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 
 	setVaultLockoutDataDir(s.paths.DataDir)
 	var mk []byte
-	vaultKdfMu.Lock()
+	defaultVaultGuard.kdfMu.Lock()
 	if retrySec, blocked := checkVaultRateLimit(); blocked {
-		vaultKdfMu.Unlock()
+		defaultVaultGuard.kdfMu.Unlock()
 		w.Header().Set("Retry-After", strconv.Itoa(retrySec))
 		writeError(w, http.StatusTooManyRequests, "VAULT_RATE_LIMITED", "Too many failed attempts. Please wait and retry.")
 		return
@@ -224,29 +211,34 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		recordVaultFailure()
-		vaultKdfMu.Unlock()
+		defaultVaultGuard.kdfMu.Unlock()
 		writeError(w, http.StatusUnauthorized, "ERR_VAULT_INVALID_PASSWORD", "Invalid password or recovery phrase.")
 		return
 	}
 	resetVaultRateLimit()
-	vaultKdfMu.Unlock()
+	defaultVaultGuard.kdfMu.Unlock()
 	defer clear(mk)
 
+	s.vaultStateMu.Lock()
 	if err := s.vaultDB.Unlock(r.Context(), mk); err != nil {
+		s.vaultStateMu.Unlock()
 		writeError(w, http.StatusUnauthorized, "ERR_VAULT_CORRUPTED", err.Error())
 		return
 	}
 	if err := s.vaultHolder.Unlock(mk); err != nil {
 		_ = s.vaultDB.Lock()
-		writeError(w, http.StatusInternalServerError, "VAULT_UNLOCK_FAILED", err.Error())
+		s.vaultStateMu.Unlock()
+		log.Printf("aerodrive: vault holder unlock failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "VAULT_UNLOCK_FAILED", "Failed to unlock Vault session.")
 		return
 	}
 	s.BumpVaultEpoch()
-	go func() {
-		pCtx, cancel := context.WithTimeout(s.baseCtx, 30*time.Second)
+	s.vaultStateMu.Unlock()
+	s.spawnBG(func(bgCtx context.Context) {
+		pCtx, cancel := context.WithTimeout(bgCtx, 30*time.Second)
 		defer cancel()
 		s.PurgeExpiredTrashAll(pCtx)
-	}()
+	})
 	writeJSON(w, http.StatusOK, map[string]any{"unlocked": true})
 }
 

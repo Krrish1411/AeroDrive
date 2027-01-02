@@ -20,6 +20,11 @@ func (h *VaultKeyHolder) IsUnlocked() bool {
 // Lock runs any pre-lock hook while the Master Key is still valid, zeroes the Master Key bytes
 // in RAM, stops the timer, and fires onLock.
 func (h *VaultKeyHolder) Lock(reason string) {
+	// Serialize concurrent Lock() calls so an in-flight onBeforeLock persist finishes before mk is zeroed.
+	if reason != "logout" && reason != "session_expired" {
+		h.lockOpMu.Lock()
+		defer h.lockOpMu.Unlock()
+	}
 	h.mu.Lock()
 	if h.timer != nil {
 		h.timer.Stop()
@@ -35,6 +40,10 @@ func (h *VaultKeyHolder) Lock(reason string) {
 	}
 
 	h.mu.Lock()
+	if h.timer != nil {
+		h.timer.Stop()
+		h.timer = nil
+	}
 	stillUnlocked := len(h.mk) > 0
 	if h.mk != nil {
 		clear(h.mk)

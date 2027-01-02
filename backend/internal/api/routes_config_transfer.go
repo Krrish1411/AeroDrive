@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"runtime/debug"
 	"strings"
@@ -34,7 +35,8 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 
 	payload, err := s.secrets.Unseal()
 	if err != nil && !errors.Is(err, secrets.ErrNotFound) {
-		writeError(w, http.StatusInternalServerError, "SECRETS_READ_FAILED", err.Error())
+		log.Printf("aerodrive: secrets read failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "SECRETS_READ_FAILED", "Failed to read local encrypted secrets.")
 		return
 	}
 
@@ -59,7 +61,8 @@ func (s *Server) handleConfigExport(w http.ResponseWriter, r *http.Request) {
 
 	blob, err := secrets.ExportAeroConfig(payload, settings, body.Passphrase)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "CONFIG_EXPORT_FAILED", err.Error())
+		log.Printf("aerodrive: config export failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "CONFIG_EXPORT_FAILED", "Failed to export configuration.")
 		return
 	}
 	b64 := base64.StdEncoding.EncodeToString(blob)
@@ -110,13 +113,15 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusUnauthorized, "ERR_INVALID_PASSPHRASE", "Invalid passphrase.")
 			return
 		}
-		writeError(w, http.StatusBadRequest, "ERR_INVALID_AEROCONFIG", err.Error())
+		log.Printf("aerodrive: config import failed: %v", err)
+		writeError(w, http.StatusBadRequest, "ERR_INVALID_AEROCONFIG", "Invalid or corrupted configuration backup.")
 		return
 	}
 
 	current, err := s.secrets.Unseal()
 	if err != nil && !errors.Is(err, secrets.ErrNotFound) {
-		writeError(w, http.StatusInternalServerError, "SECRETS_READ_FAILED", err.Error())
+		log.Printf("aerodrive: secrets read failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "SECRETS_READ_FAILED", "Failed to read local encrypted secrets.")
 		return
 	}
 	if imported.APIID <= 0 || len(strings.TrimSpace(imported.APIHash)) != 32 {
@@ -187,7 +192,8 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 		if err := config.Save(s.paths, s.cfg); err != nil {
 			s.cfg = prevCfg
 			s.cfgMu.Unlock()
-			writeError(w, http.StatusInternalServerError, "CONFIG_SAVE_FAILED", err.Error())
+			log.Printf("aerodrive: config save failed: %v", err)
+			writeError(w, http.StatusInternalServerError, "CONFIG_SAVE_FAILED", "Failed to save configuration.")
 			return
 		}
 	}
@@ -215,7 +221,8 @@ func (s *Server) handleConfigImport(w http.ResponseWriter, r *http.Request) {
 			_ = config.Save(s.paths, prevCfg)
 		}
 		s.cfgMu.Unlock()
-		writeError(w, http.StatusInternalServerError, "SECRETS_SAVE_FAILED", err.Error())
+		log.Printf("aerodrive: secrets save failed: %v", err)
+		writeError(w, http.StatusInternalServerError, "SECRETS_SAVE_FAILED", "Failed to save imported secrets.")
 		return
 	}
 	nextCfg := s.cfg

@@ -73,14 +73,14 @@ func TestPackBuilderAndEncryptedVATP(t *testing.T) {
 		t.Fatalf("ExtractFromPack mismatch: got=%v err=%v", got, err)
 	}
 
-	// Encrypted .vatp pack uses ADVC0002 header
+	// Encrypted .vatp pack uses ADVC0003 header
 	mk := make([]byte, crypto.VaultKeySize)
 	_, _ = rand.Read(mk)
 	if err := builder.AddBatchForTest("v1", []byte("SECRET_THUMB"), mk); err != nil {
 		t.Fatalf("vault flush failed: %v", err)
 	}
-	if len(flushed) != 2 || !flushed[1].Encrypted || !bytes.HasPrefix(flushed[1].Payload, []byte("ADVC0002")) {
-		t.Fatalf("expected ADVC0002 encrypted .vatp pack")
+	if len(flushed) != 2 || !flushed[1].Encrypted || !bytes.HasPrefix(flushed[1].Payload, []byte("ADVC0003")) {
+		t.Fatalf("expected ADVC0003 encrypted .vatp pack")
 	}
 }
 

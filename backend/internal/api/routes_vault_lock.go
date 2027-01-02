@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"time"
@@ -79,30 +80,13 @@ func (s *Server) handleVaultSetupCommit(w http.ResponseWriter, r *http.Request) 
 		writeError(w, code, msg, "Vault already exists on Telegram or could not verify cloud state.")
 		return
 	}
-	if err := writeVaultHeaderAtomic(hdrPath, st.hdr); err != nil {
-		writeError(w, http.StatusInternalServerError, "VAULT_HEADER_WRITE_FAILED", err.Error())
+	s.vaultStateMu.Lock()
+	code, errCode, msg := s.commitNewVault(r.Context(), st.hdr, st.mk)
+	s.vaultStateMu.Unlock()
+	if code != 0 {
+		writeError(w, code, errCode, msg)
 		return
 	}
-	if err := s.vaultHolder.Unlock(st.mk); err != nil {
-		_ = os.Remove(hdrPath)
-		writeError(w, http.StatusInternalServerError, "VAULT_UNLOCK_FAILED", err.Error())
-		return
-	}
-	if err := s.vaultDB.Unlock(r.Context(), st.mk); err != nil {
-		s.vaultHolder.Lock("setup_error")
-		_ = os.Remove(hdrPath)
-		writeError(w, http.StatusInternalServerError, "VAULT_DB_UNLOCK_FAILED", err.Error())
-		return
-	}
-	if err := s.vaultDB.Persist(r.Context(), st.mk); err != nil {
-		_ = s.vaultDB.Lock()
-		s.vaultHolder.Lock("setup_error")
-		_ = os.Remove(hdrPath)
-		writeError(w, http.StatusInternalServerError, "VAULT_DB_PERSIST_FAILED", err.Error())
-		return
-	}
-	s.BumpVaultEpoch()
-	s.markDriveDirty("vault")
 	writeJSON(w, http.StatusCreated, map[string]any{"initialized": true})
 }
 
@@ -119,6 +103,9 @@ func (s *Server) handleVaultSetupCancel(w http.ResponseWriter, _ *http.Request) 
 
 // WipeVaultRuntimeState locks the in-memory Vault DB and zeroes all Vault RAM caches.
 func (s *Server) WipeVaultRuntimeState(reason string) {
+	if reason == "timeout" || reason == "session_expired" {
+		s.cancelDriveTransfers("vault")
+	}
 	s.stagedVaultMu.Lock()
 	if s.stagedVault != nil {
 		clear(s.stagedVault.mk)
@@ -170,9 +157,11 @@ func (s *Server) FlushVaultBeforeLock(ctx context.Context) error {
 	persistCancel()
 	if s.normalDB != nil && s.normalDB.DB() != nil && s.cloudSync != nil {
 		var dirty string
-		if s.normalDB.DB().QueryRow(`SELECT value FROM meta WHERE key = 'dirty_vault'`).Scan(&dirty) == nil && dirty == "1" {
-			go s.cloudSync.FlushNow("vault")
+		qCtx, qCancel := context.WithTimeout(base, 2*time.Second)
+		if s.normalDB.DB().QueryRowContext(qCtx, `SELECT value FROM meta WHERE key = 'dirty_vault'`).Scan(&dirty) == nil && dirty == "1" {
+			s.spawnBG(func(_ context.Context) { _ = s.cloudSync.FlushNow("vault") })
 		}
+		qCancel()
 	}
 	return err
 }
@@ -185,6 +174,8 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 	if r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 	}
+	s.vaultStateMu.Lock()
+	defer s.vaultStateMu.Unlock()
 	if active := s.activeDriveTransferCount("vault"); active > 0 {
 		if !body.ForceCancel {
 			writeJSON(w, http.StatusConflict, map[string]any{
@@ -204,14 +195,16 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.vaultThumbFlush != nil {
 		fCtx, fCancel := context.WithTimeout(r.Context(), 5*time.Second)
-		_ = s.vaultThumbFlush(fCtx)
+		if fErr := s.vaultThumbFlush(fCtx); fErr != nil {
+			log.Printf("aerodrive: vault thumb flush before lock failed: %v", fErr)
+		}
 		fCancel()
 	}
 	persistCtx, persistCancel := context.WithTimeout(context.Background(), 15*time.Second)
 	persistErr := s.persistVaultIfUnlocked(persistCtx)
 	persistCancel()
 	if persistErr != nil && !body.ForceDiscard {
-		writeError(w, http.StatusInternalServerError, "VAULT_PERSIST_FAILED", "Failed to save encrypted Vault index before locking: "+persistErr.Error())
+		writeError(w, http.StatusInternalServerError, "VAULT_PERSIST_FAILED", "Failed to save encrypted Vault index before locking.")
 		return
 	}
 	if s.vaultHolder != nil && s.vaultHolder.IsUnlocked() {
@@ -222,9 +215,11 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.normalDB != nil && s.normalDB.DB() != nil && s.cloudSync != nil {
 		var dirty string
-		if s.normalDB.DB().QueryRow(`SELECT value FROM meta WHERE key = 'dirty_vault'`).Scan(&dirty) == nil && dirty == "1" {
-			go s.cloudSync.FlushNow("vault")
+		qCtx, qCancel := context.WithTimeout(r.Context(), 2*time.Second)
+		if s.normalDB.DB().QueryRowContext(qCtx, `SELECT value FROM meta WHERE key = 'dirty_vault'`).Scan(&dirty) == nil && dirty == "1" {
+			s.spawnBG(func(_ context.Context) { _ = s.cloudSync.FlushNow("vault") })
 		}
+		qCancel()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"locked": true})
 }

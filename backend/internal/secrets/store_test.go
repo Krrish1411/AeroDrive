@@ -8,6 +8,7 @@ import (
 )
 
 func TestStoreSealUnsealRoundTripAndNoPlaintext(t *testing.T) {
+	t.Setenv("AERODRIVE_ALLOW_HEADLESS_KEY", "1")
 	dir := t.TempDir()
 	store := NewStore(dir)
 
@@ -64,6 +65,7 @@ func TestStoreMissingReturnsErrNotFound(t *testing.T) {
 }
 
 func TestStoreCorruptPreservesFile(t *testing.T) {
+	t.Setenv("AERODRIVE_ALLOW_HEADLESS_KEY", "1")
 	dir := t.TempDir()
 	store := NewStore(dir)
 	// Seed a salt-backed store first (a bare secrets.enc without secrets.salt fails closed when DBus keyring is unavailable).

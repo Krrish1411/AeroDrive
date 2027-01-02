@@ -193,8 +193,8 @@ VALUES (?, 'root', 'photo.jpg', 'zip_entry', 'photo', ?, 'V-OLD', ?, ?, ?, 0, ?,
 	if err != nil {
 		t.Fatalf("RepackVolume vault failed: %v", err)
 	}
-	if !bytes.HasPrefix(newCipher, []byte("ADVC0002")) {
-		t.Fatalf("repacked vault volume missing ADVC0002 header")
+	if !bytes.HasPrefix(newCipher, []byte("ADVC0003")) {
+		t.Fatalf("repacked vault volume missing ADVC0003 header")
 	}
 	if res.ActiveEntries != 2 || res.NewSizeBytes != int64(len(newCipher)) {
 		t.Fatalf("unexpected repack vault result: %+v cipherLen=%d", res, len(newCipher))

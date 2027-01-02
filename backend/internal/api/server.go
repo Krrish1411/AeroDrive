@@ -113,6 +113,8 @@ type Server struct {
 	vaultEpoch      atomic.Uint64
 	authEpoch       atomic.Uint64
 	vaultSetupMu    sync.Mutex
+	vaultStateMu    sync.Mutex
+	bgWG            sync.WaitGroup
 	stagedVaultMu   sync.Mutex
 	stagedVault     *stagedVaultSetup
 	pauseGate       *transferPauseGate
@@ -120,8 +122,6 @@ type Server struct {
 	transfersMu     sync.Mutex
 	activeTransfers map[string]activeTransfer
 }
-
-// NewServer constructs a configured loopback API server with auth and CORS middleware.
 func NewServer(deps Deps) (*Server, error) {
 	if deps.Token == "" {
 		return nil, fmt.Errorf("api.newServer: empty launch token")

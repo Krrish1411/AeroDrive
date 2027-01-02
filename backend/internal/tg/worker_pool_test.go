@@ -91,6 +91,7 @@ func TestWorkerPoolGracefulDrainRemove(t *testing.T) {
 }
 
 func TestBotManagerAddListTestRemove(t *testing.T) {
+	t.Setenv("AERODRIVE_ALLOW_HEADLESS_KEY", "1")
 	ctx := context.Background()
 	store := secrets.NewStore(t.TempDir())
 	var mu sync.Mutex
@@ -127,6 +128,7 @@ func TestBotManagerAddListTestRemove(t *testing.T) {
 }
 
 func TestBotManagerCapAndNilProvisionerGuard(t *testing.T) {
+	t.Setenv("AERODRIVE_ALLOW_HEADLESS_KEY", "1")
 	ctx := context.Background()
 	store := secrets.NewStore(t.TempDir())
 	var mu sync.Mutex
