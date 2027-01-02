@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -14,9 +15,11 @@ import (
 )
 
 var (
-	gstProbeMu     sync.Mutex
-	gstProbeDone   bool
-	gstHasH264     bool
+	gstProbeMu         sync.Mutex
+	gstProbeDone       bool
+	gstProbeInFlight   bool
+	gstProbeRetryAfter time.Time
+	gstHasH264         bool
 )
 
 func findWindowsExternalPlayer() (path string, name string) {
@@ -46,26 +49,50 @@ func findWindowsExternalPlayer() (path string, name string) {
 	return "", ""
 }
 
+func validateExternalStreamURL(streamURL string, expectedPort int) (string, error) {
+	clean := strings.TrimSpace(streamURL)
+	if strings.ContainsAny(clean, "\r\n\x00") {
+		return "", fmt.Errorf("desktop.openExternalPlayer: invalid control character in URL")
+	}
+	u, err := url.Parse(clean)
+	if err != nil || u.Scheme != "http" || u.User != nil || u.Hostname() != "127.0.0.1" {
+		return "", fmt.Errorf("desktop.openExternalPlayer: non-loopback or invalid stream URL rejected")
+	}
+	if u.RawPath != "" {
+		return "", fmt.Errorf("desktop.openExternalPlayer: encoded path rejected")
+	}
+	for _, seg := range strings.Split(u.Path, "/") {
+		if seg == ".." {
+			return "", fmt.Errorf("desktop.openExternalPlayer: path traversal rejected")
+		}
+	}
+	cleanPath := path.Clean(u.Path)
+	if !strings.HasPrefix(cleanPath, "/api/v1/stream/") {
+		return "", fmt.Errorf("desktop.openExternalPlayer: non-stream path rejected")
+	}
+	if u.Query().Has("token") {
+		return "", fmt.Errorf("desktop.openExternalPlayer: raw bearer token in URL rejected; use short-lived ?ticket=")
+	}
+	if expectedPort > 0 && u.Port() != fmt.Sprintf("%d", expectedPort) {
+		return "", fmt.Errorf("desktop.openExternalPlayer: stream URL port mismatch")
+	}
+	u.Path = cleanPath
+	return u.String(), nil
+}
+
 // OpenExternalPlayer launches an installed desktop media player (vlc, mpv, or OS default)
 // for a strictly validated loopback AeroDrive stream URL.
 func (b *DesktopBridge) OpenExternalPlayer(streamURL string) error {
-	clean := strings.TrimSpace(streamURL)
-	if strings.ContainsAny(clean, "\r\n\x00") {
-		return fmt.Errorf("desktop.openExternalPlayer: invalid control character in URL")
-	}
-	u, err := url.Parse(clean)
-	if err != nil || u.Scheme != "http" || u.User != nil || u.Hostname() != "127.0.0.1" || !strings.HasPrefix(u.Path, "/api/v1/stream/") {
-		return fmt.Errorf("desktop.openExternalPlayer: non-loopback or invalid stream URL rejected")
-	}
-	if u.Query().Has("token") {
-		return fmt.Errorf("desktop.openExternalPlayer: raw bearer token in URL rejected; use short-lived ?ticket=")
-	}
+	expectedPort := 0
 	if b.readyPtr != nil {
-		if rp := b.readyPtr.Load(); rp != nil && rp.Port > 0 && u.Port() != fmt.Sprintf("%d", rp.Port) {
-			return fmt.Errorf("desktop.openExternalPlayer: stream URL port mismatch")
+		if rp := b.readyPtr.Load(); rp != nil && rp.Port > 0 {
+			expectedPort = rp.Port
 		}
 	}
-	safeURL := u.String()
+	safeURL, err := validateExternalStreamURL(streamURL, expectedPort)
+	if err != nil {
+		return err
+	}
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "linux":
@@ -103,6 +130,54 @@ type MediaSupportInfo struct {
 	Hint              string `json:"hint"`
 }
 
+// probeGStreamerH264 runs gst-inspect-1.0 outside gstProbeMu using an in-flight guard
+// and caches timeout failures for 60s so slow/broken GStreamer registries do not stall IPC.
+func probeGStreamerH264(gst string) bool {
+	gstProbeMu.Lock()
+	if gstProbeDone {
+		cached := gstHasH264
+		gstProbeMu.Unlock()
+		return cached
+	}
+	if !gstProbeRetryAfter.IsZero() && time.Now().Before(gstProbeRetryAfter) {
+		cached := gstHasH264
+		gstProbeMu.Unlock()
+		return cached
+	}
+	if gstProbeInFlight {
+		cached := gstHasH264
+		gstProbeMu.Unlock()
+		return cached
+	}
+	gstProbeInFlight = true
+	gstProbeMu.Unlock()
+
+	c1, cancel1 := context.WithTimeout(context.Background(), 3*time.Second)
+	err1 := exec.CommandContext(c1, gst, "avdec_h264").Run()
+	timedOut := c1.Err() == context.DeadlineExceeded
+	cancel1()
+	ok := err1 == nil
+	if !ok && !timedOut {
+		c2, cancel2 := context.WithTimeout(context.Background(), 3*time.Second)
+		err2 := exec.CommandContext(c2, gst, "openh264dec").Run()
+		timedOut = c2.Err() == context.DeadlineExceeded
+		cancel2()
+		ok = err2 == nil
+	}
+
+	gstProbeMu.Lock()
+	gstProbeInFlight = false
+	gstHasH264 = ok
+	if timedOut {
+		gstProbeRetryAfter = time.Now().Add(60 * time.Second)
+	} else {
+		gstProbeDone = true
+		gstProbeRetryAfter = time.Time{}
+	}
+	gstProbeMu.Unlock()
+	return ok
+}
+
 // ProbeMediaSupport checks locally in <20ms whether inline H.264 decoding and VLC/mpv exist.
 func (b *DesktopBridge) ProbeMediaSupport() MediaSupportInfo {
 	info := MediaSupportInfo{OS: runtime.GOOS, HasInlineH264: true}
@@ -115,27 +190,7 @@ func (b *DesktopBridge) ProbeMediaSupport() MediaSupportInfo {
 			}
 		}
 		if gst, err := exec.LookPath("gst-inspect-1.0"); err == nil {
-			gstProbeMu.Lock()
-			if !gstProbeDone {
-				c1, cancel1 := context.WithTimeout(context.Background(), 3*time.Second)
-				err1 := exec.CommandContext(c1, gst, "avdec_h264").Run()
-				timedOut := c1.Err() == context.DeadlineExceeded
-				cancel1()
-				ok := err1 == nil
-				if !ok && !timedOut {
-					c2, cancel2 := context.WithTimeout(context.Background(), 3*time.Second)
-					err2 := exec.CommandContext(c2, gst, "openh264dec").Run()
-					timedOut = c2.Err() == context.DeadlineExceeded
-					cancel2()
-					ok = err2 == nil
-				}
-				gstHasH264 = ok
-				if !timedOut {
-					gstProbeDone = true
-				}
-			}
-			cached := gstHasH264
-			gstProbeMu.Unlock()
+			cached := probeGStreamerH264(gst)
 			info.HasInlineH264 = cached
 			if !cached {
 				extName := info.ExternalPlayer

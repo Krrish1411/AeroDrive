@@ -52,10 +52,10 @@ func init() {
 		safeGPU = readSafeGPUConfig()
 	}
 	if _, exists := os.LookupEnv("WEBKIT_DISABLE_DMABUF_RENDERER"); !exists {
-		_, driErr := os.Stat("/dev/dri/renderD128")
+		renderNodes, _ := filepath.Glob("/dev/dri/renderD*")
 		_, nvErr := os.Stat("/proc/driver/nvidia/version")
 		nvidiaWayland := os.Getenv("XDG_SESSION_TYPE") == "wayland" && nvErr == nil
-		if safeGPU || os.Getenv("AERODRIVE_SAFE_GPU") == "1" || driErr != nil || nvidiaWayland {
+		if safeGPU || os.Getenv("AERODRIVE_SAFE_GPU") == "1" || len(renderNodes) == 0 || nvidiaWayland {
 			_ = os.Setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 		}
 	}

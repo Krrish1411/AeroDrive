@@ -79,6 +79,8 @@ func assignJobObject(cmd *exec.Cmd) uintptr {
 	}
 	if ok, _, sErr := procSetInfoJobObject.Call(job, 9, uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Sizeof(info))); ok == 0 {
 		log.Printf("aerodrive-desktop: SetInformationJobObject failed: %v", sErr)
+		closeJobObject(job)
+		return 0
 	}
 	h, oErr := syscall.OpenProcess(jobAssignAccess, false, uint32(cmd.Process.Pid))
 	if oErr != nil {

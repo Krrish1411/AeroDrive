@@ -22,10 +22,17 @@ var (
 	trayMenuMu           sync.Mutex
 	trayMountItem        *systray.MenuItem
 	trayPauseItem        *systray.MenuItem
+
+	trayHTTPTransport = &http.Transport{
+		MaxIdleConns:        4,
+		MaxIdleConnsPerHost: 2,
+		IdleConnTimeout:     30 * time.Second,
+	}
+	trayActionClient = &http.Client{Timeout: 2 * time.Second, Transport: trayHTTPTransport}
+	trayConfigClient = &http.Client{Timeout: 1 * time.Second, Transport: trayHTTPTransport}
 )
 
 func trayAPIRequest(method, path string, ready EngineReady, body string) (*http.Response, error) {
-	client := &http.Client{Timeout: 2 * time.Second}
 	var r *http.Request
 	var err error
 	if body != "" {
@@ -40,11 +47,11 @@ func trayAPIRequest(method, path string, ready EngineReady, body string) (*http.
 	if body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}
-	return client.Do(r)
+	return trayActionClient.Do(r)
 }
 
 func resyncTray(ready EngineReady) {
-	if ready.URL == "" {
+	if ready.URL == "" || !trayReady.Load() {
 		return
 	}
 	refreshMinimizeToTray(ready)
@@ -60,13 +67,12 @@ func refreshMinimizeToTray(ready EngineReady) {
 	if ready.URL == "" {
 		return
 	}
-	client := &http.Client{Timeout: 1 * time.Second}
 	req, err := http.NewRequest(http.MethodGet, ready.URL+"/api/v1/config", nil)
 	if err != nil {
 		return
 	}
 	req.Header.Set("Authorization", "Bearer "+ready.Token)
-	resp, err := client.Do(req)
+	resp, err := trayConfigClient.Do(req)
 	if err != nil {
 		return
 	}
@@ -142,7 +148,7 @@ func startSystemTray(ctx context.Context, getReady func() (EngineReady, bool), o
 		trayMenuMu.Lock()
 		trayMountItem, trayPauseItem = mMount, mPause
 		trayMenuMu.Unlock()
-		trayReady.Store(true)
+		trayReady.Store(hasSystemTrayHost())
 
 		if ready, ok := getReady(); ok && ready.URL != "" {
 			go resyncTray(ready)
@@ -177,7 +183,13 @@ func startSystemTray(ctx context.Context, getReady func() (EngineReady, bool), o
 				}
 			}
 		}()
-	}, func() { trayReady.Store(false) })
+	}, func() {
+		trayReady.Store(false)
+		trayMenuMu.Lock()
+		trayMountItem = nil
+		trayPauseItem = nil
+		trayMenuMu.Unlock()
+	})
 	start()
 	return end
 }

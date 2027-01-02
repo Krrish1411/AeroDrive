@@ -16,6 +16,7 @@ func buildLinuxNotifyCmd(bin, title, message string) *exec.Cmd {
 
 func buildWindowsNotifyCmd(title, message string) *exec.Cmd {
 	const ps = "[void][System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms');" +
+		"[void][System.Reflection.Assembly]::LoadWithPartialName('System.Drawing');" +
 		"$n=New-Object System.Windows.Forms.NotifyIcon;" +
 		"$n.Icon=[System.Drawing.SystemIcons]::Information;$n.Visible=$true;" +
 		"$n.ShowBalloonTip(4000,$env:AERO_TRAY_TITLE,$env:AERO_TRAY_MSG,'Info');" +

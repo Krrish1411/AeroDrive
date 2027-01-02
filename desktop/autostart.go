@@ -21,6 +21,65 @@ func linuxAutostartPath() (string, error) {
 	return filepath.Join(cfgDir, "autostart", autostartDesktopEntryName), nil
 }
 
+func validateAutostartPath(p string) error {
+	if strings.ContainsAny(p, "\r\n\x00") {
+		return fmt.Errorf("desktop.autostart: invalid control character in executable path")
+	}
+	return nil
+}
+
+func formatLinuxAutostartEntry(exe string) (string, error) {
+	if err := validateAutostartPath(exe); err != nil {
+		return "", err
+	}
+	escapedExe := strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`", `%`, `%%`).Replace(exe)
+	return fmt.Sprintf(
+		"[Desktop Entry]\nType=Application\nName=AeroDrive\nExec=\"%s\" --minimized\nX-GNOME-Autostart-enabled=true\nTerminal=false\n",
+		escapedExe,
+	), nil
+}
+
+func parseDesktopExecPath(content string) string {
+	for _, line := range strings.Split(content, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, "Exec=") {
+			continue
+		}
+		val := strings.TrimSpace(strings.TrimPrefix(trimmed, "Exec="))
+		if val == "" {
+			return ""
+		}
+		if strings.HasPrefix(val, `"`) {
+			rest := val[1:]
+			var b strings.Builder
+			escaped := false
+			for i := 0; i < len(rest); i++ {
+				ch := rest[i]
+				if escaped {
+					b.WriteByte(ch)
+					escaped = false
+					continue
+				}
+				if ch == '\\' {
+					escaped = true
+					continue
+				}
+				if ch == '"' {
+					return strings.ReplaceAll(b.String(), "%%", "%")
+				}
+				b.WriteByte(ch)
+			}
+			return strings.ReplaceAll(b.String(), "%%", "%")
+		}
+		fields := strings.Fields(val)
+		if len(fields) == 0 {
+			return ""
+		}
+		return strings.ReplaceAll(fields[0], "%%", "%")
+	}
+	return ""
+}
+
 // SetAutostart enables or disables launching AeroDrive minimized on OS login.
 func (b *DesktopBridge) SetAutostart(enabled bool) error {
 	exe, err := os.Executable()
@@ -42,14 +101,13 @@ func (b *DesktopBridge) SetAutostart(enabled bool) error {
 			}
 			return nil
 		}
+		entry, err := formatLinuxAutostartEntry(exe)
+		if err != nil {
+			return err
+		}
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			return fmt.Errorf("desktop.autostart: mkdir: %w", err)
 		}
-		escapedExe := strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`", `%`, `%%`).Replace(exe)
-		entry := fmt.Sprintf(
-			"[Desktop Entry]\nType=Application\nName=AeroDrive\nExec=\"%s\" --minimized\nX-GNOME-Autostart-enabled=true\nTerminal=false\n",
-			escapedExe,
-		)
 		return os.WriteFile(p, []byte(entry), 0o644)
 	case "windows":
 		var cmd *exec.Cmd
@@ -82,6 +140,13 @@ func (b *DesktopBridge) GetAutostart() bool {
 		}
 		content := strings.ToLower(string(raw))
 		if strings.Contains(content, "hidden=true") || strings.Contains(content, "x-gnome-autostart-enabled=false") {
+			return false
+		}
+		execPath := parseDesktopExecPath(string(raw))
+		if execPath == "" {
+			return false
+		}
+		if _, statErr := os.Stat(execPath); statErr != nil {
 			return false
 		}
 		return true

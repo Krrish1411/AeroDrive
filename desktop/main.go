@@ -1,19 +1,15 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"embed"
-	"encoding/json"
 	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -54,12 +50,12 @@ func (b *DesktopBridge) PickFolder() (string, error) {
 
 // OpenExternalURL opens a validated http(s) URL in the user's native OS browser.
 func (b *DesktopBridge) OpenExternalURL(rawURL string) error {
-	clean := strings.TrimSpace(rawURL)
-	if !strings.HasPrefix(clean, "https://") && !strings.HasPrefix(clean, "http://") {
-		return fmt.Errorf("desktop.openExternalURL: only http(s) URLs allowed")
+	safeURL, err := validateExternalURL(rawURL)
+	if err != nil {
+		return err
 	}
 	if b.ctx != nil {
-		wailsruntime.BrowserOpenURL(b.ctx, clean)
+		wailsruntime.BrowserOpenURL(b.ctx, safeURL)
 		return nil
 	}
 	return fmt.Errorf("desktop.openExternalURL: window context not ready")
@@ -122,19 +118,7 @@ func run() error {
 				(r.URL.Path == "/" || r.URL.Path == "/index.html") {
 				raw, readErr := fs.ReadFile(subFS, "index.html")
 				if readErr == nil {
-					injected := raw
-					if rp := readyPtr.Load(); rp != nil {
-						if cfgJSON, mErr := json.Marshal(map[string]string{
-							"apiBaseUrl": rp.URL,
-							"token":      rp.Token,
-						}); mErr == nil {
-							injectScript := []byte(`<script>window.__AERODRIVE_CONFIG__=` + string(cfgJSON) + `;</script>`)
-							injected = bytes.Replace(raw, []byte("</head>"), append(append([]byte{}, injectScript...), []byte("</head>")...), 1)
-							if !bytes.Contains(injected, injectScript) {
-								injected = append(injectScript, raw...)
-							}
-						}
-					}
+					injected := injectAeroDriveConfig(raw, readyPtr.Load())
 					w.Header().Set("Content-Type", "text/html; charset=utf-8")
 					w.Header().Set("Cache-Control", "no-store")
 					w.WriteHeader(http.StatusOK)
@@ -156,27 +140,15 @@ func run() error {
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId: "com.krrish1411.aerodrive",
 			OnSecondInstanceLaunch: func(_ options.SecondInstanceData) {
-				if bridge.ctx == nil { return }
-				var hErr error
-				if rp := readyPtr.Load(); rp != nil {
-					hc := &http.Client{Timeout: 300 * time.Millisecond}
-					req, reqErr := http.NewRequest(http.MethodGet, rp.URL+"/api/v1/health", nil)
-					if reqErr == nil {
-						req.Header.Set("Authorization", "Bearer "+rp.Token)
-						if resp, pErr := hc.Do(req); pErr == nil {
-							_ = resp.Body.Close()
-							if resp.StatusCode != http.StatusOK {
-								hErr = fmt.Errorf("health status %d", resp.StatusCode)
-							}
-						} else {
-							hErr = pErr
-							log.Printf("aerodrive-desktop: second-instance health probe failed: %v", pErr)
-						}
-					}
+				if bridge.ctx == nil {
+					return
 				}
+				shouldReload := shouldReloadOnHealthProbe(nil, readyPtr.Load())
 				wailsruntime.WindowShow(bridge.ctx)
 				wailsruntime.WindowUnminimise(bridge.ctx)
-				if hErr != nil { wailsruntime.WindowReloadApp(bridge.ctx) }
+				if shouldReload {
+					wailsruntime.WindowReloadApp(bridge.ctx)
+				}
 			},
 		},
 		BackgroundColour: &options.RGBA{R: 11, G: 18, B: 32, A: 255},
@@ -226,9 +198,10 @@ func run() error {
 					return
 				}
 				engineStartedAt.Store(time.Now().Unix())
-				nr := next.Ready()
-				enginePtr.Store(next)
-				readyPtr.Store(&nr)
+				nr, ok := storeRestartedEngine(next, &forceQuit, &enginePtr, &readyPtr)
+				if !ok {
+					return
+				}
 				resyncTray(nr)
 				wailsruntime.WindowReloadApp(ctx)
 			}
@@ -272,13 +245,8 @@ func run() error {
 			rp := readyPtr.Load()
 			if rp != nil && shouldMinimizeToTray(*rp) {
 				wailsruntime.WindowHide(ctx)
-				if shouldShowTrayHintToday() && runtime.GOOS == "linux" {
-					go func() {
-						if bin, err := exec.LookPath("notify-send"); err == nil {
-							c := buildLinuxNotifyCmd(bin, "AeroDrive is running in the System Tray", "Click the tray icon to reopen, or right-click → Quit to exit completely.")
-							if c.Start() == nil { go func(cmd *exec.Cmd) { _ = cmd.Wait() }(c) }
-						}
-					}()
+				if shouldShowTrayHintToday() {
+					go notifyTray("AeroDrive is running in the System Tray", "Click the tray icon to reopen, or right-click → Quit to exit completely.")
 				}
 				return true
 			}

@@ -123,20 +123,6 @@ func startEngineProcess(extraArgs []string, onCrash func()) (*EngineProcess, err
 	}
 }
 
-func (e *EngineProcess) SetOnCrash(fn func()) {
-	e.mu.Lock()
-	e.onCrash = fn
-	e.mu.Unlock()
-	if fn == nil || e.stopped.Load() {
-		return
-	}
-	select {
-	case <-e.done:
-		fn()
-	default:
-	}
-}
-
 func (e *EngineProcess) Ready() EngineReady {
 	e.mu.Lock()
 	defer e.mu.Unlock()
